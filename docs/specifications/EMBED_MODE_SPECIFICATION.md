@@ -30,6 +30,7 @@ Out of scope:
 
 - Performance and load-time work (the prototype's worker, WebGL, edge streaming,
   prefetch).
+  `scripts/bench-embed.mjs` measures this route against the prototype.
 - A `postMessage` API for host pages.
 - Usage counting.
 - Login inside the frame.
