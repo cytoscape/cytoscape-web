@@ -9,7 +9,7 @@
 - **Plan First:** Enter plan mode for any non-trivial task (3+ steps or architectural decisions). Break work into checkable items and track progress via the built-in todo list tool.
 - **Context Ingestion:** Before planning, actively review the relevant specs in `docs/specifications/` and relevant ADRs. See [Section 6](#6-specification-references) for the full list.
 - **Halt and Re-plan:** If something goes wrong, STOP and re-plan immediately rather than continuing blindly.
-- **Capture Lessons:** After any user corrections or unexpected failures, record what you learned so it is not repeated. Short standing rules go in `.serena/memories/lessons.md` — read that file at the start of each session; it is kept small on purpose. Long-form findings (what was measured, what was tried and rejected) go in `.serena/memories/lessons-archive.md`, which you grep by keyword when working in the area it covers rather than reading end to end. Both are git-tracked and shared across all agents.
+- **Capture Lessons:** Short repo-wide standing rules live in `.serena/memories/lessons.md` — read it at the start of each session (kept under ~3 KB). Subsystem-specific traps live in `.serena/memories/lessons-traps.md`, indexed by `Area:` (`stores`, `db`, `ui`, `app-api`, `testing`, `build`): run `node scripts/lessons.mjs --area <area>` before editing a subsystem (`--all` includes traps marked `Status: codified -> <test/lint>`). Long-form findings live in `.serena/memories/lessons-archive.md` (grep by keyword). For edits to the agent harness itself (`AGENTS.md`, `.claude/`, `.serena/memories/`), read and update `docs/agents/harness-sim.md` (optimizer memory — do not load it during ordinary coding tasks).
 
 **Autonomous Bug Fixing & Verification:**
 
@@ -201,7 +201,7 @@ flakier suite. See `test/playwright/README.md`.
 
 - Test directory: `test/playwright/`
 - Browsers: Chromium, Firefox, WebKit
-- Base URL: `http://localhost:5500` (auto-starts dev server)
+- Base URL: `http://localhost:5500` (builds the app and serves it with `vite preview`; use `E2E_DEV=1` to target an existing dev server)
 - Element selection: `data-testid` attributes
 - Artifacts: trace on first retry, video on failure, screenshot on failure
 - Test workflow templates in `docs/prompts/`: planner → generator → healer
@@ -228,7 +228,7 @@ Read these before working in related areas:
 - `docs/specifications/MULTIPLE_VISUAL_STYLES.md` — Named visual style sets per network, `cyWebVisualStyles` CX2 aspect, workspace styles (style library)
 - `docs/specifications/EXTERNAL_INPUT_VALIDATION_POLICY.md` — CX2 validation requirements for external data
 - `docs/specifications/DIALOG_DISMISS_POLICY.md` — button-only dialog dismissal, the `CyDialog` wrapper, modal form popovers
-- `docs/specifications/DEBUG_GUIDE.MD` — Structured logging policy and debug namespace usage
+- `docs/specifications/DEBUG_GUIDE.md` — Structured logging policy and debug namespace usage
 - `docs/specifications/FEATURE_MODULE_CREATION_PATTERN.md` — How to create new feature modules
 - `docs/specifications/MODEL_CREATION_PATTERN.md` — How to create new model domains
 - `docs/specifications/STORE_CREATION_PATTERN.md` — How to create new Zustand stores
@@ -248,7 +248,7 @@ Read these before working in related areas:
 
 - **`zod`** — Available as a dependency for runtime validation.
 - **NDEx Dev Server** — `config.json` points to `dev1.ndexbio.org` by default.
-- **DB Migrations** — Schema changes go in `src/data/db/migrations.ts`. DB name and current version are defined in `src/data/db/index.ts`.
+- **DB Migrations** — DB name and current version live in `src/data/db/index.ts`. Row-shape changes normalize on read without a migration; adding an object store needs a `db.version()` bump (Dexie ≥3 auto-diffs declared stores; avoid the untested `src/data/db/migrations.ts` machinery).
 - **Blank Workspace?** — Clear IndexedDB (`cyweb-db`) to reset. Browser DevTools → Application → IndexedDB.
 - **Keycloak Auth** — SSO authentication with `silent-check-sso.html` for silent token refresh.
 - **Branch Workflow** — `development` (default) → `master` (release) → GitHub release → Zenodo DOI.
