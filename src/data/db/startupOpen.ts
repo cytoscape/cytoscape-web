@@ -49,7 +49,7 @@ export type DbOpenResult =
  * support it; this works everywhere Dexie does.
  */
 const readOnDiskVersion = async (): Promise<number | undefined> => {
-  const probe = new Dexie(DB_NAME, getDexieOptions())
+  const probe = new Dexie(DB_NAME, await getDexieOptions())
   try {
     await probe.open()
     return probe.verno

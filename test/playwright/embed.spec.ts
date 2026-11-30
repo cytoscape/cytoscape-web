@@ -208,4 +208,64 @@ test.describe('Embed', () => {
       page.getByText('selectedSubnetworkNodes').first(),
     ).toBeVisible()
   })
+
+  test('catches unmatched /embed/* subpaths without falling through to the editor', async ({
+    page,
+  }) => {
+    await page.goto(`/embed/${NETWORK_ID}/extra`)
+
+    await expect(page.getByTestId('embed-help')).toBeVisible({
+      timeout: 15000,
+    })
+    await expect(page.getByTestId('toolbar')).toHaveCount(0)
+  })
+
+  test('opens the embed dialog from the editor, enforces button-only close, and preserves tab view state', async ({
+    page,
+  }) => {
+    await mockUnlistedNetwork(page)
+    await page.goto(`/0/networks/${NETWORK_ID}?accesskey=${ACCESS_KEY}`)
+    await expect(page.getByTestId('embed-network-button')).toBeEnabled({
+      timeout: 15000,
+    })
+
+    const savedBefore = await page.evaluate(() => {
+      const value = JSON.stringify({
+        panels: { left: 'closed', right: 'open', bottom: 'closed' },
+        tableActiveTabIndex: 1,
+        networkBrowserPanelActiveTabIndex: 0,
+      })
+      window.sessionStorage.setItem('cyweb.tab.viewState', value)
+      return value
+    })
+
+    await page.getByTestId('embed-network-button').click()
+    const dialog = page.getByTestId('embed-network-dialog')
+    await expect(dialog).toBeVisible()
+
+    // Wait for the live preview iframe to finish rendering the network
+    const previewFrame = page.frameLocator('[data-testid="embed-live-preview"]')
+    await expect(previewFrame.getByTestId('embed-network-name')).toHaveText(
+      NAME,
+      { timeout: 15000 },
+    )
+
+    // Dialog dismiss policy: Escape and backdrop clicks are inert
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    await page
+      .locator('.MuiDialog-container')
+      .last()
+      .click({ position: { x: 4, y: 4 } })
+    await expect(dialog).toBeVisible()
+
+    // The same-origin preview iframe must not clobber the editor tab's state
+    const savedAfter = await page.evaluate(() =>
+      window.sessionStorage.getItem('cyweb.tab.viewState'),
+    )
+    expect(savedAfter).toBe(savedBefore)
+
+    await page.getByTestId('embed-dialog-close-icon').click()
+    await expect(dialog).not.toBeVisible()
+  })
 })

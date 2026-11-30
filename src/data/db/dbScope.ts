@@ -58,14 +58,20 @@ const UI_EVENTS_CHANNELS: Record<DbScope, string> = {
 
 export const dbNameFor = (scope: DbScope): string => DB_NAMES[scope]
 
+const PROFILE_DB_NAMES: Record<DbScope, string> = {
+  app: 'cyweb-profile-db',
+  manual: 'cyweb-manual-profile-db',
+  embed: 'cyweb-embed-profile-db',
+}
+
 /**
  * The browser-level database (`profileDb.ts`): settings that belong to this
  * browser rather than to a workspace, so no workspace reset deletes it. The
- * manual gets its own for the same reason it gets its own workspace database:
- * a manual page must never change the user's real settings.
+ * manual and embed each get their own so neither can touch the editor's
+ * settings.
  */
 export const profileDbNameFor = (scope: DbScope): string =>
-  scope === 'manual' ? 'cyweb-manual-profile-db' : 'cyweb-profile-db'
+  PROFILE_DB_NAMES[scope]
 
 export const uiEventsChannelFor = (scope: DbScope): string =>
   UI_EVENTS_CHANNELS[scope]

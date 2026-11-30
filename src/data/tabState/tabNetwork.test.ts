@@ -59,6 +59,19 @@ describe('getTabNetworkId / setTabNetworkId', () => {
     expect(getTabNetworkId()).toBe(undefined)
   })
 
+  it('does not overwrite sessionStorage in embed scope', () => {
+    setTabNetworkId('editor-net')
+    window.history.replaceState(null, '', '/embed/embed-net')
+    try {
+      setTabNetworkId('embed-net')
+      expect(getTabNetworkId()).toBe('editor-net')
+      setTabNetworkId('')
+      expect(getTabNetworkId()).toBe('editor-net')
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
   it('degrades quietly when sessionStorage throws', () => {
     // Privacy mode and sandboxed iframes both make this throw. It is a backstop
     // for the URL, so losing it must never surface to the user.

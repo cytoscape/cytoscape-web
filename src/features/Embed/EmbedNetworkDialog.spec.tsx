@@ -163,6 +163,38 @@ describe('EmbedNetworkDialog', () => {
     expect(code.value).not.toContain('selectednodes')
   })
 
+  it('disables Copy Embed Code when custom dimensions are invalid', () => {
+    seedNetwork()
+    render(
+      <AppConfigContext.Provider value={defaultConfig}>
+        <EmbedNetworkDialog open onClose={vi.fn()} networkId={NET_ID} />
+      </AppConfigContext.Provider>,
+    )
+
+    const copyButton = screen.getByTestId(
+      'embed-copy-code-button',
+    ) as HTMLButtonElement
+    expect(copyButton.disabled).toBe(false)
+
+    fireEvent.click(screen.getByTestId('embed-size-custom'))
+    fireEvent.change(screen.getByTestId('embed-width-input'), {
+      target: { value: 'bad' },
+    })
+    expect(copyButton.disabled).toBe(true)
+
+    // Direct URL format does not depend on iframe dimensions
+    fireEvent.click(screen.getByTestId('embed-format-url'))
+    expect(copyButton.disabled).toBe(false)
+
+    fireEvent.click(screen.getByTestId('embed-format-iframe'))
+    expect(copyButton.disabled).toBe(true)
+
+    fireEvent.change(screen.getByTestId('embed-width-input'), {
+      target: { value: '100%' },
+    })
+    expect(copyButton.disabled).toBe(false)
+  })
+
   it('hides the selection checkbox when nothing is selected', () => {
     seedNetwork()
     render(

@@ -698,6 +698,7 @@ const EmbedNetworkDialogBody = ({
                   fullWidth
                   variant="contained"
                   color={copied ? 'success' : 'primary'}
+                  disabled={format === 'iframe' && (!widthValid || !heightValid)}
                   startIcon={
                     copied ? (
                       <CheckIcon fontSize="small" />

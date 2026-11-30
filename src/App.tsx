@@ -113,6 +113,15 @@ const router = createBrowserRouter(
         errorElement={<EmbedErrorElement />}
       />
       <Route
+        path={`/${EMBED_ROUTE_SEGMENT}/*`}
+        element={
+          <Suspense fallback={<BootShell region="content" />}>
+            <EmbedRoute />
+          </Suspense>
+        }
+        errorElement={<EmbedErrorElement />}
+      />
+      <Route
         path="/"
         element={
           // The same boot shell that painted before React: the real shell

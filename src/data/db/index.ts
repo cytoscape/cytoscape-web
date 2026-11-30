@@ -317,12 +317,23 @@ const observeValidation = <T>(
   return value
 }
 
-// Options every Dexie instance on DB_NAME is built with. Empty for a database
-// in the browser's IndexedDB; the in-memory backend once initializeDb loads it.
-let dexieOptions: DexieOptions = {}
+// Memoized in-memory backend options for embed scope; empty for on-disk scopes.
+let inMemoryOptionsPromise: Promise<DexieOptions> | undefined
 
-/** Options for any Dexie instance opened on DB_NAME (see startupOpen.ts). */
-export const getDexieOptions = (): DexieOptions => dexieOptions
+/**
+ * Options for any Dexie instance opened on DB_NAME (see startupOpen.ts).
+ * Always awaits the in-memory backend in embed scope so no caller can open
+ * DB_NAME against the browser's real IndexedDB before initializeDb() runs.
+ */
+export const getDexieOptions = async (): Promise<DexieOptions> => {
+  if (!IN_MEMORY) {
+    return {}
+  }
+  if (inMemoryOptionsPromise === undefined) {
+    inMemoryOptionsPromise = loadInMemoryBackend()
+  }
+  return inMemoryOptionsPromise
+}
 
 // Initialize the DB. In memory, initializeDb creates it once the backend has
 // loaded; nothing reads the database before that phase.
@@ -338,8 +349,7 @@ if (!IN_MEMORY) {
 
 export const initializeDb = async (): Promise<void> => {
   if (db === undefined) {
-    dexieOptions = await loadInMemoryBackend()
-    db = new CyDB(DB_NAME, dexieOptions)
+    db = new CyDB(DB_NAME, await getDexieOptions())
   }
   await db.open()
   logDb.info('[initializeDb] IndexedDB is opened')
@@ -467,7 +477,10 @@ const deleteDatabaseBounded = async (
 ): Promise<'deleted' | 'blocked'> => {
   // `addons: []` keeps dexie-observable off the throwaway deleter instance;
   // this is what Dexie's own static `delete()` does.
-  const deleter = new Dexie(DB_NAME, { ...dexieOptions, addons: [] })
+  const deleter = new Dexie(DB_NAME, {
+    ...(await getDexieOptions()),
+    addons: [],
+  })
   const onBlocked = (): void => {
     logDb.warn(
       `[DeleteDB] ${DB_NAME} delete is blocked: another connection still has ` +
@@ -508,7 +521,7 @@ const deleteDatabaseBounded = async (
 /** Point the module-level `db` at a fresh, open instance. */
 const reopenDb = async (): Promise<boolean> => {
   try {
-    db = new CyDB(DB_NAME, dexieOptions)
+    db = new CyDB(DB_NAME, await getDexieOptions())
     await db.open()
     logDb.info(`[DeleteDB] ${DB_NAME} is opened and ready to use`)
     return true

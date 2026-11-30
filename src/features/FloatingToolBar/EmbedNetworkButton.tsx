@@ -6,6 +6,9 @@ import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummarySt
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { EmbedNetworkDialog } from '../Embed/EmbedNetworkDialog'
 
+/** Icon rendered on the embed button, shared with the user manual. */
+export const EmbedIcon = CodeIcon
+
 /**
  * Floating-toolbar button that opens the embed code generator dialog for the
  * current NDEx network.

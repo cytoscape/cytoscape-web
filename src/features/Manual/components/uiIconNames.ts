@@ -8,6 +8,7 @@ export const UI_ICON_NAMES = [
   'fit',
   'open-in-cytoscape',
   'share',
+  'embed',
   'search-settings',
   'open-panel',
   'insert-column',

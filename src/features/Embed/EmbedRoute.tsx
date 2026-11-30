@@ -20,13 +20,39 @@ import { EmbedMessage } from './EmbedMessage'
 import { readEmbedParams } from './embedParams'
 import { EmbedViewer } from './EmbedViewer'
 
+const NETWORK_TYPE_ERROR_PATTERNS = [
+  /^failed to fetch\b/i,
+  /^fetch failed\b/i,
+  /^networkerror\b/i,
+  /^load failed\b/i,
+  /\bnetwork request failed\b/i,
+]
+
+const isNetworkError = (error: unknown): boolean => {
+  if (statusOf(error) !== undefined) {
+    return true
+  }
+  if (error instanceof Error) {
+    if (error.name === 'AbortError' || error.name === 'TimeoutError') {
+      return true
+    }
+    if (error instanceof TypeError) {
+      return NETWORK_TYPE_ERROR_PATTERNS.some((re) => re.test(error.message))
+    }
+  }
+  return false
+}
+
 /**
- * Maps a failed network load to a status: a request that failed is
- * "unreachable", anything else (a CX2 the converter or validator rejects) is
+ * Maps a failed network load to a status: a failed HTTP/fetch request is
+ * "unreachable", anything else (including a converter/validator TypeError) is
  * "invalid", with its message.
  */
-const statusForLoadError = (error: unknown, name: string): EmbedStatus =>
-  statusOf(error) !== undefined || error instanceof TypeError
+export const statusForLoadError = (
+  error: unknown,
+  name: string,
+): EmbedStatus =>
+  isNetworkError(error)
     ? { kind: 'unreachable' }
     : {
         kind: 'invalid',

@@ -56,6 +56,7 @@ describe('scoped names', () => {
 
   it('gives the embed its own database and channel', () => {
     expect(dbNameFor('embed')).toBe('cyweb-embed-db')
+    expect(profileDbNameFor('embed')).toBe('cyweb-embed-profile-db')
     expect(uiEventsChannelFor('embed')).toBe('cyweb-embed-ui-events')
   })
 })
