@@ -541,5 +541,30 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       expect(selectedIn(SUB_A)).toEqual([])
       expect(useSubNetworkStore.getState().urlSelection).not.toBeNull()
     })
+
+    it('retries once the subnetwork table arrives after the view is shown', async () => {
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+      const savedTable = useTableStore.getState().tables[SUB_A]
+
+      // Remove the table while the subnetwork is already shown, then request
+      // a URL selection and restore the table on a later render.
+      act(() => {
+        const rest = { ...useTableStore.getState().tables }
+        delete rest[SUB_A]
+        useTableStore.setState({ tables: rest })
+      })
+      requestFromLink(SUB_A, ['a2'])
+      expect(selectedIn(SUB_A)).toEqual([])
+
+      act(() => {
+        useTableStore.setState({
+          tables: { ...useTableStore.getState().tables, [SUB_A]: savedTable },
+        })
+      })
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a2']))
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
+    })
   })
 })

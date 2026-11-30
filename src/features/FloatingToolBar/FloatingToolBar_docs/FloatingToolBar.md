@@ -34,7 +34,7 @@ The main container component that renders all toolbar buttons.
 
 - Automatically disables `ApplyLayoutButton` when `rendererId === 'circlePacking'` (circle packing renderer doesn't support layouts)
 - Reads `ReadOnlyContext`: in read-only mode (embed), renders `FitButton` only and offsets upward (`bottom: 52px`, `right: 12px`) to sit above the embed link-out pill
-- Omits `EmbedNetworkButton` on subnetwork views (`targetNetworkId` containing `_`), since subnetworks are embedded through their root hierarchy
+- Renders `EmbedNetworkButton` only when `showEmbed` is explicitly enabled by the parent (`NetworkTab` opts in; subnetwork panels and manual live demos omit it), targeting `targetNetworkId ?? viewNetworkId`
 - Passes props down to child button components
 - Passes `viewNetworkId` (falling back to `targetNetworkId`) to `FitButton` only. `NetworkTab` sets `viewNetworkId` to its own network so the fit button acts on its view, while the share and open-in-Cytoscape buttons keep their fallback to the active view
 - Renders with absolute positioning at bottom-right of viewport

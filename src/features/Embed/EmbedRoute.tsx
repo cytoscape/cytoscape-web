@@ -3,6 +3,10 @@ import { useParams } from 'react-router-dom'
 
 import { AppConfigContext } from '../../AppConfigContext'
 import {
+  DEEP_LINK_TIMEOUT_MS,
+  withTimeout,
+} from '../../boot/steps/resolveDeepLink'
+import {
   EmbedStatus,
   runEmbedBoot,
   statusOf,
@@ -32,8 +36,19 @@ const isNetworkError = (error: unknown): boolean => {
   if (statusOf(error) !== undefined) {
     return true
   }
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { errorCode?: unknown }).errorCode === 'NETWORK_ERROR'
+  ) {
+    return true
+  }
   if (error instanceof Error) {
-    if (error.name === 'AbortError' || error.name === 'TimeoutError') {
+    if (
+      error.name === 'AbortError' ||
+      error.name === 'TimeoutError' ||
+      error.name === 'NDExNetworkError'
+    ) {
       return true
     }
     if (error instanceof TypeError) {
@@ -89,7 +104,11 @@ const EmbedNetwork = ({ networkId }: { networkId: IdType }): ReactElement => {
         return
       }
       try {
-        await loadNetworkIntoStores(networkId, () => false)
+        await withTimeout(
+          loadNetworkIntoStores(networkId, () => false),
+          DEEP_LINK_TIMEOUT_MS,
+          `NDEx did not respond within ${DEEP_LINK_TIMEOUT_MS / 1000}s`,
+        )
       } catch (error) {
         logUi.error(`[Embed]: failed to load network ${networkId}`, error)
         setStatus(statusForLoadError(error, resolved.summary.name))

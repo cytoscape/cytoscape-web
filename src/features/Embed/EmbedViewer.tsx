@@ -114,7 +114,8 @@ export const EmbedViewer = ({
                 top: 8,
                 right: 8,
                 width: 'min(18rem, 60%)',
-                maxHeight: 'calc(100% - 16px)',
+                // Leave room for the Fit button and bottom-right link-out pill.
+                maxHeight: 'calc(100% - 108px)',
                 overflow: 'auto',
                 zIndex: 2,
                 boxShadow: 2,

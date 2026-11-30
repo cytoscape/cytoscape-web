@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { withTimeout } from '../../boot/steps/resolveDeepLink'
 import { statusForLoadError } from './EmbedRoute'
 
 describe('statusForLoadError', () => {
@@ -37,6 +38,32 @@ describe('statusForLoadError', () => {
     })
     expect(statusForLoadError(abort, 'MyNet')).toEqual({ kind: 'unreachable' })
     expect(statusForLoadError(timeout, 'MyNet')).toEqual({
+      kind: 'unreachable',
+    })
+  })
+
+  it('classifies NDExNetworkError (offline / no response) as unreachable', () => {
+    const ndexOffline = Object.assign(
+      new Error('Network error - no response received'),
+      {
+        name: 'NDExNetworkError',
+        statusCode: undefined,
+        errorCode: 'NETWORK_ERROR',
+      },
+    )
+    expect(statusForLoadError(ndexOffline, 'MyNet')).toEqual({
+      kind: 'unreachable',
+    })
+  })
+
+  it('classifies withTimeout rejections as unreachable', async () => {
+    let caught: unknown
+    try {
+      await withTimeout(new Promise(() => {}), 1, 'NDEx did not respond')
+    } catch (error) {
+      caught = error
+    }
+    expect(statusForLoadError(caught, 'MyNet')).toEqual({
       kind: 'unreachable',
     })
   })

@@ -65,14 +65,24 @@ class CyProfileDB extends Dexie {
 }
 
 let profileDb: CyProfileDB | undefined
-let profileDexieOptions: DexieOptions = { addons: [] }
+let inMemoryOptionsPromise: Promise<DexieOptions> | undefined
+
+const getProfileDexieOptions = async (): Promise<DexieOptions> => {
+  if (!IN_MEMORY) {
+    return { addons: [] }
+  }
+  if (inMemoryOptionsPromise === undefined) {
+    inMemoryOptionsPromise = loadInMemoryBackend()
+  }
+  return inMemoryOptionsPromise
+}
 
 const getProfileDb = async (): Promise<CyProfileDB> => {
   if (profileDb === undefined) {
-    if (IN_MEMORY) {
-      profileDexieOptions = await loadInMemoryBackend()
+    const options = await getProfileDexieOptions()
+    if (profileDb === undefined) {
+      profileDb = new CyProfileDB(PROFILE_DB_NAME, options)
     }
-    profileDb = new CyProfileDB(PROFILE_DB_NAME, profileDexieOptions)
   }
   return profileDb
 }
@@ -142,5 +152,6 @@ export const closeProfileDb = (): void => {
  */
 export const deleteProfileDb = async (): Promise<void> => {
   closeProfileDb()
-  await new Dexie(PROFILE_DB_NAME, { ...profileDexieOptions, addons: [] }).delete()
+  const options = await getProfileDexieOptions()
+  await new Dexie(PROFILE_DB_NAME, { ...options, addons: [] }).delete()
 }

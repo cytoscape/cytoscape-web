@@ -403,6 +403,8 @@ export const SubNetworkPanel = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on a click or when its subnetwork is shown; the rest is fresh at trigger time
   }, [selectedNodes, selectedNodesTarget, shownSubNetworkId])
 
+  const shownTableRecord = tables[shownSubNetworkId]
+
   /**
    * Select what a link (`selectedSubnetworkNodes`) names, once its subnetwork is
    * shown. The fetch can take any time, so the request waits in the store
@@ -416,20 +418,19 @@ export const SubNetworkPanel = ({
     ) {
       return
     }
-    const tableRecord = tables[shownSubNetworkId]
-    if (tableRecord === undefined) {
+    if (shownTableRecord === undefined) {
       return
     }
     const nodeIds = urlSelection.nodeIds.filter((id) =>
-      tableRecord.nodeTable.rows.has(id),
+      shownTableRecord.nodeTable.rows.has(id),
     )
     const edgeIds = urlSelection.edgeIds.filter((id) =>
-      tableRecord.edgeTable.rows.has(id),
+      shownTableRecord.edgeTable.rows.has(id),
     )
     clearUrlSelection()
     exclusiveSelect(shownSubNetworkId, nodeIds, edgeIds)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on the request or when its subnetwork is shown; the tables are read fresh then
-  }, [urlSelection, shownSubNetworkId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on the request, when its subnetwork is shown, or when that table arrives
+  }, [urlSelection, shownSubNetworkId, shownTableRecord])
 
   useEffect(() => {
     // Clear the shown subnetwork when the viewer unmounts so it can't leak into

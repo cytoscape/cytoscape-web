@@ -315,4 +315,34 @@ describe('EmbedNetworkButton', () => {
     fireEvent.click(screen.getByTestId('embed-dialog-close-icon'))
     expect(screen.queryByTestId('embed-network-dialog')).toBeNull()
   })
+
+  it('targets targetNetworkId instead of workspace.currentNetworkId when provided', () => {
+    // currentNetworkId is a local network, while targetNetworkId is an NDEx network
+    seedNetwork({ isNdex: false })
+    act(() => {
+      useNetworkSummaryStore.getState().add('ndex-target-id', {
+        externalId: 'ndex-target-id',
+        name: 'Target NDEx Network',
+        isNdex: true,
+        nodeCount: 5,
+        edgeCount: 4,
+        visibility: 'PUBLIC',
+      } as any)
+    })
+
+    render(
+      <AppConfigContext.Provider value={defaultConfig}>
+        <EmbedNetworkButton targetNetworkId="ndex-target-id" />
+      </AppConfigContext.Provider>,
+    )
+
+    const button = screen.getByTestId(
+      'embed-network-button',
+    ) as HTMLButtonElement
+    expect(button.disabled).toBe(false)
+
+    fireEvent.click(button)
+    const code = screen.getByTestId('embed-iframe-code') as HTMLTextAreaElement
+    expect(code.value).toContain('/embed/ndex-target-id')
+  })
 })

@@ -147,7 +147,10 @@ export const restoreUrlState = (
     search.get(SelectionStates.SelectedNodes) ?? '',
   )[0]
   if (subsystemId !== undefined) {
-    useSubNetworkStore.getState().requestCellViewFocus(subsystemId)
+    useSubNetworkStore.getState().requestCellViewFocus({
+      networkId: currentNetworkId,
+      subsystemId,
+    })
   }
   const subNetworkNodes = splitIds(search.get('selectedSubnetworkNodes') ?? '')
   const subNetworkEdges = splitIds(search.get('selectedSubnetworkEdges') ?? '')

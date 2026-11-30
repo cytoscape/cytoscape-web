@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 
+import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { IdType } from '../../../models/IdType'
 
 export interface RingSelection {
@@ -13,6 +14,12 @@ export interface UrlSubNetworkSelection {
   subNetworkId: IdType
   nodeIds: IdType[]
   edgeIds: IdType[]
+}
+
+/** A subsystem a link asks the Cell View to zoom to, scoped to its hierarchy */
+export interface CellViewFocusRequest {
+  networkId: IdType
+  subsystemId: IdType
 }
 
 interface SubNetworkState {
@@ -40,8 +47,9 @@ interface SubNetworkState {
   // once, then cleared.
   urlSelection: UrlSubNetworkSelection | null
   // A subsystem a link selected, for the Cell View to zoom to once it is shown
-  // and the subsystem is selected. Applied once, then cleared.
-  cellViewFocus: IdType | null
+  // and the subsystem is selected. Scoped to its hierarchy and cleared on
+  // network switch so a pending request cannot zoom another hierarchy.
+  cellViewFocus: CellViewFocusRequest | null
 }
 
 interface SubNetworkAction {
@@ -55,7 +63,7 @@ interface SubNetworkAction {
   setCurrentSubNetworkId: (currentSubNetworkId: IdType) => void
   requestUrlSelection: (selection: UrlSubNetworkSelection) => void
   clearUrlSelection: () => void
-  requestCellViewFocus: (subsystemId: IdType) => void
+  requestCellViewFocus: (focus: CellViewFocusRequest) => void
   clearCellViewFocus: () => void
 }
 
@@ -117,9 +125,9 @@ export const useSubNetworkStore = create(
         state.urlSelection = null
       })
     },
-    requestCellViewFocus: (subsystemId) => {
+    requestCellViewFocus: (focus) => {
       set((state) => {
-        state.cellViewFocus = subsystemId
+        state.cellViewFocus = focus
       })
     },
     clearCellViewFocus: () => {
@@ -129,3 +137,17 @@ export const useSubNetworkStore = create(
     },
   })),
 )
+
+// Drop any pending Cell View focus request when the user switches to a
+// different network so a stale link cannot zoom another hierarchy (#871).
+if (typeof useWorkspaceStore.subscribe === 'function') {
+  useWorkspaceStore.subscribe(
+    (state) => state.workspace.currentNetworkId,
+    (currentNetworkId) => {
+      const focus = useSubNetworkStore.getState().cellViewFocus
+      if (focus !== null && focus.networkId !== currentNetworkId) {
+        useSubNetworkStore.getState().clearCellViewFocus()
+      }
+    },
+  )
+}

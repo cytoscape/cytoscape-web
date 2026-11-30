@@ -4,22 +4,30 @@ import { ReactElement, useState } from 'react'
 
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
+import { IdType } from '../../models/IdType'
 import { EmbedNetworkDialog } from '../Embed/EmbedNetworkDialog'
 
 /** Icon rendered on the embed button, shared with the user manual. */
 export const EmbedIcon = CodeIcon
 
+interface EmbedNetworkButtonProps {
+  targetNetworkId?: IdType
+}
+
 /**
  * Floating-toolbar button that opens the embed code generator dialog for the
- * current NDEx network.
+ * target NDEx network (or the current workspace network if omitted).
  */
-export const EmbedNetworkButton = (): ReactElement => {
+export const EmbedNetworkButton = ({
+  targetNetworkId,
+}: EmbedNetworkButtonProps): ReactElement => {
   const [open, setOpen] = useState(false)
   const currentNetworkId = useWorkspaceStore(
     (state) => state.workspace.currentNetworkId,
   )
+  const networkId = targetNetworkId ?? currentNetworkId
   const networkSummary = useNetworkSummaryStore(
-    (state) => state.summaries[currentNetworkId],
+    (state) => state.summaries[networkId],
   )
 
   const isLocal = networkSummary?.isNdex !== true
@@ -52,7 +60,7 @@ export const EmbedNetworkButton = (): ReactElement => {
         <EmbedNetworkDialog
           open={open}
           onClose={() => setOpen(false)}
-          networkId={currentNetworkId}
+          networkId={networkId}
         />
       )}
     </>

@@ -31,7 +31,11 @@ export const withTimeout = async <T>(
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(message)), ms)
+        timer = setTimeout(() => {
+          const err = new Error(message)
+          err.name = 'TimeoutError'
+          reject(err)
+        }, ms)
       }),
     ])
   } finally {

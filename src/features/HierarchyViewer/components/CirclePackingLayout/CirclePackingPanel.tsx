@@ -37,7 +37,10 @@ import {
   CP_NO_SINGLE_ROOT_MESSAGE,
   CP_UNAVAILABLE_MESSAGE,
 } from '../../model/impl/circlePackingSupport'
-import { useSubNetworkStore } from '../../store/SubNetworkStore'
+import {
+  CellViewFocusRequest,
+  useSubNetworkStore,
+} from '../../store/SubNetworkStore'
 import { getSubNetworkId } from '../../utils/subnetworkQueryUtil'
 // Local imports
 import {
@@ -185,7 +188,7 @@ export const CirclePackingPanel = ({
   const selectedHierarchyNodeNames = useSubNetworkStore(
     (state) => state.selectedHierarchyNodeNames,
   )
-  const cellViewFocus: IdType | null = useSubNetworkStore(
+  const cellViewFocus: CellViewFocusRequest | null = useSubNetworkStore(
     (state) => state.cellViewFocus,
   )
 
@@ -866,9 +869,10 @@ export const CirclePackingPanel = ({
     function onCellViewFocusRequest() {
       if (
         cellViewFocus === null ||
+        cellViewFocus.networkId !== networkId ||
         !visible ||
         circlePackingView?.hierarchy === undefined ||
-        !selectedNodes.includes(cellViewFocus)
+        !selectedNodes.includes(cellViewFocus.subsystemId)
       ) {
         return
       }
@@ -877,7 +881,13 @@ export const CirclePackingPanel = ({
       expandToInitialSelection()
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot on the request; expandToInitialSelection reads the same values fresh
-    [cellViewFocus, visible, circlePackingView?.hierarchy, selectedNodes],
+    [
+      cellViewFocus,
+      networkId,
+      visible,
+      circlePackingView?.hierarchy,
+      selectedNodes,
+    ],
   )
 
   /**

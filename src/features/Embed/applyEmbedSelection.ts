@@ -37,7 +37,7 @@ export const applyEmbedSelection = (
     exclusiveSelect(networkId, [subsystemId], [])
     const { requestCellViewFocus, requestUrlSelection } =
       useSubNetworkStore.getState()
-    requestCellViewFocus(subsystemId)
+    requestCellViewFocus({ networkId, subsystemId })
     if (params.selectedSubnetworkNodes.length > 0) {
       requestUrlSelection({
         subNetworkId: getSubNetworkId(networkId, subsystemId),

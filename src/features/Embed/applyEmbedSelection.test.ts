@@ -58,7 +58,10 @@ describe('applyEmbedSelection', () => {
       true,
     )
     expect(exclusiveSelect).toHaveBeenCalledWith(NET, ['74'], [])
-    expect(useSubNetworkStore.getState().cellViewFocus).toBe('74')
+    expect(useSubNetworkStore.getState().cellViewFocus).toEqual({
+      networkId: NET,
+      subsystemId: '74',
+    })
     expect(useSubNetworkStore.getState().urlSelection).toBeNull()
   })
 

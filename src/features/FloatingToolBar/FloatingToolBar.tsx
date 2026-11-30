@@ -20,6 +20,10 @@ interface FloatingToolBarProps {
 
   // Target Renderer ID to apply the commands
   rendererId: string
+
+  // Opt-in to render the embed code button (main network canvas only;
+  // omitted on subnetwork panels and manual live demos)
+  showEmbed?: boolean
 }
 
 export const FloatingToolBar = ({
@@ -27,11 +31,9 @@ export const FloatingToolBar = ({
   viewNetworkId,
   networkLabel,
   rendererId,
+  showEmbed = false,
 }: FloatingToolBarProps): JSX.Element => {
   const isCirclePackingRenderer = rendererId === 'circlePacking'
-  // Subnetwork views (`<hierarchyId>_<subsystemId>`) cannot be embedded on
-  // their own; the root hierarchy's toolbar already carries the embed button.
-  const isSubnetworkView = targetNetworkId?.includes('_') === true
   // The embed keeps Fit only: a layout edits the network, and the open and
   // share buttons act on the editor's workspace (the embed has its own link).
   const readOnly: boolean = useReadOnly()
@@ -74,7 +76,11 @@ export const FloatingToolBar = ({
         />
       )}
       {!readOnly && <ShareNetworkButton targetNetworkId={targetNetworkId} />}
-      {!readOnly && !isSubnetworkView && <EmbedNetworkButton />}
+      {!readOnly && showEmbed && (
+        <EmbedNetworkButton
+          targetNetworkId={targetNetworkId ?? viewNetworkId}
+        />
+      )}
     </Box>
   )
 }

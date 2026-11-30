@@ -8,6 +8,7 @@ import { useNetworkSummaryStore } from '../../../../data/hooks/stores/NetworkSum
 import { useTableStore } from '../../../../data/hooks/stores/TableStore'
 import { useViewModelStore } from '../../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../../data/hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '../../../../data/hooks/stores/WorkspaceStore'
 import { SearchRun } from '../../../../models/FilterModel/Search'
 import { Network } from '../../../../models/NetworkModel'
 import { createNetworkSummary } from '../../../../models/NetworkSummaryModel/impl/networkSummaryImpl'
@@ -498,8 +499,7 @@ describe('CirclePackingPanel name lookup source (#933)', () => {
   // A link that selects a subsystem (`selectednodes`) zooms the Cell View to it
   // once, whether or not the link also selects a protein (#871).
   describe('zoom to a subsystem a link selects', () => {
-    const focus = (): string | null =>
-      useSubNetworkStore.getState().cellViewFocus
+    const focus = () => useSubNetworkStore.getState().cellViewFocus
 
     beforeEach(() => {
       vi.useFakeTimers()
@@ -512,7 +512,10 @@ describe('CirclePackingPanel name lookup source (#933)', () => {
           [NETWORK_ID]: [{ ...primaryView, selectedNodes: ['root'] }],
         },
       } as any)
-      useSubNetworkStore.getState().requestCellViewFocus('root')
+      useSubNetworkStore.getState().requestCellViewFocus({
+        networkId: NETWORK_ID,
+        subsystemId: 'root',
+      })
     })
 
     afterEach(() => {
@@ -524,7 +527,7 @@ describe('CirclePackingPanel name lookup source (#933)', () => {
     it('zooms once the view model is built', async () => {
       const builds = deferBuilds()
       render(panel(network, true))
-      expect(focus()).toBe('root')
+      expect(focus()).toEqual({ networkId: NETWORK_ID, subsystemId: 'root' })
 
       await act(async () => {
         builds[0].resolve(hierarchyOf('root'))
@@ -539,7 +542,7 @@ describe('CirclePackingPanel name lookup source (#933)', () => {
       await act(async () => {
         builds[0].resolve(hierarchyOf('root'))
       })
-      expect(focus()).toBe('root')
+      expect(focus()).toEqual({ networkId: NETWORK_ID, subsystemId: 'root' })
 
       rerender(panel(network, true))
 
@@ -555,12 +558,59 @@ describe('CirclePackingPanel name lookup source (#933)', () => {
       await act(async () => {
         builds[0].resolve(hierarchyOf('root'))
       })
-      expect(focus()).toBe('root')
+      expect(focus()).toEqual({ networkId: NETWORK_ID, subsystemId: 'root' })
 
       act(() => {
         realExclusiveSelect(NETWORK_ID, ['root'], [])
       })
 
+      expect(focus()).toBeNull()
+    })
+
+    it('ignores a focus request scoped to a different hierarchy and clears it on network switch', async () => {
+      useTableStore.setState({
+        tables: {
+          [NETWORK_ID]: { nodeTable, edgeTable },
+          [OTHER_NETWORK_ID]: { nodeTable, edgeTable },
+        },
+      } as any)
+      useVisualStyleStore.setState({
+        visualStyles: {
+          [NETWORK_ID]: visualStyle,
+          [OTHER_NETWORK_ID]: visualStyle,
+        },
+      } as any)
+      useNetworkSummaryStore.setState({
+        summaries: {
+          [NETWORK_ID]: hcxSummary(),
+          [OTHER_NETWORK_ID]: hcxSummary(),
+        },
+      } as any)
+      useViewModelStore.setState({
+        viewModels: {
+          [OTHER_NETWORK_ID]: [
+            {
+              ...primaryView,
+              id: OTHER_NETWORK_ID,
+              viewId: `${OTHER_NETWORK_ID}-nodeLink-1`,
+              selectedNodes: ['root'],
+            },
+          ],
+        },
+      } as any)
+      const builds = deferBuilds()
+      render(panel(otherNetwork, true))
+      await act(async () => {
+        builds[0].resolve(hierarchyOf('root'))
+      })
+
+      // Request belongs to NETWORK_ID, so OTHER_NETWORK_ID must not consume it
+      expect(focus()).toEqual({ networkId: NETWORK_ID, subsystemId: 'root' })
+
+      // Switching workspace currentNetworkId clears the stale request
+      act(() => {
+        useWorkspaceStore.getState().setCurrentNetworkId(OTHER_NETWORK_ID)
+      })
       expect(focus()).toBeNull()
     })
   })
