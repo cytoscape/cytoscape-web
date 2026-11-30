@@ -14,10 +14,9 @@ import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { useLoadCyNetwork } from '../../data/hooks/useLoadCyNetwork'
 import { useLoadNetworkSummaries } from '../../data/hooks/useLoadNetworkSummaries'
+import { applyInitialLayout } from '../../data/hooks/useRegisterNetwork'
 import { CyNetwork } from '../../models'
 import { IdType } from '../../models/IdType'
-import { LayoutEngine } from '../../models/LayoutModel'
-import { getDefaultLayout } from '../../models/LayoutModel/impl/layoutSelection'
 import { isHCX } from '../HierarchyViewer/utils/hierarchyUtil'
 import { validateAndRecordHcx } from '../HierarchyViewer/utils/validateAndRecordHcx'
 import { createLayoutCompletionHandler } from './layoutCompletion'
@@ -46,12 +45,8 @@ export const useLoadNetworkIntoStores = (): ((
     useWorkspaceStore((state) => state.setNetworkModified)
   const addStack = useUndoStore((state) => state.addStack)
 
-  const layoutEngines: LayoutEngine[] = useLayoutStore(
-    (state) => state.layoutEngines,
-  )
-  const setIsRunning: (isRunning: boolean) => void = useLayoutStore(
-    (state) => state.setIsRunning,
-  )
+  const setIsRunning: (isRunning: boolean, networkId?: IdType) => void =
+    useLayoutStore((state) => state.setIsRunning)
 
   const updateSummary = useNetworkSummaryStore((state) => state.update)
 
@@ -109,55 +104,30 @@ export const useLoadNetworkIntoStores = (): ((
       validateAndRecordHcx(networkId, summary, nodeTable, edgeTable)
     }
 
-    // Apply default layout if network doesn't have one
-    if (!summary.hasLayout) {
-      const totalNetworkElements = network.nodes.length + network.edges.length
-      const defaultLayout = getDefaultLayout(
-        totalNetworkElements,
-        maxNetworkElementsThreshold,
-        isHCX(summary),
-      )
-
-      if (defaultLayout !== undefined) {
-        const layoutEngine: LayoutEngine | undefined = layoutEngines.find(
-          (engine) => engine.name === defaultLayout.engineName,
-        )
-
-        if (layoutEngine !== undefined) {
-          const summaryWithLayout = { ...summary, hasLayout: true }
-
-          setIsRunning(true)
-          const handleLayoutComplete = createLayoutCompletionHandler(
-            networkId,
-            {
-              // Read from the store directly to get the value current at
-              // callback time rather than the stale closure value.
-              isNetworkModified: (id) =>
-                useWorkspaceStore.getState().workspace.networkModified[id] ===
-                true,
-              updateNodePositions,
-              fitViewport: (id) => {
-                const fitFunction = getFunction('cyjs', 'fit', id)
-                if (fitFunction !== undefined) {
-                  fitFunction()
-                }
-              },
-              markLayoutApplied: (id) => updateSummary(id, summaryWithLayout),
-              setLayoutRunning: setIsRunning,
-              setNetworkModified,
-            },
-          )
-
-          layoutEngine.apply(
-            network.nodes,
-            network.edges,
-            handleLayoutComplete,
-            layoutEngine.algorithms[defaultLayout.algorithmName],
-            networkId,
-          )
-        }
-      }
-    }
+    applyInitialLayout(
+      networkId,
+      summary,
+      maxNetworkElementsThreshold,
+      createLayoutCompletionHandler(networkId, {
+        // Read from the store directly to get the value current at
+        // callback time rather than the stale closure value.
+        isNetworkModified: (id) =>
+          useWorkspaceStore.getState().workspace.networkModified[id] === true,
+        updateNodePositions,
+        fitViewport: (id) => {
+          const fitFunction = getFunction('cyjs', 'fit', id)
+          if (fitFunction !== undefined) {
+            fitFunction()
+          }
+        },
+        // Only the layout field: the layout can wait for another one
+        // (#982), and a whole summary copied now would overwrite a
+        // rename made meanwhile.
+        markLayoutApplied: (id) => updateSummary(id, { hasLayout: true }),
+        setLayoutRunning: setIsRunning,
+        setNetworkModified,
+      }),
+    )
     return true
   }
 }

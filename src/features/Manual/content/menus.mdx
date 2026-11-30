@@ -31,7 +31,6 @@ The **Data** menu opens, imports, saves and removes networks:
 | Save Workspace, Save Workspace As...                       | Save the whole workspace to NDEx.                                                                       |
 | Export → Network to Image...                               | Save a PNG, SVG or PDF image of the network view.                                                       |
 | Remove Current Network, Remove All Networks                | Remove networks from the workspace. You are asked to confirm; this cannot be undone.                    |
-| Clear Local Database                                       | Delete everything Cytoscape Web stores in your browser and start over. See [Advanced Topics](advanced). |
 
 The NDEx save items need you to sign in. For details, see
 [Creating and Saving Networks](creating-networks) and
@@ -91,15 +90,24 @@ over an algorithm to read what it does.
 
 The last two items are:
 
-- **Layout Tools** — opens the [Layout Tools](workspace-panels#layout_tools)
-  panel in the lower-left corner of the network view. Its slider stretches or
-  squeezes the current layout, across the width, the height or both. Choose
-  **Layout Tools** again to close the panel.
+- **Layout Tools** — shows or hides the
+  [Layout Tools](workspace-panels#layout_tools) panel in the lower-left corner
+  of the network view. A checkmark next to **Layout Tools** means the panel is
+  showing; choose it again to hide the panel. The panel's slider stretches or
+  squeezes the current layout, across the width, the height or both.
 - **Settings...** — opens the **Layout Option Editor**. Pick an algorithm,
   change its parameters, and click **Apply Layout**. Tick **Set as default**
   to make it the algorithm that Apply Default Layout runs.
 
 Layouts cannot be applied while the **Cell View** of a hierarchy is shown.
+
+One layout runs at a time. While a layout runs, the view shows **Applying
+layout...** and the items that start a layout are inactive, as are **Apply
+Layout** in the Layout Option Editor and the apply default layout button in
+the network view. They become active again when the layout finishes. A network
+that opens without a layout while another layout runs gets its default layout
+once that layout has finished. If a service supplies positions for the network
+while it waits, the network keeps those positions.
 
 <DemoOnly>
 
@@ -167,6 +175,10 @@ The **Apps** menu lists the items of the apps and service apps you have
 installed. **Manage Apps...** opens the dialog where you install, turn on and
 remove them. See [Extending Cytoscape Web](extending).
 
+Some app items show or hide something, as **Layout Tools** does in the Layout
+menu. A checkmark next to such an item means that thing is shown; click the
+item to switch it. Hold the pointer over the item to see what a click will do.
+
 <a id="help" />
 
 ## Help
@@ -178,7 +190,7 @@ The **Help** menu holds:
 | About Cytoscape Web | Shows the version and build information.                                                                                                                                                         |
 | Take a tour         | Starts the guided tour of the interface.                                                                                                                                                         |
 | User Manual         | Opens this manual in a new tab.                                                                                                                                                                  |
-| Developer           | Holds **Developer's Guide**, **Code Repository**, and **Export Database Snapshot** / **Import Database Snapshot...** for saving and restoring your local data (see [Advanced Topics](advanced)). |
+| Developer           | Holds **Developer's Guide**, **Code Repository**, **Export Database Snapshot** / **Import Database Snapshot...** for saving and restoring your local data, and **Clear Local Cache** for deleting it (see [Advanced Topics](advanced)). |
 | License             | Shows the MIT License of Cytoscape Web.                                                                                                                                                          |
 | Citation            | Shows how to cite Cytoscape Web, with buttons that copy the references as text or as BibTeX.                                                                                                     |
 | Report a Bug        | Sends a bug report to the Cytoscape team.                                                                                                                                                        |
@@ -222,8 +234,18 @@ whose text contains "gal".
 
 ## Light and Dark Mode
 
-The button to the left of the sign-in button switches between light and dark
-mode. Its tooltip names the mode it turns on.
+The button to the left of the sign-in button sets the appearance. It shows the
+icon of the current choice, and its tooltip names it, for example
+**Appearance: System**. Click it to open a menu with three choices:
+
+| Choice | What it does |
+| --- | --- |
+| **System** | Follows your operating system's light or dark setting, and switches when that setting changes. This is the default. |
+| **Light** | Always light. |
+| **Dark** | Always dark. |
+
+The browser remembers your choice. Pick **System** to follow the operating
+system again after choosing Light or Dark.
 
 <a id="login" />
 

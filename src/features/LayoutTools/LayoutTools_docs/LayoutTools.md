@@ -40,7 +40,7 @@ network view.
 
 **Behavior:**
 
-- Hidden by default; **Layout → Layout Tools** toggles it through `layoutToolsPanelStore`, and the close button in its title bar hides it
+- Hidden by default; **Layout → Layout Tools** toggles it through `layoutToolsPanelStore`, and the close button in its title bar hides it. The menu row reads the same `open` flag and shows a checkmark while the panel is shown, so it stays right whichever way the panel was closed (#1013)
 - Opens in the lower-left corner of the network view
 - Moves when its title bar is dragged, and cannot be dragged out of the network view; the close button does not start a drag
 - Is placed against `NetworkTab`'s box (`position: relative`), so in a hierarchy it cannot be dragged over the TREE VIEW / CELL VIEW tabs
@@ -104,6 +104,7 @@ The core component that provides scaling functionality for node positions.
 - **Anchor**: The anchor stays fixed while the slider is off x1.0, and follows the layout's center at x1.0. Deleted nodes are dropped from the original positions, so neither the anchor nor the next scale counts them. The original positions are a ref, not state: nothing renders them, and the sync effect must see a rebase at once
 - **Undo Support**: All scaling operations are undoable. The undo entry's previous positions include z, so undo restores z along with x and y
 - **Nothing to Scale**: When the network has no nodes, or its view is not loaded yet, the Width/Height/Both radios, the slider and the reset button are disabled. `applyScaling` also returns before raising the layout store's `isRunning` flag when it has no original positions (they can lag the view by a render), so it never records an empty undo entry or leaves "Applying layout..." on screen (#880)
+- **One Layout at a Time** (#982): the slider is disabled while a layout runs (`LayoutStore.isRunning`), on any network, and `applyScaling` claims the run with `startLayout(networkId)` before moving anything, returning without a move or an undo entry when it is refused. Scaling while a layout runs would be overwritten by the layout's result, and scaling's own raise and lower of the flag would hide the running layout's "Applying layout...". A layout that starts mid-drag disables the slider, and MUI then drops the drag's release listeners, so the drag never commits; an effect on the running flag puts the slider back to its value from before the drag (`preDragValueRef`). It restores only the value: a scaling type picked since the last scale stays, even when another type also explains the positions. If positions change during the drag (an app, another slider), the saved value follows what the slider then shows.
 - **Reset Function**: Restores positions to current state and resets slider to center
 
 **Scaling Calculation:**

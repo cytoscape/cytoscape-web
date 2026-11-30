@@ -12,6 +12,7 @@ import {
   defHierarchicalAlgorithm,
   LayoutEngines,
 } from '../../../models/LayoutModel/impl/layoutSelection'
+import { IdType } from '../../../models/IdType'
 import { LayoutAlgorithm } from '../../../models/LayoutModel/LayoutAlgorithm'
 import { LayoutEngine } from '../../../models/LayoutModel/LayoutEngine'
 import * as LayoutStoreImpl from '../../../models/StoreModel/impl/layoutStoreImpl'
@@ -22,11 +23,13 @@ import { ValueType } from '../../../models/TableModel'
  * Store for layout parameters
  */
 export const useLayoutStore = create(
-  immer<LayoutStore>((set) => ({
+  immer<LayoutStore>((set, get) => ({
     layoutEngines: LayoutEngines,
     preferredLayout: defAlgorithm,
     preferredHierarchicalLayout: defHierarchicalAlgorithm,
     isRunning: false,
+    runningNetworkId: undefined,
+    layoutQueued: false,
 
     setPreferredLayout(engineName: string, algorithmName: string) {
       set((state) => {
@@ -39,10 +42,42 @@ export const useLayoutStore = create(
         return state
       })
     },
-    setIsRunning(isRunning: boolean) {
+    startLayout(
+      networkId: IdType,
+      options?: { readonly fromQueue?: boolean },
+    ): boolean {
+      // Check and set in one synchronous step, so two starts in the same
+      // tick cannot both see the flag down (#982).
+      const newState = LayoutStoreImpl.startLayout(
+        get(),
+        networkId,
+        options?.fromQueue === true,
+      )
+      if (newState === undefined) {
+        return false
+      }
       set((state) => {
-        const newState = LayoutStoreImpl.setIsRunning(state, isRunning)
         state.isRunning = newState.isRunning
+        state.runningNetworkId = newState.runningNetworkId
+        return state
+      })
+      return true
+    },
+    setLayoutQueued(queued: boolean) {
+      set((state) => {
+        state.layoutQueued = queued
+        return state
+      })
+    },
+    setIsRunning(isRunning: boolean, networkId?: IdType) {
+      set((state) => {
+        const newState = LayoutStoreImpl.setIsRunning(
+          state,
+          isRunning,
+          networkId,
+        )
+        state.isRunning = newState.isRunning
+        state.runningNetworkId = newState.runningNetworkId
         return state
       })
     },

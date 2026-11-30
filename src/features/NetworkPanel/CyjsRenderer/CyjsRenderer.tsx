@@ -1,5 +1,6 @@
 import { CircularProgress, Typography } from '@mui/material'
 import Box from '@mui/material/Box'
+import { alpha, Theme } from '@mui/material/styles'
 import Cytoscape, {
   Core,
   EdgeSingular,
@@ -37,6 +38,7 @@ import { DisplayMode } from '../../../models/FilterModel/DisplayMode'
 import { IdType } from '../../../models/IdType'
 import { Network } from '../../../models/NetworkModel'
 import type { ViewPort } from '../../../models/RendererModel/ViewPort'
+import { isLayoutRunningOn } from '../../../models/StoreModel/impl/layoutStoreImpl'
 import type { ResolvedNodeGraphics } from '../../../models/StoreModel/NodeGraphicsStoreModel'
 import { UndoCommandType } from '../../../models/StoreModel/UndoStoreModel'
 import { NetworkView, NodeView } from '../../../models/ViewModel'
@@ -72,15 +74,27 @@ import {
 } from './renderGuard'
 import { syncCySelection } from './syncCySelection'
 import {
+  cancelPendingFit,
   panReferenceSize,
   setPanReferenceSize,
   useCenterAnchoredResize,
 } from './useCenterAnchoredResize'
 import { useNodeGraphicsSync } from './useNodeGraphicsSync'
+import { traceZoomEvents, useViewportTrace } from './viewportTrace'
 import { isGraphVisible } from './viewportRecovery'
 import { panForCanvasSize } from './viewportRestore'
 
 registerCyExtensions()
+
+/**
+ * Translucent paper behind the boxes drawn over the canvas ("Applying
+ * layout...", the edge creation hint), readable on any network background.
+ */
+const canvasOverlayBackground = (theme: Theme): string =>
+  alpha(
+    theme.palette.background.paper,
+    theme.palette.mode === 'dark' ? 0.8 : 0.6,
+  )
 
 interface NetworkRendererProps {
   network?: Network
@@ -93,18 +107,13 @@ interface NetworkRendererProps {
    * the others will be hidden.
    */
   displayMode?: DisplayMode
-
-  hasTab?: boolean
 }
 
 /**
  *
  * @returns
  */
-const CyjsRenderer = ({
-  network,
-  hasTab = false,
-}: NetworkRendererProps): ReactElement => {
+const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const id = network?.id as IdType
 
   // In the embed: no right-click menu (its items edit) and no node drag.
@@ -350,11 +359,11 @@ const CyjsRenderer = ({
   // Undo/redo stack for post-edit actions
   const { postEdit } = useUndoStack()
 
-  // Layout running state from layout store
-  let isRunning: boolean = useLayoutStore((state) => state.isRunning)
-  if (activeNetworkId !== id) {
-    isRunning = false
-  }
+  // "Applying layout..." shows on the view of the network being laid out,
+  // which need not be the active one (#979)
+  const isRunning: boolean = useLayoutStore((state) =>
+    isLayoutRunningOn(state, id, activeNetworkId),
+  )
 
   const networkView: NetworkView | undefined = getViewModel(id)
   const vs: VisualStyle = visualStyles[id]
@@ -376,6 +385,8 @@ const CyjsRenderer = ({
   // Keep the graph centered when a docked panel (or the window) resizes the
   // canvas, as Cytoscape Desktop does — Cytoscape.js alone anchors top-left.
   useCenterAnchoredResize(cy, cyContainer)
+  // Record every zoom change and its cause (debug.viewportTrace()).
+  useViewportTrace(cy, cyContainer)
   const nodeGraphicsRef = useRef<
     Record<IdType, ResolvedNodeGraphics> | undefined
   >(nodeGraphics)
@@ -482,6 +493,8 @@ const CyjsRenderer = ({
 
     // Remove all event listeners and elements from the Cytoscape instance
     cy.removeAllListeners()
+    // A fit still waiting to be redone belongs to the outgoing network.
+    cancelPendingFit(cy)
     cy.startBatch()
     cy.remove('*')
 
@@ -910,6 +923,7 @@ const CyjsRenderer = ({
     // Store the handler in a ref for later use
     viewportChangeHandlerRef.current = viewportChangeHandler
     cy.on('viewport', viewportChangeHandler)
+    traceZoomEvents(cy, id)
 
     // --- Annotation Rendering ---
     paintAnnotations()
@@ -1556,19 +1570,34 @@ const CyjsRenderer = ({
     <>
       {isRunning ? (
         <Box
+          data-testid="layout-running-overlay"
           sx={{
             display: 'flex',
-            position: 'absolute',
             alignItems: 'center',
-            top: hasTab ? '4em' : '1em',
-            left: '1em',
-            zIndex: 2000,
+            justifyContent: 'center',
+            position: 'absolute',
+            inset: 0,
+            p: 2,
+            zIndex: 2,
           }}
         >
-          <CircularProgress size={40} />
-          <Typography variant="h6" sx={{ marginLeft: '1em' }}>
-            Applying layout...
-          </Typography>
+          <Box
+            data-testid="layout-running-message"
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 1,
+              p: 2,
+              backgroundColor: canvasOverlayBackground,
+              backdropFilter: 'blur(2px)',
+              border: (theme) => `1px solid ${theme.palette.divider}`,
+              borderRadius: '8px',
+            }}
+          >
+            <CircularProgress size={40} />
+            <Typography variant="h6">Applying layout...</Typography>
+          </Box>
         </Box>
       ) : null}
       <Box
@@ -1590,16 +1619,20 @@ const CyjsRenderer = ({
       />
       {edgeCreationMode.active && (
         <Box
+          data-testid="edge-creation-hint"
           sx={{
             position: 'absolute',
-            top: '1em',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            backgroundColor: 'rgba(0, 0, 0, 0.7)',
-            color: 'white',
-            padding: '0.5em 1em',
+            top: 2,
+            left: 2,
+            textAlign: 'center',
+            backgroundColor: canvasOverlayBackground,
+            backdropFilter: 'blur(2px)',
+            border: (theme) => `1px solid ${theme.palette.divider}`,
+            borderRadius: '8px',
+            px: 2,
+            py: 1,
             overflow: 'hidden',
-            zIndex: 1000,
+            zIndex: 1,
             pointerEvents: 'none',
           }}
         >

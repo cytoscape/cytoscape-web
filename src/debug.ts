@@ -1,7 +1,8 @@
 import debug from 'debug'
 import hotkeys from 'hotkeys-js'
 
-const DEBUG_OVERRIDE_KEY = 'cyweb-debug-enabled'
+export const DEBUG_OVERRIDE_KEY = 'cyweb-debug-enabled'
+export const DEBUG_NAMESPACES_KEY = 'debug'
 const DEBUG_SHORTCUT = '`,shift+`'
 
 type InitializeDebugOptions = {
@@ -31,6 +32,12 @@ function readDebugOverride(): boolean | undefined {
   return undefined
 }
 
+function readSavedDebugNamespaces(): string | undefined {
+  const value = localStorage.getItem(DEBUG_NAMESPACES_KEY)
+  if (value === null || value.trim() === '') return undefined
+  return value
+}
+
 function setDebugEnabled(enabled: boolean, persist: boolean): void {
   debugEnabled = enabled
   if (persist) {
@@ -38,10 +45,14 @@ function setDebugEnabled(enabled: boolean, persist: boolean): void {
   }
 
   if (enabled) {
-    debug.enable('*')
+    debug.enable(readSavedDebugNamespaces() ?? '*')
     window.debug ??= {}
   } else {
+    const saved = readSavedDebugNamespaces()
     debug.disable()
+    if (saved !== undefined) {
+      localStorage.setItem(DEBUG_NAMESPACES_KEY, saved)
+    }
   }
 
   syncDebugTools()

@@ -16,9 +16,10 @@ keyboard) to toggle debug mode at runtime. The choice is saved in
 `localStorage` under `cyweb-debug-enabled`, so it survives reloads and overrides
 the build default. The shortcut is ignored while typing in form fields.
 
-Enabling debug mode activates all structured logging namespaces and exposes
-registered developer tools under `window.debug`. Disabling it removes those
-tools and stops structured logging.
+Enabling debug mode preserves an existing `localStorage.debug` namespace filter
+(defaulting to `*` when none is set) and exposes registered developer tools
+under `window.debug`. Disabling it removes those tools and stops structured
+logging while keeping any custom `localStorage.debug` filter intact.
 
 ---
 
@@ -126,6 +127,28 @@ window.debug.cy.layout({ name: 'cose' }).run() // Run a layout
 window.debug.cy.zoom(2) // Set zoom level
 window.debug.cy.pan({ x: 100, y: 100 }) // Pan the viewport
 ```
+
+### Viewport Trace (zoom history)
+
+The main network view keeps a flight recorder of its zoom
+(`src/features/NetworkPanel/CyjsRenderer/viewportTrace.ts`). Recording is
+always on; reading it needs debug mode:
+
+```js
+debug.viewportTrace() // timeline, oldest first
+copy(JSON.stringify(debug.viewportTrace(), null, 2)) // to the clipboard
+debug.clearViewportTrace() // start over
+```
+
+Each `zoom` entry gives the cause (`fit`, `wheel`, `pinch`, or `other` with a
+stack), `zoomBefore`/`zoomAfter`, `cySize` (the canvas size Cytoscape.js had
+cached, which `fit()` uses) and `box` (the container's real size), and whether
+the page was visible and focused. `page` entries record visibility changes,
+`freeze`/`resume`, `pageshow`/`pagehide`, focus/blur, window resizes,
+device-pixel-ratio changes, and each `load` with `wasDiscarded` (the browser
+discarded the background tab and reloaded it). The buffer (300 entries) lives
+in `sessionStorage`, so it survives that reload. A single zoom change that
+more than halves the zoom is also logged with `logUi.warn`.
 
 ### Other Exposed Objects
 
