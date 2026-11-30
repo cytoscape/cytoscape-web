@@ -2,6 +2,7 @@ import { Box } from '@mui/material'
 
 import { useReadOnly } from '../../ReadOnlyContext'
 import { ApplyLayoutButton } from './ApplyLayoutButton'
+import { EmbedNetworkButton } from './EmbedNetworkButton'
 import { FitButton } from './FitButton'
 import { OpenInCytoscapeButton } from './OpenInCytoscapeButton'
 import { ShareNetworkButton } from './ShareNetworkButton'
@@ -38,8 +39,10 @@ export const FloatingToolBar = ({
         display: 'flex',
         position: 'absolute',
         alignItems: 'center',
-        bottom: '1em',
-        right: '1em',
+        // In embed mode, align directly above the bottom-right 32px pill
+        // (12px inset + 32px pill + 8px gap = 52px).
+        bottom: readOnly ? '52px' : '1em',
+        right: readOnly ? '12px' : '1em',
         zIndex: 1,
         borderRadius: '0.5em',
         backgroundColor: (theme) => theme.palette.background.paper,
@@ -68,6 +71,7 @@ export const FloatingToolBar = ({
         />
       )}
       {!readOnly && <ShareNetworkButton targetNetworkId={targetNetworkId} />}
+      {!readOnly && <EmbedNetworkButton />}
     </Box>
   )
 }

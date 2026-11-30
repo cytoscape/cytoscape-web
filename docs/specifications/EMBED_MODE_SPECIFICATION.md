@@ -67,8 +67,10 @@ Ids are NDEx node ids, not names.
 
 ### Link-out
 
-One button, "Open in Cytoscape Web ↗", opens a new tab with
-`target="_blank" rel="noopener noreferrer"`.
+A dark pill in the frame's bottom-right corner reading "Open in [logo]
+Cytoscape Web" (logo only at 480 px wide or less) opens a new tab with
+`target="_blank" rel="noopener noreferrer"`. The Fit button in the floating
+toolbar sits directly above the pill (`bottom: 52px`, `right: 12px`) in read-only mode.
 
 - URL: `buildShareUrl` (`src/features/FloatingToolBar/shareUrl.ts:43`), so
   `<base>0/networks/<uuid>`.
@@ -341,32 +343,33 @@ Apache sketch:
 
 ## 7. Files
 
-| File                                                                                 | Change                                                                                                   |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `src/data/db/dbScope.ts`                                                             | `embed` scope, `EMBED_ROUTE_SEGMENT`, `isInMemoryScope`.                                                 |
-| `src/data/db/inMemoryBackend.ts`                                                     | New: `fake-indexeddb` as Dexie options.                                                                  |
-| `src/data/db/index.ts`                                                               | In-memory `CyDB` created in `initializeDb`; `getDexieOptions` for every instance.                        |
-| `src/data/db/startupOpen.ts`                                                         | Version probe uses `getDexieOptions`.                                                                    |
-| `src/data/external-api/ndex/accessKeys.ts`                                           | Path regex matches `/embed/<uuid>`.                                                                      |
-| `src/data/hooks/navigation/urlManager.ts`                                            | `navigateToNetwork` does nothing in embed scope.                                                         |
-| `src/boot/bootstrap.tsx`                                                             | Skips the steps in §4 Boot.                                                                              |
-| `src/boot/startAuthentication.ts`                                                    | `signedOutResolution()`.                                                                                 |
-| `src/boot/AppBootstrap.tsx`                                                          | Skips `FeatureAvailabilityProvider` in embed scope.                                                      |
-| `src/App.tsx`                                                                        | Embed route and error element; gates `OnboardingHost`, `CookieConsentWidget`, prefetch.                  |
-| `src/boot/steps/runEmbedBoot.ts`                                                     | New.                                                                                                     |
-| `src/boot/steps/resolveDeepLink.ts`                                                  | Exports its timeout helper.                                                                              |
-| `src/boot/steps/restoreUrlState.ts`                                                  | Requests the Cell View focus and the subnetwork selection (defects 1, 3).                                |
-| `src/ReadOnlyContext.ts`                                                             | New.                                                                                                     |
-| `src/features/Embed/*`                                                               | New: route, viewer, toolbar, messages, help page, URL parsing, link-out, selection.                      |
-| `src/features/Workspace/useLoadNetworkIntoStores.ts`                                 | New: the loader, moved out of `WorkspaceEditor`.                                                         |
-| `src/features/NetworkPanel/CyjsRenderer/CyjsRenderer.tsx`                            | Reads `ReadOnlyContext`.                                                                                 |
-| `src/features/FloatingToolBar/FloatingToolBar.tsx`                                   | Reads `ReadOnlyContext`.                                                                                 |
-| `src/features/HierarchyViewer/store/SubNetworkStore.tsx`                             | `cellViewFocus`, `urlSelection`.                                                                         |
-| `src/features/HierarchyViewer/components/CirclePackingLayout/CirclePackingPanel.tsx` | Zooms to `cellViewFocus`.                                                                                |
-| `src/features/HierarchyViewer/components/SubNetworkPanel.tsx`                        | Applies `urlSelection`.                                                                                  |
-| `package.json`, `package-lock.json`                                                  | `fake-indexeddb` in `dependencies`.                                                                      |
-| `test/playwright/embed.spec.ts`                                                      | New.                                                                                                     |
-| Docs                                                                                 | `ROUTING_SPECIFICATION.md`, `STARTUP_SPECIFICATION.md`, `boot.md`, `Database.md`, `Embed_docs/Embed.md`. |
+| File                                                                                 | Change                                                                                                                       |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `src/data/db/dbScope.ts`                                                             | `embed` scope, `EMBED_ROUTE_SEGMENT`, `isInMemoryScope`.                                                                     |
+| `src/data/db/inMemoryBackend.ts`                                                     | New: `fake-indexeddb` as Dexie options.                                                                                      |
+| `src/data/db/index.ts`                                                               | In-memory `CyDB` created in `initializeDb`; `getDexieOptions` for every instance.                                            |
+| `src/data/db/startupOpen.ts`                                                         | Version probe uses `getDexieOptions`.                                                                                        |
+| `src/data/external-api/ndex/accessKeys.ts`                                           | Path regex matches `/embed/<uuid>`.                                                                                          |
+| `src/data/hooks/navigation/urlManager.ts`                                            | `navigateToNetwork` does nothing in embed scope.                                                                             |
+| `src/boot/bootstrap.tsx`                                                             | Skips the steps in §4 Boot.                                                                                                  |
+| `src/boot/startAuthentication.ts`                                                    | `signedOutResolution()`.                                                                                                     |
+| `src/boot/AppBootstrap.tsx`                                                          | Skips `FeatureAvailabilityProvider` in embed scope.                                                                          |
+| `src/App.tsx`                                                                        | Embed route and error element; gates `OnboardingHost`, `CookieConsentWidget`, prefetch.                                      |
+| `src/boot/steps/runEmbedBoot.ts`                                                     | New.                                                                                                                         |
+| `src/boot/steps/resolveDeepLink.ts`                                                  | Exports its timeout helper.                                                                                                  |
+| `src/boot/steps/restoreUrlState.ts`                                                  | Requests the Cell View focus and the subnetwork selection (defects 1, 3).                                                    |
+| `src/ReadOnlyContext.ts`                                                             | New.                                                                                                                         |
+| `src/features/Embed/*`                                                               | New: route, viewer, toolbar, messages, help page, embed generator dialog, URL parsing, snippet builder, link-out, selection. |
+| `src/features/FloatingToolBar/EmbedNetworkButton.tsx`                                | New: floating toolbar button that opens `EmbedNetworkDialog` for NDEx networks.                                              |
+| `src/features/Workspace/useLoadNetworkIntoStores.ts`                                 | New: the loader, moved out of `WorkspaceEditor`.                                                                             |
+| `src/features/NetworkPanel/CyjsRenderer/CyjsRenderer.tsx`                            | Reads `ReadOnlyContext`.                                                                                                     |
+| `src/features/FloatingToolBar/FloatingToolBar.tsx`                                   | Reads `ReadOnlyContext`.                                                                                                     |
+| `src/features/HierarchyViewer/store/SubNetworkStore.tsx`                             | `cellViewFocus`, `urlSelection`.                                                                                             |
+| `src/features/HierarchyViewer/components/CirclePackingLayout/CirclePackingPanel.tsx` | Zooms to `cellViewFocus`.                                                                                                    |
+| `src/features/HierarchyViewer/components/SubNetworkPanel.tsx`                        | Applies `urlSelection`.                                                                                                      |
+| `package.json`, `package-lock.json`                                                  | `fake-indexeddb` in `dependencies`.                                                                                          |
+| `test/playwright/embed.spec.ts`                                                      | New.                                                                                                                         |
+| Docs                                                                                 | `ROUTING_SPECIFICATION.md`, `STARTUP_SPECIFICATION.md`, `boot.md`, `Database.md`, `Embed_docs/Embed.md`.                     |
 
 ## 8. Open questions
 

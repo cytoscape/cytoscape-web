@@ -76,6 +76,7 @@ export const EmbedViewer = ({
     <Box
       data-testid="embed-viewer"
       sx={{
+        position: 'relative',
         height: '100vh',
         width: '100%',
         display: 'flex',

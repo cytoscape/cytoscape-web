@@ -131,8 +131,8 @@ export const EmbedHelp = (): ReactElement => {
             <code>/{EMBED_ROUTE_SEGMENT}/</code>. Other parameters are ignored.
           </li>
           <li>
-            <b>Open in Cytoscape Web</b> passes the current selection on as the
-            same parameters.
+            <b>Open in Cytoscape Web</b>, in the bottom-right corner, passes the
+            current selection on as the same parameters.
           </li>
         </ul>
 

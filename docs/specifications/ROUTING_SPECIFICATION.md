@@ -174,6 +174,10 @@ ends on a page with no editor around it (#886).
 - Reads `selectednodes`, `selectededges`, `selectedSubnetworkNodes`,
   `activeNetworkViewTab` and `accesskey`. Ignores every other parameter.
 - `/embed` and `/embed/` with no network show how to build an embed URL.
+- **Open in Cytoscape Web** links to `/0/networks/:networkId` with the current
+  selection and `accesskey`. The link is a dark pill in the frame's
+  bottom-right corner reading "Open in [logo] Cytoscape Web". Frames 480px wide
+  or less show the logo only.
 - Its own error element keeps errors inside the frame instead of navigating
   to `/error`.
 - The web server must serve `index.html` for `/embed` and `/embed/*`, and must

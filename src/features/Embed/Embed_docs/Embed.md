@@ -17,7 +17,9 @@ everything that edits.
 | `EmbedMessage.tsx`                    | Loading, not found, key rejected, too large, unreachable, invalid.                                                            |
 | `EmbedHelp.tsx`                       | `/embed/`: address, parameters, example, iframe snippet, limits.                                                              |
 | `EmbedErrorElement.tsx`               | Route error element. Imported eagerly, so it stays free of stores.                                                            |
+| `EmbedNetworkDialog.tsx`              | Editor dialog opened from `EmbedNetworkButton`: generates a copyable `<iframe>` snippet and embed URL for an NDEx network.    |
 | `embedParams.ts`                      | Parses `selectednodes`, `selectededges`, `selectedSubnetworkNodes`, `activeNetworkViewTab`, `accesskey`.                      |
+| `embedSnippet.ts`                     | Pure builders for embed URLs and `<iframe>` HTML snippets.                                                                    |
 | `applyEmbedSelection.ts`              | Applies the URL selection after the load.                                                                                     |
 | `embedLinkOut.ts`, `useLinkOutUrl.ts` | The editor URL for what the embed shows now.                                                                                  |
 
