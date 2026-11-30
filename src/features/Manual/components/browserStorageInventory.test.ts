@@ -9,7 +9,7 @@ import {
   TAB_NETWORK_KEY,
   TAB_VIEW_STATE_KEY,
 } from '@/data/tabState/storageKeys'
-import { DEBUG_OVERRIDE_KEY } from '@/debug'
+import { DEBUG_NAMESPACES_KEY, DEBUG_OVERRIDE_KEY } from '@/debug'
 import { LLM_API_KEYS_SESSION_KEY } from '@/features/LLMQuery/store/storageKeys'
 import { NETWORK_SEARCH_STORAGE_KEY } from '@/features/NetworkSearch/store/networkSearchProviderSelectionStore'
 import { TRACE_STORAGE_KEY } from '@/features/NetworkPanel/CyjsRenderer/viewportTrace'
@@ -50,7 +50,10 @@ const WRITERS: Record<
   string,
   { storage: 'local' | 'session'; keys: Record<string, string> }
 > = {
-  'debug.ts': { storage: 'local', keys: { DEBUG_OVERRIDE_KEY } },
+  'debug.ts': {
+    storage: 'local',
+    keys: { DEBUG_OVERRIDE_KEY, DEBUG_NAMESPACES_KEY },
+  },
   'data/hooks/useCrashDataConsent.ts': {
     storage: 'local',
     keys: { CONSENT_STORAGE_KEY },

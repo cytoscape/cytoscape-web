@@ -16,9 +16,10 @@ keyboard) to toggle debug mode at runtime. The choice is saved in
 `localStorage` under `cyweb-debug-enabled`, so it survives reloads and overrides
 the build default. The shortcut is ignored while typing in form fields.
 
-Enabling debug mode activates all structured logging namespaces and exposes
-registered developer tools under `window.debug`. Disabling it removes those
-tools and stops structured logging.
+Enabling debug mode preserves an existing `localStorage.debug` namespace filter
+(defaulting to `*` when none is set) and exposes registered developer tools
+under `window.debug`. Disabling it removes those tools and stops structured
+logging while keeping any custom `localStorage.debug` filter intact.
 
 ---
 
