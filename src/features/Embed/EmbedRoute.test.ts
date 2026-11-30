@@ -1,7 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import { createElement } from 'react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { withTimeout } from '../../boot/steps/resolveDeepLink'
-import { statusForLoadError } from './EmbedRoute'
+import { AppConfigContext } from '../../AppConfigContext'
+import {
+  DEEP_LINK_TIMEOUT_MS,
+  withTimeout,
+} from '../../boot/steps/resolveDeepLink'
+import * as runEmbedBootModule from '../../boot/steps/runEmbedBoot'
+import * as useLoadNetworkIntoStoresModule from '../Workspace/useLoadNetworkIntoStores'
+import EmbedRoute, {
+  embedLoadTimeoutMs,
+  statusForLoadError,
+} from './EmbedRoute'
 
 describe('statusForLoadError', () => {
   it('classifies HTTP status errors as unreachable', () => {
@@ -95,5 +107,102 @@ describe('statusForLoadError', () => {
       name: 'MyNet',
       message: 'Unknown error',
     })
+  })
+})
+
+describe('embedLoadTimeoutMs', () => {
+  it('uses DEEP_LINK_TIMEOUT_MS when size is missing or zero', () => {
+    expect(embedLoadTimeoutMs(undefined)).toBe(DEEP_LINK_TIMEOUT_MS)
+    expect(embedLoadTimeoutMs(0)).toBe(DEEP_LINK_TIMEOUT_MS)
+  })
+
+  it('scales above DEEP_LINK_TIMEOUT_MS for multi-MB networks and caps at 120s', () => {
+    const medium = embedLoadTimeoutMs(15 * 1024 * 1024)
+    expect(medium).toBeGreaterThan(DEEP_LINK_TIMEOUT_MS)
+    expect(medium).toBeLessThanOrEqual(120_000)
+    expect(embedLoadTimeoutMs(100 * 1024 * 1024)).toBe(120_000)
+  })
+})
+
+describe('EmbedRoute error handling', () => {
+  const renderEmbed = (networkId = 'net-1') =>
+    render(
+      createElement(
+        AppConfigContext.Provider,
+        {
+          value: {
+            urlBaseName: '/',
+            ndexBaseUrl: 'https://ndexbio.org',
+          } as any,
+        },
+        createElement(
+          MemoryRouter,
+          { initialEntries: [`/embed/${networkId}`] },
+          createElement(
+            Routes,
+            null,
+            createElement(Route, {
+              path: '/embed/:networkId',
+              element: createElement(EmbedRoute),
+            }),
+          ),
+        ),
+      ),
+    )
+
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('leaves loading state and shows an error when runEmbedBoot rejects', async () => {
+    vi.spyOn(runEmbedBootModule, 'runEmbedBoot').mockRejectedValue(
+      new Error('IndexedDB put failed'),
+    )
+    vi.spyOn(
+      useLoadNetworkIntoStoresModule,
+      'useLoadNetworkIntoStores',
+    ).mockReturnValue(vi.fn())
+
+    renderEmbed('net-db-err')
+
+    await waitFor(() => {
+      expect(screen.getByText('IndexedDB put failed')).toBeTruthy()
+    })
+    expect(screen.queryByText('Loading network…')).toBeNull()
+  })
+
+  it('marks isRemoved true when the CX2 load times out so a late result is dropped', async () => {
+    vi.useFakeTimers()
+    let capturedIsRemoved: (() => boolean) | undefined
+    vi.spyOn(runEmbedBootModule, 'runEmbedBoot').mockResolvedValue({
+      kind: 'ready',
+      summary: {
+        name: 'SlowNet',
+        cx2FileSize: 0,
+      } as any,
+    })
+    vi.spyOn(
+      useLoadNetworkIntoStoresModule,
+      'useLoadNetworkIntoStores',
+    ).mockReturnValue(
+      vi.fn((_id, isRemoved) => {
+        capturedIsRemoved = isRemoved
+        return new Promise<boolean>(() => {})
+      }),
+    )
+
+    renderEmbed('net-timeout')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEEP_LINK_TIMEOUT_MS + 10)
+    })
+
+    expect(screen.getByText('Could not reach NDEx')).toBeTruthy()
+    expect(capturedIsRemoved).toBeDefined()
+    expect(capturedIsRemoved!()).toBe(true)
   })
 })

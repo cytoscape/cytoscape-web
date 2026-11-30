@@ -39,10 +39,11 @@ Out of scope:
 
 ### Routes
 
-| Path                   | Shows                                                                                                                        |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `/embed/<uuid>`        | The network.                                                                                                                 |
-| `/embed` and `/embed/` | The help page: address, parameters, an example, the iframe snippet, the limits. Port of `prototype:src/embed/EmbedHelp.tsx`. |
+| Path                     | Shows                                                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `/embed/<uuid>`          | The network.                                                                                                                 |
+| `/embed` and `/embed/`   | The help page: address, parameters, an example, the iframe snippet, the limits. Port of `prototype:src/embed/EmbedHelp.tsx`. |
+| `/embed/<id>/<anything>` | The help page, via the catch-all `/embed/*` route (`src/App.tsx`).                                                           |
 
 The route sits under `config.urlBaseName`, as every other route does.
 
@@ -150,7 +151,7 @@ A visitor cannot change the network, its style, its layout or its tables.
 | Right-click menu: Create Node, Create Edge, app items (`CyjsRenderer.tsx:706-812`)                                                        | Off.                                           |
 | Edge creation by tap (`CyjsRenderer.tsx:614-646`)                                                                                         | Off: the context menu is its only entry point. |
 | Node drag (`CyjsRenderer.tsx:816-840`)                                                                                                    | Off: `cy.autoungrabify(true)`.                 |
-| Floating toolbar: Apply Layout, Open in Cytoscape, Share (`FloatingToolBar.tsx:49-62`)                                                    | Hidden. Fit stays.                             |
+| Floating toolbar: Apply Layout, Open in Cytoscape, Share, Embed (`FloatingToolBar.tsx`)                                                   | Hidden. Fit stays.                             |
 | Layout tools panel (`FloatingLayoutToolsPanel.tsx`)                                                                                       | Not mounted.                                   |
 | Left pane: workspace, style editor, filter tab, LLM query                                                                                 | Not mounted.                                   |
 | Table browser                                                                                                                             | Not mounted.                                   |
@@ -175,13 +176,15 @@ moved `/error` out from under `/`.
 Embed mode is a third database scope, beside `app` and `manual`
 (`src/data/db/dbScope.ts:17`).
 
-| Item                   | `app`              | `manual`                 | `embed`                     |
-| ---------------------- | ------------------ | ------------------------ | --------------------------- |
-| `resolveDbScope` match | default            | `manual` segment         | `embed` segment             |
-| Database name          | `cyweb-db`         | `cyweb-manual-db`        | `cyweb-embed-db`            |
-| IndexedDB backend      | browser            | browser                  | `fake-indexeddb`, in memory |
-| Dexie addons           | `dexie-observable` | `dexie-observable`       | none                        |
-| UI events channel      | `cyweb-ui-events`  | `cyweb-manual-ui-events` | `cyweb-embed-ui-events`     |
+| Item                        | `app`              | `manual`                  | `embed`                                        |
+| --------------------------- | ------------------ | ------------------------- | ---------------------------------------------- |
+| `resolveDbScope` match      | default            | `manual` segment          | `embed` segment                                |
+| Database name               | `cyweb-db`         | `cyweb-manual-db`         | `cyweb-embed-db`                               |
+| Profile database            | `cyweb-profile-db` | `cyweb-manual-profile-db` | `cyweb-embed-profile-db` (in memory, `profileDb.ts`) |
+| IndexedDB backend           | browser            | browser                   | `fake-indexeddb`, in memory                    |
+| Dexie addons                | `dexie-observable` | `dexie-observable`        | none                                           |
+| UI events channel           | `cyweb-ui-events`  | `cyweb-manual-ui-events`  | `cyweb-embed-ui-events`                        |
+| Tab state (`sessionStorage`) | read and write     | read and write            | writes skipped (`tabNetwork.ts`, `tabViewState.ts`) |
 
 The database stays on, in memory. Turning it off is not practical:
 
@@ -310,7 +313,7 @@ Each defect was in the full app when this work started.
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | `selectednodes=<subsystem>` does not zoom the Cell View. It zooms only when `selectedSubnetworkNodes` resolves to names and the Cell View tab is visible at that moment. | Fixed. `SubNetworkStore.cellViewFocus` holds the subsystem; `CirclePackingPanel` zooms once it is selected, built and shown. The embed and `restoreUrlState` both request it. |
 | 2   | `activeNetworkView` restore races the network load. `restoreUrlState` sets it after 1000 ms; `onLoaded` resets it to the hierarchy if the load ends later.               | Open in the full app. The embed sets the view after its own load.                                                                                                             |
-| 3   | `selectedSubnetworkNodes` is dropped if the subsystem loads in more than about 6 s (1000 ms + 10 × 500 ms polling).                                                      | Fixed. `SubNetworkStore.urlSelection` holds the ids until `SubNetworkPanel` shows that subnetwork. The embed and `restoreUrlState` both use it.                               |
+| 3   | `selectedSubnetworkNodes` is dropped if the subsystem loads in more than about 6 s (1000 ms + 10 × 500 ms polling).                                                      | Fixed. `SubNetworkStore.urlSelection` holds the ids for the embed until `SubNetworkPanel` shows that subnetwork; `restoreUrlState` waits on `whenViewModelReady` (#965). |
 | 4   | The interaction-network fetch sends no access key, and the interconnect query has no parameter for one. A private hierarchy's subsystems fail for anonymous visitors.    | Open. Depends on §8, question 1.                                                                                                                                              |
 | 5   | The share button's URL drops `accesskey` (`useCopyShareableNetworkUrl.ts`).                                                                                              | Open in the full app. The embed's link-out carries the key.                                                                                                                   |
 | 6   | `useHierarchyViewerManager` forces `right=open` whenever the HCX popup turns on.                                                                                         | No change: the embed shows the Sub Network Viewer anyway.                                                                                                                     |
@@ -348,7 +351,10 @@ Apache sketch:
 | `src/data/db/dbScope.ts`                                                             | `embed` scope, `EMBED_ROUTE_SEGMENT`, `isInMemoryScope`.                                                                     |
 | `src/data/db/inMemoryBackend.ts`                                                     | New: `fake-indexeddb` as Dexie options.                                                                                      |
 | `src/data/db/index.ts`                                                               | In-memory `CyDB` created in `initializeDb`; `getDexieOptions` for every instance.                                            |
+| `src/data/db/profileDb.ts`                                                           | In-memory `cyweb-embed-profile-db` in embed scope with memoized backend options.                                             |
 | `src/data/db/startupOpen.ts`                                                         | Version probe uses `getDexieOptions`.                                                                                        |
+| `src/data/tabState/tabNetwork.ts`                                                    | Skips `sessionStorage` writes in embed scope.                                                                                |
+| `src/data/tabState/tabViewState.ts`                                                  | Skips `sessionStorage` writes in embed scope.                                                                                |
 | `src/data/external-api/ndex/accessKeys.ts`                                           | Path regex matches `/embed/<uuid>`.                                                                                          |
 | `src/data/hooks/navigation/urlManager.ts`                                            | `navigateToNetwork` does nothing in embed scope.                                                                             |
 | `src/boot/bootstrap.tsx`                                                             | Skips the steps in §4 Boot.                                                                                                  |
@@ -363,13 +369,14 @@ Apache sketch:
 | `src/features/FloatingToolBar/EmbedNetworkButton.tsx`                                | New: floating toolbar button that opens `EmbedNetworkDialog` for NDEx networks.                                              |
 | `src/features/Workspace/useLoadNetworkIntoStores.ts`                                 | New: the loader, moved out of `WorkspaceEditor`.                                                                             |
 | `src/features/NetworkPanel/CyjsRenderer/CyjsRenderer.tsx`                            | Reads `ReadOnlyContext`.                                                                                                     |
-| `src/features/FloatingToolBar/FloatingToolBar.tsx`                                   | Reads `ReadOnlyContext`.                                                                                                     |
+| `src/features/FloatingToolBar/FloatingToolBar.tsx`                                   | Reads `ReadOnlyContext`; explicit `showEmbed` opt-in for `EmbedNetworkButton`.                                               |
+| `src/features/NetworkPanel/NetworkTab.tsx`                                           | Passes `showEmbed` to `FloatingToolBar`.                                                                                     |
 | `src/features/HierarchyViewer/store/SubNetworkStore.tsx`                             | `cellViewFocus`, `urlSelection`.                                                                                             |
 | `src/features/HierarchyViewer/components/CirclePackingLayout/CirclePackingPanel.tsx` | Zooms to `cellViewFocus`.                                                                                                    |
 | `src/features/HierarchyViewer/components/SubNetworkPanel.tsx`                        | Applies `urlSelection`.                                                                                                      |
 | `package.json`, `package-lock.json`                                                  | `fake-indexeddb` in `dependencies`.                                                                                          |
 | `test/playwright/embed.spec.ts`                                                      | New.                                                                                                                         |
-| Docs                                                                                 | `ROUTING_SPECIFICATION.md`, `STARTUP_SPECIFICATION.md`, `boot.md`, `Database.md`, `Embed_docs/Embed.md`.                     |
+| Docs                                                                                 | `ROUTING_SPECIFICATION.md`, `STARTUP_SPECIFICATION.md`, `boot.md`, `Database.md`, `Embed_docs/Embed.md`, `src/features/Manual/content/network-view.mdx`. |
 
 ## 8. Open questions
 
@@ -396,23 +403,35 @@ Unit:
   `/cytoscape/embed/<uuid>` resolve to `embed`; `/embeds` does not.
 - `inMemoryBackend.test.ts`: the database stays out of the global IndexedDB,
   and two backends share nothing.
+- `embedStartupIsolation.test.ts`: profile DB and boot isolation stay in memory
+  in embed scope.
+- `tabNetwork.test.ts`, `tabViewState.test.ts`: `sessionStorage` writes are
+  no-ops in embed scope.
 - `accessKeys.test.ts`: the key is captured on `/embed/<uuid>?accesskey=k`.
 - `runEmbedBoot.test.ts`: each §3 state from mocked summaries and errors; a
   too-large network is never cached.
+- `EmbedRoute.test.ts`, `EmbedErrorElement.test.tsx`: error classification,
+  timeout scaling, unguarded boot rejections, timed-out load cancellation, and
+  error element link-out.
+- `EmbedNetworkDialog.spec.tsx`, `embedSnippet.test.ts`, `NetworkTab.test.tsx`:
+  embed snippet/URL generation, dialog options, and `showEmbed` toolbar wiring.
 - `embedParams.test.ts`, `embedLinkOut.test.ts` (a link-out reads back as the
   same parameters), `applyEmbedSelection.test.ts`.
 - `SubNetworkPanel.spec.tsx`: a link's subnetwork selection waits for its
   subnetwork. `CirclePackingPanel.spec.tsx`: the focus waits for the
-  selection, the build and the view.
+  selection, the build and the view, and clears on network switch.
 
-E2E (`test/playwright/embed.spec.ts`, Chromium, NDEx mocked, plain network):
+E2E (`test/playwright/embed.spec.ts`, Chromium, NDEx mocked):
 
 - An unlisted network opens with its key; the CX2 request carries it.
 - The browser's IndexedDB stays empty; the page contacts only the app and
   NDEx (no `127.0.0.1:1234`, analytics or SSO); no cookie banner.
 - No menus; the floating toolbar has Fit only; right-click opens no menu.
 - The link-out carries the key and opens a new tab.
-- Not found, key rejected, too large (no CX2 request), and the help page.
+- Not found, key rejected, too large (no CX2 request), the help page, and the
+  `/embed/*` catch-all route.
+- Editor **Embed** button, dialog controls, live preview, and button-only
+  dismissal.
 
 Checked by hand against dev1, not in e2e: MuSIC v1
 (`1366ba85-9acc-11ef-9702-005056ae6f73`) with

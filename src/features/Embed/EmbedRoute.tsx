@@ -59,6 +59,25 @@ const isNetworkError = (error: unknown): boolean => {
 }
 
 /**
+ * Upper bound on the full CX2 fetch + validation + store load in embed mode.
+ * Small networks keep the 30 s deep-link bound; larger in-limit networks
+ * (up to ~30 MB) scale linearly at +3 s/MB up to 120 s so a slow but healthy
+ * download does not trip "Could not reach NDEx".
+ */
+const MAX_EMBED_LOAD_TIMEOUT_MS = 120_000
+const MS_PER_MB = 3_000
+const BYTES_PER_MB = 1024 * 1024
+
+export const embedLoadTimeoutMs = (cx2FileSize?: number): number => {
+  if (cx2FileSize === undefined || cx2FileSize <= 0) {
+    return DEEP_LINK_TIMEOUT_MS
+  }
+  const scaled =
+    DEEP_LINK_TIMEOUT_MS + Math.ceil((cx2FileSize / BYTES_PER_MB) * MS_PER_MB)
+  return Math.min(MAX_EMBED_LOAD_TIMEOUT_MS, scaled)
+}
+
+/**
  * Maps a failed network load to a status: a failed HTTP/fetch request is
  * "unreachable", anything else (including a converter/validator TypeError) is
  * "invalid", with its message.
@@ -94,29 +113,37 @@ const EmbedNetwork = ({ networkId }: { networkId: IdType }): ReactElement => {
     startedRef.current = true
 
     const start = async (): Promise<void> => {
-      const resolved = await runEmbedBoot({
-        networkId,
-        accessKey: params.accessKey,
-        limits: config,
-      })
-      if (resolved.kind !== 'ready') {
-        setStatus(resolved)
-        return
-      }
+      let networkName = ''
+      let timedOut = false
       try {
+        const resolved = await runEmbedBoot({
+          networkId,
+          accessKey: params.accessKey,
+          limits: config,
+        })
+        if (resolved.kind !== 'ready') {
+          setStatus(resolved)
+          return
+        }
+        networkName = resolved.summary.name
+        const loadTimeoutMs = embedLoadTimeoutMs(resolved.summary.cx2FileSize)
         await withTimeout(
-          loadNetworkIntoStores(networkId, () => false),
-          DEEP_LINK_TIMEOUT_MS,
-          `NDEx did not respond within ${DEEP_LINK_TIMEOUT_MS / 1000}s`,
-        )
+          loadNetworkIntoStores(networkId, () => timedOut),
+          loadTimeoutMs,
+          `NDEx did not respond within ${Math.round(loadTimeoutMs / 1000)}s`,
+        ).catch((error) => {
+          if (error instanceof Error && error.name === 'TimeoutError') {
+            timedOut = true
+          }
+          throw error
+        })
+        useUiStateStore.getState().setActiveNetworkView(networkId)
+        applyEmbedSelection(networkId, params, isHCX(resolved.summary))
+        setStatus(resolved)
       } catch (error) {
         logUi.error(`[Embed]: failed to load network ${networkId}`, error)
-        setStatus(statusForLoadError(error, resolved.summary.name))
-        return
+        setStatus(statusForLoadError(error, networkName))
       }
-      useUiStateStore.getState().setActiveNetworkView(networkId)
-      applyEmbedSelection(networkId, params, isHCX(resolved.summary))
-      setStatus(resolved)
     }
     void start()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ref-guarded run-once boot; the route remounts for another network

@@ -55,11 +55,16 @@ applies them:
 - `urlSelection`: the Sub Network Viewer selects `selectedSubnetworkNodes`
   once it shows that subsystem's network.
 
-The editor's `restoreUrlState` uses the same two requests.
+The editor's `restoreUrlState` requests `cellViewFocus`; its subnetwork
+selection waits on `whenViewModelReady` (#965).
 
 ## Testing
 
-- Unit: `embedParams.test.ts`, `embedLinkOut.test.ts`,
-  `applyEmbedSelection.test.ts`, `runEmbedBoot.test.ts`, `dbScope.test.ts`,
-  `inMemoryBackend.test.ts`.
-- E2E: `test/playwright/embed.spec.ts` (mocked NDEx, plain network).
+- Unit: `embedParams.test.ts`, `embedLinkOut.test.ts`, `embedSnippet.test.ts`,
+  `applyEmbedSelection.test.ts`, `EmbedRoute.test.ts`,
+  `EmbedErrorElement.test.tsx`, `EmbedNetworkDialog.spec.tsx`,
+  `runEmbedBoot.test.ts`, `embedStartupIsolation.test.ts`, `dbScope.test.ts`,
+  `inMemoryBackend.test.ts`, `tabNetwork.test.ts`, `tabViewState.test.ts`.
+- E2E: `test/playwright/embed.spec.ts` (mocked NDEx: plain network, error
+  states, `/embed/*` catch-all help route, and the editor Embed dialog and
+  preview).
