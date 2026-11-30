@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { AppConfigContext, defaultAppConfig } from '../../AppConfigContext'
 import { useAppStore } from '../../data/hooks/stores/AppStore'
 import type { AppManagerCommands } from '../../data/hooks/stores/useAppManager'
 import { AppCatalogEntry } from '../../models/AppModel/AppCatalogEntry'
@@ -516,5 +517,218 @@ describe('AppListPanel — load failure reasons', () => {
 
     expect(screen.queryByTestId('app-failure-chrisapp')).toBeNull()
     expect(screen.getByTestId('app-toggle-chrisapp')).toBeTruthy()
+  })
+})
+
+describe('AppListPanel — origin-blocked rows', () => {
+  const blockedEntry = (id: string): AppCatalogEntry => ({
+    id,
+    url: `https://evil.example.com/${id}/1.0.0/remoteEntry.js`,
+    author: 'Test',
+    name: `${id} app`,
+    version: '1.0.0',
+  })
+
+  beforeEach(() => {
+    useAppStore.setState({
+      apps: {},
+      catalog: {},
+      catalogSources: {},
+      manifestIds: [],
+      loadStates: {},
+      loadErrors: {},
+      loadedEntries: {},
+      manifestSource: undefined,
+    })
+  })
+
+  it('derives origin-blocked and keeps the off switch and Uninstall for an inactive snapshot app', () => {
+    const appEntry = blockedEntry('remote')
+    useAppStore.getState().setCatalog([appEntry], { remote: 'snapshot' }, [])
+    useAppStore.setState({
+      apps: {
+        remote: {
+          id: 'remote',
+          name: 'remote app',
+          status: AppStatus.Inactive,
+        } as any,
+      },
+      loadStates: {},
+      loadErrors: {},
+    })
+
+    render(
+      <AppConfigContext.Provider value={defaultAppConfig}>
+        <AppManagerCommandsProvider value={commands()}>
+          <AppListPanel />
+        </AppManagerCommandsProvider>
+      </AppConfigContext.Provider>,
+    )
+
+    const toggle = screen
+      .getByTestId('app-toggle-remote')
+      .querySelector('input') as HTMLInputElement
+    expect(toggle.checked).toBe(false)
+    expect(screen.getByTestId('app-kebab-remote')).toBeTruthy()
+    expect(screen.getByTestId('app-failure-remote').textContent).toBe(
+      `Blocked: ${appEntry.url} is not an allowed app origin.`,
+    )
+  })
+
+  it('does not exempt a snapshot install that shadows a default manifest id', () => {
+    const appEntry = blockedEntry('shadowed')
+    useAppStore
+      .getState()
+      .setCatalog([appEntry], { shadowed: 'snapshot' }, ['shadowed'])
+    useAppStore.setState({
+      apps: {
+        shadowed: {
+          id: 'shadowed',
+          name: 'shadowed app',
+          status: AppStatus.Inactive,
+        } as any,
+      },
+      loadStates: {},
+      loadErrors: {},
+      manifestSource: undefined,
+    })
+
+    render(
+      <AppConfigContext.Provider value={defaultAppConfig}>
+        <AppManagerCommandsProvider value={commands()}>
+          <AppListPanel />
+        </AppManagerCommandsProvider>
+      </AppConfigContext.Provider>,
+    )
+
+    expect(screen.getByTestId('app-toggle-shadowed')).toBeTruthy()
+    expect(screen.getByTestId('app-failure-shadowed').textContent).toContain(
+      'not an allowed app origin',
+    )
+  })
+
+  it('exempts a default manifest entry from a non-allow-listed origin', () => {
+    const appEntry = blockedEntry('core')
+    useAppStore
+      .getState()
+      .setCatalog([appEntry], { core: 'manifest' }, ['core'])
+    useAppStore.setState({
+      apps: {
+        core: {
+          id: 'core',
+          name: 'core app',
+          status: AppStatus.Inactive,
+        } as any,
+      },
+      loadStates: {},
+      loadErrors: {},
+      manifestSource: undefined,
+    })
+
+    render(
+      <AppConfigContext.Provider value={defaultAppConfig}>
+        <AppManagerCommandsProvider value={commands()}>
+          <AppListPanel />
+        </AppManagerCommandsProvider>
+      </AppConfigContext.Provider>,
+    )
+
+    expect(screen.getByTestId('app-toggle-core')).toBeTruthy()
+    expect(screen.queryByTestId('app-failure-core')).toBeNull()
+  })
+
+  it('blocks a custom manifest entry from a disallowed origin', () => {
+    const appEntry = blockedEntry('custom')
+    useAppStore
+      .getState()
+      .setCatalog([appEntry], { custom: 'manifest' }, ['custom'])
+    useAppStore.setState({
+      apps: {},
+      loadStates: {},
+      loadErrors: {},
+      manifestSource: {
+        type: 'url',
+        url: 'https://evil.example.com/apps.json',
+      },
+    })
+
+    render(
+      <AppConfigContext.Provider value={defaultAppConfig}>
+        <AppManagerCommandsProvider value={commands()}>
+          <AppListPanel />
+        </AppManagerCommandsProvider>
+      </AppConfigContext.Provider>,
+    )
+
+    expect(screen.getByTestId('app-toggle-custom')).toBeTruthy()
+    expect(screen.getByTestId('app-failure-custom').textContent).toContain(
+      'not an allowed app origin',
+    )
+  })
+
+  it('blocks a leftover manifest-tagged entry that is no longer in the default manifest', () => {
+    const appEntry = blockedEntry('leftover')
+    useAppStore.getState().setCatalog([appEntry], { leftover: 'manifest' }, [])
+    useAppStore.setState({
+      apps: {
+        leftover: {
+          id: 'leftover',
+          name: 'leftover app',
+          status: AppStatus.Inactive,
+        } as any,
+      },
+      loadStates: {},
+      loadErrors: {},
+      manifestSource: undefined,
+    })
+
+    render(
+      <AppConfigContext.Provider value={defaultAppConfig}>
+        <AppManagerCommandsProvider value={commands()}>
+          <AppListPanel />
+        </AppManagerCommandsProvider>
+      </AppConfigContext.Provider>,
+    )
+
+    expect(screen.getByTestId('app-toggle-leftover')).toBeTruthy()
+    expect(screen.getByTestId('app-failure-leftover').textContent).toContain(
+      'not an allowed app origin',
+    )
+  })
+
+  it('keeps the disable switch on an active or failed-active origin-blocked app', () => {
+    const appEntry = blockedEntry('activeBlocked')
+    useAppStore
+      .getState()
+      .setCatalog([appEntry], { activeBlocked: 'snapshot' }, [])
+    useAppStore.setState({
+      apps: {
+        activeBlocked: {
+          id: 'activeBlocked',
+          name: 'activeBlocked app',
+          status: AppStatus.Error,
+        } as any,
+      },
+      loadStates: { activeBlocked: 'failed' },
+      loadErrors: {
+        activeBlocked: { code: 'origin-blocked', url: appEntry.url },
+      },
+    })
+    const cmds = commands()
+
+    render(
+      <AppConfigContext.Provider value={defaultAppConfig}>
+        <AppManagerCommandsProvider value={cmds}>
+          <AppListPanel />
+        </AppManagerCommandsProvider>
+      </AppConfigContext.Provider>,
+    )
+
+    const input = screen
+      .getByTestId('app-toggle-activeBlocked')
+      .querySelector('input') as HTMLInputElement
+    expect(input.checked).toBe(true)
+    fireEvent.click(input)
+    expect(cmds.deactivateApp).toHaveBeenCalledWith('activeBlocked')
   })
 })

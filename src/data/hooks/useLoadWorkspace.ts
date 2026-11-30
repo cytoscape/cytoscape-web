@@ -6,6 +6,7 @@ import {
 import { parseManifest } from '../../features/AppManager/manifest/parseManifest'
 import { AppStatus } from '../../models/AppModel/AppStatus'
 import { CyApp } from '../../models/AppModel/CyApp'
+import type { WorkspaceRestoreAppNoticeItem } from '../../models/AppModel/impl/appLoadFailureMessage'
 import { InstalledApp } from '../../models/AppModel/InstalledApp'
 import { ServiceApp } from '../../models/AppModel/ServiceApp'
 import { Workspace } from '../../models/WorkspaceModel'
@@ -15,9 +16,11 @@ import {
   deleteServiceAppFromDb,
   getAllAppsFromDb,
   getAllServiceAppsFromDb,
+  putAppSettingToDb,
   putAppToDb,
   putServiceAppToDb,
   putWorkspaceToDb,
+  WORKSPACE_RESTORE_APP_NOTICE_KEY,
 } from '../db'
 import { announceDatabaseReset } from '../db/lifecycle'
 import { serviceFetcher } from './stores/AppStore'
@@ -123,6 +126,7 @@ export const useLoadWorkspace = (
       // skipped. New snapshots carry this, so the legacy Step 3 path below is
       // taken only for older workspaces.
       const remoteInstalledApps = selectedWorkspace.options?.installedApps
+      const restoreNoticeItems: WorkspaceRestoreAppNoticeItem[] = []
       if (remoteInstalledApps !== undefined) {
         const restored: InstalledApp[] = []
         for (const app of remoteInstalledApps) {
@@ -132,6 +136,17 @@ export const useLoadWorkspace = (
               '[loadWorkspace] Skipping invalid installed app entry',
               app?.entry,
             )
+            const rawEntry =
+              app?.entry !== null && typeof app?.entry === 'object'
+                ? (app.entry as unknown as Record<string, unknown>)
+                : undefined
+            const invalidName =
+              typeof rawEntry?.name === 'string' && rawEntry.name.trim() !== ''
+                ? rawEntry.name.trim()
+                : typeof rawEntry?.id === 'string' && rawEntry.id.trim() !== ''
+                  ? rawEntry.id.trim()
+                  : 'invalid app'
+            restoreNoticeItems.push({ name: invalidName, reason: 'invalid' })
             continue
           }
           const entry = validated[0]
@@ -147,10 +162,20 @@ export const useLoadWorkspace = (
             logApp.warn(
               `[loadWorkspace] "${entry.id}" origin is not allow-listed; imported inactive`,
             )
+            if (app.status === AppStatus.Active) {
+              restoreNoticeItems.push({
+                name: entry.name ?? entry.id,
+                reason: 'origin-blocked',
+              })
+            }
           } else if (!compatible && app.status === AppStatus.Active) {
             logApp.warn(
               `[loadWorkspace] "${entry.id}" is incompatible with this host; imported inactive`,
             )
+            restoreNoticeItems.push({
+              name: entry.name ?? entry.id,
+              reason: 'incompatible-host',
+            })
           }
           restored.push({
             entry,
@@ -164,6 +189,13 @@ export const useLoadWorkspace = (
 
       logDb.info('[loadWorkspace] Writing workspace to database', workspace)
       await putWorkspaceToDb(workspace)
+
+      if (restoreNoticeItems.length > 0) {
+        await putAppSettingToDb(
+          WORKSPACE_RESTORE_APP_NOTICE_KEY,
+          restoreNoticeItems,
+        )
+      }
 
       // Step 3: Legacy app-status path — only for older workspaces with no
       // options.installedApps. New snapshots already wrote workspace.installedApps

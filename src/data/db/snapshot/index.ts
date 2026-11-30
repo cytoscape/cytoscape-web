@@ -17,6 +17,7 @@ import {
   getDb,
   ObjectStoreNames,
   type ObjectStoreNames as ObjectStoreNamesType,
+  WORKSPACE_RESTORE_APP_NOTICE_KEY,
 } from '../index'
 import {
   MAX_SNAPSHOT_SIZE_BYTES,
@@ -48,6 +49,10 @@ export interface DatabaseExportMetadata {
 }
 
 const TYPE_TAG = '__cywebType'
+
+const TRANSIENT_APP_SETTING_KEYS = new Set<string>([
+  WORKSPACE_RESTORE_APP_NOTICE_KEY,
+])
 
 // JSON.stringify replacer: tag Maps, Sets and Dates so they survive the
 // round-trip (REVIEW.md R2-6 — raw stringify turned undo-stack Maps into {}
@@ -220,7 +225,13 @@ export const buildDatabaseSnapshot = async (): Promise<DatabaseSnapshot> => {
         continue
       }
       try {
-        data[table.name] = await table.toArray()
+        const records = await table.toArray()
+        data[table.name] =
+          table.name === ObjectStoreNames.AppSettings
+            ? records.filter(
+                (record) => !TRANSIENT_APP_SETTING_KEYS.has(record?.key),
+              )
+            : records
         logDb.info(
           `[exportDatabaseSnapshot] Exported ${data[table.name].length} records from ${table.name}`,
         )
@@ -473,6 +484,12 @@ export const importDatabaseSnapshot = async (
               errors.push(
                 `Store ${storeName}: Record missing required key "${primaryKey}"`,
               )
+              continue
+            }
+            if (
+              storeName === ObjectStoreNames.AppSettings &&
+              TRANSIENT_APP_SETTING_KEYS.has(sanitizedRecord[primaryKey])
+            ) {
               continue
             }
             sanitizedRecords.push(sanitizedRecord)

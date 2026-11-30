@@ -5,6 +5,7 @@ import { AppLoadFailure } from '../AppLoadFailure'
 import {
   appLoadFailureMessage,
   appLoadFailureToast,
+  workspaceRestoreAppNoticeMessage,
 } from './appLoadFailureMessage'
 
 describe('appLoadFailureMessage', () => {
@@ -94,6 +95,68 @@ describe('appLoadFailureMessage', () => {
       }),
     ).toBe(
       'Could not load "chrisapp app". The app loaded but failed to start: boom',
+    )
+  })
+})
+
+describe('workspaceRestoreAppNoticeMessage', () => {
+  it('returns an empty string when there are no items', () => {
+    expect(workspaceRestoreAppNoticeMessage([])).toBe('')
+  })
+
+  it('formats a single origin-blocked app', () => {
+    expect(
+      workspaceRestoreAppNoticeMessage([
+        { name: 'Foo', reason: 'origin-blocked' },
+      ]),
+    ).toBe(
+      "1 app from this workspace was turned off: Foo isn't from an allowed source.",
+    )
+  })
+
+  it('formats a single incompatible-host app', () => {
+    expect(
+      workspaceRestoreAppNoticeMessage([
+        { name: 'Bar', reason: 'incompatible-host' },
+      ]),
+    ).toBe(
+      '1 app from this workspace was turned off: Bar needs a newer Cytoscape Web.',
+    )
+  })
+
+  it('formats multiple turned-off apps with mixed reasons', () => {
+    expect(
+      workspaceRestoreAppNoticeMessage([
+        { name: 'Foo', reason: 'origin-blocked' },
+        { name: 'Bar', reason: 'incompatible-host' },
+      ]),
+    ).toBe(
+      "2 apps from this workspace were turned off: Foo isn't from an allowed source; Bar needs a newer Cytoscape Web.",
+    )
+  })
+
+  it('formats standalone invalid entries', () => {
+    expect(
+      workspaceRestoreAppNoticeMessage([{ name: 'Bad', reason: 'invalid' }]),
+    ).toBe('1 invalid app entry from this workspace was skipped: Bad.')
+    expect(
+      workspaceRestoreAppNoticeMessage([
+        { name: 'Bad1', reason: 'invalid' },
+        { name: 'Bad2', reason: 'invalid' },
+      ]),
+    ).toBe(
+      '2 invalid app entries from this workspace were skipped: Bad1; Bad2.',
+    )
+  })
+
+  it('combines turned-off apps and skipped invalid entries cleanly', () => {
+    expect(
+      workspaceRestoreAppNoticeMessage([
+        { name: 'Foo', reason: 'origin-blocked' },
+        { name: 'Bad', reason: 'invalid' },
+      ]),
+    ).toBe(
+      "1 app from this workspace was turned off: Foo isn't from an allowed source. 1 invalid app entry was skipped: Bad.",
     )
   })
 })

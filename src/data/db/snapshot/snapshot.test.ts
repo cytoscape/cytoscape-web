@@ -11,10 +11,13 @@ import {
   getNetworkFromDb,
   getNetworkSummaryFromDb,
   getUndoRedoStackFromDb,
+  getAppSettingFromDb,
   getWorkspaceFromDb,
   initializeDb,
   ObjectStoreNames,
+  putAppSettingToDb,
   putNetworkSummaryToDb,
+  WORKSPACE_RESTORE_APP_NOTICE_KEY,
   putNetworkToDb,
   putTablesToDb,
   putUndoRedoStackToDb,
@@ -581,6 +584,65 @@ describe('Database Snapshot Import/Export', () => {
 
       expect(await getNetworkFromDb('kept-network')).toBeDefined()
       expect(await getNetworkFromDb('stale-network')).toBeUndefined()
+    })
+
+    it('excludes transient workspaceRestoreAppNotice from export and import', async () => {
+      await putAppSettingToDb('manifestSource', {
+        type: 'url',
+        url: 'https://example.org/apps.json',
+      })
+      await putAppSettingToDb(WORKSPACE_RESTORE_APP_NOTICE_KEY, [
+        { name: 'Foo', reason: 'origin-blocked' },
+      ])
+
+      const snapshotJson = await exportDatabaseSnapshot()
+      const snapshot = JSON.parse(snapshotJson)
+      const exportedSettings = snapshot.data[ObjectStoreNames.AppSettings] ?? []
+      expect(
+        exportedSettings.some(
+          (row: { key: string }) =>
+            row.key === WORKSPACE_RESTORE_APP_NOTICE_KEY,
+        ),
+      ).toBe(false)
+      expect(
+        exportedSettings.some(
+          (row: { key: string }) => row.key === 'manifestSource',
+        ),
+      ).toBe(true)
+
+      // Also ensure an externally crafted snapshot containing the transient key
+      // does not import it into IndexedDB.
+      await deleteDb()
+      await initializeDb()
+      const craftedSnapshot = JSON.stringify({
+        metadata: {
+          version: 14,
+          exportDate: new Date().toISOString(),
+          exportVersion: 'test',
+        },
+        data: {
+          [ObjectStoreNames.AppSettings]: [
+            {
+              key: 'manifestSource',
+              value: { type: 'url', url: 'https://example.org/apps.json' },
+            },
+            {
+              key: WORKSPACE_RESTORE_APP_NOTICE_KEY,
+              value: [{ name: 'Foo', reason: 'origin-blocked' }],
+            },
+          ],
+        },
+      })
+
+      const result = await importDatabaseSnapshot(craftedSnapshot)
+      expect(result.success).toBe(true)
+      expect(await getAppSettingFromDb('manifestSource')).toEqual({
+        type: 'url',
+        url: 'https://example.org/apps.json',
+      })
+      expect(
+        await getAppSettingFromDb(WORKSPACE_RESTORE_APP_NOTICE_KEY),
+      ).toBeUndefined()
     })
   })
 

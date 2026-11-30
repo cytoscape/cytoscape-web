@@ -5,6 +5,11 @@ export type { AppLoadState } from './AppLoadState'
 export {
   appLoadFailureMessage,
   appLoadFailureToast,
+  workspaceRestoreAppNoticeMessage,
+} from './impl/appLoadFailureMessage'
+export type {
+  WorkspaceRestoreAppNoticeItem,
+  WorkspaceRestoreAppNoticeReason,
 } from './impl/appLoadFailureMessage'
 export { AppType } from './AppType'
 export type { CyApp } from './CyApp'

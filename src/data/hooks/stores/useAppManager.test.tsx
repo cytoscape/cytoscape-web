@@ -21,7 +21,12 @@ import { loadRemoteApp } from '../../../features/AppManager/loader/loadRemoteApp
 import { AppCatalogEntry } from '../../../models/AppModel/AppCatalogEntry'
 import { AppStatus } from '../../../models/AppModel/AppStatus'
 import { InstalledApp } from '../../../models/AppModel/InstalledApp'
-import { getAppSettingFromDb } from '../../db'
+import { MessageSeverity } from '../../../models/MessageModel'
+import {
+  deleteAppSettingFromDb,
+  getAppSettingFromDb,
+  WORKSPACE_RESTORE_APP_NOTICE_KEY,
+} from '../../db'
 import { mountApp, unmountApp } from './appLifecycle'
 import { useAppStore } from './AppStore'
 import { useMessageStore } from './MessageStore'
@@ -36,6 +41,7 @@ vi.mock('../../../app-api/core', () => ({ CyWebApi: {} }))
 vi.mock('../../db', async (importOriginal) => ({
   ...((await importOriginal()) as typeof import('../../db')),
   getAppSettingFromDb: vi.fn().mockResolvedValue(undefined),
+  deleteAppSettingFromDb: vi.fn().mockResolvedValue(undefined),
   getAllServiceAppsFromDb: vi.fn().mockResolvedValue([]),
   getAppFromDb: vi.fn().mockResolvedValue(undefined),
   deleteAppFromDb: vi.fn().mockResolvedValue(undefined),
@@ -92,6 +98,7 @@ const mockLoadRemoteApp = loadRemoteApp as Mock
 const mockMountApp = mountApp as Mock
 const mockUnmountApp = unmountApp as Mock
 const mockGetAppSettingFromDb = getAppSettingFromDb as Mock
+const mockDeleteAppSettingFromDb = deleteAppSettingFromDb as Mock
 
 const entry = (id: string, version = '1.0.0'): AppCatalogEntry => ({
   id,
@@ -1412,5 +1419,91 @@ describe('useAppManager — install link versions', () => {
       expect.anything(),
       expect.any(Set),
     )
+  })
+})
+
+describe('useAppManager — workspace restore app notice', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockIsAllowedOrigin.mockReturnValue(true)
+    mockIsCatalogEntryAllowed.mockReturnValue(true)
+    mockIsHostCompatible.mockReturnValue(true)
+    mockObtainCatalogEntries.mockResolvedValue([])
+    mockGetAppSettingFromDb.mockResolvedValue(undefined)
+    appRegistry.clear()
+    useWorkspaceStore.getState().set({
+      id: 'ws-test',
+      name: 'Test',
+      isRemote: true,
+      networkIds: [],
+      networkModified: {},
+      creationTime: new Date(),
+      localModificationTime: new Date(),
+      currentNetworkId: '',
+      installedApps: [],
+    })
+    useAppStore.setState({
+      apps: {},
+      loadStates: {},
+      loadErrors: {},
+      loadedEntries: {},
+      manifestSource: undefined,
+    })
+    useAppStore.getState().setCatalog([])
+    useMessageStore.getState().resetMessages()
+  })
+
+  it('consumes the restore notice once on startup and emits a warning toast', async () => {
+    let pendingNotice: unknown = [
+      { name: 'Foo', reason: 'origin-blocked' },
+      { name: 'Bar', reason: 'incompatible-host' },
+    ]
+    mockGetAppSettingFromDb.mockImplementation(async (key: string) =>
+      key === WORKSPACE_RESTORE_APP_NOTICE_KEY ? pendingNotice : undefined,
+    )
+    mockDeleteAppSettingFromDb.mockImplementation(async (key: string) => {
+      if (key === WORKSPACE_RESTORE_APP_NOTICE_KEY) {
+        pendingNotice = undefined
+      }
+    })
+
+    const first = await renderManager()
+
+    await waitFor(() =>
+      expect(useMessageStore.getState().messages).toHaveLength(1),
+    )
+    expect(mockDeleteAppSettingFromDb).toHaveBeenCalledTimes(1)
+    expect(mockDeleteAppSettingFromDb).toHaveBeenCalledWith(
+      WORKSPACE_RESTORE_APP_NOTICE_KEY,
+    )
+    expect(useMessageStore.getState().messages[0]).toMatchObject({
+      message:
+        "2 apps from this workspace were turned off: Foo isn't from an allowed source; Bar needs a newer Cytoscape Web.",
+      duration: 8000,
+      severity: MessageSeverity.WARNING,
+    })
+
+    // Simulate a subsequent page reload: the consumed notice does not replay.
+    first.unmount()
+    useMessageStore.getState().resetMessages()
+    mockMigrate.mockClear()
+
+    await renderManager()
+    await act(async () => {})
+    expect(useMessageStore.getState().messages).toHaveLength(0)
+  })
+
+  it('deletes an empty or malformed notice without emitting a toast', async () => {
+    mockGetAppSettingFromDb.mockImplementation(async (key: string) =>
+      key === WORKSPACE_RESTORE_APP_NOTICE_KEY ? [{ bad: true }] : undefined,
+    )
+
+    await renderManager()
+    await act(async () => {})
+
+    expect(mockDeleteAppSettingFromDb).toHaveBeenCalledWith(
+      WORKSPACE_RESTORE_APP_NOTICE_KEY,
+    )
+    expect(useMessageStore.getState().messages).toHaveLength(0)
   })
 })

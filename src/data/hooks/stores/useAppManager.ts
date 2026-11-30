@@ -27,12 +27,20 @@ import { AppLoadFailure } from '../../../models/AppModel/AppLoadFailure'
 import { AppStatus } from '../../../models/AppModel/AppStatus'
 import { AppInstallOutcome } from '../../../models/AppModel/AppVersionChange'
 import { CyApp } from '../../../models/AppModel/CyApp'
-import { appLoadFailureToast } from '../../../models/AppModel/impl/appLoadFailureMessage'
+import {
+  appLoadFailureToast,
+  type WorkspaceRestoreAppNoticeItem,
+  workspaceRestoreAppNoticeMessage,
+} from '../../../models/AppModel/impl/appLoadFailureMessage'
 import { appVersionChange } from '../../../models/AppModel/impl/appVersion'
 import { startupAppStatus } from '../../../models/AppModel/impl/startupAppStatus'
 import { ManifestSource } from '../../../models/AppModel/ManifestSource'
 import { MessageSeverity } from '../../../models/MessageModel'
-import { getAppSettingFromDb } from '../../db'
+import {
+  deleteAppSettingFromDb,
+  getAppSettingFromDb,
+  WORKSPACE_RESTORE_APP_NOTICE_KEY,
+} from '../../db'
 import { cleanupAllForApp } from './AppCleanupRegistry'
 import { mountApp, unmountAllApps, unmountApp } from './appLifecycle'
 import { useAppStore } from './AppStore'
@@ -70,6 +78,28 @@ export interface AppManagerCommands {
 interface Deferred {
   readonly promise: Promise<void>
   readonly resolve: () => void
+}
+
+const VALID_RESTORE_NOTICE_REASONS = new Set<string>([
+  'origin-blocked',
+  'incompatible-host',
+  'invalid',
+])
+
+const parseWorkspaceRestoreAppNotice = (
+  value: unknown,
+): WorkspaceRestoreAppNoticeItem[] => {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is WorkspaceRestoreAppNoticeItem => {
+    if (item === null || typeof item !== 'object') return false
+    const record = item as Record<string, unknown>
+    return (
+      typeof record.name === 'string' &&
+      record.name !== '' &&
+      typeof record.reason === 'string' &&
+      VALID_RESTORE_NOTICE_REASONS.has(record.reason)
+    )
+  })
 }
 
 const createDeferred = (): Deferred => {
@@ -720,10 +750,27 @@ export const useAppManager = (): AppManagerCommands => {
     if (initRef.current === false) {
       initRef.current = true
       const init = async (): Promise<void> => {
-        // 1. Read persisted manifestSource from IndexedDB
+        // 1. Read persisted manifestSource and any one-shot workspace restore
+        //    app notice from IndexedDB (consume the notice immediately so a
+        //    later reload never replays it).
         const savedSource = await getAppSettingFromDb('manifestSource')
         if (savedSource !== undefined) {
           storeSetManifestSource(savedSource)
+        }
+        const rawRestoreNotice = await getAppSettingFromDb(
+          WORKSPACE_RESTORE_APP_NOTICE_KEY,
+        )
+        let restoreNoticeItems: WorkspaceRestoreAppNoticeItem[] = []
+        if (rawRestoreNotice !== undefined) {
+          try {
+            await deleteAppSettingFromDb(WORKSPACE_RESTORE_APP_NOTICE_KEY)
+          } catch (error) {
+            logApp.warn(
+              `[${useAppManager.name}]: Failed to clear workspace restore app notice:`,
+              error,
+            )
+          }
+          restoreNoticeItems = parseWorkspaceRestoreAppNotice(rawRestoreNotice)
         }
 
         // 2. Resolve manifest (fetch or parse inline) and cache the manifest
@@ -799,6 +846,14 @@ export const useAppManager = (): AppManagerCommands => {
             `[${useAppManager.name}]: restore() failed, continuing with empty state:`,
             error,
           )
+        }
+
+        if (restoreNoticeItems.length > 0) {
+          addMessage({
+            message: workspaceRestoreAppNoticeMessage(restoreNoticeItems),
+            duration: 8000,
+            severity: MessageSeverity.WARNING,
+          })
         }
 
         // 7. Unblock the lifecycle useEffect

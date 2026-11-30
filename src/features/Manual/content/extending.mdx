@@ -37,7 +37,9 @@ reload without anything from you. If you do not want it tried again, turn it
 off with its switch, which a failed row keeps.
 
 An app made for a newer Cytoscape Web than yours is not started. Its row says
-which version of Cytoscape Web it needs, and has no switch.
+which version of Cytoscape Web it needs, and has no switch. An app from a
+source this site does not allow also states why on its row; workspace-installed
+apps can be uninstalled from **More options**.
 
 Once an app is on, its menu items appear in the Apps menu, above
 **Manage Apps...**. An app can also add a panel or a dialog of its own.
@@ -217,8 +219,10 @@ workspace. **Help → Developer → Clear Local Cache** removes them.
 
 To keep them, save the workspace to NDEx with **Data → Save Workspace As...**.
 The saved workspace records which apps you installed and which are on, and
-your Service Apps. Opening the workspace again restores them. See
-[Creating Networks](creating-networks) for saving to NDEx.
+your Service Apps. Opening the workspace again restores them; if an active app
+is turned off because its source is not allowed or it needs a newer Cytoscape
+Web, or an invalid app entry is skipped, a warning tells you after the
+workspace loads. See [Creating Networks](creating-networks) for saving to NDEx.
 
 <a id="developers" />
 

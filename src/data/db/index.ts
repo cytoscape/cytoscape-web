@@ -1783,6 +1783,10 @@ export const deleteAppFromDb = async (appId: string): Promise<void> => {
 
 // App Settings (key-value store for app-related settings)
 
+// Transient one-shot notice written by useLoadWorkspace and consumed on the
+// next startup by useAppManager. Excluded from DB snapshot export/import.
+export const WORKSPACE_RESTORE_APP_NOTICE_KEY = 'workspaceRestoreAppNotice'
+
 export const putAppSettingToDb = async (
   key: string,
   value: any,

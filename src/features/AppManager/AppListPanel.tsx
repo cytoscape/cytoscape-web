@@ -17,9 +17,10 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 
 import { CyDialog } from '@/components/CyDialog'
+import { AppConfigContext } from '../../AppConfigContext'
 import { useAppStore } from '../../data/hooks/stores/AppStore'
 import { AppCatalogEntry } from '../../models/AppModel/AppCatalogEntry'
 import {
@@ -32,7 +33,11 @@ import { CyApp } from '../../models/AppModel/CyApp'
 import { appLoadFailureMessage } from '../../models/AppModel/impl/appLoadFailureMessage'
 import { AppSource } from '../../models/AppModel/InstalledApp'
 import { useAppManagerCommands } from './AppManagerCommandsContext'
-import { incompatibleHostFailure, runsOnThisHost } from './install/installGate'
+import {
+  incompatibleHostFailure,
+  isCatalogEntryAllowed,
+  runsOnThisHost,
+} from './install/installGate'
 
 /**
  * Merged view of a catalog entry with its runtime state.
@@ -125,6 +130,9 @@ export const AppListPanel = () => {
   const loadedEntries: Record<string, AppCatalogEntry> = useAppStore(
     (state) => state.loadedEntries,
   )
+  const manifestSource = useAppStore((state) => state.manifestSource)
+  const { appInstallAllowedOrigins, allowsLocalhostAppsOn } =
+    useContext(AppConfigContext)
   const { activateApp, deactivateApp, retryApp, removeOrphan, uninstallApp } =
     useAppManagerCommands()
 
@@ -151,6 +159,21 @@ export const AppListPanel = () => {
       loadStates[entry.id] === 'loaded' && app?.status === AppStatus.Active
     const source = catalogSources[entry.id]
     const inManifest = manifestIdSet.has(entry.id)
+    const isDefaultManifestEntry =
+      manifestSource === undefined && inManifest && source === 'manifest'
+    const originAllowed = isCatalogEntryAllowed(
+      entry.url,
+      isDefaultManifestEntry,
+      appInstallAllowedOrigins,
+      allowsLocalhostAppsOn,
+    )
+    const failure: AppLoadFailure | undefined = running
+      ? loadErrors[entry.id]
+      : !originAllowed
+        ? { code: 'origin-blocked', url: entry.url }
+        : !runsOnThisHost(entry)
+          ? incompatibleHostFailure(entry)
+          : loadErrors[entry.id]
     displayEntries.push({
       id: entry.id,
       name: entry.name ?? entry.id,
@@ -167,10 +190,7 @@ export const AppListPanel = () => {
       // Derived from the entry, not only from what startup or activation
       // recorded: an app installed off is never checked by either. A running
       // app keeps its switch whatever the current entry needs.
-      failure:
-        running || runsOnThisHost(entry)
-          ? loadErrors[entry.id]
-          : incompatibleHostFailure(entry),
+      failure,
       status: app?.status,
       source,
       // Only workspace-installed apps are uninstallable; anything the manifest

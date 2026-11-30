@@ -8,9 +8,11 @@ import {
   deleteDb,
   getAllAppsFromDb,
   getAllServiceAppsFromDb,
+  getAppSettingFromDb,
   getWorkspaceFromDb,
   initializeDb,
   putAppToDb,
+  WORKSPACE_RESTORE_APP_NOTICE_KEY,
 } from '../db'
 vi.mock('../db', async (importOriginal) => {
   const actual = (await importOriginal()) as typeof import('../db')
@@ -443,6 +445,85 @@ describe('useLoadWorkspace', () => {
       const dbApps = await getAllAppsFromDb()
       const legacy = dbApps.find((a) => a.id === 'legacy')
       expect(legacy?.status).toBe(AppStatus.Active) // activated via activeApps
+    })
+
+    it('records a notice when active apps are turned off or invalid entries are skipped', async () => {
+      const loadWorkspace = useLoadWorkspace()
+      const incompatible = {
+        entry: {
+          id: 'future',
+          url: 'https://apps.cytoscape.org/web/future/1.0.0/remoteEntry.js',
+          author: 'Test',
+          name: 'Future App',
+          version: '1.0.0',
+          compatibleHostVersions: '>=999.0.0',
+        },
+        status: AppStatus.Active,
+        source: 'appstore',
+        installedAt: '2026-06-01T00:00:00.000Z',
+      }
+      const badWithName = {
+        entry: { id: '123-bad', name: 'Broken App', url: 'not-a-url' },
+        status: AppStatus.Active,
+        source: 'appstore',
+      }
+      const badUnnamed = {
+        entry: { url: 'not-a-url' },
+        status: AppStatus.Active,
+        source: 'appstore',
+      }
+      const workspace = createRemoteWorkspaceWithInstalled('ws-notice', [
+        createInstalledApp(
+          'evil',
+          AppStatus.Active,
+          'https://evil.example.com/remoteEntry.js',
+        ),
+        incompatible,
+        badWithName,
+        badUnnamed,
+      ])
+
+      await loadWorkspace(workspace, {}, {}, ALLOWED)
+
+      expect(
+        await getAppSettingFromDb(WORKSPACE_RESTORE_APP_NOTICE_KEY),
+      ).toEqual([
+        { name: 'App evil', reason: 'origin-blocked' },
+        { name: 'Future App', reason: 'incompatible-host' },
+        { name: 'Broken App', reason: 'invalid' },
+        { name: 'invalid app', reason: 'invalid' },
+      ])
+    })
+
+    it('does not record a notice for apps that were already inactive or allowed', async () => {
+      const loadWorkspace = useLoadWorkspace()
+      const workspace = createRemoteWorkspaceWithInstalled('ws-quiet', [
+        createInstalledApp('ok', AppStatus.Active),
+        createInstalledApp(
+          'alreadyOffEvil',
+          AppStatus.Inactive,
+          'https://evil.example.com/remoteEntry.js',
+        ),
+        {
+          entry: {
+            id: 'alreadyOffFuture',
+            url: 'https://apps.cytoscape.org/web/future/1.0.0/remoteEntry.js',
+            author: 'Test',
+            name: 'Future Off',
+            version: '1.0.0',
+            compatibleHostVersions: '>=999.0.0',
+          },
+          status: AppStatus.Inactive,
+          source: 'appstore',
+          installedAt: '2026-06-01T00:00:00.000Z',
+        },
+      ])
+
+      await loadWorkspace(workspace, {}, {}, ALLOWED)
+
+      expect(
+        await getAppSettingFromDb(WORKSPACE_RESTORE_APP_NOTICE_KEY),
+      ).toBeUndefined()
     })
   })
   describe('installedApps from localhost (opted-in deployment)', () => {

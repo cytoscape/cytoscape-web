@@ -41,3 +41,55 @@ export const appLoadFailureToast = (
   name: string,
   failure: AppLoadFailure,
 ): string => `Could not load "${name}". ${appLoadFailureMessage(failure)}`
+
+export type WorkspaceRestoreAppNoticeReason =
+  | 'origin-blocked'
+  | 'incompatible-host'
+  | 'invalid'
+
+export interface WorkspaceRestoreAppNoticeItem {
+  name: string
+  reason: WorkspaceRestoreAppNoticeReason
+}
+
+const turnedOffReasonText = (item: WorkspaceRestoreAppNoticeItem): string => {
+  if (item.reason === 'origin-blocked') {
+    return `${item.name} isn't from an allowed source`
+  }
+  return `${item.name} needs a newer Cytoscape Web`
+}
+
+/**
+ * Plain notice summarizing apps turned off or invalid app entries skipped when
+ * restoring an NDEx workspace.
+ */
+export const workspaceRestoreAppNoticeMessage = (
+  items: readonly WorkspaceRestoreAppNoticeItem[],
+): string => {
+  if (items.length === 0) return ''
+
+  const turnedOff = items.filter(
+    (item) =>
+      item.reason === 'origin-blocked' || item.reason === 'incompatible-host',
+  )
+  const invalid = items.filter((item) => item.reason === 'invalid')
+
+  const parts: string[] = []
+  if (turnedOff.length > 0) {
+    const header =
+      turnedOff.length === 1
+        ? '1 app from this workspace was turned off'
+        : `${turnedOff.length} apps from this workspace were turned off`
+    parts.push(`${header}: ${turnedOff.map(turnedOffReasonText).join('; ')}.`)
+  }
+  if (invalid.length > 0) {
+    const scope = turnedOff.length === 0 ? ' from this workspace' : ''
+    const header =
+      invalid.length === 1
+        ? `1 invalid app entry${scope} was skipped`
+        : `${invalid.length} invalid app entries${scope} were skipped`
+    parts.push(`${header}: ${invalid.map((item) => item.name).join('; ')}.`)
+  }
+
+  return parts.join(' ')
+}

@@ -177,7 +177,7 @@ the model layer, not here, because `src/data` may not import from `src/features`
 
 | Code | Cause | Retry? |
 | --- | --- | --- |
-| `origin-blocked` | The catalog URL is outside `appInstallAllowedOrigins`. | No — needs a config change |
+| `origin-blocked` | The catalog URL is outside `appInstallAllowedOrigins` (unless listed in the deployment's default manifest). Derived for every non-running row from the entry (`isCatalogEntryAllowed`), whatever the app's status. | No — needs a config change |
 | `fetch-failed` | The `remoteEntry.js` request or entry evaluation threw. | No — reload the page |
 | `no-app-config` | The bundle exports no default from `./AppConfig`. | No — mis-packaged |
 | `id-mismatch` | The bundle's `CyApp.id` differs from the catalog id. | No — mis-packaged |
