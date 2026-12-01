@@ -278,7 +278,13 @@ const replayNdex = async (route) => {
  * Collect the epoch-ms `visible` and `done` timestamps recorded by the
  * readiness observer installed via `addInitScript` before navigation.
  */
-const watchFrame = (frame) => frame.evaluate(() => window.__readyPromise)
+const watchFrame = async (frame, expectedUrl) => {
+  await frame.waitForURL(expectedUrl, {
+    waitUntil: 'commit',
+    timeout: SCENARIO_TIMEOUT,
+  })
+  return frame.evaluate(() => window.__readyPromise)
+}
 
 /** The embed frames of a page: the page itself, or its iframes. */
 const embedFrames = async (page) => {
@@ -357,6 +363,7 @@ const runOnce = async (browser, scenario) => {
           requestAnimationFrame(tickFrame)
           if (isFramed) return
         }
+        if (isFramed && window.location.href === 'about:blank') return
         // Start readiness observation before `load` so early canvases are not
         // clamped to the `load` timestamp.
         window.__readyPromise = new Promise((resolve, reject) => {
@@ -425,7 +432,8 @@ const runOnce = async (browser, scenario) => {
     })
     const origin = await page.evaluate(() => performance.timeOrigin)
     const embeds = await embedFrames(page)
-    const marks = await Promise.all(embeds.map((f) => watchFrame(f)))
+    const embedUrl = `${ORIGIN}${scenario.url}`
+    const marks = await Promise.all(embeds.map((f) => watchFrame(f, embedUrl)))
     const visible = Math.max(...marks.map((m) => m.visible)) - origin
     const done = Math.max(...marks.map((m) => m.done)) - origin
     const bootStarts = (await Promise.all(embeds.map(firstNdexRequest))).filter(

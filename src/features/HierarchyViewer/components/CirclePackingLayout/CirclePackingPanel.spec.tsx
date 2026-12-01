@@ -976,6 +976,56 @@ describe('CirclePackingPanel protein ring selection (#931)', () => {
 
       expect(target()).toBeNull()
     })
+
+    it('keeps a pending urlSelection while the circle packing view is absent and clears it only when selection excludes its subsystem', async () => {
+      const builds = deferBuilds()
+      useViewModelStore.getState().exclusiveSelect(NETWORK_ID, ['A'], [])
+      useSubNetworkStore.getState().requestUrlSelection({
+        subNetworkId: `${NETWORK_ID}_A`,
+        nodeIds: ['n1'],
+        edgeIds: [],
+      })
+
+      render(panel())
+
+      // Circle packing view has not been built yet, so selectedNodes is not authoritative
+      expect(useSubNetworkStore.getState().urlSelection).toEqual({
+        subNetworkId: `${NETWORK_ID}_A`,
+        nodeIds: ['n1'],
+        edgeIds: [],
+      })
+
+      // Once built, the view inherits selectedNodes ['A'], so urlSelection stays pending
+      await act(async () => {
+        builds[0].resolve(sharedProtein())
+      })
+      expect(useSubNetworkStore.getState().urlSelection).toEqual({
+        subNetworkId: `${NETWORK_ID}_A`,
+        nodeIds: ['n1'],
+        edgeIds: [],
+      })
+
+      // Genuine deselection clears urlSelection
+      select()
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
+    })
+
+    it('clears a pending urlSelection once the circle packing view arrives without its subsystem selected', async () => {
+      const builds = deferBuilds()
+      useSubNetworkStore.getState().requestUrlSelection({
+        subNetworkId: `${NETWORK_ID}_A`,
+        nodeIds: ['n1'],
+        edgeIds: [],
+      })
+
+      render(panel())
+      expect(useSubNetworkStore.getState().urlSelection).not.toBeNull()
+
+      await act(async () => {
+        builds[0].resolve(sharedProtein())
+      })
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
+    })
   })
 
   // Protein names and node ids are both free text here: a failed name lookup

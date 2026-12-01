@@ -812,6 +812,8 @@ export const CirclePackingPanel = ({
     [networkId],
   )
 
+  const hasCirclePackingView = circlePackingView !== undefined
+
   /**
    * Forget a click still waiting for its subnetwork once its subsystem is no
    * longer selected. This panel stays mounted while the viewer comes and goes, so
@@ -836,6 +838,7 @@ export const CirclePackingPanel = ({
         clearSelectedNodesTarget()
       }
       if (
+        hasCirclePackingView &&
         urlSelection !== null &&
         !selectedNodes.some(
           (nodeId) =>
@@ -845,7 +848,7 @@ export const CirclePackingPanel = ({
         clearUrlSelection()
       }
     },
-    [selectedNodes, networkId],
+    [hasCirclePackingView, selectedNodes, networkId],
   )
 
   /**

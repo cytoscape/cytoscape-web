@@ -16,7 +16,31 @@ const accessKeys = new Map<IdType, string>()
 /** NDEx's own query param name for a share-link key, lowercase. */
 export const ACCESS_KEY_QUERY_KEY = 'accesskey'
 
-const NETWORK_PATH = /\/(?:networks|embed)\/([^/]+)\/?$/
+const decodeSegment = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment).replace(/\//g, '%2F')
+  } catch {
+    return segment
+  }
+}
+
+const extractNetworkId = (pathname: string): string | undefined => {
+  const segments = pathname.replace(/\/$/, '').split('/')
+  if (segments.length < 3) {
+    return undefined
+  }
+  const routeSegment = decodeSegment(
+    segments[segments.length - 2],
+  ).toLowerCase()
+  const rawNetworkId = segments[segments.length - 1]
+  if (
+    (routeSegment !== 'networks' && routeSegment !== 'embed') ||
+    rawNetworkId === ''
+  ) {
+    return undefined
+  }
+  return rawNetworkId
+}
 
 export const rememberNdexAccessKey = (
   networkId: IdType,
@@ -37,7 +61,7 @@ export const rememberNdexAccessKeyFromUrl = (
   pathname: string,
   search: string,
 ): void => {
-  const networkId = NETWORK_PATH.exec(pathname)?.[1]
+  const networkId = extractNetworkId(pathname)
   const accessKey = new URLSearchParams(search).get(ACCESS_KEY_QUERY_KEY)
   if (networkId !== undefined && accessKey) {
     try {
