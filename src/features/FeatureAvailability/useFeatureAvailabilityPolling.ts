@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 
 import {
+  hasSeenDesktopPermissionNotice,
+  subscribeDesktopPermissionNoticeSeen,
+} from '../../data/hooks/useCytoscapeDesktopPermissionNotice'
+import {
   FeatureAvailabilityState,
   initialState,
 } from './FeatureAvailabilityContext'
@@ -20,69 +24,75 @@ const POLLING_INTERVAL_MS = 5000
 /**
  * Hook that manages feature availability state and polling logic.
  *
- * This hook:
- * - Detects Safari browser (which doesn't support the feature)
- * - Polls Cytoscape Desktop endpoint to check availability
- * - Manages state updates via useState
+ * Detects Safari on mount (marking Cytoscape Desktop unavailable without
+ * probing), and defers localhost polling until the one-time local-network
+ * permission notice has been accepted so the browser's permission prompt
+ * never appears before the explanation dialog.
  *
  * @returns The current feature availability state
  */
 export const useFeatureAvailabilityPolling = (): FeatureAvailabilityState => {
   const [state, setState] = useState<FeatureAvailabilityState>(initialState)
-
-  /**
-   * Polls the Cytoscape Desktop endpoint to check availability.
-   * Updates state based on the response or handles errors gracefully.
-   */
-  const pollCytoscapeDesktopAvailability = async (
-    abortController: AbortController,
-  ): Promise<void> => {
-    try {
-      const response = await fetch(CYTOSCAPE_ENDPOINT, {
-        signal: abortController.signal,
-      })
-      if (response.ok) {
-        setState((prev) => ({ ...prev, isCyDeskAvailable: true }))
-      } else {
-        setState((prev) => ({ ...prev, isCyDeskAvailable: false }))
-      }
-    } catch (error) {
-      // Ignore AbortError (happens during cleanup)
-      // For other errors, mark Cytoscape Desktop as unavailable
-      if (error instanceof Error && error.name !== 'AbortError') {
-        setState((prev) => ({ ...prev, isCyDeskAvailable: false }))
-      } else if (!(error instanceof Error)) {
-        // Handle non-Error objects (shouldn't happen with fetch, but be safe)
-        setState((prev) => ({ ...prev, isCyDeskAvailable: false }))
-      }
-    }
-  }
+  const [noticeSeen, setNoticeSeen] = useState<boolean>(() =>
+    hasSeenDesktopPermissionNotice(),
+  )
 
   useEffect(() => {
-    // Detect Safari browser (which doesn't support this feature)
     const userAgent = navigator.userAgent.toLowerCase()
     const isSafari =
       userAgent.includes('safari') && !userAgent.includes('chrome')
 
-    setState((prev) => ({ ...prev, isSafari }))
-
-    // Skip polling if Safari (feature not supported)
     if (isSafari) {
+      setState({ isSafari: true, isCyDeskAvailable: false })
       return
     }
 
-    // Start polling for Cytoscape Desktop availability
+    if (!noticeSeen) {
+      if (hasSeenDesktopPermissionNotice()) {
+        setNoticeSeen(true)
+        return
+      }
+      return subscribeDesktopPermissionNoticeSeen(() => {
+        setNoticeSeen(true)
+      })
+    }
+
+    const pollCytoscapeDesktopAvailability = async (
+      abortController: AbortController,
+    ): Promise<void> => {
+      try {
+        const response = await fetch(CYTOSCAPE_ENDPOINT, {
+          signal: abortController.signal,
+        })
+        if (abortController.signal.aborted) {
+          return
+        }
+        setState((prev) => ({
+          ...prev,
+          isCyDeskAvailable: response.ok,
+        }))
+      } catch (error) {
+        if (
+          abortController.signal.aborted ||
+          (error instanceof Error && error.name === 'AbortError')
+        ) {
+          return
+        }
+        setState((prev) => ({ ...prev, isCyDeskAvailable: false }))
+      }
+    }
+
     const abortController = new AbortController()
+    void pollCytoscapeDesktopAvailability(abortController)
     const intervalId = setInterval(() => {
       void pollCytoscapeDesktopAvailability(abortController)
     }, POLLING_INTERVAL_MS)
 
-    // Cleanup: stop polling and abort any in-flight requests
     return () => {
       clearInterval(intervalId)
       abortController.abort()
     }
-  }, [])
+  }, [noticeSeen])
 
   return state
 }
