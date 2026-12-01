@@ -536,6 +536,46 @@ describe('CirclePackingPanel name lookup source (#933)', () => {
       expect(focus()).toBeNull()
     })
 
+    it('cancels the delayed focus timer when the network changes before it fires', async () => {
+      useNetworkStore.setState({
+        networks: new Map([
+          [NETWORK_ID, network],
+          [OTHER_NETWORK_ID, otherNetwork],
+        ]),
+      } as any)
+      useViewModelStore.setState({
+        viewModels: {
+          [NETWORK_ID]: [{ ...primaryView, selectedNodes: ['root'] }],
+          [OTHER_NETWORK_ID]: [{ ...primaryView, id: OTHER_NETWORK_ID }],
+        },
+      } as any)
+      useNetworkSummaryStore.setState({
+        summaries: {
+          [NETWORK_ID]: hcxSummary(),
+          [OTHER_NETWORK_ID]: hcxSummary(
+            undefined,
+            undefined,
+            OTHER_NETWORK_ID,
+          ),
+        },
+      } as any)
+
+      const builds = deferBuilds()
+      const { rerender } = render(panel(network, true))
+      await act(async () => {
+        builds[0].resolve(hierarchyOf('root'))
+      })
+      expect(focus()).toBeNull()
+      // Delayed focus timer is now pending (500 ms).
+      const timersBeforeSwitch = vi.getTimerCount()
+      expect(timersBeforeSwitch).toBeGreaterThan(0)
+
+      // Switch to another hierarchy before the 500 ms timer fires.
+      rerender(panel(otherNetwork, true))
+
+      expect(vi.getTimerCount()).toBe(timersBeforeSwitch - 1)
+    })
+
     it('waits while the Cell View is hidden', async () => {
       const builds = deferBuilds()
       const { rerender } = render(panel(network, false))

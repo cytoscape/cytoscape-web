@@ -60,7 +60,8 @@ const option = (name, fallback) => {
   return i === -1 ? fallback : args[i + 1]
 }
 const target = option('--target')
-const dist = option('--dist')
+const distArg = option('--dist')
+const dist = distArg ? path.resolve(distArg) : null
 const runs = Number(option('--runs', '3'))
 const headless = args.includes('--headless')
 const throttle = args.includes('--throttle')
@@ -71,7 +72,8 @@ const cacheDir = path.resolve(
   option('--cache', 'test-results/bench-embed-ndex'),
 )
 const PORT = 5503
-const ORIGIN = `http://localhost:${PORT}`
+const HOST = '127.0.0.1'
+const ORIGIN = `http://${HOST}:${PORT}`
 const SCENARIO_TIMEOUT = 300000
 const HOLD_MS = 1000
 
@@ -190,8 +192,16 @@ const serve = () =>
         res.writeHead(200, { 'Content-Type': 'text/html' }).end(body)
         return
       }
-      let file = path.join(dist, decodeURIComponent(url.pathname))
-      if (!file.startsWith(path.resolve(dist))) {
+      let decodedPath
+      try {
+        decodedPath = decodeURIComponent(url.pathname)
+      } catch {
+        res.writeHead(400).end()
+        return
+      }
+      let file = path.resolve(dist, `.${decodedPath}`)
+      const rel = path.relative(dist, file)
+      if (rel.startsWith('..') || path.isAbsolute(rel)) {
         res.writeHead(404).end()
         return
       }
@@ -225,7 +235,7 @@ const serve = () =>
       res.writeHead(200, headers)
       fs.createReadStream(file).pipe(res)
     })
-    .listen(PORT)
+    .listen(PORT, HOST)
 
 // ---------------------------------------------------- NDEx record/replay
 
@@ -265,61 +275,10 @@ const replayNdex = async (route) => {
 // ------------------------------------------------------------- measuring
 
 /**
- * In one frame: resolve, in epoch ms, when the part a scenario waits for is
- * shown (`visible`) and fully drawn (`done`). For a network, done is the
- * first moment that held for HOLD_MS with the element count unchanged, no
- * edge progress bar and no "Applying layout" message.
+ * Collect the epoch-ms `visible` and `done` timestamps recorded by the
+ * readiness observer installed via `addInitScript` before navigation.
  */
-const watchFrame = (frame, selector, kind) =>
-  frame.evaluate(
-    ([selector, kind, holdMs, timeout]) =>
-      new Promise((resolve, reject) => {
-        const epoch = () => performance.timeOrigin + performance.now()
-        const started = epoch()
-        let visible = null
-        let doneAt = null
-        let lastCount = -1
-        const tick = () => {
-          const t = epoch()
-          if (t - started > timeout) {
-            reject(new Error(`timed out waiting for ${selector}`))
-            return
-          }
-          if (kind === 'cellView') {
-            if (document.querySelector(selector) !== null) {
-              resolve({ visible: t, done: t })
-              return
-            }
-            requestAnimationFrame(tick)
-            return
-          }
-          const container = document.querySelector(selector)
-          if (visible === null && container?.querySelector('canvas')) {
-            visible = t
-          }
-          const count = container?._cyreg?.cy?.elements().length ?? 0
-          const busy =
-            document.querySelector('[role="progressbar"]') !== null ||
-            /Applying layout/.test(document.body.innerText)
-          if (count !== lastCount) {
-            lastCount = count
-            doneAt = null
-          }
-          if (count > 0 && !busy) {
-            doneAt ??= t
-          } else {
-            doneAt = null
-          }
-          if (visible !== null && doneAt !== null && t - doneAt >= holdMs) {
-            resolve({ visible, done: doneAt })
-            return
-          }
-          requestAnimationFrame(tick)
-        }
-        requestAnimationFrame(tick)
-      }),
-    [selector, kind, HOLD_MS, SCENARIO_TIMEOUT],
-  )
+const watchFrame = (frame) => frame.evaluate(() => window.__readyPromise)
 
 /** The embed frames of a page: the page itself, or its iframes. */
 const embedFrames = async (page) => {
@@ -354,84 +313,150 @@ const runOnce = async (browser, scenario) => {
         ? { width: 1200, height: 800 }
         : { width: 1200, height: 560 * frames + 40 },
   })
-  await context.route(/ndexbio\.org/, replayNdex)
-  const page = await context.newPage()
-  const cdp = await context.newCDPSession(page)
-  await cdp.send('Network.enable')
-  if (throttle) {
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
-    await cdp.send('Network.emulateNetworkConditions', {
-      offline: false,
-      latency: 60,
-      downloadThroughput: (9 * 1024 * 1024) / 8,
-      uploadThroughput: (1.5 * 1024 * 1024) / 8,
+  try {
+    await context.route(/ndexbio\.org/, replayNdex)
+    const page = await context.newPage()
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Network.enable')
+    if (throttle) {
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+      await cdp.send('Network.emulateNetworkConditions', {
+        offline: false,
+        latency: 60,
+        downloadThroughput: (9 * 1024 * 1024) / 8,
+        uploadThroughput: (1.5 * 1024 * 1024) / 8,
+      })
+    }
+    const urls = new Map()
+    let ownBytes = 0
+    cdp.on('Network.requestWillBeSent', (e) =>
+      urls.set(e.requestId, e.request.url),
+    )
+    cdp.on('Network.loadingFinished', (e) => {
+      if (urls.get(e.requestId)?.startsWith(ORIGIN))
+        ownBytes += e.encodedDataLength
     })
-  }
-  const urls = new Map()
-  let ownBytes = 0
-  cdp.on('Network.requestWillBeSent', (e) =>
-    urls.set(e.requestId, e.request.url),
-  )
-  cdp.on('Network.loadingFinished', (e) => {
-    if (urls.get(e.requestId)?.startsWith(ORIGIN))
-      ownBytes += e.encodedDataLength
-  })
-  await page.addInitScript(() => {
-    if (window !== window.top) return
-    window.__longTasks = []
-    new PerformanceObserver((list) =>
-      list
-        .getEntries()
-        .forEach((e) => window.__longTasks.push([e.startTime, e.duration])),
-    ).observe({ type: 'longtask', buffered: true })
-    window.__frames = []
-    let last = performance.now()
-    const tick = (t) => {
-      window.__frames.push(t - last)
-      last = t
-      requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  })
+    await page.addInitScript(
+      ([selector, kind, holdMs, timeout, isFramed]) => {
+        if (window === window.top) {
+          window.__longTasks = []
+          new PerformanceObserver((list) =>
+            list
+              .getEntries()
+              .forEach((e) =>
+                window.__longTasks.push([e.startTime, e.duration]),
+              ),
+          ).observe({ type: 'longtask', buffered: true })
+          window.__frames = []
+          let last = performance.now()
+          const tickFrame = (t) => {
+            window.__frames.push(t - last)
+            last = t
+            requestAnimationFrame(tickFrame)
+          }
+          requestAnimationFrame(tickFrame)
+          if (isFramed) return
+        }
+        // Start readiness observation before `load` so early canvases are not
+        // clamped to the `load` timestamp.
+        window.__readyPromise = new Promise((resolve, reject) => {
+          const epoch = () => performance.timeOrigin + performance.now()
+          const started = epoch()
+          let visible = null
+          let doneAt = null
+          let lastCount = -1
+          const tick = () => {
+            const t = epoch()
+            if (t - started > timeout) {
+              reject(new Error(`timed out waiting for ${selector}`))
+              return
+            }
+            if (kind === 'cellView') {
+              if (document.querySelector(selector) !== null) {
+                resolve({ visible: t, done: t })
+                return
+              }
+              requestAnimationFrame(tick)
+              return
+            }
+            const container = document.querySelector(selector)
+            if (visible === null && container?.querySelector('canvas')) {
+              visible = t
+            }
+            const count = container?._cyreg?.cy?.elements().length ?? 0
+            const busy =
+              document.querySelector('[role="progressbar"]') !== null ||
+              (document.body !== null &&
+                /Applying layout/.test(document.body.innerText))
+            if (count !== lastCount) {
+              lastCount = count
+              doneAt = null
+            }
+            if (count > 0 && !busy) {
+              doneAt ??= t
+            } else {
+              doneAt = null
+            }
+            if (visible !== null && doneAt !== null && t - doneAt >= holdMs) {
+              resolve({ visible, done: doneAt })
+              return
+            }
+            requestAnimationFrame(tick)
+          }
+          requestAnimationFrame(tick)
+        })
+      },
+      [
+        SELECTORS[scenario.wait],
+        scenario.wait,
+        HOLD_MS,
+        SCENARIO_TIMEOUT,
+        frames > 0,
+      ],
+    )
 
-  const url =
-    frames === 0
-      ? scenario.url
-      : `/__host?n=${frames}&src=${encodeURIComponent(scenario.url)}`
-  await page.goto(`${ORIGIN}${url}`, { timeout: SCENARIO_TIMEOUT })
-  const origin = await page.evaluate(() => performance.timeOrigin)
-  const embeds = await embedFrames(page)
-  const marks = await Promise.all(
-    embeds.map((f) => watchFrame(f, SELECTORS[scenario.wait], scenario.wait)),
-  )
-  const visible = Math.max(...marks.map((m) => m.visible)) - origin
-  const done = Math.max(...marks.map((m) => m.done)) - origin
-  const bootStarts = (await Promise.all(embeds.map(firstNdexRequest))).filter(
-    (t) => t !== null,
-  )
-  const boot = bootStarts.length === 0 ? null : Math.max(...bootStarts) - origin
+    const url =
+      frames === 0
+        ? scenario.url
+        : `/__host?n=${frames}&src=${encodeURIComponent(scenario.url)}`
+    await page.goto(`${ORIGIN}${url}`, {
+      waitUntil: 'domcontentloaded',
+      timeout: SCENARIO_TIMEOUT,
+    })
+    const origin = await page.evaluate(() => performance.timeOrigin)
+    const embeds = await embedFrames(page)
+    const marks = await Promise.all(embeds.map((f) => watchFrame(f)))
+    const visible = Math.max(...marks.map((m) => m.visible)) - origin
+    const done = Math.max(...marks.map((m) => m.done)) - origin
+    const bootStarts = (await Promise.all(embeds.map(firstNdexRequest))).filter(
+      (t) => t !== null,
+    )
+    const boot =
+      bootStarts.length === 0 ? null : Math.max(...bootStarts) - origin
 
-  const stats = await page.evaluate((to) => {
-    const sorted = [...window.__frames].sort((a, b) => a - b)
-    const blocked = window.__longTasks
-      .filter(([s]) => s <= to)
-      .reduce((sum, [, d]) => sum + d, 0)
+    const stats = await page.evaluate((to) => {
+      const sorted = [...window.__frames].sort((a, b) => a - b)
+      const blocked = window.__longTasks
+        .filter(([s]) => s <= to)
+        .reduce((sum, [, d]) => sum + d, 0)
+      return {
+        blocked,
+        p95: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
+        max: sorted[sorted.length - 1] ?? 0,
+      }
+    }, done)
+    await cdp.send('HeapProfiler.collectGarbage')
+    const { usedSize } = await cdp.send('Runtime.getHeapUsage')
     return {
-      blocked,
-      p95: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
-      max: sorted[sorted.length - 1] ?? 0,
+      boot,
+      visible,
+      done,
+      ...stats,
+      kB: ownBytes / 1024,
+      heapMB: usedSize / (1024 * 1024),
     }
-  }, done)
-  await cdp.send('HeapProfiler.collectGarbage')
-  const { usedSize } = await cdp.send('Runtime.getHeapUsage')
-  await context.close()
-  return {
-    boot,
-    visible,
-    done,
-    ...stats,
-    kB: ownBytes / 1024,
-    heapMB: usedSize / (1024 * 1024),
+  } finally {
+    await context.close()
   }
 }
 

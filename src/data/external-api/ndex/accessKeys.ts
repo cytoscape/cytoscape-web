@@ -40,7 +40,11 @@ export const rememberNdexAccessKeyFromUrl = (
   const networkId = NETWORK_PATH.exec(pathname)?.[1]
   const accessKey = new URLSearchParams(search).get(ACCESS_KEY_QUERY_KEY)
   if (networkId !== undefined && accessKey) {
-    rememberNdexAccessKey(decodeURIComponent(networkId), accessKey)
+    try {
+      rememberNdexAccessKey(decodeURIComponent(networkId), accessKey)
+    } catch {
+      // A malformed percent-encoding names no network; ignore its key.
+    }
   }
 }
 

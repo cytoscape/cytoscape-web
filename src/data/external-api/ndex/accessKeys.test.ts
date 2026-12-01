@@ -57,4 +57,15 @@ describe('rememberNdexAccessKeyFromUrl', () => {
     expect(getNdexAccessKey('0')).toBeUndefined()
     expect(getNdexAccessKey('embed')).toBeUndefined()
   })
+
+  it('ignores a key when the network id has malformed percent-encoding', () => {
+    expect(() =>
+      rememberNdexAccessKeyFromUrl('/embed/%', '?accesskey=key-6'),
+    ).not.toThrow()
+    expect(() =>
+      rememberNdexAccessKeyFromUrl('/0/networks/%', '?accesskey=key-6'),
+    ).not.toThrow()
+
+    expect(getNdexAccessKey('%')).toBeUndefined()
+  })
 })

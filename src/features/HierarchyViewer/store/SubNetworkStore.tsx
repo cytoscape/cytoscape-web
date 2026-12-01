@@ -87,6 +87,7 @@ export const useSubNetworkStore = create(
         state.selectedNodes = selectedNodes
         state.selectedNodesTarget = target
         state.ringSelection = null
+        state.urlSelection = null
       })
     },
     markSelectedNodesApplied: (ringSelection) => {

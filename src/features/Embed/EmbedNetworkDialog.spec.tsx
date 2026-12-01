@@ -279,6 +279,28 @@ describe('EmbedNetworkDialog', () => {
     fireEvent.click(screen.getByLabelText('Tree View'))
     expect(code.value).toContain('activeNetworkViewTab=0')
   })
+
+  it('shows a manual-copy error message when navigator.clipboard is unavailable', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    })
+    seedNetwork()
+    render(
+      <AppConfigContext.Provider value={defaultConfig}>
+        <EmbedNetworkDialog open onClose={vi.fn()} networkId={NET_ID} />
+      </AppConfigContext.Provider>,
+    )
+
+    fireEvent.click(screen.getByTestId('embed-copy-code-button'))
+
+    await waitFor(() => {
+      const messages = useMessageStore.getState().messages
+      expect(messages.some((m) => m.message.includes('Copy it manually'))).toBe(
+        true,
+      )
+    })
+  })
 })
 
 describe('EmbedNetworkButton', () => {

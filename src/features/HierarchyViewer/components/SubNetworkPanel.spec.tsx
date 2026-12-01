@@ -769,5 +769,31 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a2']))
       expect(useSubNetworkStore.getState().urlSelection).toBeNull()
     })
+
+    it('is discarded when a newer ring click supersedes it', async () => {
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+      const savedTable = useTableStore.getState().tables[SUB_A]
+
+      // Simulate a pending URL selection waiting on SUB_A's table.
+      act(() => {
+        const rest = { ...useTableStore.getState().tables }
+        delete rest[SUB_A]
+        useTableStore.setState({ tables: rest })
+      })
+      requestFromLink(SUB_A, ['a2'])
+
+      // A newer ring click arrives before the URL selection applies, then the
+      // table becomes available: the ring click ('a1') must win, not 'a2'.
+      act(() => {
+        useSubNetworkStore.getState().setSelectedNodes(['DR1'], SUB_A)
+        useTableStore.setState({
+          tables: { ...useTableStore.getState().tables, [SUB_A]: savedTable },
+        })
+      })
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a1']))
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
+    })
   })
 })

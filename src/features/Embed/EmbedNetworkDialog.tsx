@@ -39,10 +39,10 @@ import { useNetworkSummaryStore } from '@/data/hooks/stores/NetworkSummaryStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
-import { logUi } from '@/debug'
 import { isHCX } from '@/features/HierarchyViewer/utils/hierarchyUtil'
 import { getSubNetworkId } from '@/features/HierarchyViewer/utils/subnetworkQueryUtil'
 import { IdType } from '@/models/IdType'
+import { copyToClipboard } from '@/utils/copyToClipboard'
 import { MessageSeverity } from '@/models/MessageModel'
 import { fitsNetworkSizeLimits } from '@/models/NetworkSummaryModel/impl/networkSizeLimit'
 import { CELL_VIEW_TAB_INDEX, TREE_VIEW_TAB_INDEX } from './embedParams'
@@ -277,26 +277,21 @@ const EmbedNetworkDialogBody = ({
 
   const handleCopy = (): void => {
     const label = format === 'iframe' ? 'Embed code' : 'Embed URL'
-    navigator.clipboard
-      .writeText(outputText)
-      .then(() => {
+    void copyToClipboard(outputText).then((ok) => {
+      if (ok) {
         setCopied(true)
         if (copyTimerRef.current !== null) {
           clearTimeout(copyTimerRef.current)
         }
         copyTimerRef.current = setTimeout(() => setCopied(false), 2000)
+        return
+      }
+      addMessage({
+        message: `Failed to copy ${label.toLowerCase()}. Copy it manually from the box.`,
+        duration: 4000,
+        severity: MessageSeverity.ERROR,
       })
-      .catch((err) => {
-        logUi.error(
-          `[${EmbedNetworkDialog.name}]: Failed to copy ${label.toLowerCase()}`,
-          err,
-        )
-        addMessage({
-          message: `Failed to copy ${label.toLowerCase()}. Copy it manually from the box.`,
-          duration: 4000,
-          severity: MessageSeverity.ERROR,
-        })
-      })
+    })
   }
 
   return (
@@ -698,7 +693,9 @@ const EmbedNetworkDialogBody = ({
                   fullWidth
                   variant="contained"
                   color={copied ? 'success' : 'primary'}
-                  disabled={format === 'iframe' && (!widthValid || !heightValid)}
+                  disabled={
+                    format === 'iframe' && (!widthValid || !heightValid)
+                  }
                   startIcon={
                     copied ? (
                       <CheckIcon fontSize="small" />

@@ -4,6 +4,7 @@ import { ReactElement, ReactNode, useContext } from 'react'
 import { AppConfigContext } from '../../AppConfigContext'
 import { EMBED_ROUTE_SEGMENT } from '../../data/db/dbScope'
 import { ensureTrailingSlash } from '../../utils/baseUrl'
+import { formatBytes } from '../../utils/byteConversion'
 import { EMBED_PARAMS } from './embedParams'
 
 const PARAMETERS: { name: string; effect: string }[] = [
@@ -58,8 +59,12 @@ const Heading = ({ children }: { children: ReactNode }): ReactElement => (
  * query parameters it reads.
  */
 export const EmbedHelp = (): ReactElement => {
-  const { urlBaseName, maxEdgeCountThreshold, maxNetworkElementsThreshold } =
-    useContext(AppConfigContext)
+  const {
+    urlBaseName,
+    maxEdgeCountThreshold,
+    maxNetworkElementsThreshold,
+    maxNetworkFileSize,
+  } = useContext(AppConfigContext)
   const base = `${window.location.origin}${ensureTrailingSlash(urlBaseName)}${EMBED_ROUTE_SEGMENT}/`
 
   return (
@@ -158,7 +163,8 @@ export const EmbedHelp = (): ReactElement => {
             The same size limits as Cytoscape Web: up to{' '}
             {maxEdgeCountThreshold.toLocaleString()} edges, or fewer than{' '}
             {maxNetworkElementsThreshold.toLocaleString()} nodes and edges
-            combined. A larger network shows a link to open it in Cytoscape Web.
+            combined in a file under {formatBytes(maxNetworkFileSize)}. A larger
+            network shows a link to open it in Cytoscape Web.
           </li>
           <li>Read-only: nothing a visitor does changes the network.</li>
         </ul>

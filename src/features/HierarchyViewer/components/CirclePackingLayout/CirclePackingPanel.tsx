@@ -132,6 +132,11 @@ export const CirclePackingPanel = ({
   const hasInitialFitToSelectedLeaves = useRef(false) // Track if we've done initial fit to selected leaves
   const latestBuildRef = useRef(0) // Only the latest layout build may register its view model
   const initialExpansionPendingRef = useRef(false) // Selected leaves arrived before the view model
+  const initialExpansionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  )
+  const currentNetworkIdRef = useRef<IdType>(network.id)
+  currentNetworkIdRef.current = network.id
 
   // ===== LOCAL STATE =====
   const [lastNetworkId, setLastNetworkId] = useState<IdType>('')
@@ -726,8 +731,24 @@ export const CirclePackingPanel = ({
 
     if (subsystemToExpand === undefined) return
 
+    const targetNetworkId = network.id
+    if (initialExpansionTimerRef.current !== null) {
+      clearTimeout(initialExpansionTimerRef.current)
+      initialExpansionTimerRef.current = null
+    }
+
     // Expand to the subsystem after a short delay to ensure rendering is complete
-    setTimeout(() => {
+    initialExpansionTimerRef.current = setTimeout(() => {
+      initialExpansionTimerRef.current = null
+      if (currentNetworkIdRef.current !== targetNetworkId) {
+        return
+      }
+      const currentSelected =
+        useViewModelStore.getState().getViewModel(targetNetworkId)
+          ?.selectedNodes ?? []
+      if (!currentSelected.includes(subsystemToExpand!)) {
+        return
+      }
       expandSelectedCircle(subsystemToExpand!)
       // Also fit the viewport to show the selected subsystem
       if (svgRef.current !== null && zoomBehaviorRef.current !== null) {
@@ -758,6 +779,15 @@ export const CirclePackingPanel = ({
     }, 500)
   }
 
+  useEffect(() => {
+    return () => {
+      if (initialExpansionTimerRef.current !== null) {
+        clearTimeout(initialExpansionTimerRef.current)
+        initialExpansionTimerRef.current = null
+      }
+    }
+  }, [])
+
   /**
    * Clear the failure state when the network changes, so a hierarchy that could
    * not be built does not keep hiding the diagram of the next one. Same for an
@@ -774,6 +804,10 @@ export const CirclePackingPanel = ({
       setCpError(undefined)
       setSelectedLeaves([])
       initialExpansionPendingRef.current = false
+      if (initialExpansionTimerRef.current !== null) {
+        clearTimeout(initialExpansionTimerRef.current)
+        initialExpansionTimerRef.current = null
+      }
     },
     [networkId],
   )
@@ -786,8 +820,12 @@ export const CirclePackingPanel = ({
    */
   useEffect(
     function onHierarchySelectionChange() {
-      const { selectedNodesTarget, clearSelectedNodesTarget } =
-        useSubNetworkStore.getState()
+      const {
+        selectedNodesTarget,
+        clearSelectedNodesTarget,
+        urlSelection,
+        clearUrlSelection,
+      } = useSubNetworkStore.getState()
       if (
         selectedNodesTarget !== null &&
         !selectedNodes.some(
@@ -796,6 +834,15 @@ export const CirclePackingPanel = ({
         )
       ) {
         clearSelectedNodesTarget()
+      }
+      if (
+        urlSelection !== null &&
+        !selectedNodes.some(
+          (nodeId) =>
+            getSubNetworkId(networkId, nodeId) === urlSelection.subNetworkId,
+        )
+      ) {
+        clearUrlSelection()
       }
     },
     [selectedNodes, networkId],

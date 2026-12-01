@@ -29,12 +29,30 @@ export const EMBED_ROUTE_SEGMENT = 'embed'
 const startsWithSegment = (rest: string, segment: string): boolean =>
   rest === segment || rest.startsWith(`${segment}/`)
 
+/**
+ * Decodes each path segment the way React Router v6 does before matching
+ * routes, preserving `%2F` as part of a segment and leaving malformed
+ * percent-encodings untouched.
+ */
+const decodePath = (value: string): string =>
+  value
+    .split('/')
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment).replace(/\//g, '%2F')
+      } catch {
+        return segment
+      }
+    })
+    .join('/')
+
 export const resolveDbScope = (pathname: string, baseUrl: string): DbScope => {
-  const base = ensureTrailingSlash(baseUrl)
-  if (!pathname.startsWith(base)) {
+  const base = decodePath(ensureTrailingSlash(baseUrl)).toLowerCase()
+  const normalizedPath = decodePath(pathname).toLowerCase()
+  if (!normalizedPath.startsWith(base)) {
     return 'app'
   }
-  const rest = pathname.slice(base.length)
+  const rest = normalizedPath.slice(base.length)
   if (startsWithSegment(rest, MANUAL_ROUTE_SEGMENT)) {
     return 'manual'
   }

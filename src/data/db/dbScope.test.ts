@@ -29,6 +29,14 @@ describe('resolveDbScope', () => {
     ['/embeds', '/', 'app'],
     ['/cytoscape/embed/abc-123', '/cytoscape/', 'embed'],
     ['/embed/abc-123', '/cytoscape/', 'app'],
+    ['/EMBED/abc-123', '/', 'embed'],
+    ['/%65mbed/abc-123', '/', 'embed'],
+    ['/%45mbed/abc-123', '/', 'embed'],
+    ['/Cytoscape/EMBED/abc-123', '/cytoscape/', 'embed'],
+    ['/MANUAL/styles', '/', 'manual'],
+    ['/%6danual/styles', '/', 'manual'],
+    ['/embed%2Fabc-123', '/', 'app'],
+    ['/%', '/', 'app'],
   ] as const)('%s under base %s is %s', (pathname, base, expected) => {
     expect(resolveDbScope(pathname, base)).toBe(expected)
   })
