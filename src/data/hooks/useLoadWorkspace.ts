@@ -191,10 +191,14 @@ export const useLoadWorkspace = (
       await putWorkspaceToDb(workspace)
 
       if (restoreNoticeItems.length > 0) {
-        await putAppSettingToDb(
-          WORKSPACE_RESTORE_APP_NOTICE_KEY,
-          restoreNoticeItems,
-        )
+        try {
+          await putAppSettingToDb(
+            WORKSPACE_RESTORE_APP_NOTICE_KEY,
+            restoreNoticeItems,
+          )
+        } catch (error) {
+          logDb.error('[loadWorkspace] Failed to save restore notice', error)
+        }
       }
 
       // Step 3: Legacy app-status path — only for older workspaces with no

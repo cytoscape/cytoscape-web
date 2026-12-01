@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { logApp } from '../../debug'
+import { logApp, logDb } from '../../debug'
 import { AppStatus } from '../../models/AppModel/AppStatus'
 import { CyApp } from '../../models/AppModel/CyApp'
 import { ServiceApp } from '../../models/AppModel/ServiceApp'
@@ -11,14 +11,18 @@ import {
   getAppSettingFromDb,
   getWorkspaceFromDb,
   initializeDb,
+  putAppSettingToDb,
   putAppToDb,
+  putWorkspaceToDb,
   WORKSPACE_RESTORE_APP_NOTICE_KEY,
 } from '../db'
 vi.mock('../db', async (importOriginal) => {
   const actual = (await importOriginal()) as typeof import('../db')
   return {
     ...actual,
+    putAppSettingToDb: vi.fn(actual.putAppSettingToDb),
     putAppToDb: vi.fn(actual.putAppToDb),
+    putWorkspaceToDb: vi.fn(actual.putWorkspaceToDb),
   }
 })
 
@@ -139,6 +143,8 @@ describe('useLoadWorkspace', () => {
     await setupFreshDb()
     mockReload.mockClear()
     mockServiceFetcher.mockClear()
+    vi.mocked(putAppSettingToDb).mockClear()
+    vi.mocked(putWorkspaceToDb).mockClear()
   })
 
   it('should clear database and write workspace', async () => {
@@ -524,6 +530,35 @@ describe('useLoadWorkspace', () => {
       expect(
         await getAppSettingFromDb(WORKSPACE_RESTORE_APP_NOTICE_KEY),
       ).toBeUndefined()
+    })
+
+    it('succeeds and logs when saving the restore notice fails', async () => {
+      const dbError = new Error('notice write failed')
+      vi.mocked(putAppSettingToDb).mockRejectedValueOnce(dbError)
+      const errorSpy = vi
+        .spyOn(logDb, 'error')
+        .mockImplementation(() => undefined)
+      const loadWorkspace = useLoadWorkspace()
+      const workspace = createRemoteWorkspaceWithInstalled('ws-notice-fail', [
+        createInstalledApp(
+          'evil',
+          AppStatus.Active,
+          'https://evil.example.com/remoteEntry.js',
+        ),
+      ])
+
+      try {
+        await expect(
+          loadWorkspace(workspace, {}, {}, ALLOWED),
+        ).resolves.toBeUndefined()
+        expect(putWorkspaceToDb).toHaveBeenCalledTimes(1)
+        expect(errorSpy).toHaveBeenCalledWith(
+          '[loadWorkspace] Failed to save restore notice',
+          dbError,
+        )
+      } finally {
+        errorSpy.mockRestore()
+      }
     })
   })
   describe('installedApps from localhost (opted-in deployment)', () => {
