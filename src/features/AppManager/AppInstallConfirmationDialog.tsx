@@ -104,7 +104,7 @@ export const AppInstallConfirmationDialog = ({
       aria-labelledby="app-install-confirmation-dialog-title"
     >
       <DialogTitle id="app-install-confirmation-dialog-title">
-        Install into this workspace?
+        Install in this browser?
       </DialogTitle>
       <DialogContent>
         <DialogContentText>

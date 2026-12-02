@@ -74,17 +74,17 @@ The AppManager feature consists of:
 
 ### App Management
 1. The catalog is the deployment's `apps.json`, fetched from `<base>apps.json`
-   (or a Manifest Source the user set), plus the apps installed in the
-   workspace
+   (or a Manifest Source the user set), plus the apps installed in this
+   browser
 2. Apps the deployment's `apps.json` lists are **core apps**: they are on when
-   Cytoscape Web starts, unless the workspace records that the user turned
-   them off. A workspace with no record of a core app starts it; only turning
-   it off writes a record (`inactive`). The rule is `startupAppStatus`
+   Cytoscape Web starts, unless this browser records that the user turned
+   them off. A core app with no record starts on; only turning it off writes
+   a record (`inactive`). The rule is `startupAppStatus`
    (`src/models/AppModel/impl/startupAppStatus.ts`), applied by `useAppManager`
-3. Every other app starts with the status its workspace record holds, and is
+3. Every other app starts with the status its install record holds, and is
    off when there is none
 4. Apps are activated or deactivated with the switch; the status is written to
-   `workspace.installedApps`
+   the app's install record (see Persistence below)
 5. App status is tracked (Active, Inactive, Error). A load that fails is
    reported in a toast (one per startup pass) and on the app's row
 6. Versions: when the catalog and an install carry the same app, the newer
@@ -113,6 +113,42 @@ The AppManager feature consists of:
 3. Duplicate services are prevented
 4. Services can be removed via delete button
 5. Example services can be added from default list
+
+### Persistence (#1026)
+
+Installing is a decision the user makes for their browser, so installed apps
+live in `cyweb-profile-db` › `installedApps` (`src/data/db/profileDb.ts`),
+which Load Workspace never deletes. Client and service apps are one record
+type, `InstalledApp = InstalledClientApp | InstalledServiceApp`
+(`src/models/AppModel/InstalledApp.ts`), keyed by `[type+id]`: a client app by
+its id, with its catalog entry, on/off status, source and install time; a
+service app by its normalized URL, with its metadata (including the user's
+parameter values). Service apps have no on/off state. The Manifest Source is
+the profile setting `manifestSource`.
+
+- `AppStore` holds the session copy (`installedClientApps`, `serviceApps`) and
+  writes every change through to the profile database
+  (`putInstalledClientApp`, `setInstalledClientAppStatus`,
+  `removeInstalledClientApp`, `addService`, `removeService`, …).
+- Rows are validated when read (`parseInstalledApp` in
+  `src/models/AppModel/impl/installedAppRecord.ts`): client entries go through
+  `parseManifest` and must load from an http(s) URL, service metadata through
+  `parseServiceMetadata`. An invalid row is skipped and logged.
+- Older versions kept these in `cyweb-db` (the workspace rows'
+  `installedApps`, the `serviceApps` table and `appSettings.manifestSource`).
+  Boot moves them to the profile database before it opens `cyweb-db` at v15,
+  whose upgrade drops them (`src/data/db/moveAppsToProfileDb.ts`, called by
+  `openDatabaseForStartup`). If the profile database refused them,
+  `useAppManager` warns the user once (`appsMoveFailedAtBoot`).
+- At startup `useAppManager` reads the records from the profile database and
+  composes the catalog from the manifest and the client records.
+- If the profile database cannot be read at startup, the session starts with
+  no installed apps (core apps still start on), the user is warned, and
+  `installedAppsReadOnly` keeps every change in the session so nothing
+  replaces records the session could not see.
+- Loading a workspace from NDEx does not change installed apps or their
+  on/off state. Saving one still writes `activeApps`, `installedApps` and
+  `serviceApps` in the format older hosts read.
 
 ### Dynamic Loading
 1. External components are loaded on demand

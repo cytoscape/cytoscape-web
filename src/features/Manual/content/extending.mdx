@@ -26,8 +26,8 @@ version it started with, and its row shows that version. Turn the app off and
 on again, or reload, to run the new one.
 
 Apps from the catalog are on when you start Cytoscape Web; you do not have to
-turn them on. If you turn one off, it stays off in this workspace, also after
-you reload the page. A new workspace starts with all of them on again.
+turn them on. If you turn one off, it stays off in this browser, also after
+you reload the page or open another workspace.
 
 If an app from the catalog cannot be loaded when Cytoscape Web starts, a
 message at the bottom of the window names the app and the reason, and its row
@@ -48,7 +48,7 @@ A row can carry other marks:
 | --- | --- |
 | failed | The app could not be loaded. The reason is shown under the description. Its switch still turns it off. If trying again can help, the row also has a **Retry** button. |
 | App Store | You installed the app yourself, from a URL or a link. |
-| Snapshot | The app came with a workspace you opened from NDEx. |
+| Snapshot | An earlier version of Cytoscape Web installed the app from a workspace you opened from NDEx. |
 | orphan | The app is no longer in the catalog. Turn it off, then click the trash icon (**Remove orphan app**) to remove it. |
 
 ### Installing an App from a URL
@@ -86,7 +86,7 @@ https://web.cytoscape.org/?installApp=<app or service URL>
 ```
 
 Nothing is installed until you agree. Cytoscape Web shows the dialog
-**Install into this workspace?**, which lists each app's name, kind (**App**
+**Install in this browser?**, which lists each app's name, kind (**App**
 or **Service**), version, author, description and URL. Click Install to
 add all of them, or **Cancel** to add none. Apps installed this way are
 turned on.
@@ -212,13 +212,15 @@ https://cd.ndexbio.org/cy/cytocontainer/v1/iqueryenrichment
 
 ## Keeping Your Apps
 
-Your apps and Service Apps are saved in your browser, with the rest of your
-workspace. **Help → Developer → Clear Local Cache** removes them.
+Your apps and Service Apps, and which apps are on, are saved in this browser,
+apart from your workspace. Opening another workspace, including one from NDEx,
+does not change them: a workspace someone shares with you cannot install apps
+or turn yours on or off. **Help → Developer → Clear Local Cache** removes them.
 
-To keep them, save the workspace to NDEx with **Data → Save Workspace As...**.
-The saved workspace records which apps you installed and which are on, and
-your Service Apps. Opening the workspace again restores them. See
-[Creating Networks](creating-networks) for saving to NDEx.
+When you save a workspace to NDEx with **Data → Save Workspace As...**, it
+records which apps you installed and which are on, and your Service Apps.
+Opening it does not install them. See [Creating Networks](creating-networks)
+for saving to NDEx.
 
 <a id="developers" />
 

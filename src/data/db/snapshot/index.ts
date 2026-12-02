@@ -9,8 +9,8 @@
 
 import packageJson from '../../../../package.json'
 import { logDb, registerDebugTool } from '../../../debug'
-import { CyApp } from '../../../models/AppModel/CyApp'
-import { ServiceApp } from '../../../models/AppModel/ServiceApp'
+import { InstalledApp } from '../../../models/AppModel/InstalledApp'
+import { parseInstalledApps } from '../../../models/AppModel/impl/installedAppRecord'
 import { Network } from '../../../models/NetworkModel'
 import {
   getDatabaseVersion,
@@ -24,6 +24,8 @@ import {
   validateSnapshotFile,
   validateSnapshotStructure,
 } from './snapshotValidator'
+import { recordsFromLegacyAppData } from '../moveAppsToProfileDb'
+import { putInstalledApps, readInstalledApps } from '../profileDb'
 
 /**
  * Snapshot format version (REVIEW.md R2-14).
@@ -89,6 +91,8 @@ const snapshotReviver = (key: string, value: any): any => {
 export interface ImportResult {
   success: boolean
   importedCounts: Record<ObjectStoreNamesType, number>
+  /** Installed apps merged into the profile database (#1026) */
+  importedInstalledApps?: number
   skippedCounts?: Record<ObjectStoreNamesType, number>
   errors?: string[]
 }
@@ -108,14 +112,21 @@ export interface DatabaseSnapshot {
     [ObjectStoreNames.UiState]?: any[]
     [ObjectStoreNames.ViewSelections]?: any[]
     [ObjectStoreNames.Filters]?: any[]
-    [ObjectStoreNames.Apps]?: CyApp[]
-    [ObjectStoreNames.ServiceApps]?: ServiceApp[]
     [ObjectStoreNames.OpaqueAspects]?: any[]
     [ObjectStoreNames.UndoStacks]?: any[]
     [ObjectStoreNames.StyleLibrary]?: any[]
-    [ObjectStoreNames.AppSettings]?: any[]
     [ObjectStoreNames.WorkspaceFilters]?: any[]
     [ObjectStoreNames.AppliedWorkspaceFilters]?: any[]
+  }
+  /**
+   * Rows of the browser-level profile database (#1026). Only the installed
+   * apps: the one exception to the profile database's "not in snapshots"
+   * rule, because they used to live in `cyweb-db` and so were in every
+   * snapshot. Absent from snapshots made before #1026, whose apps are in
+   * `data.workspace[].installedApps` and `data.serviceApps` instead.
+   */
+  profile?: {
+    installedApps?: InstalledApp[]
   }
 }
 
@@ -236,6 +247,7 @@ export const buildDatabaseSnapshot = async (): Promise<DatabaseSnapshot> => {
     const snapshot: DatabaseSnapshot = {
       metadata,
       data: data as DatabaseSnapshot['data'],
+      ...(await profileSection()),
     }
 
     return snapshot
@@ -243,6 +255,69 @@ export const buildDatabaseSnapshot = async (): Promise<DatabaseSnapshot> => {
     logDb.error('[exportDatabaseSnapshot] error:', e)
     throw e
   }
+}
+
+/**
+ * The profile section of a snapshot: this browser's installed apps, or no
+ * section when the profile database cannot be read (an export must not fail
+ * over it). Exported for the error report's partial snapshot.
+ */
+export const profileSection = async (): Promise<
+  Pick<DatabaseSnapshot, 'profile'>
+> => {
+  try {
+    return { profile: { installedApps: await readInstalledApps() } }
+  } catch (error) {
+    logDb.warn(
+      '[exportDatabaseSnapshot] Cannot read installed apps from the profile database; leaving them out',
+      error,
+    )
+    return {}
+  }
+}
+
+/**
+ * Where a snapshot made before #1026 kept service apps. `cyweb-db` v15
+ * dropped the store, so import skips it as an unknown store and converts its
+ * rows into installed-app records instead (see
+ * {@link installedAppsOfSnapshot}). Its `apps` and `appSettings` stores are
+ * skipped the same way.
+ */
+const LEGACY_SERVICE_APPS_STORE = 'serviceApps'
+
+/**
+ * The installed apps a snapshot carries, validated. A snapshot from #1026 on
+ * has them in `profile.installedApps`. An older one has client apps in its
+ * workspace rows' `installedApps` and service apps in `serviceApps`; those
+ * are converted the way the startup move converts them. Every row is
+ * sanitized and parsed; invalid ones are skipped.
+ */
+export const installedAppsOfSnapshot = (
+  snapshot: DatabaseSnapshot,
+): InstalledApp[] => {
+  const profileRows: unknown = (snapshot as { profile?: unknown }).profile
+  if (typeof profileRows === 'object' && profileRows !== null) {
+    const rows: unknown = (profileRows as { installedApps?: unknown })
+      .installedApps
+    return Array.isArray(rows)
+      ? parseInstalledApps(rows.map(sanitizeRecord), 'snapshot')
+      : []
+  }
+  const data = snapshot.data as Record<string, unknown>
+  const workspaces = Array.isArray(data[ObjectStoreNames.Workspace])
+    ? (data[ObjectStoreNames.Workspace] as unknown[])
+    : []
+  const services = Array.isArray(data[LEGACY_SERVICE_APPS_STORE])
+    ? (data[LEGACY_SERVICE_APPS_STORE] as unknown[])
+    : []
+  const clients = workspaces.flatMap((row) => {
+    const installed = sanitizeRecord(row)?.installedApps
+    return Array.isArray(installed) ? installed : []
+  })
+  return recordsFromLegacyAppData(
+    { installedApps: clients, serviceApps: services.map(sanitizeRecord) },
+    new Date().toISOString(),
+  )
 }
 
 /**
@@ -384,12 +459,9 @@ export const importDatabaseSnapshot = async (
       [ObjectStoreNames.UiState]: 'id',
       [ObjectStoreNames.ViewSelections]: 'id',
       [ObjectStoreNames.Filters]: 'id',
-      [ObjectStoreNames.Apps]: 'id',
-      [ObjectStoreNames.ServiceApps]: 'url',
       [ObjectStoreNames.OpaqueAspects]: 'id',
       [ObjectStoreNames.UndoStacks]: 'id',
       [ObjectStoreNames.StyleLibrary]: 'id',
-      [ObjectStoreNames.AppSettings]: 'key',
       [ObjectStoreNames.WorkspaceFilters]: 'id',
       [ObjectStoreNames.AppliedWorkspaceFilters]: 'id',
     }
@@ -469,6 +541,11 @@ export const importDatabaseSnapshot = async (
           const sanitizedRecords: any[] = []
           for (const record of records) {
             const sanitizedRecord = sanitizeRecord(record)
+            if (storeName === ObjectStoreNames.Workspace) {
+              // Installed apps no longer live in the workspace row (#1026);
+              // they are merged into the profile database below.
+              delete sanitizedRecord?.installedApps
+            }
             if (!sanitizedRecord[primaryKey]) {
               errors.push(
                 `Store ${storeName}: Record missing required key "${primaryKey}"`,
@@ -515,9 +592,26 @@ export const importDatabaseSnapshot = async (
       }
     }
 
+    // Installed apps belong to the profile database (#1026). They are merged:
+    // added or updated, never removed, so a replace-import keeps the apps
+    // this browser already has.
+    let importedInstalledApps: number | undefined
+    if (objectStores === undefined) {
+      const installed = installedAppsOfSnapshot(snapshot)
+      try {
+        await putInstalledApps(installed)
+        importedInstalledApps = installed.length
+      } catch (profileError) {
+        errors.push(
+          `Installed apps: ${profileError instanceof Error ? profileError.message : String(profileError)}`,
+        )
+      }
+    }
+
     const result: ImportResult = {
       success: errors.length === 0,
       importedCounts: importedCounts as Record<ObjectStoreNamesType, number>,
+      ...(importedInstalledApps !== undefined && { importedInstalledApps }),
       ...(Object.keys(skippedCounts).length > 0 && { skippedCounts }),
       ...(errors.length > 0 && { errors }),
     }

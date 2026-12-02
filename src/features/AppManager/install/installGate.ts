@@ -3,7 +3,7 @@ import { satisfies, valid, validRange } from 'semver'
 import { logApp } from '../../../debug'
 import { AppCatalogEntry } from '../../../models/AppModel/AppCatalogEntry'
 import { AppLoadFailure } from '../../../models/AppModel/AppLoadFailure'
-import { parseManifest } from '../manifest/parseManifest'
+import { parseManifest } from '@/models/AppModel/impl/parseManifest'
 
 /**
  * Trust-boundary helpers for installing external apps.

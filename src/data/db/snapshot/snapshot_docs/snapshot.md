@@ -38,9 +38,17 @@ const snapshotJson = await exportDatabaseSnapshot()
     "cyNetworks": [...],
     "cyTables": [...],
     // ... all object stores
+  },
+  "profile": {
+    "installedApps": [...]
   }
 }
 ```
+
+`profile.installedApps` holds this browser's installed apps, client and
+service, from `cyweb-profile-db` (#1026). It is the only profile data a
+snapshot carries, kept because installed apps used to live in `cyweb-db`. It
+is left out when the profile database cannot be read.
 
 ### Function: `exportDatabaseSnapshotToFile(filename?)`
 
@@ -77,12 +85,22 @@ const result = await importDatabaseSnapshot(snapshotJson, {
   - `skipConflicts`: `boolean` - Skip records that already exist (only when merge=true, default: false)
   - `objectStores`: `ObjectStoreNames[]` - Specific stores to import (default: all)
 
+Installed apps are **merged** into the profile database: added or updated,
+never removed, even when the import replaces `cyweb-db`. Each row is
+sanitized and validated; an invalid one is skipped. They are merged only when
+`objectStores` is not given. A snapshot made before #1026 has them in
+`workspace[].installedApps` and `serviceApps`; import converts those into
+profile records. `cyweb-db` v15 has no `apps`, `serviceApps` or
+`appSettings` store, so those are skipped as unknown stores, and the
+workspace rows' `installedApps` field is not written back.
+
 **Returns**: `Promise<ImportResult>`
 
 ```typescript
 interface ImportResult {
   success: boolean
   importedCounts: Record<ObjectStoreNames, number>
+  importedInstalledApps?: number // merged into the profile database
   skippedCounts?: Record<ObjectStoreNames, number>
   errors?: string[]
 }

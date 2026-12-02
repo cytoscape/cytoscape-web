@@ -1,5 +1,5 @@
 import { Workspace } from '../../../models'
-import { InstalledApp } from '../../../models/AppModel/InstalledApp'
+import { WorkspaceInstalledApp } from '../../../models/AppModel/InstalledApp'
 import { getNdexClient } from './client'
 
 /**
@@ -104,10 +104,11 @@ export const createNdexWorkspace = async (
       currentNetwork: string
       activeApps: string[]
       serviceApps: string[]
-      // Full workspace-installed app records (URL + status + provenance), so
-      // installed apps round-trip with the workspace (§11.1). `activeApps`
-      // remains for backward compatibility with older hosts.
-      installedApps?: InstalledApp[]
+      // The client apps installed in the saving browser (URL + status +
+      // provenance), in the format kept since §11.1. Since #1026 a loading
+      // browser does not install them; the list is kept for older hosts and
+      // a later feature. `activeApps` remains for older hosts too.
+      installedApps?: WorkspaceInstalledApp[]
     }
     networkIDs: string[]
   },
@@ -144,10 +145,11 @@ export const updateNdexWorkspace = async (
       currentNetwork: string
       activeApps: string[]
       serviceApps: string[]
-      // Full workspace-installed app records (URL + status + provenance), so
-      // installed apps round-trip with the workspace (§11.1). `activeApps`
-      // remains for backward compatibility with older hosts.
-      installedApps?: InstalledApp[]
+      // The client apps installed in the saving browser (URL + status +
+      // provenance), in the format kept since §11.1. Since #1026 a loading
+      // browser does not install them; the list is kept for older hosts and
+      // a later feature. `activeApps` remains for older hosts too.
+      installedApps?: WorkspaceInstalledApp[]
     }
     networkIDs: string[]
   },

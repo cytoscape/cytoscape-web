@@ -24,6 +24,15 @@ import {
  * Tests for database snapshot import/export functionality
  */
 import {
+  deleteProfileDb,
+  putInstalledApps,
+  readInstalledApps,
+} from '../profileDb'
+import {
+  InstalledClientApp,
+  InstalledServiceApp,
+} from '../../../models/AppModel/InstalledApp'
+import {
   exportDatabaseSnapshot,
   importDatabaseSnapshot,
   importDatabaseSnapshotFromFile,
@@ -472,6 +481,178 @@ describe('Database Snapshot Import/Export', () => {
   // JSON.stringify (Maps → {}, Dates → strings), exported and re-imported
   // dexie-observable's internal tables, only "replaced" the workspace
   // store, and stamped no usable format version.
+  // #1026: installed apps moved out of cyweb-db into the profile database.
+  // Snapshots keep them, as the one exception to "profile data is not in
+  // snapshots", and import merges them.
+  describe('installed apps', () => {
+    const client = (
+      id: string,
+      status: InstalledClientApp['status'] = 'active',
+    ): InstalledClientApp => ({
+      type: 'client',
+      id,
+      entry: {
+        id,
+        url: `https://apps.cytoscape.org/web/${id}/1.0.0/remoteEntry.js`,
+        author: 'Test',
+      },
+      status,
+      source: 'appstore',
+      installedAt: '2026-12-01T00:00:00.000Z',
+    })
+    const service = (url: string): InstalledServiceApp => ({
+      type: 'service',
+      id: url,
+      metadata: {
+        name: 'Service',
+        version: '1.0.0',
+        cyWebActions: [],
+        cyWebMenuItem: { root: 'Apps', path: [] },
+        author: null,
+        citation: null,
+        parameters: [],
+      },
+      source: 'appstore',
+      installedAt: '2026-12-01T00:00:00.000Z',
+    })
+    const sorted = async () =>
+      (await readInstalledApps()).sort((a, b) =>
+        `${a.type}${a.id}`.localeCompare(`${b.type}${b.id}`),
+      )
+    const metadata = {
+      version: 14,
+      exportDate: new Date().toISOString(),
+      exportVersion: 'test',
+    }
+
+    beforeEach(async () => {
+      await deleteProfileDb()
+    })
+
+    afterEach(async () => {
+      await deleteProfileDb()
+    })
+
+    it('round-trips installed apps through export → import', async () => {
+      const apps = [client('hello'), service('https://service.example.org/v1')]
+      await putInstalledApps(apps)
+
+      const snapshotJson = await exportDatabaseSnapshot()
+      expect(JSON.parse(snapshotJson).profile.installedApps).toHaveLength(2)
+      await deleteProfileDb()
+
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+      })
+
+      expect(result.success).toBe(true)
+      expect(result.importedInstalledApps).toBe(2)
+      expect(await sorted()).toEqual(apps)
+    })
+
+    it('merges on import: adds and updates, never removes', async () => {
+      await putInstalledApps([client('kept'), client('hello', 'active')])
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          installedApps: [client('hello', 'inactive'), client('new')],
+        },
+      })
+
+      await importDatabaseSnapshot(snapshotJson, { clearExisting: true })
+
+      expect(await sorted()).toEqual([
+        client('hello', 'inactive'),
+        client('kept'),
+        client('new'),
+      ])
+    })
+
+    it('skips invalid installed apps in a snapshot', async () => {
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          installedApps: [
+            { ...client('bad'), entry: { id: 'bad' } },
+            client('good'),
+            'not a record',
+          ],
+        },
+      })
+
+      const result = await importDatabaseSnapshot(snapshotJson)
+
+      expect(result.importedInstalledApps).toBe(1)
+      expect(await readInstalledApps()).toEqual([client('good')])
+    })
+
+    it('converts the app data of a snapshot made before #1026', async () => {
+      const { type: _type, id: _id, ...legacyClient } = client('hello')
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {
+          [ObjectStoreNames.Workspace]: [
+            {
+              ...createWorkspace(),
+              id: 'ws-old',
+              installedApps: [legacyClient],
+            },
+          ],
+          serviceApps: [
+            {
+              url: 'https://service.example.org/v1',
+              ...service('https://service.example.org/v1').metadata,
+            },
+          ],
+          appSettings: [
+            { key: 'manifestSource', value: { type: 'inline', content: '[]' } },
+          ],
+        },
+      })
+
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+      })
+
+      expect(result.success).toBe(true)
+      expect(await sorted()).toEqual([
+        client('hello'),
+        {
+          ...service('https://service.example.org/v1'),
+          installedAt: expect.any(String),
+        },
+      ])
+      // The dropped stores are skipped (cyweb-db v15 has none), and the
+      // workspace field is not written back into the row.
+      const db = await getDb()
+      expect(db.tables.map((table) => table.name)).not.toContain('serviceApps')
+      expect(result.importedCounts).not.toHaveProperty('serviceApps')
+      expect(result.importedCounts).not.toHaveProperty('appSettings')
+      const row = await db.table(ObjectStoreNames.Workspace).get('ws-old')
+      expect(row).toBeDefined()
+      expect('installedApps' in row).toBe(false)
+    })
+
+    it('ignores the workspace field of a snapshot that has a profile section', async () => {
+      const { type: _type, id: _id, ...stale } = client('stale')
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {
+          [ObjectStoreNames.Workspace]: [
+            { ...createWorkspace(), id: 'ws-1', installedApps: [stale] },
+          ],
+        },
+        profile: { installedApps: [client('current')] },
+      })
+
+      await importDatabaseSnapshot(snapshotJson)
+
+      expect(await readInstalledApps()).toEqual([client('current')])
+    })
+  })
+
   describe('snapshot fidelity (regression: R2-6/7/8/14)', () => {
     it('round-trips Maps and Dates through export → import (R2-6)', async () => {
       await putUndoRedoStackToDb('fidelity-net', {

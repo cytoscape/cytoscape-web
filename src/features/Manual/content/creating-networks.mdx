@@ -102,7 +102,8 @@ To open a saved workspace, choose **Data → Open Workspace from NDEx...**:
   networks in your current workspace and cannot be undone. Save anything you
   want to keep first.
 - Cytoscape Web clears its local database, loads the workspace and reloads
-  the page.
+  the page. Your installed apps and Service Apps, and which apps are on, stay
+  as they were: opening a workspace never installs the apps it lists.
 - **Delete Workspace** removes the selected workspace from NDEx, after a
   confirmation.
 
@@ -305,7 +306,8 @@ Saving a workspace first saves its networks: each local network becomes a new
 network on NDEx, and each NDEx network with unsaved changes is overwritten.
 NDEx networks without changes are not saved again. The workspace record then
 stores its name, the list of networks, the current network, and the installed
-apps and service apps.
+apps and service apps. The app lists are a record only: opening the workspace
+does not install them.
 
 <Note severity="warning">
 A workspace saved to NDEx does not include **Workspace Styles**, the style

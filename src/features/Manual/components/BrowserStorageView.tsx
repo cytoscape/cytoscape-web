@@ -23,11 +23,8 @@ const STORE_LABELS: Record<ObjectStoreNames, string> = {
   cyNetworkViews: 'Node positions and views',
   uiState: 'Panel, tab and table settings',
   filters: 'Hierarchy filter settings',
-  apps: 'Installed apps',
-  serviceApps: 'Service apps',
   opaqueAspects: 'Other network data kept for NDEx and Cytoscape Desktop',
   undoStacks: 'Undo history',
-  appSettings: 'App settings',
   cyStyleLibrary: 'Workspace Styles',
   viewSelections: 'Selections',
   appData: 'Data saved by apps',
@@ -41,7 +38,9 @@ const STORE_LABELS: Record<ObjectStoreNames, string> = {
  * workspace leaves it. Typed over every store, like `STORE_LABELS`.
  */
 const PROFILE_STORE_LABELS: Record<ProfileStoreNames, string> = {
-  settings: 'LLM Query provider, endpoint and model',
+  settings:
+    'LLM Query provider, endpoint and model; App Manager catalog source',
+  installedApps: 'Installed apps (client and service) and their on/off state',
 }
 
 /**
