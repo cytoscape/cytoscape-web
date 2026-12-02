@@ -189,7 +189,11 @@ export const validateSnapshotStructure = (
   // because import sanitizes them recursively, and a replace-import must
   // fail before it clears anything, not after. Every record is checked:
   // there are few, unlike the stores above, which are sampled.
-  const checkRecords = (where: string, records: unknown): void => {
+  const checkRecords = (
+    where: string,
+    records: unknown,
+    maxDepth = MAX_OBJECT_DEPTH,
+  ): void => {
     if (!Array.isArray(records)) {
       errors.push(`${where} must be an array`)
       return
@@ -201,10 +205,10 @@ export const validateSnapshotStructure = (
       return
     }
     records.forEach((record, i) => {
-      const depth = getObjectDepth(record)
-      if (depth > MAX_OBJECT_DEPTH) {
+      const depth = getObjectDepth(record, 0, new WeakSet(), maxDepth)
+      if (depth > maxDepth) {
         errors.push(
-          `${where} record at index ${i} exceeds maximum depth (${depth} > ${MAX_OBJECT_DEPTH})`,
+          `${where} record at index ${i} exceeds maximum depth (${depth} > ${maxDepth})`,
         )
       }
     })
@@ -228,7 +232,14 @@ export const validateSnapshotStructure = (
     } else {
       const { installedApps, settings } = profile as Record<string, unknown>
       if (installedApps !== undefined) {
-        checkRecords('Profile installedApps', installedApps)
+        // One level more than a store record: an installed service app holds
+        // the service's metadata under `metadata`, one level deeper than the
+        // flat `serviceApps` row it replaced, which had the full budget.
+        checkRecords(
+          'Profile installedApps',
+          installedApps,
+          MAX_OBJECT_DEPTH + 1,
+        )
       }
       if (settings !== undefined) {
         if (
@@ -289,8 +300,11 @@ const getObjectDepth = (
   obj: any,
   currentDepth = 0,
   visited = new WeakSet(),
+  // Counting stops just past this, which is all a caller comparing against
+  // it needs; keeps a deeply nested record from overflowing the stack.
+  limit = MAX_OBJECT_DEPTH,
 ): number => {
-  if (currentDepth > MAX_OBJECT_DEPTH) {
+  if (currentDepth > limit) {
     return currentDepth
   }
 
@@ -313,13 +327,13 @@ const getObjectDepth = (
 
   if (Array.isArray(obj)) {
     for (const item of obj) {
-      const depth = getObjectDepth(item, currentDepth + 1, visited)
+      const depth = getObjectDepth(item, currentDepth + 1, visited, limit)
       maxDepth = Math.max(maxDepth, depth)
     }
   } else {
     for (const key in obj) {
       if (Object.prototype.hasOwnProperty.call(obj, key)) {
-        const depth = getObjectDepth(obj[key], currentDepth + 1, visited)
+        const depth = getObjectDepth(obj[key], currentDepth + 1, visited, limit)
         maxDepth = Math.max(maxDepth, depth)
       }
     }

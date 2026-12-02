@@ -554,6 +554,31 @@ describe('Database Snapshot Import/Export', () => {
       expect(await sorted()).toEqual(apps)
     })
 
+    // Review on #1029: a record wraps service metadata in `metadata`, one
+    // level deeper than the flat serviceApps row it replaced, so metadata
+    // at the depth limit must still round-trip.
+    it('round-trips a service app whose metadata is at the depth limit', async () => {
+      let extension: unknown = true
+      for (let i = 0; i < 9; i++) extension = { next: extension }
+      const deep = {
+        ...service('https://service.example.org/deep'),
+        metadata: {
+          ...service('https://service.example.org/deep').metadata,
+          extension,
+        },
+      }
+      await putInstalledApps([deep])
+
+      const snapshotJson = await exportDatabaseSnapshot()
+      await deleteProfileDb()
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+      })
+
+      expect(result.success).toBe(true)
+      expect(await readInstalledApps()).toEqual([deep])
+    })
+
     it('merges on import: adds and updates, never removes', async () => {
       await putInstalledApps([client('kept'), client('hello', 'active')])
       const snapshotJson = JSON.stringify({
@@ -719,6 +744,30 @@ describe('Database Snapshot Import/Export', () => {
         expect((await getWorkspaceFromDb('kept-ws')).id).toBe('kept-ws')
       },
     )
+
+    it('rejects service metadata one level past the depth limit', async () => {
+      let extension: unknown = true
+      for (let i = 0; i < 10; i++) extension = { next: extension }
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          installedApps: [
+            {
+              type: 'service',
+              id: 'https://service.example.org/deep',
+              metadata: { name: 'Service', parameters: [], extension },
+              source: 'appstore',
+              installedAt: '2026-12-01T00:00:00.000Z',
+            },
+          ],
+        },
+      })
+
+      await expect(
+        importDatabaseSnapshot(snapshotJson, { clearExisting: true }),
+      ).rejects.toThrow(/depth/)
+    })
 
     it('rejects a profile section that is not an object', async () => {
       const snapshotJson = JSON.stringify({ metadata, data: {}, profile: [] })

@@ -8,7 +8,8 @@ The database module provides local persistence for Cytoscape Web using IndexedDB
 
 ### Database Structure
 
-The database uses Dexie (IndexedDB wrapper) with the following object stores:
+The database uses Dexie (IndexedDB wrapper) with the following object stores
+(`ObjectStoreNames` in `index.ts`, schema v15):
 
 - **`workspace`**: Workspace configuration and metadata
 - **`summaries`**: Network summary metadata (NDEx and local networks)
@@ -17,12 +18,19 @@ The database uses Dexie (IndexedDB wrapper) with the following object stores:
 - **`cyVisualStyles`**: Visual style definitions
 - **`cyNetworkViews`**: Network view configurations (camera, selection, decorators)
 - **`uiState`**: UI panel visibility and layout state
-- **`timestamp`**: Last modification timestamp
 - **`filters`**: Filter configurations
-- **`apps`**: External app definitions
-- **`serviceApps`**: Service app configurations
 - **`opaqueAspects`**: Non-core aspects attached to networks
 - **`undoStacks`**: Undo/redo stack data
+- **`cyStyleLibrary`**: The workspace style library (from v10)
+- **`viewSelections`**: Per-view selections (from v11)
+- **`appData`**: Data apps save through the app API (from v12)
+- **`workspaceFilters`**: The FILTER tab's filters (from v13)
+- **`appliedWorkspaceFilters`**: The workspace filter last applied to each network (from v14)
+
+Installed apps are not here: they live in the profile database (see below).
+v15 dropped `apps`, `serviceApps` and `appSettings`; a database opened at
+v14 because boot could not copy them still has them, for that session only.
+`timestamp` was dropped at v10.
 
 ### Database Scope
 
@@ -158,7 +166,7 @@ one keeps it at v14 too. While the tables are kept:
 
 ### Database Versioning
 
-The database uses version-based migrations. The current version is defined in `currentVersion` (currently version 7). When the database schema changes:
+The database uses version-based migrations. The current version is defined in `currentVersion` (currently version 15). When the database schema changes:
 
 1. Increment `currentVersion`
 2. Update `ObjectStoreNames` if adding new stores
