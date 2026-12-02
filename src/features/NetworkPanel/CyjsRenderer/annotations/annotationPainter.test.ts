@@ -71,11 +71,7 @@ const recordingContext = (): any => {
 const paint = (strings: string[], env = {}): { top: any; bottom: any } => {
   const top = recordingContext()
   const bottom = recordingContext()
-  paintAnnotations(
-    { top, bottom },
-    readAnnotations(strings).annotations,
-    env,
-  )
+  paintAnnotations({ top, bottom }, readAnnotations(strings).annotations, env)
   return { top, bottom }
 }
 
@@ -265,10 +261,7 @@ describe('paintAnnotations: arrows', () => {
   it('ends at the face of the node found at targetNode', () => {
     const nodeAt = vi.fn(() => ({ x: 290, y: 15, width: 20, height: 20 }))
     const { top } = paint(
-      [
-        source,
-        arrow({ targetPoint: undefined, targetNode: '300.0,25.0' }),
-      ],
+      [source, arrow({ targetPoint: undefined, targetNode: '300.0,25.0' })],
       { nodeAt },
     )
     expect(nodeAt).toHaveBeenCalledWith(300, 25)
@@ -314,6 +307,168 @@ describe('paintAnnotations: groups and fixtures', () => {
     const { top, bottom } = paint([shape({ canvas: 'background' })])
     expect(ops(top, 'stroke')).toHaveLength(0)
     expect(ops(bottom, 'stroke')).toHaveLength(1)
+  })
+})
+
+// One test per row of the cw5-audit "Known bugs" table (bugs 1-15), each
+// reproducing the input the old `cyjsAnnotationRenderer.js` mishandled.
+describe('paintAnnotations: cw5-audit bugs 1-15', () => {
+  const bounded = (fields: Record<string, string | undefined>): string =>
+    pipe({
+      type: `${CLASS}.BoundedTextAnnotation`,
+      uuid: UUID_C,
+      canvas: 'foreground',
+      name: 'Bounded',
+      x: '10.0',
+      y: '20.0',
+      z: '0',
+      width: '100.0',
+      height: '50.0',
+      shapeType: 'RECTANGLE',
+      text: 'Hello',
+      ...fields,
+    })
+
+  it('1: BoundedText with no color draws black text, not its fill color', () => {
+    const { top } = paint([bounded({ fillColor: '#FF0000' })])
+    expect(valueAt(top, 'fillText', 'fillStyle')).toBe('rgba(0,0,0,1)')
+  })
+
+  it('2: a missing fontFamily keeps fontSize in a valid font string', () => {
+    const { top } = paint([text({ fontFamily: undefined, fontSize: '20' })])
+    const font = String(valueAt(top, 'fillText', 'font'))
+    expect(font).toMatch(/^20px /)
+    expect(font).not.toContain('undefined')
+  })
+
+  it('3: edgeThickness 0.0 draws no border', () => {
+    const { top } = paint([shape({ edgeThickness: '0.0' })])
+    expect(ops(top, 'stroke')).toHaveLength(0)
+  })
+
+  it('4: a missing edgeOpacity strokes at full opacity, not NaN', () => {
+    const { top } = paint([
+      shape({ edgeThickness: '1.0', edgeColor: '#00FF00' }),
+    ])
+    expect(valueAt(top, 'stroke', 'strokeStyle')).toBe('rgba(0,255,0,1)')
+  })
+
+  it('5: PARALLELOGRAM strokes its border', () => {
+    const { top } = paint([
+      shape({ shapeType: 'PARALLELOGRAM', edgeThickness: '1.0' }),
+    ])
+    expect(ops(top, 'stroke')).toHaveLength(1)
+  })
+
+  it('6: a missing or unknown canvas paints in the foreground', () => {
+    for (const canvas of [undefined, 'middle']) {
+      const { top, bottom } = paint([shape({ canvas, edgeThickness: '1.0' })])
+      expect(ops(top, 'stroke'), String(canvas)).toHaveLength(1)
+      expect(ops(bottom, 'stroke'), String(canvas)).toHaveLength(0)
+    }
+  })
+
+  it('7: two annotations sharing a uuid are each drawn once', () => {
+    const { top } = paint([
+      shape({ x: '0.0', y: '0.0' }),
+      shape({ x: '500.0', y: '0.0' }),
+    ])
+    const xs = ops(top, 'rect').map((c) => c.args[0])
+    expect(xs.sort()).toEqual([0, 500])
+  })
+
+  it('8: a value containing = is dropped whole, as Desktop does, not truncated', () => {
+    const { top } = paint([text({ text: 'a=b' })])
+    expect(ops(top, 'fillText').map((c) => c.args[0])).not.toContain('a')
+  })
+
+  it('9: CUSTOM EO fills with the evenodd rule', () => {
+    const { top } = paint([
+      shape({
+        shapeType: 'CUSTOM',
+        customShape: 'EO M 0 0 L 10 0 L 10 10 Z',
+        fillColor: '#FF0000',
+      }),
+    ])
+    expect(ops(top, 'fill')[0].args).toEqual(['evenodd'])
+  })
+
+  it('10: CUSTOM Z closes each subpath', () => {
+    const { top } = paint([
+      shape({
+        shapeType: 'CUSTOM',
+        customShape: 'NZ M 0 0 L 10 0 L 10 10 Z M 20 0 L 30 0 L 30 10 Z',
+      }),
+    ])
+    expect(ops(top, 'closePath')).toHaveLength(2)
+  })
+
+  it('11: CUSTOM with only negative coordinates scales into the box', () => {
+    const { top } = paint([
+      shape({
+        shapeType: 'CUSTOM',
+        x: '0.0',
+        y: '0.0',
+        width: '100.0',
+        height: '100.0',
+        customShape: 'NZ M -10 -10 L -5 -10 L -5 -5 Z',
+      }),
+    ])
+    expect(ops(top, 'moveTo')[0].args).toEqual([0, 0])
+    expect(ops(top, 'lineTo').map((c) => c.args)).toEqual([
+      [100, 0],
+      [100, 100],
+    ])
+  })
+
+  it('12: shapeType is case-insensitive; missing shapeType and size default', () => {
+    const lower = paint([shape({ shapeType: 'ellipse' })]).top
+    expect(ops(lower, 'ellipse')).toHaveLength(1)
+    const bare = paint([
+      shape({
+        x: '0.0',
+        y: '0.0',
+        shapeType: undefined,
+        width: undefined,
+        height: undefined,
+      }),
+    ]).top
+    expect(ops(bare, 'rect')[0].args).toEqual([0, 0, 100, 100])
+  })
+
+  it('13: BoundedText at x=0, y=0 draws its text', () => {
+    const { top } = paint([bounded({ x: '0.0', y: '0.0' })])
+    expect(ops(top, 'fillText').map((c) => c.args[0])).toEqual(['Hello'])
+  })
+
+  it('14: an arrow strokes a new path of its own', () => {
+    const { top } = paint([
+      // Higher z paints first: the shape's stroke precedes the arrow's.
+      shape({ x: '0.0', y: '0.0', width: '100.0', height: '50.0', z: '1' }),
+      arrow({ targetPoint: '300.0,25.0', z: '0' }),
+    ])
+    expect(ops(top, 'stroke')).toHaveLength(2)
+    const seq = (top.calls as Call[])
+      .map((c) => c.op)
+      .filter((op) => ['beginPath', 'moveTo', 'lineTo', 'stroke'].includes(op))
+    const second = seq.lastIndexOf('stroke')
+    expect(seq.slice(second - 3, second + 1)).toEqual([
+      'beginPath',
+      'moveTo',
+      'lineTo',
+      'stroke',
+    ])
+  })
+
+  it('15: an unknown shapeType draws a rectangle without console.warn', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { top } = paint([shape({ shapeType: 'BLOB' })])
+      expect(ops(top, 'rect')).toHaveLength(1)
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
 
