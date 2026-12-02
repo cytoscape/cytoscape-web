@@ -1,0 +1,64 @@
+# AnnotationModel
+
+Typed Cytoscape Desktop network annotations. Pure TypeScript: parse,
+classify, validate, CRUD, z-order and serialization of the `__Annotations`
+network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it.
+
+## Format
+
+- `__Annotations` is a `list_of_string` network attribute.
+- Each element is one annotation: `key=value` pairs joined by `|`.
+- No escaping exists. Desktop drops a token that is not one `key=value` pair.
+- NDEx may return a single string instead of a list. `readAnnotations` reads it as a one-element list.
+
+## Files
+
+| File | Contents |
+| --- | --- |
+| `Annotation.ts` | `Annotation`, `AnnotationInput`, `AnnotationPatch`, `AnnotationType` |
+| `AnnotationDiagnostic.ts` | Read codes (cx2 `AS4`, `AF*`, `AW3`, `AW15`), write codes, `AnnotationResult` |
+| `impl/schema.ts` | Class names, required fields, numeric fields, write order |
+| `impl/parse.ts` | `readAnnotations`: typed list plus diagnostics. Ported from cx2 `checkAnnotations.ts` |
+| `impl/serialize.ts` | `buildAnnotation` (canonical order), `serializeAnnotations` |
+| `impl/crud.ts` | `get`, `list`, `add`, `update`, `delete`, reorder, canvas moves |
+
+## Types
+
+- Six known types: `Shape`, `Text`, `BoundedText`, `Image`, `Arrow`, `Group`.
+- Any other class name is `Unknown`. It is kept, never validated beyond the baseline: `name`, `x`, `y`, `z` present, `x`, `y`, `rotation` numbers, `z` an integer.
+- An add of `Unknown` is rejected. An update of `Unknown` may change `name`, `x`, `y`, `rotation`, `z` and the canvas only.
+
+## Round-trip
+
+- `Annotation.raw` is the string the annotation writes.
+- A parsed annotation keeps its imported string until edited, so an unedited list writes back byte-identical.
+- An edited annotation is written in canonical order: `uuid`, `type`, `canvas`, `name`, `x`, `y`, `z`, `rotation`, the type's fields, then the rest in the order read.
+- A number whose value did not change keeps its original text (`x=1.0` stays `1.0`). An original that is not a valid number (empty, `0x10`) or a `z` that is not an integer (`1.0`) is replaced by the value.
+- Tokens Desktop drops (no `=`, two `=`) are lost once the annotation is edited.
+
+## Read rules
+
+- Missing `canvas`, or any value but `background`, reads as foreground (Desktop's reading).
+- Missing `uuid` gets a generated one. It is written only once the annotation is edited.
+- Known numeric fields become numbers when their text is a number. `z` becomes a number only when its text is an integer. Other text stays text.
+- Severities follow cx2 `validate` (requirements §13): an error marks a string that stops Desktop loading annotations.
+
+## Write rules
+
+- Every write error rejects the whole change. `AnnotationResult.annotations` is then the list passed in.
+- A batch add is all or nothing. Each error carries its input index.
+- A key or value holding `|` or `=` is rejected (`PARSE_FAILURE`).
+- An update is blocked only by errors it introduces. An annotation read with a problem can still be moved.
+- Removing `z` is rejected (`MISSING_REQUIRED_FIELD`). A `z` that is not an integer, as number or text, is rejected (`FIELD_TYPE_MISMATCH`).
+- A delete removes every arrow whose `sourceAnnotation` or `targetAnnotation` names a deleted annotation, transitively. `value.cascaded` lists them.
+- A delete removes the uuid from group `memberUUIDs`. Deleting a group keeps its members (cx2 AW13 is deferred).
+
+## Z-order
+
+- Desktop paints each canvas in descending `z`: `z=0` is the front-most.
+- Desktop writes the list in no fixed order, so `z`, not list position, decides the order. This departs from cx2 AO1.
+- A missing or non-integer `z` sorts to the back.
+- `reorderAnnotation` indexes count from the back of the canvas: 0 is the back-most.
+- Each ordering change rewrites `z` on the affected canvas to `0..n-1`, front to back. A delete renumbers only the canvases it removed annotations from.
+- An add goes to the front of its canvas. A canvas move goes to the front of the target canvas.
+- Group depth-first numbering (Desktop's `AnnotationTree`) is not reproduced.

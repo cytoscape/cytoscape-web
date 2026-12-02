@@ -1,0 +1,183 @@
+import { act } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  arrow,
+  shape,
+  UUID_A,
+  UUID_B,
+} from '../../../models/AnnotationModel/impl/testFixtures'
+import { createNetworkSummary } from '../../../models/NetworkSummaryModel/impl/networkSummaryImpl'
+import { ValueTypeName } from '../../../models/TableModel/ValueTypeName'
+import { useAnnotationStore } from './AnnotationStore'
+import { useNetworkSummaryStore } from './NetworkSummaryStore'
+import { useWorkspaceStore } from './WorkspaceStore'
+
+vi.mock('../../db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../db')>()),
+  putNetworkSummaryToDb: vi.fn().mockResolvedValue(undefined),
+}))
+
+const NET = 'net-1'
+
+const addSummary = (
+  value?: unknown,
+  dataType: ValueTypeName = ValueTypeName.ListString,
+) => {
+  const properties =
+    value === undefined
+      ? []
+      : [
+          {
+            predicateString: '__Annotations',
+            value: value as string[],
+            dataType,
+            subNetworkId: null,
+          },
+        ]
+  act(() => {
+    useNetworkSummaryStore.getState().add(
+      NET,
+      createNetworkSummary({
+        networkId: NET,
+        name: 'n',
+        nodeCount: 0,
+        edgeCount: 0,
+        properties,
+      }),
+    )
+  })
+}
+
+const summaryAnnotations = (): unknown =>
+  useNetworkSummaryStore
+    .getState()
+    .summaries[
+      NET
+    ].properties.find((p) => p.predicateString === '__Annotations')?.value
+
+const shapeInput = {
+  type: 'Shape' as const,
+  canvas: 'foreground' as const,
+  fields: { name: 'B', x: 0, y: 0, width: 1, height: 1, shapeType: 'ELLIPSE' },
+}
+
+describe('AnnotationStore', () => {
+  beforeEach(() => {
+    act(() => {
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+      useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
+    })
+  })
+
+  it('reads annotations from the network summary', () => {
+    addSummary([shape(), arrow()])
+    const list = useAnnotationStore.getState().get(NET)
+    expect(list.map((a) => a.uuid)).toEqual([UUID_A, UUID_B])
+  })
+
+  it('writes __Annotations back on change and marks the network modified', () => {
+    addSummary([shape()])
+    let uuid: string | undefined
+    act(() => {
+      uuid = useAnnotationStore.getState().add(NET, shapeInput).value
+    })
+    const value = summaryAnnotations() as string[]
+    expect(value).toHaveLength(2)
+    expect(value[0]).toContain('|z=1')
+    expect(value[1]).toContain(`uuid=${uuid}`)
+    expect(useWorkspaceStore.getState().workspace.networkModified[NET]).toBe(
+      true,
+    )
+    // The list is not read again: the summary holds what the store wrote.
+    expect(useAnnotationStore.getState().get(NET)).toBe(
+      useAnnotationStore.getState().annotations[NET],
+    )
+  })
+
+  it('declares __Annotations on the first add (AW5)', () => {
+    addSummary()
+    act(() => {
+      useAnnotationStore.getState().add(NET, shapeInput)
+    })
+    const property = useNetworkSummaryStore
+      .getState()
+      .summaries[
+        NET
+      ].properties.find((p) => p.predicateString === '__Annotations')
+    expect(property?.dataType).toBe(ValueTypeName.ListString)
+    expect(property?.value).toHaveLength(1)
+  })
+
+  it('rejects a change when __Annotations is declared another type (AW5)', () => {
+    addSummary('x', ValueTypeName.String)
+    const result = useAnnotationStore.getState().add(NET, shapeInput)
+    expect(result.ok).toBe(false)
+    expect(result.diagnostics[0].code).toBe('MALFORMED_ATTRIBUTE_DECLARATION')
+    expect(summaryAnnotations()).toBe('x')
+  })
+
+  it('leaves the summary and the flag alone on a rejected change', () => {
+    addSummary([shape()])
+    const before = summaryAnnotations()
+    const result = useAnnotationStore.getState().delete(NET, UUID_B)
+    expect(result.ok).toBe(false)
+    expect(summaryAnnotations()).toBe(before)
+    expect(
+      useWorkspaceStore.getState().workspace.networkModified[NET],
+    ).toBeUndefined()
+  })
+
+  it('reads the list again when the summary changes elsewhere', () => {
+    addSummary([shape()])
+    expect(useAnnotationStore.getState().get(NET)).toHaveLength(1)
+    addSummary([shape(), arrow()])
+    expect(useAnnotationStore.getState().get(NET)).toHaveLength(2)
+  })
+
+  it('runs CRUD, z-order and canvas moves through the summary (AR, AW, AO)', () => {
+    addSummary([shape(), arrow()])
+    const store = useAnnotationStore.getState()
+    act(() => {
+      expect(store.update(NET, UUID_A, { fields: { x: 5 } }).ok).toBe(true)
+      expect(store.moveToBack(NET, UUID_B).ok).toBe(true)
+      expect(store.moveToCanvas(NET, UUID_A, 'background').ok).toBe(true)
+    })
+    const strings = summaryAnnotations() as string[]
+    expect(strings[0]).toContain('canvas=background')
+    expect(strings[0]).toContain('|x=5|')
+    act(() => {
+      expect(store.delete(NET, UUID_A).value).toEqual({ cascaded: [UUID_B] })
+    })
+    expect(summaryAnnotations()).toEqual([])
+  })
+
+  it('holds annotations for a network with no summary', () => {
+    act(() => {
+      useAnnotationStore.getState().load(NET, [shape()])
+    })
+    expect(useAnnotationStore.getState().get(NET)).toHaveLength(1)
+    act(() => {
+      expect(useAnnotationStore.getState().add(NET, shapeInput).ok).toBe(true)
+    })
+    expect(useAnnotationStore.getState().get(NET)).toHaveLength(2)
+  })
+
+  it('keeps an add to a network with no summary and no load', () => {
+    act(() => {
+      expect(useAnnotationStore.getState().add(NET, shapeInput).ok).toBe(true)
+    })
+    expect(useAnnotationStore.getState().get(NET)).toHaveLength(1)
+  })
+
+  it('reads the summary once one appears for a held network', () => {
+    act(() => {
+      expect(useAnnotationStore.getState().add(NET, shapeInput).ok).toBe(true)
+    })
+    expect(useAnnotationStore.getState().get(NET)).toHaveLength(1)
+    addSummary()
+    expect(useAnnotationStore.getState().get(NET)).toEqual([])
+    expect(useAnnotationStore.getState().detached[NET]).toBeUndefined()
+  })
+})

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ReactElement, useContext, useEffect, useRef, useState } from 'react'
 
 import { AppConfigContext } from '../../../AppConfigContext'
+import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
 import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
 import { useFilterStore } from '../../../data/hooks/stores/FilterStore'
 import { useLayoutStore } from '../../../data/hooks/stores/LayoutStore'
@@ -14,6 +15,7 @@ import { useUndoStore } from '../../../data/hooks/stores/UndoStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { logApi, logUi } from '../../../debug'
+import { ANNOTATIONS_KEY } from '../../../models/AnnotationModel'
 import { FilterConfig } from '../../../models/FilterModel'
 import { DisplayMode } from '../../../models/FilterModel/DisplayMode'
 import { IdType } from '../../../models/IdType'
@@ -121,6 +123,7 @@ export const SubNetworkPanel = ({
   const [networkLabel, setNetworkLabel] = useState<string>('')
 
   const addNewNetwork = useNetworkStore((state) => state.add)
+  const loadAnnotations = useAnnotationStore((state) => state.load)
   const addVisualStyle = useVisualStyleStore((state) => state.add)
   const addTable = useTableStore((state) => state.add)
   const addViewModel = useViewModelStore((state) => state.add)
@@ -504,6 +507,9 @@ export const SubNetworkPanel = ({
     if (addStyle) {
       addFetchedStyle(newUuid, visualStyle)
     }
+    // The subnetwork has no summary, so its annotations live in the
+    // annotation store alone (Open in Desktop reads them there).
+    loadAnnotations(newUuid, networkAttributes?.attributes[ANNOTATIONS_KEY])
 
     // Register objects to the stores.
     setQueryNetworkId(newUuid)

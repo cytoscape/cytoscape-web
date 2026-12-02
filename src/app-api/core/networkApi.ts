@@ -16,6 +16,7 @@ import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { Cx2 } from '../../models/CxModel/Cx2'
 import { createCyNetworkFromCx2 } from '../../models/CxModel/impl'
+import { getNetworkProperties } from '../../models/CxModel/impl/networkProperties'
 import { ColumnTypeConflictError } from '../../models/TableModel/impl/columnNames'
 import { validateCX2 } from '../../models/CxModel/impl/validator'
 import { CyNetwork } from '../../models/CyNetworkModel'
@@ -413,6 +414,9 @@ export const networkApi: NetworkApi = {
         networkViews,
       } = cyNetwork
 
+      // Every network attribute becomes a summary property, as on file
+      // import; `__Annotations` was lost here before.
+      const properties = getNetworkProperties(cxData)
       let summary
       if (networkAttributes) {
         const { attributes } = networkAttributes
@@ -423,6 +427,7 @@ export const networkApi: NetworkApi = {
           networkId: network.id,
           name,
           description,
+          properties,
           nodeCount: network.nodes.length,
           edgeCount: network.edges.length,
         })
@@ -431,6 +436,7 @@ export const networkApi: NetworkApi = {
         summary = createNetworkSummary({
           networkId: network.id,
           name: `CX2 Network (${network.id})`,
+          properties,
           nodeCount: network.nodes.length,
           edgeCount: network.edges.length,
         })

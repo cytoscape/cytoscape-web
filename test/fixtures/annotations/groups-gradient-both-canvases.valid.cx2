@@ -1,0 +1,108 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "networkAttributes",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": {
+            "d": "string"
+          },
+          "__Annotations": {
+            "d": "list_of_string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "Annotations: groups, gradient fill, both canvases",
+        "__Annotations": [
+          "parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=aeb6e2ef-19b6-40ff-b589-b50701a9b730|fontFamily=SansSerif|name=Text|x=-1231.958|y=2353.5|z=0|fontSize=20|text= 0.00",
+          "edgeThickness=1.5|parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=6120d4fe-9bca-47fc-b401-bfa721bf9479|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-2449.0|width=1.0|y=2402.0|z=11|height=10.0",
+          "parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=c1ad5fdb-10ce-4340-a8cc-2205b894d61f|fontFamily=SansSerif|name=Node Label Font Size:  CD_MemberList_LogSize|x=-1924.0|y=2274.0|z=24|fontSize=20|text=Node Label Font Size:  CD_MemberList_LogSize",
+          "parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=8f3d2830-9a14-4f29-9c31-c20d13361da7|fontFamily=SansSerif|name=label|x=-1446.0|y=2415.0|z=25|fontSize=20|text=13.4",
+          "parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=15b9e1fc-c400-4c17-b243-6de5bfe3e2af|fontFamily=SansSerif|name=label|x=-1939.0|y=2417.0|z=26|fontSize=20|text=0.0",
+          "edgeThickness=1.5|parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=b416e5ab-4b84-4833-b0d0-ea8b258e1c85|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-1934.0|width=10.0|y=2402.0|z=27|height=1.0",
+          "edgeThickness=1.5|parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=ddbb1e35-20c9-4767-adf2-c814aa36ffbc|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-1549.0|width=1.0|y=2400.5|z=28|height=10.0",
+          "edgeThickness=1.0|parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=5668a580-d325-48af-9afa-aaeaa3b6c74e|fillColor=-4144960|shapeType=ELLIPSE|edgeColor=-16777216|edgeOpacity=100.0|name=Shape 3|x=-1227.0|width=10.084034|y=2363.958|z=1|height=10.084034",
+          "edgeThickness=1.0|parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=c7d18f94-c8fa-4e0c-b379-32f6e2ca778b|fillColor=-4144960|shapeType=ELLIPSE|edgeColor=-16777216|edgeOpacity=100.0|name=Shape 3|x=-1091.8628|width=78.969086|y=2329.5154|z=2|height=78.969086",
+          "canvas=foreground|rotation=0.0|name=legend|x=-2589.0|y=2274.0|z=0|type=org.cytoscape.view.presentation.annotations.GroupAnnotation|uuid=8e2e0292-d328-41e4-b640-bc6f824492d5|memberUUIDs=ee8f3233-5bd4-4d40-8102-49aa735e3231,9d09401e-466c-4407-81df-bcddcd04e765,3d15a8d9-57a5-4f82-977f-fdfac9f007b8,6297997d-55e1-4596-ab2c-372bd0f2b639,6120d4fe-9bca-47fc-b401-bfa721bf9479,f938f91f-babe-4a70-99d7-b0a767824c0e,e4053f30-3df1-4571-81fb-41b9bab27ccd,1d556eff-6a17-4311-ac89-fafd761d1538,de8da791-0512-405f-80b9-1b88bb7e5a8f,97ee189a-2ffe-445f-add6-db67574cf0f8,89fc1f37-e57b-4f30-b1a0-faa7f44592fa,bc7f4ba7-ecf6-4eab-b039-4bd6a6acd0ed",
+          "edgeThickness=1.5|parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=1fbd4d1b-efce-4c26-a5d3-195ba002e256|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-1674.0|width=1.0|y=2402.0|z=29|height=10.0",
+          "edgeThickness=1.0|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=b2025724-2d73-4f93-a8e1-0d81d5c2bbfc|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=legend|x=-2649.0|width=1995.0|y=2147.0|z=23|height=385.00000000000006",
+          "edgeThickness=1.5|parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=e4053f30-3df1-4571-81fb-41b9bab27ccd|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-2324.0|width=1.0|y=2402.0|z=12|height=10.0",
+          "edgeThickness=1.0|parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=c328a3bc-dd22-4bc2-8ba9-abb485fa945e|fillColor=-4144960|shapeType=ELLIPSE|edgeColor=-16777216|edgeOpacity=100.0|name=Shape 3|x=-1159.8702|width=56.007404|y=2340.9963|z=3|height=56.007404",
+          "parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=289fe87b-453d-42e6-9005-88a072f0a1f4|fontFamily=SansSerif|name=label|x=-1689.0|y=2417.0|z=30|fontSize=20|text=6.7",
+          "edgeThickness=1.5|parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=22af5048-0303-4238-9b04-88d9c831157a|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-1934.0|width=10.0|y=2302.0|z=31|height=1.0",
+          "parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=97ee189a-2ffe-445f-add6-db67574cf0f8|fontFamily=SansSerif|name=label|x=-2214.0|y=2415.0|z=13|fontSize=20|text=0.8",
+          "edgeThickness=1.0|parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=36c0e298-75ba-4a6a-a097-28f8432f97e8|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=Shape 2|x=-1924.0|width=500.0|y=2302.0|z=32|height=100.0",
+          "parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=6297997d-55e1-4596-ab2c-372bd0f2b639|fontFamily=SansSerif|name=label|x=-2589.0|y=2417.0|z=14|fontSize=20|text=0.0",
+          "edgeThickness=1.5|parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=de8da791-0512-405f-80b9-1b88bb7e5a8f|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-2199.0|width=1.0|y=2400.5|z=15|height=10.0",
+          "canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=ccf601c3-49c8-478f-9b29-feb92f93099e|fontFamily=Serif|name=legend|x=-2574.0|y=2202.0|z=41|fontSize=48|text=Legend",
+          "parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=8f8a8c9f-c205-4959-9bc8-88e59aefd433|fontFamily=SansSerif|name=Text|x=-1198.3932|y=2353.5|z=4|fontSize=20|text= 3.36",
+          "parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=f682591e-5d52-4f1a-970f-df4df64c88f1|fontFamily=SansSerif|name=Node Size:  CD_MemberList_LogSize|x=-1229.0|y=2274.0|z=5|fontSize=20|text=Node Size:  CD_MemberList_LogSize",
+          "edgeThickness=1.0|parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=9d09401e-466c-4407-81df-bcddcd04e765|fillColor=lingrad(0.0,0.0;1.0,0.0;0.0,-1;1.0,-52429)|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=Shape 1|x=-2574.0|width=500.0|y=2302.0|z=16|height=100.0",
+          "edgeThickness=1.5|parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=9a42ec3c-ffc0-47d8-a77f-88aa98efdc30|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-1924.0|width=1.0|y=2402.0|z=33|height=10.0",
+          "parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=ee8f3233-5bd4-4d40-8102-49aa735e3231|fontFamily=SansSerif|name=Node Fill Color:  CD_AnnotatedMembers_Overlap|x=-2574.0|y=2274.0|z=17|fontSize=20|text=Node Fill Color:  CD_AnnotatedMembers_Overlap",
+          "edgeThickness=1.5|parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=aad929ad-049d-48cf-89d7-4ebc3129583d|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-1799.0|width=1.0|y=2402.0|z=34|height=10.0",
+          "edgeThickness=1.0|parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=3d5e2599-368a-4254-b2f5-827e4f22ff18|fillColor=-4144960|shapeType=ELLIPSE|edgeColor=-16777216|edgeOpacity=100.0|name=Shape 3|x=-1204.916|width=33.04572|y=2352.477|z=6|height=33.04572",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.BoundedTextAnnotation|fontStyle=0|uuid=0118abf1-533d-4998-be7a-fc728d704196|shapeType=RECTANGLE|edgeColor=-8355712|fontFamily=Serif|edgeOpacity=100.0|name=Text|x=-880.3328165776429|width=29.6552734375|y=1272.0518212864993|z=0|fontSize=14|text=Text|height=21.798828125",
+          "parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=f4a6cafa-0aff-4383-a07d-e070dc1f5d1e|fontFamily=SansSerif|name=Text|x=-1062.3783|y=2353.5|z=7|fontSize=20|text=10.07",
+          "parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=f938f91f-babe-4a70-99d7-b0a767824c0e|fontFamily=SansSerif|name=label|x=-2464.0|y=2417.0|z=18|fontSize=20|text=0.3",
+          "parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=bc7f4ba7-ecf6-4eab-b039-4bd6a6acd0ed|fontFamily=SansSerif|name=label|x=-2089.0|y=2415.0|z=19|fontSize=20|text=1.0",
+          "parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=aea98992-8923-4dc8-b0e9-e9fd9c9a5c7b|fontFamily=SansSerif|name=label|x=-1976.0|y=2292.0|z=35|fontSize=20|text=112",
+          "edgeThickness=1.5|parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=3d15a8d9-57a5-4f82-977f-fdfac9f007b8|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-2574.0|width=1.0|y=2402.0|z=20|height=10.0",
+          "edgeThickness=1.5|parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=89fc1f37-e57b-4f30-b1a0-faa7f44592fa|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-2074.0|width=1.0|y=2400.5|z=21|height=10.0",
+          "parent=8e2e0292-d328-41e4-b640-bc6f824492d5|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=1d556eff-6a17-4311-ac89-fafd761d1538|fontFamily=SansSerif|name=label|x=-2339.0|y=2417.0|z=22|fontSize=20|text=0.5",
+          "edgeThickness=1.0|parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=3c260d1d-aa50-452f-a8e5-94423931a8a8|customShape=NZ M -1924.0 2402.0 L -1924.0 2374.727294921875 L -1924.0 2375.0 L -1424.0 2302.0 L -1424.0 2302.0 L -1424.0 2402.0 L -1924.0 2402.0 Z |fillColor=-4144960|shapeType=CUSTOM|edgeColor=-12566464|edgeOpacity=100.0|name=Shape 2|x=-1924.0|width=500.0|y=2302.0|z=36|height=100.0",
+          "parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=0d0ec265-b9c3-4ee1-994c-b3224aa7f77a|fontFamily=SansSerif|name=label|x=-1571.0|y=2415.0|z=37|fontSize=20|text=10.1",
+          "edgeThickness=1.5|parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=4a6ccf4b-8684-41f4-ae83-07462a5de83e|fillColor=-16777216|shapeType=RECTANGLE|edgeColor=-16777216|edgeOpacity=100.0|name=tick|x=-1424.0|width=1.0|y=2400.5|z=38|height=10.0",
+          "parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=2a9a63c5-f900-44b7-8ed8-7db12ea02b58|fontFamily=SansSerif|name=label|x=-1970.0|y=2392.0|z=39|fontSize=20|text= 24",
+          "canvas=foreground|rotation=0.0|name=legend|x=-1232.0|y=2274.0|z=0|type=org.cytoscape.view.presentation.annotations.GroupAnnotation|uuid=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|memberUUIDs=f682591e-5d52-4f1a-970f-df4df64c88f1,5668a580-d325-48af-9afa-aaeaa3b6c74e,aeb6e2ef-19b6-40ff-b589-b50701a9b730,3d5e2599-368a-4254-b2f5-827e4f22ff18,8f8a8c9f-c205-4959-9bc8-88e59aefd433,c328a3bc-dd22-4bc2-8ba9-abb485fa945e,e7a65ace-3c9a-4076-9e5f-617c24d9f78c,c7d18f94-c8fa-4e0c-b379-32f6e2ca778b,f4a6cafa-0aff-4383-a07d-e070dc1f5d1e,dc173f49-294c-4043-bd6d-529b8fef6b76,81b5b3d9-75a3-4003-b3b3-aea722e7033b",
+          "edgeThickness=1.0|parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=dc173f49-294c-4043-bd6d-529b8fef6b76|fillColor=-4144960|shapeType=ELLIPSE|edgeColor=-16777216|edgeOpacity=100.0|name=Shape 3|x=-1000.89374|width=101.93077|y=2318.0347|z=8|height=101.93077",
+          "canvas=foreground|rotation=0.0|name=legend|x=-1976.0|y=2274.0|z=0|type=org.cytoscape.view.presentation.annotations.GroupAnnotation|uuid=7a95b1a4-b00c-475c-a514-f562de00cfa7|memberUUIDs=c1ad5fdb-10ce-4340-a8cc-2205b894d61f,36c0e298-75ba-4a6a-a097-28f8432f97e8,3c260d1d-aa50-452f-a8e5-94423931a8a8,9a42ec3c-ffc0-47d8-a77f-88aa98efdc30,15b9e1fc-c400-4c17-b243-6de5bfe3e2af,aad929ad-049d-48cf-89d7-4ebc3129583d,d96751e7-e134-4f3b-970d-68740798312a,1fbd4d1b-efce-4c26-a5d3-195ba002e256,289fe87b-453d-42e6-9005-88a072f0a1f4,ddbb1e35-20c9-4767-adf2-c814aa36ffbc,0d0ec265-b9c3-4ee1-994c-b3224aa7f77a,4a6ccf4b-8684-41f4-ae83-07462a5de83e,8f3d2830-9a14-4f29-9c31-c20d13361da7,b416e5ab-4b84-4833-b0d0-ea8b258e1c85,2a9a63c5-f900-44b7-8ed8-7db12ea02b58,22af5048-0303-4238-9b04-88d9c831157a,aea98992-8923-4dc8-b0e9-e9fd9c9a5c7b",
+          "parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=e7a65ace-3c9a-4076-9e5f-617c24d9f78c|fontFamily=SansSerif|name=Text|x=-1141.8666|y=2353.5|z=9|fontSize=20|text= 6.71",
+          "parent=7a95b1a4-b00c-475c-a514-f562de00cfa7|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=d96751e7-e134-4f3b-970d-68740798312a|fontFamily=SansSerif|name=label|x=-1814.0|y=2417.0|z=40|fontSize=20|text=3.4",
+          "parent=803b98b0-3304-4c75-b9f2-6ca59ca93c7a|canvas=background|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=81b5b3d9-75a3-4003-b3b3-aea722e7033b|fontFamily=SansSerif|name=Text|x=-959.92834|y=2353.5|z=10|fontSize=20|text=13.42"
+        ]
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 42995,
+        "x": 113.83562197949504,
+        "y": -59.84863156056963
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

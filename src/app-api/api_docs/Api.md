@@ -528,6 +528,9 @@ attribute rows, and node positions are copied from the source network.
 
 Creates a network from a CX2 document. Validates the CX2 structure before
 importing. Infers network name and description from CX2 `networkAttributes`.
+Every other network attribute becomes a summary property typed by its
+declaration, as on file import, so `__Annotations` and other attributes
+survive export, Save to NDEx and Open in Cytoscape Desktop.
 
 If `addToWorkspace: true`, adds to WorkspaceStore (fires `network:created`).
 If `navigate: true`, sets as current network (fires `network:switched`).

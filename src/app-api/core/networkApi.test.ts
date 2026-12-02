@@ -434,6 +434,47 @@ describe('networkApi', () => {
       expect(mockWorkspaceActions.setCurrentNetworkId).not.toHaveBeenCalled()
     })
 
+    it('keeps network attributes, __Annotations included, as summary properties', () => {
+      const annotations = [
+        'uuid=6723bbfb-39e1-49b5-83a3-b31b33426b53|type=SHAPE|x=1.0',
+      ]
+      const cx2 = [
+        { CXVersion: '2.0', hasFragments: false },
+        {
+          attributeDeclarations: [
+            {
+              networkAttributes: {
+                name: { d: 'string' },
+                __Annotations: { d: 'list_of_string' },
+                score: { d: 'double' },
+              },
+            },
+          ],
+        },
+        {
+          networkAttributes: [
+            { name: 'N', __Annotations: annotations, score: 1.5 },
+          ],
+        },
+      ]
+      networkApi.createNetworkFromCx2({ cxData: cx2 as any })
+      const summary = mockSummaryActions.add.mock.calls[0][1]
+      expect(summary.properties).toEqual([
+        {
+          predicateString: '__Annotations',
+          value: annotations,
+          dataType: 'list_of_string',
+          subNetworkId: null,
+        },
+        {
+          predicateString: 'score',
+          value: 1.5,
+          dataType: 'double',
+          subNetworkId: null,
+        },
+      ])
+    })
+
     it('returns fail(OperationFailed) when converter throws', () => {
       mockCreateCyNetworkFromCx2.mockImplementationOnce(() => {
         throw new Error('convert failure')
