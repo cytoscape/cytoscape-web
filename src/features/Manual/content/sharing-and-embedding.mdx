@@ -1,0 +1,172 @@
+# Sharing and Embedding Networks
+
+Cytoscape Web offers two ways to share an interactive network that is saved on
+NDEx:
+
+- **Share a link** to open the network in the full Cytoscape Web editor with
+  your current view, panels and selection.
+- **Embed the network** as a read-only interactive viewer inside another web
+  page, documentation site or blog, or share a direct read-only link.
+
+Both options require the network to be saved on NDEx first. To upload a local
+network, see [Save to NDEx](creating-networks#save_to_NDEx).
+
+## Sharing a Network Link
+
+Click the <UiIcon name="share" label="Share button" /> **Share** button at the
+bottom right of the network view to copy a shareable link to your clipboard.
+For a hierarchy network, the **Sub Network Viewer** has its own **Share**
+button that targets the currently shown subnetwork.
+
+The **Share** button is inactive for local networks that have not been saved to
+NDEx.
+
+### What a Shared Link Captures
+
+A copied share link opens `/0/networks/<network UUID>` in Cytoscape Web and
+encodes the current state in its query parameters:
+
+- **Panels and tabs**: whether the left, right and bottom panels are open or
+  closed, the active table tab (`activeTableBrowserTab`), the active network
+  view tab (`activeNetworkViewTab`), and the active subnetwork view
+  (`activeNetworkView`) for hierarchies.
+- **Selection**: the selected nodes (`selectednodes`) and edges
+  (`selectededges`), plus any selected nodes and edges in a hierarchy's
+  subnetwork (`selectedSubnetworkNodes`, `selectedSubnetworkEdges`). Selection
+  is included when no more than 300 nodes or edges are selected.
+
+Cytoscape Web reads these parameters once when the page loads and then removes
+them from the address bar. For the full list of supported editor URL
+parameters, see [URL Query Parameters](advanced#url_parameters).
+
+### Private and Unlisted Networks
+
+A link to a private NDEx network opens only if the recipient is signed in with
+an NDEx account that has read access, or if the link includes an NDEx share
+link key (`accesskey`). The **Share** button does not add `accesskey`
+automatically; to share an unlisted network without requiring sign-in, append
+`&accesskey=<key>` from NDEx's share link.
+
+## Embedding a Network
+
+Embed mode (`/embed/<network UUID>`) shows one NDEx network in a lightweight,
+read-only viewer. Visitors can pan, zoom, search, select nodes and edges,
+inspect a selected node's attributes, and fit the network to the frame. For
+hierarchy (HCX) networks, visitors can switch between **Cell View** and **Tree
+View**, click subsystems to inspect their interaction networks in the **Sub
+Network Viewer**, and use filter widgets.
+
+Visitors cannot edit the network, its styles, its layout or its tables, and
+embed mode does not modify their local Cytoscape Web workspace.
+
+An **Open in Cytoscape Web** button in the bottom-right corner of the frame
+opens the network in the full editor in a new tab, carrying the visitor's
+current selection (and `accesskey` if the embed has one).
+
+<Screenshot id="embed-viewer" />
+
+### Using the Embed Dialog
+
+Click the <UiIcon name="embed" label="Embed button" /> **Embed** button at the
+bottom right of the network view to open the **Embed Network** dialog. The
+button is inactive for local networks that have not been saved to NDEx.
+
+<Screenshot id="embed-network-dialog" />
+
+The dialog shows a live preview on the left and the generated output and
+options on the right:
+
+- **Output format**: switch between **Iframe** (a ready-to-paste HTML
+  `<iframe>` snippet) and **URL** (a direct link to the read-only viewer).
+- **Frame size** (**Iframe** only): choose **Small (400)** (`100% × 400px`),
+  **Medium (600)** (`100% × 600px`, the default), **Large (800)**
+  (`100% × 800px`), or **Custom** to enter any **Width** and **Height** in
+  `px`, `%` or plain pixel numbers.
+- **Options** (shown when applicable):
+  - **Include current selection** (or **Include selected subsystem** for
+    hierarchies): encodes the current selection in the embed URL. Selections
+    with more than 300 elements are omitted.
+  - **Include NDEx access key** (shown when the network was opened with an NDEx
+    share link key): includes `accesskey` in the embed URL.
+  - **Initial view** (hierarchies only): choose whether the embed opens on
+    **Cell View** (default) or **Tree View**.
+
+Click **Copy Embed Code** (or **Copy Embed URL**) to copy the output to your
+clipboard, or **Open Preview in New Tab** to view the embed page directly.
+
+<Note>
+If the network has unsaved local edits, the dialog displays a reminder: the
+embed always shows the version saved on NDEx. Save your changes to NDEx first
+if you want them to appear in the embed.
+</Note>
+
+### Building an Embed URL Manually
+
+An embed address has the form:
+
+```
+https://web.cytoscape.org/embed/<network UUID>
+```
+
+Opening `https://web.cytoscape.org/embed/` without a UUID displays a built-in
+quick reference for the address format, parameters and limits.
+
+You can turn any Cytoscape Web network link into an embed link by replacing
+`/<workspace>/networks/` with `/embed/`. Embed mode reads only the parameters
+listed below and ignores all other editor parameters (such as `import`,
+`installApp`, panel states and filters).
+
+| Parameter | Effect |
+| --- | --- |
+| `selectednodes` | Node IDs to select. In a hierarchy, the first ID that is a subsystem opens its interaction network and zooms the Cell View to it. |
+| `selectededges` | Edge IDs to select. Plain networks only. |
+| `selectedSubnetworkNodes` | Hierarchy only. Node IDs to select in the interaction network opened by `selectednodes`. |
+| `activeNetworkViewTab` | Hierarchy only. Initial tab: `0` for **Tree View**, `1` for **Cell View** (default). |
+| `accesskey` | NDEx share link key for an unlisted network. |
+
+IDs are NDEx node and edge IDs, not names. Separate multiple IDs with spaces,
+written `+` or `%20` in the URL.
+
+#### Example `<iframe>` Snippet
+
+Plain network:
+
+```html
+<iframe
+  src="https://web.cytoscape.org/embed/9a8f5326-aa6e-11ea-aaef-0ac135e8bacf"
+  width="100%"
+  height="600"
+  style="border: 1px solid #ccc; border-radius: 4px;"
+></iframe>
+```
+
+Hierarchy network with a focused subsystem and selected subnetwork node:
+
+```html
+<iframe
+  src="https://web.cytoscape.org/embed/<hierarchy UUID>?selectednodes=74&selectedSubnetworkNodes=616"
+  width="100%"
+  height="600"
+  style="border: 1px solid #ccc; border-radius: 4px;"
+></iframe>
+```
+
+### Access, Privacy and Size Limits
+
+- **Public and unlisted networks**: Embed mode never signs in to NDEx. Public
+  networks load directly; unlisted networks load when `accesskey` is provided.
+  Private networks without a valid access key show a message that the network
+  is not found or not available.
+- **No workspace side effects**: Embed mode runs against an isolated in-memory
+  database and never writes to the visitor's Cytoscape Web workspace or browser
+  storage.
+- **Network size limits**: Embed mode enforces the same
+  [network size limits](workspace-panels#network-size-limits) as Cytoscape Web.
+  If a network exceeds the limit, the embed shows a message with a link to open
+  it in Cytoscape Web instead.
+
+<Note severity="warning">
+When you include an NDEx `accesskey` in an embed snippet, the key is part of
+the iframe URL and visible in the host page's HTML. Anyone who can read the
+host page can read the key; treat an access-key embed as unlisted, not secret.
+</Note>

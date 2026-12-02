@@ -376,7 +376,7 @@ Apache sketch:
 | `src/features/HierarchyViewer/components/SubNetworkPanel.tsx`                        | Applies `urlSelection`.                                                                                                      |
 | `package.json`, `package-lock.json`                                                  | `fake-indexeddb` in `dependencies`.                                                                                          |
 | `test/playwright/embed.spec.ts`                                                      | New.                                                                                                                         |
-| Docs                                                                                 | `ROUTING_SPECIFICATION.md`, `STARTUP_SPECIFICATION.md`, `boot.md`, `Database.md`, `Embed_docs/Embed.md`, `src/features/Manual/content/network-view.mdx`. |
+| Docs                                                                                 | `ROUTING_SPECIFICATION.md`, `STARTUP_SPECIFICATION.md`, `boot.md`, `Database.md`, `Embed_docs/Embed.md`, `src/features/Manual/pages.ts`, `src/features/Manual/content/network-view.mdx`, `src/features/Manual/content/sharing-and-embedding.mdx`. |
 
 ## 8. Open questions
 

@@ -38,6 +38,18 @@ export type ScreenshotStep =
   | { readonly wait: number }
   /** Select these nodes of the current network, as a click on them does. */
   | { readonly selectNodes: readonly string[] }
+  /** Serve `file` (repo path) as a public NDEx network with `uuid` and `name`. */
+  | {
+      readonly mockNdexNetwork: {
+        readonly uuid: string
+        readonly name: string
+        readonly file: string
+      }
+    }
+  /** Navigate to `goto` (app-relative URL) and wait for `waitFor`. */
+  | { readonly goto: string; readonly waitFor: ScreenshotTarget }
+  /** Wait for `waitFor` inside the iframe identified by `inFrame` (testid). */
+  | { readonly inFrame: string; readonly waitFor: ScreenshotTarget }
 
 export interface ScreenshotRecipe {
   readonly id: string
@@ -142,6 +154,61 @@ export const SCREENSHOT_RECIPES: readonly ScreenshotRecipe[] = [
     ],
     capture: { role: 'dialog', name: 'Export Network To Image' },
     sources: ['src/features/ToolBar/DataMenu/ExportNetworkToImage/**'],
+  },
+  {
+    id: 'embed-network-dialog',
+    alt: 'The Embed Network dialog showing a live preview beside the iframe code, size presets and copy controls',
+    viewport: { width: 1280, height: 800 },
+    steps: [
+      {
+        mockNdexNetwork: {
+          uuid: '9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+          name: GAL_NAME,
+          file: GAL_NETWORK,
+        },
+      },
+      {
+        goto: '/0/networks/9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+        waitFor: { testid: 'embed-network-button' },
+      },
+      { click: { testid: 'embed-network-button' } },
+      { waitFor: { testid: 'embed-network-dialog' } },
+      {
+        inFrame: 'embed-live-preview',
+        waitFor: { testid: 'embed-network-name' },
+      },
+      { wait: 1500 },
+    ],
+    capture: {
+      selector: '[data-testid="embed-network-dialog"] [role="dialog"]',
+    },
+    sources: [
+      'src/features/Embed/EmbedNetworkDialog.tsx',
+      'src/features/Embed/embedSnippet.ts',
+    ],
+  },
+  {
+    id: 'embed-viewer',
+    alt: 'A network displayed in read-only embed mode with its toolbar, search box, fit button and Open in Cytoscape Web button',
+    viewport: { width: 900, height: 560 },
+    steps: [
+      {
+        mockNdexNetwork: {
+          uuid: '9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+          name: GAL_NAME,
+          file: GAL_NETWORK,
+        },
+      },
+      {
+        goto: '/embed/9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+        waitFor: { testid: 'embed-network-name' },
+      },
+      { wait: 1500 },
+    ],
+    sources: [
+      'src/features/Embed/EmbedViewer.tsx',
+      'src/features/Embed/EmbedToolbar.tsx',
+    ],
   },
   {
     id: 'cell-view',
