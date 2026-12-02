@@ -39,5 +39,6 @@ Vite 8 with the Module Federation Vite plugin provides the microfrontend build:
 | `scripts/capture-manual-screenshots.mjs`     | Capture the in-app manual's screenshots from their recipes (workflow **Manual Screenshots** for committed images) |
 | `scripts/batch-renaming/`                    | CSV-based batch file renaming with git-mv                                                                         |
 | `scripts/bench-embed.mjs`                    | Measure load and draw times of the `/embed` route against the standalone embed prototype (#871)                   |
+| `scripts/bench-full-app.mjs`                 | Measure the full app's load and draw times; results go in `CyjsRenderer_docs/performance.md`                      |
 
 ---
