@@ -245,6 +245,15 @@ describe('startAuthentication SSO check per host', () => {
     expect(initOptionsFor()).toEqual({ checkLoginIframe: false })
   })
 
+  it('skips the check on a dev server started on another port', () => {
+    // `strictPort` only stops Vite falling back to another port; an explicit
+    // `--port 5501` still starts there, and Keycloak rejects that origin.
+    vi.stubEnv('DEV', true)
+    onHost('http://localhost:5501')
+
+    expect(initOptionsFor()).toEqual({ checkLoginIframe: false })
+  })
+
   it('skips the check on a production build served from localhost', () => {
     // `vite preview` for e2e and local measurements: unchanged behaviour.
     vi.stubEnv('DEV', false)

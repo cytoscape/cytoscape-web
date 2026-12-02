@@ -51,17 +51,20 @@ export const isLocalDevHost = (): boolean =>
  * check, keycloak-js only completes a login redirect it is returning from, so
  * a login lasts until the next reload.
  *
- * Every deployed host runs it. Locally only the dev server on `localhost`
- * does: the NDEx Keycloak accepts `http://localhost:5500` as a redirect
- * (the dev server's `strictPort` pins that port) but rejects `127.0.0.1`
- * and other ports, and keycloak-js puts no timeout on the silent-check
- * iframe — with no watchdog on local hosts, a rejected redirect would hold
- * the token gate shut for the life of the page. A production build served
- * locally (`vite preview`, which e2e uses) keeps skipping it.
+ * Every deployed host runs it. Locally only the dev server at exactly
+ * `http://localhost:5500` does: that is the one local origin the NDEx
+ * Keycloak accepts as a redirect. It rejects `127.0.0.1` and other ports
+ * (`strictPort` stops Vite falling back to another port, not an explicit
+ * `--port`), and keycloak-js puts no timeout on the silent-check iframe —
+ * with no watchdog on local hosts, a rejected redirect would hold the token
+ * gate shut for the life of the page. A production build served locally
+ * (`vite preview`, which e2e uses) keeps skipping it.
  */
+const KEYCLOAK_DEV_ORIGIN = 'http://localhost:5500'
+
 const runsSilentSsoCheck = (): boolean =>
   !isLocalDevHost() ||
-  (import.meta.env.DEV && window.location.hostname === 'localhost')
+  (import.meta.env.DEV && window.location.origin === KEYCLOAK_DEV_ORIGIN)
 
 /**
  * A subscribable auth outcome rather than a one-shot promise.
