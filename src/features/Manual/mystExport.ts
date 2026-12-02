@@ -42,6 +42,7 @@ export const NEW_PAGE_NAMES: Readonly<Record<string, string>> = {
   'workspace-panels': 'Workspace_Panels',
   'network-view': 'Network_View',
   filters: 'Filters',
+  'sharing-and-embedding': 'Sharing_and_Embedding',
 }
 
 /** Where `<UiIcon name>` images live in the Read the Docs repo's `docs/`. */

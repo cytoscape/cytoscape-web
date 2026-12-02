@@ -19,6 +19,7 @@
  * in `tabNetwork.ts`, which also owns the priority rules for resolving it.
  */
 
+import { currentDbScope, isInMemoryScope } from '@/data/db/dbScope'
 import { logUi } from '@/debug'
 import { Panel } from '@/models/UiModel/Panel'
 import { PanelState } from '@/models/UiModel/PanelState'
@@ -135,6 +136,11 @@ export const toTabViewState = (ui: Ui): TabViewState => ({
 
 /** Remember this tab's view state across reloads. */
 export const saveTabViewState = (ui: Ui): void => {
+  // An embed preview iframe runs on the same origin as the editor tab and
+  // shares its sessionStorage; writing here would clobber the editor's layout.
+  if (isInMemoryScope(currentDbScope())) {
+    return
+  }
   try {
     window.sessionStorage.setItem(
       TAB_VIEW_STATE_KEY,

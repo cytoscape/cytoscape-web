@@ -13,6 +13,7 @@
  * `localStorage`/IndexedDB) for the case where the URL carries no network id.
  */
 
+import { currentDbScope, isInMemoryScope } from '@/data/db/dbScope'
 import { TAB_NETWORK_KEY } from './storageKeys'
 
 const isMemberId = (
@@ -114,6 +115,10 @@ export const getTabNetworkId = (): string | undefined => {
 
 /** Remember (or clear, when empty) this tab's active network id in sessionStorage. */
 export const setTabNetworkId = (networkId: string): void => {
+  // An embed preview iframe shares sessionStorage with its parent editor tab.
+  if (isInMemoryScope(currentDbScope())) {
+    return
+  }
   try {
     if (networkId === '') {
       window.sessionStorage.removeItem(TAB_NETWORK_KEY)

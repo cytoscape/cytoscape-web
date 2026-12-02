@@ -195,6 +195,7 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       selectedHierarchyNodeNames: [],
       selectedNodesTarget: null,
       currentSubNetworkId: '',
+      urlSelection: null,
     } as any)
 
     echoes = []
@@ -375,7 +376,7 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       render(panel(SUBSYSTEM_A))
       await shown(SUB_A)
 
-      await waitFor(() => expect(echoes).toEqual([['DR1']]))
+      await waitFor(() => expect(echoes.at(-1)).toEqual(['DR1']))
     })
   })
 
@@ -689,6 +690,110 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
 
       expect(selectedIn(SUB_A)).toEqual([])
       expect(echoes).toEqual([[]])
+    })
+  })
+
+  // `selectedSubnetworkNodes` in a link, by node id (#871). The subnetwork is
+  // fetched after the link is read, so the request waits for it.
+  describe('a selection from a link', () => {
+    const requestFromLink = (subNetworkId: IdType, nodeIds: IdType[]) => {
+      act(() => {
+        useSubNetworkStore
+          .getState()
+          .requestUrlSelection({ subNetworkId, nodeIds, edgeIds: [] })
+      })
+    }
+
+    it('selects its nodes once the subnetwork is shown', async () => {
+      const fetches = deferFetches()
+      requestFromLink(SUB_A, ['a2'])
+      render(panel(SUBSYSTEM_A))
+      await waitFor(() => expect(fetches.has(SUB_A)).toBe(true))
+      expect(selectedIn(SUB_A)).toEqual([])
+
+      await act(async () => {
+        fetches.get(SUB_A)?.()
+      })
+      await shown(SUB_A)
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a2']))
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
+    })
+
+    it('is sent to the Cell View by name', async () => {
+      requestFromLink(SUB_A, ['a1'])
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+
+      await waitFor(() => expect(echoes.at(-1)).toEqual(['DR1']))
+    })
+
+    it('skips ids the subnetwork does not have', async () => {
+      requestFromLink(SUB_A, ['a1', 'missing'])
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a1']))
+    })
+
+    it('is not applied by a panel showing another subnetwork', async () => {
+      requestFromLink(SUB_B, ['b2'])
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+
+      expect(selectedIn(SUB_A)).toEqual([])
+      expect(useSubNetworkStore.getState().urlSelection).not.toBeNull()
+    })
+
+    it('retries once the subnetwork table arrives after the view is shown', async () => {
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+      const savedTable = useTableStore.getState().tables[SUB_A]
+
+      // Remove the table while the subnetwork is already shown, then request
+      // a URL selection and restore the table on a later render.
+      act(() => {
+        const rest = { ...useTableStore.getState().tables }
+        delete rest[SUB_A]
+        useTableStore.setState({ tables: rest })
+      })
+      requestFromLink(SUB_A, ['a2'])
+      expect(selectedIn(SUB_A)).toEqual([])
+
+      act(() => {
+        useTableStore.setState({
+          tables: { ...useTableStore.getState().tables, [SUB_A]: savedTable },
+        })
+      })
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a2']))
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
+    })
+
+    it('is discarded when a newer ring click supersedes it', async () => {
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+      const savedTable = useTableStore.getState().tables[SUB_A]
+
+      // Simulate a pending URL selection waiting on SUB_A's table.
+      act(() => {
+        const rest = { ...useTableStore.getState().tables }
+        delete rest[SUB_A]
+        useTableStore.setState({ tables: rest })
+      })
+      requestFromLink(SUB_A, ['a2'])
+
+      // A newer ring click arrives before the URL selection applies, then the
+      // table becomes available: the ring click ('a1') must win, not 'a2'.
+      act(() => {
+        useSubNetworkStore.getState().setSelectedNodes(['DR1'], SUB_A)
+        useTableStore.setState({
+          tables: { ...useTableStore.getState().tables, [SUB_A]: savedTable },
+        })
+      })
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a1']))
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
     })
   })
 })
