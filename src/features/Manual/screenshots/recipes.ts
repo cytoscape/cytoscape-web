@@ -156,61 +156,6 @@ export const SCREENSHOT_RECIPES: readonly ScreenshotRecipe[] = [
     sources: ['src/features/ToolBar/DataMenu/ExportNetworkToImage/**'],
   },
   {
-    id: 'embed-network-dialog',
-    alt: 'The Embed Network dialog showing a live preview beside the iframe code, size presets and copy controls',
-    viewport: { width: 1280, height: 800 },
-    steps: [
-      {
-        mockNdexNetwork: {
-          uuid: '9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
-          name: GAL_NAME,
-          file: GAL_NETWORK,
-        },
-      },
-      {
-        goto: '/0/networks/9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
-        waitFor: { testid: 'embed-network-button' },
-      },
-      { click: { testid: 'embed-network-button' } },
-      { waitFor: { testid: 'embed-network-dialog' } },
-      {
-        inFrame: 'embed-live-preview',
-        waitFor: { testid: 'embed-network-name' },
-      },
-      { wait: 1500 },
-    ],
-    capture: {
-      selector: '[data-testid="embed-network-dialog"] [role="dialog"]',
-    },
-    sources: [
-      'src/features/Embed/EmbedNetworkDialog.tsx',
-      'src/features/Embed/embedSnippet.ts',
-    ],
-  },
-  {
-    id: 'embed-viewer',
-    alt: 'A network displayed in read-only embed mode with its toolbar, search box, fit button and Open in Cytoscape Web button',
-    viewport: { width: 900, height: 560 },
-    steps: [
-      {
-        mockNdexNetwork: {
-          uuid: '9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
-          name: GAL_NAME,
-          file: GAL_NETWORK,
-        },
-      },
-      {
-        goto: '/embed/9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
-        waitFor: { testid: 'embed-network-name' },
-      },
-      { wait: 1500 },
-    ],
-    sources: [
-      'src/features/Embed/EmbedViewer.tsx',
-      'src/features/Embed/EmbedToolbar.tsx',
-    ],
-  },
-  {
     id: 'cell-view',
     alt: 'The U-2 OS cell map in Cell View: cell components drawn as nested circles',
     viewport: { width: 1280, height: 800 },
@@ -1017,6 +962,99 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       'src/features/Vizmapper/Forms/MappingForm/**',
       'src/models/VisualStyleModel/impl/imageSourceImpl.ts',
       'src/features/Manual/screenshots/fixtures/make-egfr-images.mjs',
+    ],
+  },
+  {
+    id: 'embed-network',
+    title: 'Using the Embed Dialog',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'embed-button',
+        alt: 'The Embed button ringed in the bottom-right toolbar of the network view',
+        step: 1,
+        steps: [
+          {
+            mockNdexNetwork: {
+              uuid: '9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+              name: GAL_NAME,
+              file: GAL_NETWORK,
+            },
+          },
+          {
+            goto: '/0/networks/9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+            waitFor: { testid: 'embed-network-button' },
+          },
+        ],
+        highlight: [{ testid: 'embed-network-button' }],
+      },
+      {
+        id: 'output-format',
+        alt: 'The Embed Network dialog with a live preview on the left and the Iframe and URL format buttons ringed',
+        step: 2,
+        steps: [
+          { click: { testid: 'embed-network-button' } },
+          { waitFor: { testid: 'embed-network-dialog' } },
+          {
+            inFrame: 'embed-live-preview',
+            waitFor: { testid: 'embed-network-name' },
+          },
+          { wait: 1500 },
+        ],
+        highlight: [
+          { testid: 'embed-format-iframe' },
+          { testid: 'embed-format-url' },
+        ],
+        capture: {
+          selector: '[data-testid="embed-network-dialog"] [role="dialog"]',
+        },
+      },
+      {
+        id: 'frame-size',
+        alt: 'The Frame size presets in the Embed Network dialog ringed',
+        step: 3,
+        steps: [],
+        highlight: [
+          { testid: 'embed-size-small' },
+          { testid: 'embed-size-custom' },
+        ],
+        capture: {
+          selector: '[data-testid="embed-network-dialog"] [role="dialog"]',
+        },
+      },
+      {
+        id: 'copy-code',
+        alt: 'The Copy Embed Code and Open Preview in New Tab buttons ringed',
+        step: 4,
+        steps: [],
+        highlight: [
+          { testid: 'embed-copy-code-button' },
+          { testid: 'embed-preview-link' },
+        ],
+        capture: {
+          selector: '[data-testid="embed-network-dialog"] [role="dialog"]',
+        },
+      },
+      {
+        id: 'embed-viewer',
+        alt: 'The network shown in read-only embed mode with the Open in Cytoscape Web button ringed',
+        step: 5,
+        steps: [
+          {
+            goto: '/embed/9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+            waitFor: { testid: 'embed-network-name' },
+          },
+          { wait: 1500 },
+        ],
+        highlight: [{ testid: 'embed-link-out' }],
+      },
+    ],
+    sources: [
+      'src/features/FloatingToolBar/EmbedNetworkButton.tsx',
+      'src/features/Embed/EmbedNetworkDialog.tsx',
+      'src/features/Embed/embedSnippet.ts',
+      'src/features/Embed/EmbedViewer.tsx',
+      'src/features/Embed/EmbedToolbar.tsx',
     ],
   },
 ]

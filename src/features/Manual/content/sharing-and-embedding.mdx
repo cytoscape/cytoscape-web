@@ -63,36 +63,39 @@ An **Open in Cytoscape Web** button in the bottom-right corner of the frame
 opens the network in the full editor in a new tab, carrying the visitor's
 current selection (and `accesskey` if the embed has one).
 
-<Screenshot id="embed-viewer" />
-
 ### Using the Embed Dialog
 
-Click the <UiIcon name="embed" label="Embed button" /> **Embed** button at the
-bottom right of the network view to open the **Embed Network** dialog. The
-button is inactive for local networks that have not been saved to NDEx.
+<Steps sequence="embed-network">
 
-<Screenshot id="embed-network-dialog" />
+1. Open an NDEx network and click the
+   <UiIcon name="embed" label="Embed button" /> **Embed** button at the bottom
+   right of the network view. The button is inactive for local networks that
+   have not been saved to NDEx.
+2. In the **Embed Network** dialog, choose **Iframe** for a ready-to-paste HTML
+   `<iframe>` snippet or **URL** for a direct link to the read-only viewer. The
+   live preview on the left updates as you change options.
+3. With **Iframe** selected, choose a **Frame size**: **Small (400)**
+   (`100% × 400px`), **Medium (600)** (`100% × 600px`, the default),
+   **Large (800)** (`100% × 800px`), or **Custom** to enter any **Width** and
+   **Height** in `px`, `%` or plain pixel numbers.
+4. Click **Copy Embed Code** (or **Copy Embed URL**) to copy the output to your
+   clipboard, or click **Open Preview in New Tab** to view the embed page
+   directly.
+5. Paste the snippet into your web page or share the link. Visitors see the
+   read-only viewer and can click **Open in Cytoscape Web** in the bottom-right
+   corner to open the network in the full editor.
 
-The dialog shows a live preview on the left and the generated output and
-options on the right:
+</Steps>
 
-- **Output format**: switch between **Iframe** (a ready-to-paste HTML
-  `<iframe>` snippet) and **URL** (a direct link to the read-only viewer).
-- **Frame size** (**Iframe** only): choose **Small (400)** (`100% × 400px`),
-  **Medium (600)** (`100% × 600px`, the default), **Large (800)**
-  (`100% × 800px`), or **Custom** to enter any **Width** and **Height** in
-  `px`, `%` or plain pixel numbers.
-- **Options** (shown when applicable):
-  - **Include current selection** (or **Include selected subsystem** for
-    hierarchies): encodes the current selection in the embed URL. Selections
-    with more than 300 elements are omitted.
-  - **Include NDEx access key** (shown when the network was opened with an NDEx
-    share link key): includes `accesskey` in the embed URL.
-  - **Initial view** (hierarchies only): choose whether the embed opens on
-    **Cell View** (default) or **Tree View**.
+When applicable, the **Options** section of the dialog also offers:
 
-Click **Copy Embed Code** (or **Copy Embed URL**) to copy the output to your
-clipboard, or **Open Preview in New Tab** to view the embed page directly.
+- **Include current selection** (or **Include selected subsystem** for
+  hierarchies): encodes the current selection in the embed URL. Selections with
+  more than 300 elements are omitted.
+- **Include NDEx access key** (shown when the network was opened with an NDEx
+  share link key): includes `accesskey` in the embed URL.
+- **Initial view** (hierarchies only): choose whether the embed opens on
+  **Cell View** (default) or **Tree View**.
 
 <Note>
 If the network has unsaved local edits, the dialog displays a reminder: the
