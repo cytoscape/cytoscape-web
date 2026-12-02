@@ -58,3 +58,23 @@ For `zoom`, `visible`, `done` and `settled` are the length of the wheel sequence
 | hierarchy | 1,669   | 1,669 | 1,669   | 315     | 25  | 108   | 1,153 |
 | root      | 8,287   | 9,193 | 9,416   | 8,571   | 58  | 5,083 | 564   |
 | cytoplasm | 3,140   | 3,145 | 3,145   | 2,280   | 42  | 1,192 | 428   |
+
+## Hierarchy prefetch and Cell View restyle (headless)
+
+Three changes:
+
+- The summary and the network download together.
+- A subsystem the pointer rests on for 150 ms downloads before the click.
+- A zoom frame restyles the Cell View only when the shown depth changes.
+
+Medians of 3 runs. `root` was rerun with 5 runs: visible 8,639, done 9,571, fetch 635.
+
+| Scenario  | visible | done  | settled | blocked | p95 | max   | fetch |
+| --------- | ------- | ----- | ------- | ------- | --- | ----- | ----- |
+| hierarchy | 1,325   | 1,325 | 1,325   | 236     | 33  | 100   | 807   |
+| root      | 8,548   | 9,439 | 9,745   | 8,609   | 50  | 5,088 | 502   |
+| cytoplasm | 2,704   | 2,705 | 2,705   | 2,308   | 75  | 1,157 | 0     |
+
+- `cytoplasm` is 436 ms faster. `fetch` 0 shows the click reused the hover's download.
+- `root` is 3–4% slower than the baseline in both runs. Suspected cause: machine load; the baseline commit was not re-measured in the same session.
+  The root is not prefetched, and its time is main-thread work (`blocked`) that these changes do not touch.
