@@ -60,16 +60,21 @@ const serviceApp = (url: string): InstalledServiceApp => ({
   installedAt: '2026-06-01T00:00:00.000Z',
 })
 
+/**
+ * A workspace as NDEx returns it. `options` is untyped JSON: a workspace
+ * saved before #1026 also carries `activeApps`, `serviceApps` and
+ * `installedApps`, which `RemoteWorkspace` no longer names.
+ */
 const remoteWorkspace = (
   workspaceId: string,
-  options: RemoteWorkspace['options'] = { currentNetwork: 'network-1' },
+  options: Record<string, unknown> = { currentNetwork: 'network-1' },
 ): RemoteWorkspace => ({
   workspaceId,
   name: `Workspace ${workspaceId}`,
   networkIDs: ['network-1', 'network-2'],
   modificationTime: new Date(),
   creationTime: new Date(),
-  options,
+  options: options as RemoteWorkspace['options'],
 })
 
 /** The installed apps, in a stable order for comparison. */

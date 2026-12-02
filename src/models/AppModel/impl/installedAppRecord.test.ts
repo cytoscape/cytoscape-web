@@ -12,7 +12,6 @@ import {
   parseManifestSource,
   serviceAppFromLegacyRow,
   toServiceApp,
-  toWorkspaceInstalledApp,
   withoutUrl,
 } from './installedAppRecord'
 
@@ -133,9 +132,9 @@ describe('parseInstalledApps', () => {
 
 describe('legacy shapes', () => {
   it('reads a client app as the workspace row kept it', () => {
-    expect(
-      clientAppFromWorkspaceRecord(toWorkspaceInstalledApp(client)),
-    ).toEqual(client)
+    const { type: _type, id: _id, ...asTheRowKeptIt } = client
+
+    expect(clientAppFromWorkspaceRecord(asTheRowKeptIt)).toEqual(client)
   })
 
   it('rejects a workspace record without an entry', () => {
@@ -164,15 +163,6 @@ describe('conversions', () => {
 
     expect(app.url).toBe(service.id)
     expect(withoutUrl(app)).toEqual(service.metadata)
-  })
-
-  it('writes a client record in the format NDEx workspaces carry', () => {
-    expect(toWorkspaceInstalledApp(client)).toEqual({
-      entry: client.entry,
-      status: client.status,
-      source: client.source,
-      installedAt: client.installedAt,
-    })
   })
 })
 

@@ -1,90 +1,113 @@
-import { describe, expect, it } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
+
 import { AppStatus } from '../../models/AppModel/AppStatus'
-import {
-  InstalledClientApp,
-  InstalledServiceApp,
-} from '../../models/AppModel/InstalledApp'
-import { deriveAppOptions } from './useSaveWorkspaceToNDEx'
+import { getWorkspaceFromDb } from '../db'
+import { createNdexWorkspace, updateNdexWorkspace } from '../external-api/ndex'
+import { useAppStore } from './stores/AppStore'
+import { useSaveWorkspace } from './useSaveWorkspaceToNDEx'
 
-const installed = (id: string, status: AppStatus): InstalledClientApp => ({
-  type: 'client',
-  id,
-  entry: {
-    id,
-    url: `https://apps.cytoscape.org/web/${id}/1.0.0/remoteEntry.js`,
-    author: 'Test',
-  },
-  status,
-  source: 'appstore',
-  installedAt: '2026-06-01T00:00:00.000Z',
-})
+vi.mock('../db', async (importOriginal) => ({
+  ...((await importOriginal()) as typeof import('../db')),
+  getWorkspaceFromDb: vi.fn(),
+}))
 
-const service = (url: string): InstalledServiceApp => ({
-  type: 'service',
-  id: url,
-  metadata: {
-    name: 'Service',
-    version: '1.0.0',
-    cyWebActions: [],
-    cyWebMenuItem: { root: 'Apps', path: [] },
-    author: null,
-    citation: null,
-    parameters: [],
-  },
-  source: 'appstore',
-  installedAt: '2026-06-01T00:00:00.000Z',
-})
+vi.mock('../external-api/ndex', async (importOriginal) => ({
+  ...((await importOriginal()) as typeof import('../external-api/ndex')),
+  createNdexWorkspace: vi.fn(),
+  updateNdexWorkspace: vi.fn(),
+}))
 
-describe('deriveAppOptions', () => {
-  it('returns empty options when nothing is installed', () => {
-    expect(deriveAppOptions([])).toEqual({
-      activeApps: [],
-      installedApps: [],
-      serviceApps: [],
+// The workspace under test has no networks, so nothing is loaded or saved.
+vi.mock('./useLoadCyNetwork', () => ({ useLoadCyNetwork: () => vi.fn() }))
+vi.mock('./useSaveCyNetworkToNDEx', () => ({
+  useSaveCyNetworkToNDEx: () => vi.fn(),
+}))
+vi.mock('./useSaveCyNetworkCopyToNDEx', () => ({
+  useSaveCyNetworkCopyToNDEx: () => vi.fn(),
+}))
+
+const mockGetWorkspace = getWorkspaceFromDb as Mock
+const mockCreate = createNdexWorkspace as Mock
+const mockUpdate = updateNdexWorkspace as Mock
+
+/** Run a save of an empty workspace and return the options sent to NDEx. */
+const save = async (isUpdate: boolean): Promise<unknown> => {
+  const { result } = renderHook(() => useSaveWorkspace())
+  await act(async () => {
+    await result.current(
+      'token',
+      [],
+      {},
+      new Map(),
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      isUpdate,
+      'My workspace',
+      'ws-1',
+    )
+  })
+  const calls = isUpdate ? mockUpdate.mock.calls : mockCreate.mock.calls
+  // createNdexWorkspace(data, token); updateNdexWorkspace(id, data, token)
+  const data = calls[0][isUpdate ? 1 : 0] as { options: unknown }
+  return data.options
+}
+
+describe('useSaveWorkspace', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockGetWorkspace.mockResolvedValue({
+      id: 'ws-1',
+      name: 'My workspace',
+      currentNetworkId: 'net-1',
+      networkIds: [],
+      networkModified: {},
+      creationTime: new Date(),
+      localModificationTime: new Date(),
+    })
+    mockCreate.mockResolvedValue({ uuid: 'ndex-ws-1' })
+    mockUpdate.mockResolvedValue(undefined)
+    // Apps installed in this browser, which must not travel with the
+    // workspace (#1026).
+    useAppStore.setState({
+      installedClientApps: {
+        hello: {
+          type: 'client',
+          id: 'hello',
+          entry: {
+            id: 'hello',
+            url: 'https://apps.cytoscape.org/web/hello/1.0.0/remoteEntry.js',
+            author: 'Test',
+          },
+          status: AppStatus.Active,
+          source: 'appstore',
+          installedAt: '2026-12-01T00:00:00.000Z',
+        },
+      },
+      serviceApps: {
+        'https://service.example.org/v1': {
+          url: 'https://service.example.org/v1',
+          name: 'Service',
+          version: '1.0.0',
+          cyWebActions: [],
+          cyWebMenuItem: { root: 'Apps', path: [] },
+          author: null,
+          citation: null,
+          parameters: [],
+        },
+      },
     })
   })
 
-  it('writes client apps in the format kept since before #1026', () => {
-    const { installedApps } = deriveAppOptions([
-      installed('a', AppStatus.Active),
-      installed('b', AppStatus.Inactive),
-    ])
-
-    // No `type` or `id`: older hosts read `entry`, `status`, `source` and
-    // `installedAt`.
-    expect(installedApps).toEqual([
-      {
-        entry: installed('a', AppStatus.Active).entry,
-        status: AppStatus.Active,
-        source: 'appstore',
-        installedAt: '2026-06-01T00:00:00.000Z',
-      },
-      {
-        entry: installed('b', AppStatus.Inactive).entry,
-        status: AppStatus.Inactive,
-        source: 'appstore',
-        installedAt: '2026-06-01T00:00:00.000Z',
-      },
-    ])
+  it('saves a new workspace with no app lists in its options', async () => {
+    expect(await save(false)).toEqual({ currentNetwork: 'net-1' })
   })
 
-  it('derives activeApps (ids) from client apps with Active status', () => {
-    const list = [
-      installed('a', AppStatus.Active),
-      installed('b', AppStatus.Inactive),
-      installed('c', AppStatus.Active),
-    ]
-    expect(deriveAppOptions(list).activeApps).toEqual(['a', 'c'])
-  })
-
-  it('lists service apps by URL, apart from the client apps', () => {
-    const options = deriveAppOptions([
-      installed('a', AppStatus.Active),
-      service('https://service.example.org/v1'),
-    ])
-
-    expect(options.serviceApps).toEqual(['https://service.example.org/v1'])
-    expect(options.installedApps).toHaveLength(1)
-    expect(options.activeApps).toEqual(['a'])
+  it('overwrites a workspace with no app lists in its options', async () => {
+    expect(await save(true)).toEqual({ currentNetwork: 'net-1' })
   })
 })

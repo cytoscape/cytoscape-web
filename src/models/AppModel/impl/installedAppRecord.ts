@@ -8,7 +8,6 @@ import {
   InstalledAppType,
   InstalledClientApp,
   InstalledServiceApp,
-  WorkspaceInstalledApp,
 } from '../InstalledApp'
 import { ManifestSource } from '../ManifestSource'
 import { ServiceApp } from '../ServiceApp'
@@ -126,9 +125,9 @@ export const parseInstalledApps = (
 }
 
 /**
- * The record for a client app as the workspace row used to keep it
- * (`workspace.installedApps`, and `options.installedApps` on NDEx): an
- * `InstalledClientApp` without `type` and `id`.
+ * The record for a client app as the workspace row kept it before #1026
+ * (`workspace.installedApps`): an `InstalledClientApp` without `type` and
+ * `id`. Read by the boot move and by import of older snapshots.
  */
 export const clientAppFromWorkspaceRecord = (
   raw: unknown,
@@ -178,16 +177,6 @@ export const withoutUrl = (
 export const toServiceApp = (record: InstalledServiceApp): ServiceApp => ({
   ...record.metadata,
   url: record.id,
-})
-
-/** A client record in the format Save Workspace writes to NDEx. */
-export const toWorkspaceInstalledApp = (
-  record: InstalledClientApp,
-): WorkspaceInstalledApp => ({
-  entry: record.entry,
-  status: record.status,
-  source: record.source,
-  installedAt: record.installedAt,
 })
 
 /** The client records among `records`. */

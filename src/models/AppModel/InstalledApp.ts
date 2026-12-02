@@ -63,15 +63,3 @@ export interface InstalledServiceApp {
  * and a service URL can never be confused, whatever strings they hold.
  */
 export type InstalledApp = InstalledClientApp | InstalledServiceApp
-
-/**
- * A client app as Save Workspace writes it to NDEx under
- * `options.installedApps`. This is the format workspaces have carried since
- * before #1026 and is kept unchanged, so older hosts keep reading it.
- */
-export interface WorkspaceInstalledApp {
-  entry: AppCatalogEntry
-  status: AppStatus
-  source: AppSource
-  installedAt: string
-}

@@ -147,8 +147,9 @@ the profile setting `manifestSource`.
   `installedAppsReadOnly` keeps every change in the session so nothing
   replaces records the session could not see.
 - Loading a workspace from NDEx does not change installed apps or their
-  on/off state. Saving one still writes `activeApps`, `installedApps` and
-  `serviceApps` in the format older hosts read.
+  on/off state, and saving one writes no app lists: `options` holds only
+  `currentNetwork`. Workspaces saved before this change still carry
+  `activeApps`, `serviceApps` and `installedApps`, which are ignored.
 
 ### Dynamic Loading
 1. External components are loaded on demand

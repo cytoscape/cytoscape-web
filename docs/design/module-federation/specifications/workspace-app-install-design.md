@@ -20,8 +20,8 @@
 > `cyweb-profile-db` › `installedApps`, keyed by `[type+id]`, which Load
 > Workspace never deletes. The manifest source moved to the profile `settings`
 > table. Loading a workspace from NDEx leaves installs and on/off states as they
-> are, and Save Workspace still writes `activeApps`, `installedApps` and
-> `serviceApps` in the format of §11.1. Sections §1.1, §6.2, §8.4, §10 and §11
+> are, and Save Workspace no longer writes `activeApps`, `installedApps` or
+> `serviceApps`. Sections §1.1, §6.2, §8.4, §10 and §11
 > below describe the earlier design: where they say `workspace.installedApps`
 > or `WorkspaceStore`, read the profile database and `AppStore`
 > (`installedClientApps`, `putInstalledClientApp`,
@@ -818,8 +818,8 @@ setInstalledAppStatus(id: string, status: AppStatus): void
 
 ## 11. Workspace Snapshot & NDEx
 
-> **Superseded by #1026.** Save still writes the three keys in the
-> §11.1 format, read from the profile database. Load ignores them: a shared
+> **Superseded by #1026.** Save writes no app lists: `options` holds only
+> `currentNetwork`. Load ignores the lists older workspaces carry: a shared
 > workspace is untrusted input and does not install apps or change on/off
 > states (§11.3 no longer applies). Database snapshots carry the profile rows
 > under `profile.installedApps` and merge them on import.

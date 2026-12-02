@@ -1,5 +1,4 @@
 import { logDb } from '../../debug'
-import { WorkspaceInstalledApp } from '../../models/AppModel/InstalledApp'
 import { Workspace } from '../../models/WorkspaceModel'
 import { deleteDb, type DeleteDbOutcome, putWorkspaceToDb } from '../db'
 import { announceDatabaseReset } from '../db/lifecycle'
@@ -16,11 +15,9 @@ export interface RemoteWorkspace {
   creationTime: Date
   options?: {
     currentNetwork?: string
-    // The app lists the saving browser wrote. Read by nothing since #1026:
-    // loading a workspace leaves this browser's installed apps as they are.
-    activeApps?: string[]
-    serviceApps?: string[]
-    installedApps?: WorkspaceInstalledApp[]
+    // A workspace saved before #1026 also carries `activeApps`, `serviceApps`
+    // and `installedApps`. They are not read: loading a workspace leaves this
+    // browser's installed apps as they are.
   }
 }
 
@@ -91,7 +88,7 @@ export const useLoadWorkspace = () => {
       // Installed apps are not touched: they live in the profile database,
       // which deleteDb() never deletes, and a shared workspace is untrusted
       // input that must not change which code runs in this browser (#1026).
-      // The remote options' activeApps, serviceApps and installedApps are
+      // The app lists an older workspace carries in its options are
       // ignored.
 
       logDb.info('[loadWorkspace] Writing workspace to database', workspace)

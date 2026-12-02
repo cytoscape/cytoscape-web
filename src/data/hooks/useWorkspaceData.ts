@@ -1,4 +1,3 @@
-import { useAppStore } from './stores/AppStore'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useOpaqueAspectStore } from './stores/OpaqueAspectStore'
@@ -9,8 +8,6 @@ import { useVisualStyleStore } from './stores/VisualStyleStore'
 import { useWorkspaceStore } from './stores/WorkspaceStore'
 
 export const useWorkspaceData = () => {
-  const apps = useAppStore((state) => state.apps)
-  const serviceApps = useAppStore((state) => state.serviceApps)
   const networkModifiedStatus = useWorkspaceStore(
     (state) => state.workspace.networkModified,
   )
@@ -33,8 +30,6 @@ export const useWorkspaceData = () => {
   )
 
   return {
-    apps,
-    serviceApps,
     networks,
     visualStyles,
     summaries,

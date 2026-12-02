@@ -22,9 +22,7 @@ import { AppStatus } from '../../../models/AppModel/AppStatus'
 import {
   InstalledApp,
   InstalledClientApp,
-  WorkspaceInstalledApp,
 } from '../../../models/AppModel/InstalledApp'
-import { toWorkspaceInstalledApp } from '../../../models/AppModel/impl/installedAppRecord'
 import { appsMoveFailedAtBoot } from '../../db/moveAppsToProfileDb'
 import { readInstalledApps } from '../../db/profileDb'
 import { mountApp, unmountApp } from './appLifecycle'
@@ -148,8 +146,21 @@ const setSavedManifestSource = (source: unknown): void => {
   else fakeProfile.settings.set('manifestSource', source)
 }
 
-/** Save client apps in the profile database, given as the workspace kept them. */
-const seedInstalled = (records: readonly WorkspaceInstalledApp[]): void => {
+/**
+ * A client record without `type` and `id`, the shape the workspace row kept
+ * before #1026. The scenarios below were written against it; the helpers
+ * convert, so the assertions still read as they did.
+ */
+type ClientRecord = Omit<InstalledClientApp, 'type' | 'id'>
+
+const withoutKey = ({
+  type: _type,
+  id: _id,
+  ...record
+}: InstalledClientApp): ClientRecord => record
+
+/** Save client apps in the profile database. */
+const seedInstalled = (records: readonly ClientRecord[]): void => {
   for (const r of records) {
     const record: InstalledClientApp = { type: 'client', id: r.entry.id, ...r }
     fakeProfile.records.set(recordKey('client', r.entry.id), record)
@@ -176,12 +187,12 @@ const wrapper = ({ children }: { children: ReactNode }) =>
  * used to keep them (without `type` and `id`), so the assertions read as
  * before #1026.
  */
-const installed = (): WorkspaceInstalledApp[] =>
+const installed = (): ClientRecord[] =>
   [...fakeProfile.records.values()]
     .filter(
       (r): r is InstalledClientApp => (r as InstalledApp).type === 'client',
     )
-    .map(toWorkspaceInstalledApp)
+    .map(withoutKey)
 
 /** Render the hook and wait for its init effect to settle. */
 const renderManager = async () => {
@@ -806,14 +817,14 @@ describe('useAppManager — core apps', () => {
     return { ok: true, app }
   }
 
-  const record = (status: AppStatus): WorkspaceInstalledApp => ({
+  const record = (status: AppStatus): ClientRecord => ({
     entry: core,
     status,
     source: 'manifest',
     installedAt: '2026-01-01T00:00:00.000Z',
   })
 
-  const seedWorkspace = (records: WorkspaceInstalledApp[]): void => {
+  const seedWorkspace = (records: ClientRecord[]): void => {
     useWorkspaceStore.getState().set({
       id: 'ws-test',
       name: 'Test',
@@ -1148,7 +1159,7 @@ describe('useAppManager — install link versions', () => {
     return { ok: true, app }
   }
 
-  const seedWorkspace = (records: WorkspaceInstalledApp[]): void => {
+  const seedWorkspace = (records: ClientRecord[]): void => {
     useWorkspaceStore.getState().set({
       id: 'ws-test',
       name: 'Test',

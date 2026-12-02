@@ -1,5 +1,4 @@
 import { Workspace } from '../../../models'
-import { WorkspaceInstalledApp } from '../../../models/AppModel/InstalledApp'
 import { getNdexClient } from './client'
 
 /**
@@ -102,13 +101,6 @@ export const createNdexWorkspace = async (
     name: string
     options: {
       currentNetwork: string
-      activeApps: string[]
-      serviceApps: string[]
-      // The client apps installed in the saving browser (URL + status +
-      // provenance), in the format kept since §11.1. Since #1026 a loading
-      // browser does not install them; the list is kept for older hosts and
-      // a later feature. `activeApps` remains for older hosts too.
-      installedApps?: WorkspaceInstalledApp[]
     }
     networkIDs: string[]
   },
@@ -143,13 +135,6 @@ export const updateNdexWorkspace = async (
     name: string
     options: {
       currentNetwork: string
-      activeApps: string[]
-      serviceApps: string[]
-      // The client apps installed in the saving browser (URL + status +
-      // provenance), in the format kept since §11.1. Since #1026 a loading
-      // browser does not install them; the list is kept for older hosts and
-      // a later feature. `activeApps` remains for older hosts too.
-      installedApps?: WorkspaceInstalledApp[]
     }
     networkIDs: string[]
   },

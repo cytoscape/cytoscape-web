@@ -46,7 +46,7 @@ Installed apps now live in `cyweb-profile-db` › `installedApps`, and the hook 
 - **Installing is the user's decision for their browser.** A client app passes the origin allow-list and a confirmation dialog, a service app a confirmation dialog. A workspace opened from NDEx is untrusted input and must not change which code runs in this browser.
 - **On/off state follows the user, not the workspace.** Switching workspaces no longer turns apps, including core apps the user turned off, on or off.
 
-Save Workspace still writes the three keys, in the same format (see `useSaveWorkspaceToNDEx.ts`), so older hosts keep reading them and a later feature can offer them.
+Save Workspace no longer writes them either: `options` holds only `currentNetwork`. Workspaces saved earlier still carry them, and they are ignored. An older Cytoscape Web (v1.1.1 and before) that opens a workspace saved now deletes its own installed apps, as it always did, and finds no list to reinstall, so its user is left with the core apps only.
 
 ## Usage
 
