@@ -17,6 +17,16 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   unknown network, `APP10` for an unknown column (exact name) and `APP9` for
   arguments of the wrong type. Also on `forNetwork(...).table`. New method on
   `TableApi`.
+- **Annotation API** (`CyWebApi.annotation`, `cyweb/AnnotationApi`,
+  `forNetwork().annotation`). Reads and edits the `__Annotations` network
+  attribute Cytoscape Desktop writes: `getAnnotation`, `listAnnotations`,
+  `getPaintOrder`, `addAnnotation(s)`, `updateAnnotation(s)`,
+  `deleteAnnotation(s)`, `reorderAnnotation`, `moveToFront`, `moveToBack`,
+  `moveForward`, `moveBackward`, `moveToCanvas`. Batches are all or nothing.
+  New types `Annotation`, `AnnotationInput`, `AnnotationPatch`,
+  `AnnotationUpdate`, `AnnotationType`, `ListAnnotationsOptions`; new code
+  catalog `AnnotationCodes`; new event `annotation:changed`
+  (`{ networkId, addedIds, updatedIds, removedIds }`).
 - **Apps-menu show/hide toggles** (#1015). `RegisterMenuItemOptions` gains
   `isChecked?: (apis) => boolean`: the host calls it each time the Apps menu
   opens, like `isEnabled`, and draws a checkmark when it returns `true`; the

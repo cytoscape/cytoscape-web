@@ -1,0 +1,298 @@
+// src/app-api/core/annotationApi.ts
+// Framework-agnostic annotation API — zero React imports.
+//
+// A thin layer over AnnotationStore, which writes `__Annotations` back to the
+// network summary on every change and marks the network modified. This file
+// adds what the store does not: the network must exist, the model's
+// diagnostics become an ApiFailure, and nothing throws across the boundary.
+//
+// Writes record no undo entry: annotation undo arrives with canvas editing
+// (annotation design decision 8).
+
+import { useAnnotationStore } from '../../data/hooks/stores/AnnotationStore'
+import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
+import {
+  type Annotation,
+  type AnnotationCanvas,
+  type AnnotationInput,
+  type AnnotationPatch,
+  type AnnotationResult,
+  type AnnotationType,
+  type AnnotationUpdate,
+  getAnnotation,
+  paintOrder,
+} from '../../models/AnnotationModel'
+import { IdType } from '../../models/IdType'
+import {
+  AnnotationCodes,
+  type ApiErrorCodeDef,
+  type ApiResult,
+  AppCodes,
+  fail,
+  ok,
+} from '../types/ApiResult'
+
+// ── Types ──────────────────────────────────────────────────────────────────
+
+export interface ListAnnotationsOptions {
+  /** Only annotations on this canvas. */
+  readonly canvas?: AnnotationCanvas
+  /** Only annotations of this type (`'Unknown'` for unrecognised classes). */
+  readonly type?: AnnotationType
+}
+
+export interface AnnotationApi {
+  /** One annotation by uuid, compared without case. */
+  getAnnotation(networkId: IdType, uuid: string): ApiResult<Annotation>
+  /** The network's annotations in `__Annotations` list order. */
+  listAnnotations(
+    networkId: IdType,
+    options?: ListAnnotationsOptions,
+  ): ApiResult<Annotation[]>
+  /** A canvas's annotation uuids in paint order, back to front. */
+  getPaintOrder(
+    networkId: IdType,
+    canvas: AnnotationCanvas,
+  ): ApiResult<string[]>
+  /** Adds one annotation at the front of its canvas. */
+  addAnnotation(
+    networkId: IdType,
+    input: AnnotationInput,
+  ): ApiResult<{ uuid: string }>
+  /** Adds every input or none. */
+  addAnnotations(
+    networkId: IdType,
+    inputs: readonly AnnotationInput[],
+  ): ApiResult<{ uuids: string[] }>
+  /** Merges a patch into one annotation; returns it as written. */
+  updateAnnotation(
+    networkId: IdType,
+    uuid: string,
+    patch: AnnotationPatch,
+  ): ApiResult<Annotation>
+  /** Applies every update in order, or none. */
+  updateAnnotations(
+    networkId: IdType,
+    updates: readonly AnnotationUpdate[],
+  ): ApiResult<Annotation[]>
+  /**
+   * Deletes one annotation and every arrow attached to it, transitively.
+   * `cascaded` lists the arrows deleted with it.
+   */
+  deleteAnnotation(
+    networkId: IdType,
+    uuid: string,
+  ): ApiResult<{ cascaded: string[] }>
+  /** Deletes every listed annotation or none, with the same cascade. */
+  deleteAnnotations(
+    networkId: IdType,
+    uuids: readonly string[],
+  ): ApiResult<{ cascaded: string[] }>
+  /**
+   * Moves an annotation to `newIndex` in its canvas's paint order, counted
+   * from the back (0 is the back-most). `oldIndex` counts the same way.
+   */
+  reorderAnnotation(
+    networkId: IdType,
+    uuid: string,
+    newIndex: number,
+  ): ApiResult<{ oldIndex: number }>
+  moveToFront(networkId: IdType, uuid: string): ApiResult<{ oldIndex: number }>
+  moveToBack(networkId: IdType, uuid: string): ApiResult<{ oldIndex: number }>
+  /** One step toward the front; a no-op on the front-most. */
+  moveForward(networkId: IdType, uuid: string): ApiResult<{ oldIndex: number }>
+  /** One step toward the back; a no-op on the back-most. */
+  moveBackward(networkId: IdType, uuid: string): ApiResult<{ oldIndex: number }>
+  /** Moves an annotation to the front of the given canvas. */
+  moveToCanvas(
+    networkId: IdType,
+    uuid: string,
+    canvas: AnnotationCanvas,
+  ): ApiResult<{ oldCanvas: AnnotationCanvas; oldIndex: number }>
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+const CODE_DEFS: ReadonlyMap<string, ApiErrorCodeDef> = new Map(
+  Object.values(AnnotationCodes).map((def) => [def.code, def]),
+)
+
+/**
+ * A network has annotations to read or write once it has a summary, or once
+ * its annotations were loaded directly (an HCX subnetwork).
+ */
+const networkExists = (networkId: IdType): boolean =>
+  useNetworkSummaryStore.getState().summaries[networkId] !== undefined ||
+  useAnnotationStore.getState().detached[networkId] === true
+
+/**
+ * The first error diagnostic of a rejected change, as an ApiFailure. Only a
+ * batch call names the input's index; a single-item call has one input.
+ */
+const toFailure = (
+  result: AnnotationResult<unknown>,
+  batch: boolean,
+): ApiResult<never> => {
+  const diagnostic =
+    result.diagnostics.find((d) => d.severity === 'error') ??
+    result.diagnostics[0]
+  if (diagnostic === undefined) {
+    return fail(AppCodes.OPERATION_FAILED, 'annotation change rejected')
+  }
+  const message =
+    !batch || diagnostic.index === undefined
+      ? diagnostic.message
+      : `input ${diagnostic.index}: ${diagnostic.message}`
+  const def = CODE_DEFS.get(diagnostic.code)
+  return def === undefined
+    ? fail(AppCodes.OPERATION_FAILED, message)
+    : fail(def, message)
+}
+
+/** Runs `body` on an existing network; anything thrown becomes APP3. */
+const guarded = <T>(networkId: IdType, body: () => ApiResult<T>) => {
+  try {
+    if (!networkExists(networkId)) {
+      return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
+    }
+    return body()
+  } catch (e) {
+    return fail(AppCodes.OPERATION_FAILED, String(e))
+  }
+}
+
+/** Runs a store change and maps its result. */
+const change = <T, R>(
+  networkId: IdType,
+  run: () => AnnotationResult<T>,
+  map: (value: T) => R,
+  batch = false,
+): ApiResult<R> =>
+  guarded(networkId, () => {
+    const result = run()
+    return result.ok ? ok(map(result.value as T)) : toFailure(result, batch)
+  })
+
+const list = (networkId: IdType): readonly Annotation[] =>
+  useAnnotationStore.getState().get(networkId)
+
+const store = () => useAnnotationStore.getState()
+
+// ── Implementation ─────────────────────────────────────────────────────────
+
+export const annotationApi: AnnotationApi = {
+  getAnnotation(networkId, uuid) {
+    return guarded(networkId, () => {
+      const annotation = getAnnotation(list(networkId), uuid)
+      return annotation === undefined
+        ? fail(AnnotationCodes.NOT_FOUND, `no annotation has uuid ${uuid}`)
+        : ok(annotation)
+    })
+  },
+
+  listAnnotations(networkId, options = {}) {
+    return guarded(networkId, () =>
+      ok(
+        list(networkId).filter(
+          (a) =>
+            (options.canvas === undefined || a.canvas === options.canvas) &&
+            (options.type === undefined || a.type === options.type),
+        ),
+      ),
+    )
+  },
+
+  getPaintOrder(networkId, canvas) {
+    return guarded(networkId, () => {
+      const annotations = list(networkId)
+      return ok(paintOrder(annotations, canvas).map((i) => annotations[i].uuid))
+    })
+  },
+
+  addAnnotation: (networkId, input) =>
+    change(
+      networkId,
+      () => store().add(networkId, input),
+      (uuid) => ({ uuid }),
+    ),
+
+  addAnnotations: (networkId, inputs) =>
+    change(
+      networkId,
+      () => store().addMany(networkId, inputs),
+      (uuids) => ({ uuids }),
+      true,
+    ),
+
+  updateAnnotation: (networkId, uuid, patch) =>
+    change(
+      networkId,
+      () => store().update(networkId, uuid, patch),
+      (annotation) => annotation,
+    ),
+
+  updateAnnotations: (networkId, updates) =>
+    change(
+      networkId,
+      () => store().updateMany(networkId, updates),
+      (annotations) => annotations,
+      true,
+    ),
+
+  deleteAnnotation: (networkId, uuid) =>
+    change(
+      networkId,
+      () => store().delete(networkId, uuid),
+      ({ cascaded }) => ({ cascaded }),
+    ),
+
+  deleteAnnotations: (networkId, uuids) =>
+    change(
+      networkId,
+      () => store().deleteMany(networkId, uuids),
+      ({ cascaded }) => ({ cascaded }),
+      true,
+    ),
+
+  reorderAnnotation: (networkId, uuid, newIndex) =>
+    change(
+      networkId,
+      () => store().reorder(networkId, uuid, newIndex),
+      ({ oldIndex }) => ({ oldIndex }),
+    ),
+
+  moveToFront: (networkId, uuid) =>
+    change(
+      networkId,
+      () => store().moveToFront(networkId, uuid),
+      ({ oldIndex }) => ({ oldIndex }),
+    ),
+
+  moveToBack: (networkId, uuid) =>
+    change(
+      networkId,
+      () => store().moveToBack(networkId, uuid),
+      ({ oldIndex }) => ({ oldIndex }),
+    ),
+
+  moveForward: (networkId, uuid) =>
+    change(
+      networkId,
+      () => store().moveForward(networkId, uuid),
+      ({ oldIndex }) => ({ oldIndex }),
+    ),
+
+  moveBackward: (networkId, uuid) =>
+    change(
+      networkId,
+      () => store().moveBackward(networkId, uuid),
+      ({ oldIndex }) => ({ oldIndex }),
+    ),
+
+  moveToCanvas: (networkId, uuid, canvas) =>
+    change(
+      networkId,
+      () => store().moveToCanvas(networkId, uuid, canvas),
+      ({ oldCanvas, oldIndex }) => ({ oldCanvas, oldIndex }),
+    ),
+}

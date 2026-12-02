@@ -4,6 +4,7 @@ export type {
   AnnotationInput,
   AnnotationInputValue,
   AnnotationPatch,
+  AnnotationUpdate,
   AnnotationValue,
   KnownAnnotationType,
 } from './Annotation'

@@ -1,0 +1,315 @@
+// src/app-api/core/annotationApi.test.ts
+// Drives the real AnnotationStore and NetworkSummaryStore: the API is a thin
+// layer over the store, and its contract is what the store writes back.
+import { act } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { useAnnotationStore } from '../../data/hooks/stores/AnnotationStore'
+import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
+import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
+import {
+  arrow,
+  shape,
+  UUID_A,
+  UUID_B,
+  UUID_C,
+} from '../../models/AnnotationModel/impl/testFixtures'
+import { createNetworkSummary } from '../../models/NetworkSummaryModel/impl/networkSummaryImpl'
+import { ValueTypeName } from '../../models/TableModel/ValueTypeName'
+import { AnnotationCodes, AppCodes } from '../types'
+import { annotationApi } from './annotationApi'
+import { CyWebApi } from './index'
+import { forNetwork } from './scopedApi'
+
+vi.mock('../../data/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../data/db')>()),
+  putNetworkSummaryToDb: vi.fn().mockResolvedValue(undefined),
+}))
+
+const NET = 'net-1'
+
+const addSummary = (value?: string[]): void => {
+  const properties =
+    value === undefined
+      ? []
+      : [
+          {
+            predicateString: '__Annotations',
+            value,
+            dataType: ValueTypeName.ListString,
+            subNetworkId: null,
+          },
+        ]
+  act(() => {
+    useNetworkSummaryStore.getState().add(
+      NET,
+      createNetworkSummary({
+        networkId: NET,
+        name: 'n',
+        nodeCount: 0,
+        edgeCount: 0,
+        properties,
+      }),
+    )
+  })
+}
+
+const summaryAnnotations = (): unknown =>
+  useNetworkSummaryStore
+    .getState()
+    .summaries[
+      NET
+    ].properties.find((p) => p.predicateString === '__Annotations')?.value
+
+const shapeInput = (name: string, uuid?: string) => ({
+  uuid,
+  type: 'Shape' as const,
+  canvas: 'foreground' as const,
+  fields: { name, x: 0, y: 0, width: 1, height: 1, shapeType: 'ELLIPSE' },
+})
+
+describe('annotationApi', () => {
+  beforeEach(() => {
+    act(() => {
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+      useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
+    })
+  })
+
+  describe('reads', () => {
+    it('lists annotations in list order and filters by canvas and type', () => {
+      addSummary([
+        shape(),
+        arrow(),
+        shape({ uuid: UUID_C, canvas: 'background' }),
+      ])
+      const all = annotationApi.listAnnotations(NET)
+      expect(all.success && all.data.map((a) => a.uuid)).toEqual([
+        UUID_A,
+        UUID_B,
+        UUID_C,
+      ])
+      const background = annotationApi.listAnnotations(NET, {
+        canvas: 'background',
+      })
+      expect(background.success && background.data.map((a) => a.uuid)).toEqual(
+        [UUID_C],
+      )
+      const arrows = annotationApi.listAnnotations(NET, { type: 'Arrow' })
+      expect(arrows.success && arrows.data.map((a) => a.uuid)).toEqual([UUID_B])
+    })
+
+    it('gets one annotation by uuid, compared without case', () => {
+      addSummary([shape()])
+      const result = annotationApi.getAnnotation(NET, UUID_A.toUpperCase())
+      expect(result.success && result.data.type).toBe('Shape')
+    })
+
+    it('fails with ANNOTATION_NOT_FOUND for an unknown uuid', () => {
+      addSummary([shape()])
+      const result = annotationApi.getAnnotation(NET, UUID_B)
+      expect(result.success).toBe(false)
+      expect(!result.success && result.error.code).toBe(
+        AnnotationCodes.NOT_FOUND.code,
+      )
+    })
+
+    it('returns paint order back to front per canvas', () => {
+      addSummary([shape({ z: '0' }), shape({ uuid: UUID_C, z: '1' })])
+      const result = annotationApi.getPaintOrder(NET, 'foreground')
+      expect(result.success && result.data).toEqual([UUID_C, UUID_A])
+    })
+
+    it('fails with NETWORK_NOT_FOUND for a network with no summary', () => {
+      for (const result of [
+        annotationApi.listAnnotations('missing'),
+        annotationApi.getAnnotation('missing', UUID_A),
+        annotationApi.addAnnotation('missing', shapeInput('x')),
+        annotationApi.deleteAnnotation('missing', UUID_A),
+      ]) {
+        expect(!result.success && result.error.code).toBe(
+          AppCodes.NETWORK_NOT_FOUND.code,
+        )
+      }
+      // A rejected write does not leave a detached list behind.
+      expect(useAnnotationStore.getState().detached['missing']).toBeUndefined()
+    })
+  })
+
+  describe('writes', () => {
+    it('adds one annotation and marks the network modified', () => {
+      addSummary()
+      const result = annotationApi.addAnnotation(NET, shapeInput('A', UUID_A))
+      expect(result).toEqual({ success: true, data: { uuid: UUID_A } })
+      expect(summaryAnnotations()).toHaveLength(1)
+      expect(useWorkspaceStore.getState().workspace.networkModified[NET]).toBe(
+        true,
+      )
+    })
+
+    it('adds a batch all or nothing', () => {
+      addSummary()
+      const ok = annotationApi.addAnnotations(NET, [
+        shapeInput('A', UUID_A),
+        shapeInput('B', UUID_B),
+      ])
+      expect(ok).toEqual({ success: true, data: { uuids: [UUID_A, UUID_B] } })
+      const bad = annotationApi.addAnnotations(NET, [
+        shapeInput('C', UUID_C),
+        { ...shapeInput('D'), type: 'Nope' as any },
+      ])
+      expect(!bad.success && bad.error.code).toBe(
+        AnnotationCodes.UNKNOWN_TYPE.code,
+      )
+      expect(!bad.success && bad.error.message).toMatch(/^input 1: /)
+      expect(summaryAnnotations()).toHaveLength(2)
+    })
+
+    it('reports a single add error without a batch index', () => {
+      addSummary([shape()])
+      const bad = annotationApi.addAnnotation(NET, {
+        ...shapeInput('D'),
+        type: 'Nope' as any,
+      })
+      expect(!bad.success && bad.error.code).toBe(
+        AnnotationCodes.UNKNOWN_TYPE.code,
+      )
+      expect(!bad.success && bad.error.message).not.toMatch(/^input /)
+    })
+
+    it('exports useAnnotationApi from the barrel', async () => {
+      const barrel: Record<string, unknown> = await import('../index')
+      expect(barrel.useAnnotationApi).toBeTypeOf('function')
+    })
+
+    it('rejects a value holding | without writing', () => {
+      addSummary([shape()])
+      const result = annotationApi.updateAnnotation(NET, UUID_A, {
+        fields: { name: 'a|b' },
+      })
+      expect(!result.success && result.error.code).toBe(
+        AnnotationCodes.PARSE_FAILURE.code,
+      )
+      expect(summaryAnnotations()).toEqual([shape()])
+      expect(
+        useWorkspaceStore.getState().workspace.networkModified[NET],
+      ).toBeUndefined()
+    })
+
+    it('updates one annotation and returns it', () => {
+      addSummary([shape()])
+      const result = annotationApi.updateAnnotation(NET, UUID_A, {
+        fields: { name: 'Renamed' },
+      })
+      expect(result.success && result.data.fields['name']).toBe('Renamed')
+      expect((summaryAnnotations() as string[])[0]).toContain('name=Renamed')
+    })
+
+    it('updates a batch all or nothing', () => {
+      addSummary([shape(), shape({ uuid: UUID_C, z: '1' })])
+      const ok = annotationApi.updateAnnotations(NET, [
+        { uuid: UUID_A, patch: { fields: { name: 'one' } } },
+        { uuid: UUID_C, patch: { fields: { name: 'two' } } },
+      ])
+      expect(ok.success && ok.data.map((a) => a.fields['name'])).toEqual([
+        'one',
+        'two',
+      ])
+      const before = summaryAnnotations()
+      const bad = annotationApi.updateAnnotations(NET, [
+        { uuid: UUID_A, patch: { fields: { name: 'three' } } },
+        { uuid: UUID_B, patch: { fields: { name: 'four' } } },
+      ])
+      expect(!bad.success && bad.error.code).toBe(
+        AnnotationCodes.NOT_FOUND.code,
+      )
+      expect(!bad.success && bad.error.message).toMatch(/^input 1: /)
+      expect(summaryAnnotations()).toBe(before)
+    })
+
+    it('deletes with the cascade reported', () => {
+      addSummary([shape(), arrow()])
+      const result = annotationApi.deleteAnnotation(NET, UUID_A)
+      expect(result).toEqual({ success: true, data: { cascaded: [UUID_B] } })
+      expect(summaryAnnotations()).toEqual([])
+    })
+
+    it('deletes a batch', () => {
+      addSummary([shape(), shape({ uuid: UUID_C })])
+      const result = annotationApi.deleteAnnotations(NET, [UUID_A, UUID_C])
+      expect(result.success).toBe(true)
+      expect(summaryAnnotations()).toEqual([])
+    })
+  })
+
+  describe('z-order and canvas', () => {
+    beforeEach(() => {
+      addSummary([shape({ z: '1' }), shape({ uuid: UUID_C, z: '0' })])
+    })
+
+    const order = () => {
+      const result = annotationApi.getPaintOrder(NET, 'foreground')
+      return result.success ? result.data : []
+    }
+
+    it('moves to front, back, forward and backward', () => {
+      expect(order()).toEqual([UUID_A, UUID_C])
+      expect(annotationApi.moveToFront(NET, UUID_A)).toEqual({
+        success: true,
+        data: { oldIndex: 0 },
+      })
+      expect(order()).toEqual([UUID_C, UUID_A])
+      annotationApi.moveToBack(NET, UUID_A)
+      expect(order()).toEqual([UUID_A, UUID_C])
+      annotationApi.moveForward(NET, UUID_A)
+      expect(order()).toEqual([UUID_C, UUID_A])
+      annotationApi.moveBackward(NET, UUID_A)
+      expect(order()).toEqual([UUID_A, UUID_C])
+    })
+
+    it('reorders to an index and rejects one out of range', () => {
+      expect(annotationApi.reorderAnnotation(NET, UUID_A, 1).success).toBe(true)
+      expect(order()).toEqual([UUID_C, UUID_A])
+      const bad = annotationApi.reorderAnnotation(NET, UUID_A, 5)
+      expect(!bad.success && bad.error.code).toBe(
+        AnnotationCodes.INVALID_INDEX.code,
+      )
+    })
+
+    it('moves to the other canvas', () => {
+      const result = annotationApi.moveToCanvas(NET, UUID_A, 'background')
+      expect(result).toEqual({
+        success: true,
+        data: { oldCanvas: 'foreground', oldIndex: 0 },
+      })
+      const background = annotationApi.getPaintOrder(NET, 'background')
+      expect(background.success && background.data).toEqual([UUID_A])
+    })
+  })
+
+  describe('surface', () => {
+    it('is on window.CyWebApi and in the network-scoped view', () => {
+      expect(CyWebApi.annotation).toBe(annotationApi)
+      addSummary([shape()])
+      const scoped = forNetwork(NET).annotation.listAnnotations()
+      expect(scoped.success && scoped.data).toHaveLength(1)
+    })
+
+    it('never throws across the boundary', () => {
+      addSummary([shape()])
+      const real = useAnnotationStore.getState()
+      const spy = vi.spyOn(useAnnotationStore, 'getState').mockReturnValue({
+        ...real,
+        update: () => {
+          throw new Error('boom')
+        },
+      })
+      const result = annotationApi.updateAnnotation(NET, UUID_A, {})
+      expect(!result.success && result.error.code).toBe(
+        AppCodes.OPERATION_FAILED.code,
+      )
+      spy.mockRestore()
+    })
+  })
+})

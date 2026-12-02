@@ -31,6 +31,7 @@ describe('useScopedApi', () => {
   it('returns the scoped network domains', () => {
     const { result } = renderHook(() => useScopedApi('net-1'))
     expect(Object.keys(result.current).sort()).toEqual([
+      'annotation',
       'element',
       'export',
       'layout',

@@ -50,6 +50,12 @@ vi.mock('./exportApi', () => {
     (...args: any[]) => ({ name, args })
   return { exportApi: { exportToCx2: echo('exportToCx2') } }
 })
+vi.mock('./annotationApi', () => {
+  const echo =
+    (name: string) =>
+    (...args: any[]) => ({ name, args })
+  return { annotationApi: { listAnnotations: echo('listAnnotations') } }
+})
 vi.mock('./layoutApi', () => {
   const echo =
     (name: string) =>
@@ -105,6 +111,10 @@ describe('forNetwork', () => {
       name: 'exportToCx2',
       args: ['net-42'],
     })
+    expect(net.annotation.listAnnotations()).toEqual({
+      name: 'listAnnotations',
+      args: ['net-42'],
+    })
     expect(net.layout.applyLayout({ algorithmName: 'circle' } as any)).toEqual({
       name: 'applyLayout',
       args: ['net-42', { algorithmName: 'circle' }],
@@ -130,6 +140,7 @@ describe('forNetwork', () => {
   it('exposes only the network-scoped domains', () => {
     const net = forNetwork('net-1')
     expect(Object.keys(net).sort()).toEqual([
+      'annotation',
       'element',
       'export',
       'layout',

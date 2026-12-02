@@ -90,6 +90,20 @@ export interface CyWebEvents {
     addedColumns: string[]
     removedColumns: string[]
   }
+
+  /**
+   * Fired when a network's annotations change: an app API write, an edit
+   * on the canvas, or a list read again because the network summary's
+   * `__Annotations` was replaced (an NDEx reload). `updatedIds` includes
+   * annotations whose `z` was rewritten by a z-order or canvas move.
+   * Not fired the first time a network's annotations are read.
+   */
+  'annotation:changed': {
+    networkId: IdType
+    addedIds: string[]
+    updatedIds: string[]
+    removedIds: string[]
+  }
 }
 
 /**

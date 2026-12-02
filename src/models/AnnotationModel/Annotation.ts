@@ -67,3 +67,9 @@ export interface AnnotationPatch {
   /** `undefined` deletes the field. `uuid` and `type` are rejected (AW8). */
   readonly fields?: Readonly<Record<string, AnnotationInputValue | undefined>>
 }
+
+/** One entry of a batch update. */
+export interface AnnotationUpdate {
+  readonly uuid: string
+  readonly patch: AnnotationPatch
+}

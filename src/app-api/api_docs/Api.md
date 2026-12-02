@@ -67,6 +67,7 @@ guards that narrow an `ApiResult<T>` to its success or failure branch (handy in
 | `cyweb/PanelApi`       | `usePanelApi()`       | `.panel`                 | —     |
 | `cyweb/ScopedApi`      | `useScopedApi(id?)`   | `.forNetwork(id?)`       | 1g    |
 | `cyweb/AppDataApi`     | `useAppDataApi()`     | _(per-app only)_         | 3     |
+| `cyweb/AnnotationApi`  | `useAnnotationApi()`  | `.annotation`            | —     |
 | `cyweb/EventBus`       | `useCyWebEvent()`     | _(window events)_        | 1g    |
 
 All hooks are thin React wrappers around framework-agnostic core objects.
@@ -76,7 +77,7 @@ The same objects are exposed on `window.CyWebApi` for Vanilla JS consumers.
 
 Every method on the network-scoped domains takes `networkId` as its first
 argument. `forNetwork(networkId?)` returns a view of those domains — `element`,
-`table`, `selection`, `viewport`, `visualStyle`, `export`, and `layout`
+`table`, `selection`, `viewport`, `visualStyle`, `export`, `annotation`, and `layout`
 (`applyLayout` only) — with the id pre-bound, so it never has to be passed on
 individual calls. Omit the argument to target the workspace's **current**
 network, resolved at call time.
@@ -2833,6 +2834,153 @@ if (!result.success) {
 
 ---
 
+## AnnotationApi (`cyweb/AnnotationApi`)
+
+Reads and edits network annotations: the `__Annotations` network attribute
+Cytoscape Desktop writes (Shape, Text, BoundedText, Image, Arrow, Group). The
+domain wraps `AnnotationStore`; the format, field names and validation rules
+are in `src/models/AnnotationModel/AnnotationModel_docs/AnnotationModel.md`.
+
+- Every write rewrites `__Annotations` in the network summary, so CX2 export,
+  NDEx save and Open in Desktop carry it, and marks the network modified.
+- A rejected write changes nothing. Batches are all or nothing.
+- A write that leaves every annotation as it was writes nothing and does not
+  mark the network modified: an empty batch, an empty patch, a move to the
+  current z-order position.
+- Only batch methods prefix an error message with `input <index>: `.
+- Writes record no undo entry yet.
+- A network counts as existing once it has a summary (every workspace
+  network), or once its annotations were loaded directly (an HCX
+  subnetwork). Otherwise every method fails with `APP1`.
+- Returned `Annotation` objects are the store's frozen objects. Copy before
+  mutating.
+- Uuids compare without case.
+
+### Types
+
+```typescript
+interface Annotation {
+  raw: string // the string it serializes to
+  uuid: string
+  className: string // the `type` field as written
+  type: AnnotationType // 'Shape' | 'Text' | 'BoundedText' | 'Image' | 'Arrow' | 'Group' | 'Unknown'
+  canvas: 'foreground' | 'background'
+  fields: Record<string, string | number> // every other field
+  text: Record<string, string> // each field's text as last written
+}
+
+interface AnnotationInput {
+  uuid?: string // generated (v4) when absent
+  type: KnownAnnotationType // any AnnotationType but 'Unknown'
+  canvas: 'foreground' | 'background'
+  fields: Record<string, string | number | boolean>
+}
+
+interface AnnotationPatch {
+  canvas?: 'foreground' | 'background'
+  fields?: Record<string, string | number | boolean | undefined> // undefined deletes
+}
+
+interface AnnotationUpdate {
+  uuid: string
+  patch: AnnotationPatch
+}
+
+interface ListAnnotationsOptions {
+  canvas?: 'foreground' | 'background'
+  type?: AnnotationType
+}
+```
+
+### Z-order
+
+Desktop paints each canvas in descending `z`: `z=0` is the front-most. The
+API counts paint-order indices from the back, so index 0 is the back-most.
+Every ordering change rewrites `z` on that canvas to 0..n-1, front to back.
+
+### Methods
+
+#### `getAnnotation(networkId, uuid): ApiResult<Annotation>`
+
+Fails with `ANNOTATION_NOT_FOUND` for an unknown uuid.
+
+#### `listAnnotations(networkId, options?): ApiResult<Annotation[]>`
+
+Every annotation in `__Annotations` list order, filtered by `canvas` and
+`type` when given.
+
+#### `getPaintOrder(networkId, canvas): ApiResult<string[]>`
+
+The canvas's uuids in paint order, back to front.
+
+#### `addAnnotation(networkId, input): ApiResult<{ uuid: string }>`
+
+Adds one annotation at the front of its canvas. Fails with the codes in
+[ErrorCodes.md](./ErrorCodes.md#annotationcodes) when the input breaks a
+write rule: an unknown type, a missing required field, a value holding `|`
+or `=`, an arrow without exactly one target, a reference to no annotation.
+
+#### `addAnnotations(networkId, inputs): ApiResult<{ uuids: string[] }>`
+
+Adds every input or none. A failure message starts `input <n>: `.
+
+#### `updateAnnotation(networkId, uuid, patch): ApiResult<Annotation>`
+
+Merges `patch.fields` into the annotation and returns it as written.
+`uuid`, `type` and `canvas` in `patch.fields` fail with `IMMUTABLE_FIELD`;
+change the canvas through `patch.canvas`. Only errors the patch introduces
+reject it, so an annotation read with a problem can still be moved.
+
+#### `updateAnnotations(networkId, updates): ApiResult<Annotation[]>`
+
+Applies every update in order, or none. Returns each updated annotation as
+it stands after the batch. A failure message starts `input <n>: `.
+
+#### `deleteAnnotation(networkId, uuid): ApiResult<{ cascaded: string[] }>`
+
+Deletes the annotation, every arrow attached to it (transitively), and its
+uuid from group member lists. `cascaded` lists the arrows deleted with it.
+Members of a deleted group stay.
+
+#### `deleteAnnotations(networkId, uuids): ApiResult<{ cascaded: string[] }>`
+
+Deletes every listed annotation or none, with the same cascade.
+
+#### `reorderAnnotation(networkId, uuid, newIndex): ApiResult<{ oldIndex: number }>`
+
+Moves the annotation to `newIndex` in its canvas's paint order. Fails with
+`INVALID_INDEX` outside `0..n-1`.
+
+#### `moveToFront` / `moveToBack` / `moveForward` / `moveBackward` `(networkId, uuid): ApiResult<{ oldIndex: number }>`
+
+`moveForward` on the front-most and `moveBackward` on the back-most are
+no-ops that succeed.
+
+#### `moveToCanvas(networkId, uuid, canvas): ApiResult<{ oldCanvas, oldIndex }>`
+
+Moves the annotation to the front of `canvas`. On its own canvas it moves to
+the front.
+
+### Example
+
+```typescript
+const api = await window.CyWebApi.whenReady()
+const net = api.forNetwork()
+const added = net.annotation.addAnnotation({
+  type: 'Text',
+  canvas: 'foreground',
+  fields: { name: 'Label', x: 100, y: 50, text: 'Hello', fontSize: 14 },
+})
+if (added.success) {
+  net.annotation.moveToBack(added.data.uuid)
+}
+window.addEventListener('annotation:changed', (e) => {
+  console.log(e.detail.networkId, e.detail.updatedIds)
+})
+```
+
+---
+
 ## Event Bus (`cyweb/EventBus`)
 
 The Event Bus bridges Cytoscape Web's internal Zustand store mutations to typed
@@ -3110,6 +3258,28 @@ detail: {
 Source: TableStore subscription (`tables` selector).
 Also triggered by TableApi write methods.
 
+#### `annotation:changed`
+
+Fired when a network's annotations change: an `annotation` API write, an
+edit on the canvas, or a list read again because the network summary's
+`__Annotations` was replaced (an NDEx reload). An annotation counts as
+updated when the string it serializes to changed, so a z-order or canvas
+move reports every annotation whose `z` it rewrote. Uuids compare without
+case. An imported list that repeats a uuid counts it as updated only when one
+of its strings changed. Not fired the first time a network's annotations are
+read, nor for a rejected write or one that changes nothing.
+
+```typescript
+detail: {
+  networkId: IdType
+  addedIds: string[]
+  updatedIds: string[]
+  removedIds: string[] // includes arrows removed by a cascading delete
+}
+```
+
+Source: AnnotationStore subscription (`annotations`, compared per network).
+
 ### Event Dispatch Table
 
 | API Method / Store Mutation                                                                                                | Events Fired                                                                             |
@@ -3127,6 +3297,7 @@ Also triggered by TableApi write methods.
 | `visualStyleApi.setDefault` / `setBypass` / `deleteBypass` / `create*Mapping` / `deleteMapping`                            | `style:changed` (×per property)                                                          |
 | `visualStyleApi.applyVisualStyle` / `switchStyle`                                                                          | `style:switched`, then `style:changed` (×per property differing between the two styles)  |
 | `tableApi.setValue` / `setValues` / `editRows` / `createColumn` / `deleteColumn` / `renameColumn` / `applyValueToElements` | `data:changed`                                                                           |
+| `annotationApi` writes (add, update, delete, reorder, move)                                                                | `annotation:changed`                                                                     |
 | `contextMenuApi.addContextMenuItem` / `removeContextMenuItem`                                                              | _(no events — synchronous store mutation only)_                                          |
 
 ### Usage Example (React)

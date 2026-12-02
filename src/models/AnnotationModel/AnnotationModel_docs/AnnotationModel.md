@@ -2,7 +2,8 @@
 
 Typed Cytoscape Desktop network annotations. Pure TypeScript: parse,
 classify, validate, CRUD, z-order and serialization of the `__Annotations`
-network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it.
+network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the App API's
+`annotation` domain (`src/app-api/core/annotationApi.ts`) wraps the store.
 
 ## Format
 
@@ -20,7 +21,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it.
 | `impl/schema.ts` | Class names, required fields, numeric fields, write order |
 | `impl/parse.ts` | `readAnnotations`: typed list plus diagnostics. Ported from cx2 `checkAnnotations.ts` |
 | `impl/serialize.ts` | `buildAnnotation` (canonical order), `serializeAnnotations` |
-| `impl/crud.ts` | `get`, `list`, `add`, `update`, `delete`, reorder, canvas moves |
+| `impl/crud.ts` | `get`, `list`, `add`, `update`, `delete` (one or a batch), reorder, canvas moves |
 
 ## Types
 

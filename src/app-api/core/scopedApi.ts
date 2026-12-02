@@ -13,6 +13,7 @@
 
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { IdType } from '../../models/IdType'
+import { annotationApi, type AnnotationApi } from './annotationApi'
 import { elementApi, type ElementApi } from './elementApi'
 import { exportApi, type ExportApi } from './exportApi'
 import { layoutApi, type LayoutApi } from './layoutApi'
@@ -49,6 +50,7 @@ export interface ScopedCyWebApi {
   viewport: Scoped<ViewportApi>
   visualStyle: Scoped<VisualStyleApi>
   export: Scoped<ExportApi>
+  annotation: Scoped<AnnotationApi>
   /**
    * Only `applyLayout` is network-scoped and therefore bound here. Read
    * the available algorithms from the top-level `layout.getAvailableLayouts()`.
@@ -105,6 +107,7 @@ export function forNetwork(networkId?: IdType): ScopedCyWebApi {
     viewport: scopeDomain(viewportApi, getNetworkId),
     visualStyle: scopeDomain(visualStyleApi, getNetworkId),
     export: scopeDomain(exportApi, getNetworkId),
+    annotation: scopeDomain(annotationApi, getNetworkId),
     // Only applyLayout is network-scoped; bind it alone rather than the
     // whole layout domain (getAvailableLayouts takes no networkId).
     layout: {

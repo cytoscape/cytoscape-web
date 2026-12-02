@@ -18,6 +18,7 @@ import {
   type AnnotationInputValue,
   type AnnotationPatch,
   AnnotationType,
+  type AnnotationUpdate,
   type AnnotationValue,
 } from '../Annotation'
 import {
@@ -430,6 +431,16 @@ export const updateAnnotation = (
       fields[key] = toValue(key, value, before.type)
     }
   }
+  const keys = Object.keys(fields)
+  const unchanged =
+    keys.length === Object.keys(before.fields).length &&
+    keys.every((k) => fields[k] === before.fields[k]) &&
+    (patch.canvas === undefined || patch.canvas === before.canvas)
+  if (unchanged) {
+    // Keep the annotation as read: rebuilding it would rewrite its string in
+    // canonical field order, a change the user never made.
+    return succeeded(list, before)
+  }
   const after = with_(before, { fields })
   const next = [...list]
   next[index] = after
@@ -445,6 +456,27 @@ export const updateAnnotation = (
       : failed(list, moved.diagnostics)
   }
   return succeeded(next, after)
+}
+
+/**
+ * Applies every update in order, or none: the first rejected one fails the
+ * batch, its errors carrying the update's index. The value holds each
+ * updated annotation as it stands after the whole batch.
+ */
+export const updateAnnotations = (
+  list: List,
+  updates: readonly AnnotationUpdate[],
+): AnnotationResult<Annotation[]> => {
+  let next = list
+  for (const [index, { uuid, patch }] of updates.entries()) {
+    const result = updateAnnotation(next, uuid, patch)
+    if (!result.ok) {
+      return failed(list, result.diagnostics.map((d) => ({ ...d, index })))
+    }
+    next = result.annotations
+  }
+  const updated = updates.map(({ uuid }) => next[findIndex(next, uuid)])
+  return succeeded(next, updated)
 }
 
 /**

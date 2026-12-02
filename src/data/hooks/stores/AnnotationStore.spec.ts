@@ -96,6 +96,37 @@ describe('AnnotationStore', () => {
     )
   })
 
+  it('writes nothing when a change leaves the list as it was', () => {
+    addSummary()
+    act(() => {
+      useAnnotationStore.getState().addMany(NET, [])
+      useAnnotationStore.getState().updateMany(NET, [])
+      useAnnotationStore.getState().deleteMany(NET, [])
+    })
+    expect(summaryAnnotations()).toBeUndefined()
+    expect(
+      useWorkspaceStore.getState().workspace.networkModified[NET],
+    ).toBeUndefined()
+
+    act(() => {
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+    })
+    addSummary([shape({ z: '0' })])
+    const before = useNetworkSummaryStore.getState().summaries[NET]
+    act(() => {
+      const store = useAnnotationStore.getState()
+      expect(store.moveForward(NET, UUID_A).ok).toBe(true)
+      expect(store.moveBackward(NET, UUID_A).ok).toBe(true)
+      expect(store.reorder(NET, UUID_A, 0).ok).toBe(true)
+      expect(store.update(NET, UUID_A, {}).ok).toBe(true)
+    })
+    expect(useNetworkSummaryStore.getState().summaries[NET]).toBe(before)
+    expect(
+      useWorkspaceStore.getState().workspace.networkModified[NET],
+    ).toBeUndefined()
+  })
+
   it('declares __Annotations on the first add (AW5)', () => {
     addSummary()
     act(() => {

@@ -4,6 +4,7 @@ import type {
   AnnotationInput,
   AnnotationPatch,
   AnnotationResult,
+  AnnotationUpdate,
 } from '../AnnotationModel'
 import type { IdType } from '../IdType'
 
@@ -39,6 +40,11 @@ export interface AnnotationActions {
     uuid: string,
     patch: AnnotationPatch,
   ) => AnnotationResult<Annotation>
+  /** Every update or none; errors carry the update's index. */
+  updateMany: (
+    networkId: IdType,
+    updates: readonly AnnotationUpdate[],
+  ) => AnnotationResult<Annotation[]>
   delete: (
     networkId: IdType,
     uuid: string,

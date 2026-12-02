@@ -2,11 +2,13 @@
 // Internal — never exposed via Module Federation.
 // Sets up Zustand subscriptions that bridge store mutations to window CustomEvents.
 
+import { useAnnotationStore } from '../../data/hooks/stores/AnnotationStore'
 import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
+import type { Annotation } from '../../models/AnnotationModel'
 import { IdType } from '../../models/IdType'
 import { Network } from '../../models/NetworkModel'
 import { Table } from '../../models/TableModel'
@@ -101,6 +103,59 @@ function isNetworkLoaded(
   return (
     tables[networkId] !== undefined && (viewModels[networkId]?.length ?? 0) > 0
   )
+}
+
+/**
+ * Annotation uuids added, removed and changed between two lists of one
+ * network. Uuids compare without case (AR1). An annotation changed when the
+ * strings its uuid serializes to did; an imported list may repeat a uuid
+ * (AW15), so each uuid keys all of its strings in list order.
+ */
+function diffAnnotations(
+  curr: readonly Annotation[],
+  prev: readonly Annotation[],
+): { addedIds: string[]; updatedIds: string[]; removedIds: string[] } {
+  const group = (list: readonly Annotation[]): Map<string, string[]> => {
+    const byKey = new Map<string, string[]>()
+    for (const a of list) {
+      const key = a.uuid.toLowerCase()
+      const raws = byKey.get(key)
+      if (raws === undefined) {
+        byKey.set(key, [a.raw])
+      } else {
+        raws.push(a.raw)
+      }
+    }
+    return byKey
+  }
+  const before = group(prev)
+  const after = group(curr)
+  const same = (x: string[], y: string[]): boolean =>
+    x.length === y.length && x.every((raw, i) => raw === y[i])
+  // Each matching uuid once, spelled as its first occurrence in `list`.
+  const firstOf = (
+    list: readonly Annotation[],
+    keep: (key: string) => boolean,
+  ): string[] => {
+    const seen = new Set<string>()
+    const ids: string[] = []
+    for (const a of list) {
+      const key = a.uuid.toLowerCase()
+      if (!seen.has(key) && keep(key)) {
+        ids.push(a.uuid)
+      }
+      seen.add(key)
+    }
+    return ids
+  }
+  return {
+    addedIds: firstOf(curr, (k) => !before.has(k)),
+    updatedIds: firstOf(
+      curr,
+      (k) => before.has(k) && !same(before.get(k)!, after.get(k)!),
+    ),
+    removedIds: firstOf(prev, (k) => !after.has(k)),
+  }
 }
 
 // ── Public init function ──────────────────────────────────────────────────────
@@ -349,4 +404,24 @@ export function initEventBus(): void {
   }
   useTableStore.subscribe((state) => state.tables, checkLoaded)
   useViewModelStore.subscribe((state) => state.viewModels, checkLoaded)
+
+  // --- annotation:changed ---
+  // AnnotationStore has no subscribeWithSelector; compare each network's
+  // list by reference. A list's first read (prev undefined) and its removal
+  // from memory (curr undefined) are not changes to the annotations.
+  useAnnotationStore.subscribe((curr, prev) => {
+    if (curr.annotations === prev.annotations) return
+    for (const networkId of Object.keys(curr.annotations) as IdType[]) {
+      const list = curr.annotations[networkId]
+      const before = prev.annotations[networkId]
+      if (before === undefined || before === list) continue
+      const diff = diffAnnotations(list, before)
+      if (
+        diff.addedIds.length + diff.updatedIds.length + diff.removedIds.length >
+        0
+      ) {
+        dispatchCyWebEvent('annotation:changed', { networkId, ...diff })
+      }
+    }
+  })
 }

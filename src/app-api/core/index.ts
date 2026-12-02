@@ -1,8 +1,10 @@
 // src/app-api/core/index.ts
-// Assembles all 10 domain API objects into the CyWebApi object.
+// Assembles the domain API objects into the CyWebApi object.
 // Assigned to window.CyWebApi in src/init.tsx.
 
 import type { IdType } from '../../models/IdType'
+import type { AnnotationApi } from './annotationApi'
+import { annotationApi } from './annotationApi'
 import type { ContextMenuApi } from './contextMenuApi'
 import { contextMenuApi } from './contextMenuApi'
 import type { ElementApi } from './elementApi'
@@ -52,6 +54,11 @@ export interface CyWebApiType {
    */
   panel: PanelApi
   /**
+   * Read and edit network annotations (the `__Annotations` network
+   * attribute Cytoscape Desktop writes): CRUD, batches, z-order, canvas.
+   */
+  annotation: AnnotationApi
+  /**
    * Return the network-scoped domains (element, table, selection,
    * viewport, visualStyle, export, plus `layout.applyLayout`) with
    * `networkId` pre-bound, so callers omit it on every call. Omit the
@@ -84,6 +91,7 @@ export const CyWebApi: CyWebApiType = {
   contextMenu: contextMenuApi,
   nodeGraphics: nodeGraphicsApi,
   panel: panelApi,
+  annotation: annotationApi,
   forNetwork,
   isReady,
   whenReady: () => whenReadySignal().then(() => CyWebApi),

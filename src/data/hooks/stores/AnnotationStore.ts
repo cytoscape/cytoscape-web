@@ -28,6 +28,7 @@ import {
   reorderAnnotation,
   serializeAnnotations,
   updateAnnotation,
+  updateAnnotations,
 } from '../../../models/AnnotationModel'
 import { IdType } from '../../../models/IdType'
 import type { NetworkProperty } from '../../../models/NetworkSummaryModel'
@@ -50,6 +51,12 @@ const summaryValue = (
     ),
   }
 }
+
+/** Two lists serialize to the same `__Annotations` value. */
+const sameList = (
+  a: readonly Annotation[],
+  b: readonly Annotation[],
+): boolean => a.length === b.length && a.every((x, i) => x.raw === b[i].raw)
 
 export const useAnnotationStore = create(
   immer<AnnotationStoreModel>((set, get) => {
@@ -78,7 +85,10 @@ export const useAnnotationStore = create(
         }
       }
       const result = change(list)
-      if (!result.ok) {
+      if (!result.ok || sameList(list, result.annotations)) {
+        // A rejected change, or one that leaves every annotation as it was
+        // (an empty batch, a move to the current position): nothing to write
+        // and nothing to mark modified.
         return result
       }
       let source: unknown = undefined
@@ -170,6 +180,8 @@ export const useAnnotationStore = create(
         commit(networkId, (list) => addAnnotations(list, inputs)),
       update: (networkId, uuid, patch) =>
         commit(networkId, (list) => updateAnnotation(list, uuid, patch)),
+      updateMany: (networkId, updates) =>
+        commit(networkId, (list) => updateAnnotations(list, updates)),
       delete: (networkId, uuid) =>
         commit(networkId, (list) => deleteAnnotations(list, [uuid])),
       deleteMany: (networkId, uuids) =>

@@ -34,6 +34,7 @@ src/app-api/
 │   ├── dialogApi.ts            ← per-app Dialog API: apis.dialog.open({ title, render }) (AppDialogStore; rendered by features/AppManager/AppDialogHost through the shared AppDialogShell)
 │   ├── panelApi.ts             ← panel.open(panel, tabId?): open a collapsible pane, select a tab (UiStateStore + SidePanelStore; tabs listed by models/UiModel/impl/panelTabs.ts)
 │   ├── appDataApi.ts           ← per-app key/value storage (AppDataStore + the cyAppData opaque aspect)
+│   ├── annotationApi.ts        ← network annotations: CRUD, batches, z-order, canvas over AnnotationStore
 │   ├── perAppApis.ts           ← buildPerAppApis(appId): the ONLY place AppContextApis is assembled
 │   ├── ready.ts                ← isReady / whenReadySignal / markReady
 │   ├── undo.ts                 ← corePostEdit, markNetworkModified
@@ -41,7 +42,7 @@ src/app-api/
 │   ├── scopedApi.ts            ← forNetwork(id?): network-scoped domains with networkId pre-bound
 │   └── index.ts                 ← Assembles CyWebApi object (incl. forNetwork); assigned to window.CyWebApi
 ├── event-bus/                   ← Typed event bus (Step 2, after Phase 1e)
-│   ├── CyWebEvents.ts           ← CyWebEvents interface (11 event types + detail shapes)
+│   ├── CyWebEvents.ts           ← CyWebEvents interface (12 event types + detail shapes)
 │   ├── dispatchCyWebEvent.ts    ← Generic dispatch helper — sole place new CustomEvent() is called
 │   └── initEventBus.ts          ← Zustand subscribeWithSelector → window.dispatchEvent
 ├── useElementApi.ts             ← React Hook: returns elementApi (thin wrapper)
@@ -56,11 +57,12 @@ src/app-api/
 ├── useScopedApi.ts              ← React Hook: forNetwork(id?) memoized per networkId
 ├── useAppDataApi.ts             ← React Hook: the calling app's appData, or null outside AppIdProvider
 ├── usePanelApi.ts               ← React Hook: the calling app's panel API, or the anonymous one outside AppIdProvider
+├── useAnnotationApi.ts          ← React Hook: returns annotationApi (thin wrapper)
 ├── useCyWebEvent.ts             ← React Hook: window.addEventListener wrapper with cleanup
 ├── api_docs/
 │   └── Api.md                   ← Behavioral documentation
 ├── types/
-│   ├── ApiResult.ts             ← ApiResult<T>, ApiError, error code catalogs (ElementCodes, TableCodes, StyleCodes, AppCodes)
+│   ├── ApiResult.ts             ← ApiResult<T>, ApiError, error code catalogs (ElementCodes, TableCodes, StyleCodes, AppCodes, AnnotationCodes)
 │   ├── AppContext.ts            ← AppContext, CyAppWithLifecycle
 │   ├── AppDataTypes.ts          ← AppDataApi, SetAppDataOptions, MAX_APP_DATA_VALUE_BYTES
 │   ├── ElementTypes.ts          ← Curated re-exports of public model types
@@ -204,6 +206,16 @@ src/app-api/
     new built-in tab needs an id in `models/UiModel/PanelTab.ts` (public
     contract) and an entry in `panelTabs.ts`.
 
+20. **Annotations live in the network summary** — `core/annotationApi.ts`
+    wraps `AnnotationStore`, which writes `__Annotations` back to the summary
+    and marks the network modified on every change; the API adds the
+    network check, the `AnnotationCodes` mapping and the try/catch. A network
+    exists for it once it has a summary or a directly loaded list (HCX
+    subnetwork). Writes record no undo entry until annotation undo lands
+    (annotation design decision 8). `AnnotationCodes` reuse the model's
+    `AnnotationWriteCode` strings, so add a write code in the model and a
+    catalog entry together.
+
 ## Two-Layer Pattern
 
 ### Layer 1: Core function (framework-agnostic)
@@ -275,7 +287,7 @@ All properties are `readonly`. No `Object.freeze()`. See [ADR 0001](../../docs/d
 
 ## Event Bus Pattern
 
-### `CyWebEvents` interface (11 types)
+### `CyWebEvents` interface (12 types)
 
 ```typescript
 // src/app-api/event-bus/CyWebEvents.ts
@@ -315,6 +327,12 @@ export interface CyWebEvents {
     rowIds: IdType[]
     addedColumns: string[]
     removedColumns: string[]
+  }
+  'annotation:changed': {
+    networkId: IdType
+    addedIds: string[]
+    updatedIds: string[]
+    removedIds: string[]
   }
 }
 ```
@@ -359,6 +377,8 @@ export function initEventBus(): void {
   // network:loaded watches BOTH TableStore.tables and ViewModelStore.viewModels
   // (they land in either order) and keeps a Set of networks already reported,
   // seeded from the stores at init.
+  // annotation:changed diffs AnnotationStore.annotations per network by each
+  // annotation's serialized string; a list's first read is not a change.
   // layout:started and layout:completed are dispatched from core/layoutApi.ts, NOT here
 }
 ```
