@@ -90,10 +90,11 @@ over an algorithm to read what it does.
 
 The last two items are:
 
-- **Layout Tools** — opens the [Layout Tools](workspace-panels#layout_tools)
-  panel in the lower-left corner of the network view. Its slider stretches or
-  squeezes the current layout, across the width, the height or both. Choose
-  **Layout Tools** again to close the panel.
+- **Layout Tools** — shows or hides the
+  [Layout Tools](workspace-panels#layout_tools) panel in the lower-left corner
+  of the network view. A checkmark next to **Layout Tools** means the panel is
+  showing; choose it again to hide the panel. The panel's slider stretches or
+  squeezes the current layout, across the width, the height or both.
 - **Settings...** — opens the **Layout Option Editor**. Pick an algorithm,
   change its parameters, and click **Apply Layout**. Tick **Set as default**
   to make it the algorithm that Apply Default Layout runs.
@@ -174,6 +175,10 @@ The **Apps** menu lists the items of the apps and service apps you have
 installed. **Manage Apps...** opens the dialog where you install, turn on and
 remove them. See [Extending Cytoscape Web](extending).
 
+Some app items show or hide something, as **Layout Tools** does in the Layout
+menu. A checkmark next to such an item means that thing is shown; click the
+item to switch it. Hold the pointer over the item to see what a click will do.
+
 <a id="help" />
 
 ## Help
@@ -229,8 +234,18 @@ whose text contains "gal".
 
 ## Light and Dark Mode
 
-The button to the left of the sign-in button switches between light and dark
-mode. Its tooltip names the mode it turns on.
+The button to the left of the sign-in button sets the appearance. It shows the
+icon of the current choice, and its tooltip names it, for example
+**Appearance: System**. Click it to open a menu with three choices:
+
+| Choice | What it does |
+| --- | --- |
+| **System** | Follows your operating system's light or dark setting, and switches when that setting changes. This is the default. |
+| **Light** | Always light. |
+| **Dark** | Always dark. |
+
+The browser remembers your choice. Pick **System** to follow the operating
+system again after choosing Light or Dark.
 
 <a id="login" />
 

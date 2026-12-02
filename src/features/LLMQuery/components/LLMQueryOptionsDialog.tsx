@@ -13,7 +13,6 @@ import {
   DialogContent,
   DialogTitle,
   FormControl,
-  FormHelperText,
   IconButton,
   InputLabel,
   MenuItem,
@@ -41,6 +40,7 @@ import {
 import { LLMTemplate, templates } from '../model/LLMTemplate'
 import { hasEnteredLLMApiKey, useLLMQueryStore } from '../store'
 import { useHydrateLLMQueryOptions } from '../store/useHydrateLLMQueryOptions'
+import { copyToClipboard } from '../../../utils/copyToClipboard'
 
 // Present for password managers only: they file a saved secret under a
 // username, and offer nothing for a password field that has none beside it.
@@ -307,19 +307,21 @@ const LLMQueryOptionsDialogContent = (
     setFetchingModels(false)
   }
 
-  const copyTextToClipboard = async (text: string): Promise<void> => {
-    if ('clipboard' in navigator) {
-      return await navigator.clipboard.writeText(text)
-    }
-  }
-
   const handleCopyTemplateClick = (): void => {
-    void copyTextToClipboard(localLLMTemplate.rawText).then(() => {
-      addMessage({
-        message: `LLM prompt copied to clipboard`,
-        duration: 4000,
-        severity: MessageSeverity.INFO,
-      })
+    void copyToClipboard(localLLMTemplate.rawText).then((copied) => {
+      addMessage(
+        copied
+          ? {
+              message: `LLM prompt copied to clipboard`,
+              duration: 4000,
+              severity: MessageSeverity.INFO,
+            }
+          : {
+              message: 'Could not copy the LLM prompt to the clipboard.',
+              duration: 5000,
+              severity: MessageSeverity.ERROR,
+            },
+      )
     })
   }
 
@@ -382,20 +384,18 @@ const LLMQueryOptionsDialogContent = (
           </Select>
         </FormControl>
         {localProvider !== 'openai' && (
-          <FormControl sx={{ mb: 2 }} fullWidth>
-            <TextField
-              data-testid="llm-query-options-base-url-input"
-              size="small"
-              fullWidth
-              label="Endpoint URL"
-              value={localBaseUrl}
-              error={endpointError !== undefined}
-              onChange={(e) => handleBaseUrlChange(e.target.value)}
-            />
-            <FormHelperText error={endpointError !== undefined}>
-              {endpointError ?? baseUrlHelp}
-            </FormHelperText>
-          </FormControl>
+          <TextField
+            id="llm-query-options-base-url"
+            data-testid="llm-query-options-base-url-input"
+            size="small"
+            fullWidth
+            label="Endpoint URL"
+            value={localBaseUrl}
+            error={endpointError !== undefined}
+            helperText={endpointError ?? baseUrlHelp}
+            onChange={(e) => handleBaseUrlChange(e.target.value)}
+            sx={{ mb: 2 }}
+          />
         )}
         <Box sx={{ display: 'flex', alignItems: 'flex-start', mb: 2 }}>
           <Autocomplete

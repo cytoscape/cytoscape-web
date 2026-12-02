@@ -100,7 +100,9 @@ A network without saved node positions gets a layout when it opens: **gForce
 Layout (force-directed)** for a network, **Hierarchical Layout (DAGRE)** for a
 hierarchy, and **Grid Layout** when the network has 1,000 or more nodes and
 edges combined. A network with more than 26,000 nodes and edges combined gets
-no automatic layout.
+no automatic layout. If another layout is running, Cytoscape Web uses the
+network size when its turn arrives, including any nodes or edges added or
+removed while it waited.
 
 <a id="style_tab" />
 
@@ -121,9 +123,10 @@ conditions you set, such as a column value or a minimum degree. See
 
 **Layout Tools** stretches or squeezes the current layout. Open it from
 **Layout → Layout Tools**: it appears as a floating panel in the lower-left
-corner of the network view. Drag its title bar to move it anywhere in the
-network view, and click the **X** to close it. It opens in the lower-left
-corner again each time.
+corner of the network view, and the menu item shows a checkmark while it is
+open. Drag its title bar to move it anywhere in the network view, and click
+the **X** (or choose **Layout → Layout Tools** again) to close it. It opens
+in the lower-left corner again each time.
 
 <Screenshot id="layout-tools" />
 

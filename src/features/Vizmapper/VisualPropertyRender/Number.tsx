@@ -40,7 +40,13 @@ export function NumberInput(props: {
     ) {
       const numValue = Number(value)
       const maxVal = getDefaultVisualStyle()[vpName]?.maxVal
-      if (numValue >= 0 && (maxVal === undefined || numValue <= maxVal))
+      // Infinity parses as a number, but JSON has no Infinity, so it would be
+      // saved as null. Only accept finite values, as the app-api does.
+      if (
+        Number.isFinite(numValue) &&
+        numValue >= 0 &&
+        (maxVal === undefined || numValue <= maxVal)
+      )
         return true
     }
     return false
