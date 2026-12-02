@@ -147,9 +147,14 @@ records, boot opens `cyweb-db` at v14 for that session instead
 (`keepAppTablesThisSession`, `APP_TABLES_LAST_VERSION`): nothing is dropped,
 and the next start tries again. Nothing else reads the app tables, so the app
 works the same at v14; the session just starts without installed apps, and
-`appsMoveFailedAtBoot()` lets the App Manager say so. Load Workspace and Clear
-Local Cache still delete the kept tables with the rest of `cyweb-db`, as they
-did before #1026.
+`appsMoveFailedAtBoot()` lets the App Manager say so. Only a database that
+does not exist yet counts as nothing to move; any other failure to open the old
+one keeps it at v14 too. While the tables are kept:
+- Load Workspace, which deletes `cyweb-db`, tries the copy again first and
+  refuses to load if it still fails.
+- A reset whose delete fails reopens at v14; only a successful delete (nothing
+  left to keep) lets the next open use v15.
+- Clear Local Cache deletes them with everything else, as asked.
 
 ### Database Versioning
 

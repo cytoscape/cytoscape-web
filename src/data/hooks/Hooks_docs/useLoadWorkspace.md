@@ -19,6 +19,10 @@ This hook solves the problem of **workspace restoration**: replacing the local w
 
 ## How It Works
 
+### Installed Apps Kept in `cyweb-db`
+
+If boot could not copy the installed apps out of an older `cyweb-db` (see `moveAppsToProfileDb.ts`), they are still there, and clearing the database would delete them. The hook then tries the copy again first, and if it still fails it throws without deleting anything: the dialog reports that the workspace could not be opened because the installed apps could not be saved.
+
 ### Database Clearing
 
 The hook calls `deleteDb()`, which deletes the whole `cyweb-db` database. This ensures a clean slate for the imported workspace and prevents data conflicts or inconsistencies.

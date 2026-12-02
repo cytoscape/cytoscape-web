@@ -2,6 +2,10 @@ import { logDb } from '../../debug'
 import { Workspace } from '../../models/WorkspaceModel'
 import { deleteDb, type DeleteDbOutcome, putWorkspaceToDb } from '../db'
 import { announceDatabaseReset } from '../db/lifecycle'
+import {
+  appsMoveFailedAtBoot,
+  moveAppsBeforeUpgrade,
+} from '../db/moveAppsToProfileDb'
 import { suspendWritesUntilReload } from './stores/persistenceScheduler'
 
 /**
@@ -45,6 +49,18 @@ export const useLoadWorkspace = () => {
     selectedWorkspace: RemoteWorkspace,
   ): Promise<void> => {
     try {
+      // Step 0: If boot could not copy the installed apps to the profile
+      // database, they are still in cyweb-db, which Step 1 deletes. Copy them
+      // first; if that still fails, load nothing rather than lose them.
+      if (
+        appsMoveFailedAtBoot() &&
+        (await moveAppsBeforeUpgrade()) === 'failed'
+      ) {
+        throw new Error(
+          'your installed apps could not be saved in this browser, and opening a workspace would delete them. Reload Cytoscape Web and try again.',
+        )
+      }
+
       // Step 1: Clear the database
       logDb.info('[loadWorkspace] Clearing database')
       // Same handshake Clear Local Cache uses: other tabs hold this database open,

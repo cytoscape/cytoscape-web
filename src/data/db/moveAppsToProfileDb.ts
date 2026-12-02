@@ -94,10 +94,14 @@ const readLegacyAppData = async (): Promise<LegacyAppData | undefined> => {
   try {
     try {
       await old.open()
-    } catch {
-      // No database yet (a first visit), or one IndexedDB will not open.
-      // Either way there is nothing to move; the real open reports failures.
-      return undefined
+    } catch (e) {
+      // No database yet: a first visit, with nothing to move. Any other
+      // failure is not "empty": rethrown, it keeps the database at v14 so
+      // the next start can try again (the real open reports what is wrong).
+      if ((e as { name?: string })?.name === Dexie.errnames.NoSuchDatabase) {
+        return undefined
+      }
+      throw e
     }
     if (old.verno >= APP_TABLES_DROPPED_IN_VERSION) return undefined
 
@@ -154,10 +158,16 @@ const readLegacyAppData = async (): Promise<LegacyAppData | undefined> => {
  * (`keepAppTablesThisSession`), so the upgrade drops nothing and the next
  * start tries again. The session has no installed apps until then; the
  * failure is logged and reported by {@link appsMoveFailedAtBoot}. Load
- * Workspace and Clear Local Cache still delete the kept tables with the
- * rest of `cyweb-db`, as they did before #1026. Never throws.
+ * Workspace, which deletes `cyweb-db`, calls this again first and refuses
+ * to load if it still fails; Clear Local Cache deletes everything, these
+ * tables included. A database that does not exist yet (`NoSuchDatabase`)
+ * has nothing to move; any other failure to open it counts as `failed`.
+ * Never throws.
  */
 export const moveAppsBeforeUpgrade = async (): Promise<MoveAppsOutcome> => {
+  // Each attempt reports for itself: Load Workspace tries again after a
+  // failed boot, and a success there clears the failure.
+  failedThisSession = false
   let legacy: LegacyAppData | undefined
   try {
     legacy = await readLegacyAppData()

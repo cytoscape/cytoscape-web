@@ -557,6 +557,18 @@ describe('useAppStore', () => {
       expect(await readInstalledApps()).toEqual([])
     })
 
+    // Review on #1029: `constructor` is a valid app id, and not installed
+    // just because every object inherits one.
+    it('treats an app id like constructor as not installed until it is', async () => {
+      await act(async () => {
+        await useAppStore
+          .getState()
+          .setInstalledClientAppStatus('constructor', AppStatus.Inactive)
+      })
+
+      expect(await readInstalledApps()).toEqual([])
+    })
+
     it('ignores a status change for an app that is not installed', async () => {
       await act(async () => {
         await useAppStore

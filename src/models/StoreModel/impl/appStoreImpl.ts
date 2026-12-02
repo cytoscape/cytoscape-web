@@ -81,14 +81,13 @@ export const setInstalledApps = (
   state: AppState,
   records: readonly InstalledApp[],
 ): AppState => {
-  const installedClientApps: Record<string, InstalledClientApp> = {}
-  for (const record of clientApps(records)) {
-    installedClientApps[record.id] = record
-  }
-  const serviceApps: Record<string, ServiceApp> = {}
-  for (const record of serviceRecords(records)) {
-    serviceApps[record.id] = toServiceApp(record)
-  }
+  // Object.fromEntries defines each key as an own property, so an app id
+  // like `__proto__` is an ordinary key rather than the prototype setter.
+  const installedClientApps: Record<string, InstalledClientApp> =
+    Object.fromEntries(clientApps(records).map((record) => [record.id, record]))
+  const serviceApps: Record<string, ServiceApp> = Object.fromEntries(
+    serviceRecords(records).map((record) => [record.id, toServiceApp(record)]),
+  )
   return { ...state, installedClientApps, serviceApps }
 }
 

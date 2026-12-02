@@ -33,7 +33,10 @@ import {
 } from '../../../models/AppModel/InstalledApp'
 import { appLoadFailureToast } from '../../../models/AppModel/impl/appLoadFailureMessage'
 import { appVersionChange } from '../../../models/AppModel/impl/appVersion'
-import { parseManifestSource } from '../../../models/AppModel/impl/installedAppRecord'
+import {
+  installedClientAppById,
+  parseManifestSource,
+} from '../../../models/AppModel/impl/installedAppRecord'
 import { startupAppStatus } from '../../../models/AppModel/impl/startupAppStatus'
 import { ManifestSource } from '../../../models/AppModel/ManifestSource'
 import { MessageSeverity } from '../../../models/MessageModel'
@@ -308,7 +311,7 @@ export const useAppManager = (): AppManagerCommands => {
   const reconcileInstalledStatus = (id: string, status: AppStatus): void => {
     const store = useAppStore.getState()
     const ignoreFailure = (): void => {}
-    if (store.installedClientApps[id] !== undefined) {
+    if (installedClientAppById(store.installedClientApps, id) !== undefined) {
       store.setInstalledClientAppStatus(id, status).catch(ignoreFailure)
       return
     }
@@ -823,7 +826,8 @@ export const useAppManager = (): AppManagerCommands => {
         const seedApps: CyApp[] = []
         for (const catalogEntry of entries) {
           const { id } = catalogEntry
-          const recorded: InstalledClientApp | undefined = installedById[id]
+          const recorded: InstalledClientApp | undefined =
+            installedClientAppById(installedById, id)
           const status = startupAppStatus(recorded?.status, isCoreApp(id))
           if (status === undefined) continue
           const seedEntry = recorded?.entry ?? catalogEntry

@@ -246,6 +246,41 @@ describe('moving installed apps at boot (#1026)', () => {
     expect(await storesOnDisk()).toContain('serviceApps')
   })
 
+  // Review on #1029: only "no such database" means a first visit.
+  it('keeps the app tables when the old database fails to open', async () => {
+    await seedV14()
+    vi.spyOn(Dexie.prototype, 'open').mockRejectedValueOnce(
+      new Error('UnknownError: a passing failure'),
+    )
+
+    expect(await openDatabaseForStartup()).toEqual({ kind: 'ok' })
+
+    expect(appsMoveFailedAtBoot()).toBe(true)
+    expect((await getDb()).verno).toBe(14)
+    expect(await storesOnDisk()).toContain('serviceApps')
+  })
+
+  // Review on #1029: a failed delete must not reopen at v15 and drop them.
+  it('keeps the app tables when a workspace reset fails to delete the database', async () => {
+    await seedV14()
+    vi.spyOn(profileModule, 'commitAppsMove').mockRejectedValueOnce(
+      new Error('QuotaExceededError'),
+    )
+    await openDatabaseForStartup()
+    vi.spyOn(Dexie.prototype, 'delete').mockRejectedValueOnce(
+      new Error('the delete failed'),
+    )
+
+    expect(await deleteDb()).toBe('delete-failed')
+
+    expect((await getDb()).verno).toBe(14)
+    expect(await storesOnDisk()).toContain('serviceApps')
+
+    // A delete that succeeds takes the tables with it, so v15 is safe.
+    expect(await deleteDb()).toBe('deleted')
+    expect((await getDb()).verno).toBe(15)
+  })
+
   it('does nothing on a first visit', async () => {
     await noDatabase()
     const commit = vi.spyOn(profileModule, 'commitAppsMove')

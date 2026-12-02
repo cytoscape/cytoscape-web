@@ -13,7 +13,10 @@ import {
   InstalledAppType,
   InstalledClientApp,
 } from '../../../models/AppModel/InstalledApp'
-import { withoutUrl } from '../../../models/AppModel/impl/installedAppRecord'
+import {
+  installedClientAppById,
+  withoutUrl,
+} from '../../../models/AppModel/impl/installedAppRecord'
 import { ManifestSource } from '../../../models/AppModel/ManifestSource'
 import { ServiceApp } from '../../../models/AppModel/ServiceApp'
 import { ServiceAppTask } from '../../../models/AppModel/ServiceAppTask'
@@ -153,7 +156,7 @@ export const useAppStore = create(
       },
 
       setInstalledClientAppStatus: async (id: string, status: AppStatus) => {
-        const existing = get().installedClientApps[id]
+        const existing = installedClientAppById(get().installedClientApps, id)
         if (existing === undefined) {
           logStore.warn(
             `[${useAppStore.name}]: setInstalledClientAppStatus: app "${id}" is not installed`,

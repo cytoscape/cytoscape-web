@@ -151,6 +151,26 @@ describe('AppStoreImpl', () => {
       expect(result.serviceApps).toEqual({})
     })
 
+    // Review on #1029: app ids are any JS identifier.
+    it('keeps an app id like __proto__ or constructor an ordinary key', () => {
+      const result = setInstalledApps(createDefaultState(), [
+        clientRecord('__proto__'),
+        clientRecord('constructor'),
+      ])
+
+      expect(Object.getPrototypeOf(result.installedClientApps)).toBe(
+        Object.prototype,
+      )
+      expect(Object.keys(result.installedClientApps).sort()).toEqual([
+        '__proto__',
+        'constructor',
+      ])
+      expect(
+        Object.getOwnPropertyDescriptor(result.installedClientApps, '__proto__')
+          ?.value,
+      ).toEqual(clientRecord('__proto__'))
+    })
+
     it('adds, replaces and removes one client record', () => {
       let state = putInstalledClientApp(createDefaultState(), clientRecord('a'))
       state = putInstalledClientApp(state, {

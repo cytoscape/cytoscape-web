@@ -561,9 +561,9 @@ const deleteDatabaseBounded = async (
 /** Point the module-level `db` at a fresh, open instance. */
 const reopenDb = async (): Promise<boolean> => {
   try {
-    // A deleted database has no app tables left to keep.
-    keepAppTables = false
-    db = new CyDB(DB_NAME, await getDexieOptions())
+    // At v14 while the app tables are being kept: a failed delete leaves
+    // them in place, and reopening at v15 would drop them.
+    db = new CyDB(DB_NAME, await getDexieOptions(), keepAppTables)
     await db.open()
     logDb.info(`[DeleteDB] ${DB_NAME} is opened and ready to use`)
     return true
@@ -617,6 +617,8 @@ export const deleteDb = async (
   }
 
   logDb.info(`[DeleteDB]  ${DB_NAME} is deleted`)
+  // A deleted database has no app tables left to keep.
+  keepAppTables = false
   return (await reopenDb()) ? 'deleted' : 'reopen-failed'
 }
 /**

@@ -5,7 +5,13 @@ import {
   InstalledClientApp,
   InstalledServiceApp,
 } from '../../models/AppModel/InstalledApp'
-import { deleteDb, getWorkspaceFromDb, initializeDb } from '../db'
+import {
+  deleteDb,
+  getWorkspaceFromDb,
+  initializeDb,
+  putWorkspaceToDb,
+} from '../db'
+import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
 import {
   deleteProfileDb,
   getProfileSetting,
@@ -20,6 +26,16 @@ import {
 // unit test file. The handshake has its own coverage in lifecycle.test.ts.
 vi.mock('../db/lifecycle', () => ({
   announceDatabaseReset: vi.fn(async () => () => {}),
+}))
+
+// The boot copy of installed apps; each test says whether it failed.
+const { mockMoveFailed, mockMoveApps } = vi.hoisted(() => ({
+  mockMoveFailed: vi.fn(() => false),
+  mockMoveApps: vi.fn(async () => 'moved'),
+}))
+vi.mock('../db/moveAppsToProfileDb', () => ({
+  appsMoveFailedAtBoot: mockMoveFailed,
+  moveAppsBeforeUpgrade: mockMoveApps,
 }))
 
 import { RemoteWorkspace, useLoadWorkspace } from './useLoadWorkspace'
@@ -182,6 +198,41 @@ describe('useLoadWorkspace', () => {
 
       expect(await readInstalledApps()).toEqual([])
       expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    // Review on #1029: after a failed boot copy, cyweb-db still holds the
+    // apps, and deleting it would lose them.
+    describe('after a boot that could not copy the installed apps', () => {
+      beforeEach(async () => {
+        mockMoveFailed.mockReturnValue(true)
+        await putWorkspaceToDb({ ...createWorkspace(), id: 'current-ws' })
+      })
+
+      afterEach(() => {
+        mockMoveFailed.mockReturnValue(false)
+        mockMoveApps.mockResolvedValue('moved')
+      })
+
+      it('copies them first, then loads', async () => {
+        mockMoveApps.mockResolvedValueOnce('moved')
+        const loadWorkspace = useLoadWorkspace()
+
+        await loadWorkspace(remoteWorkspace('workspace-1'))
+
+        expect(mockMoveApps).toHaveBeenCalled()
+        expect((await getWorkspaceFromDb('workspace-1')).id).toBe('workspace-1')
+      })
+
+      it('refuses to load, deleting nothing, when they still cannot be copied', async () => {
+        mockMoveApps.mockResolvedValueOnce('failed')
+        const loadWorkspace = useLoadWorkspace()
+
+        await expect(
+          loadWorkspace(remoteWorkspace('workspace-1')),
+        ).rejects.toThrow(/installed apps/)
+
+        expect((await getWorkspaceFromDb('current-ws')).id).toBe('current-ws')
+      })
     })
 
     it('keeps the App Manager catalog source', async () => {

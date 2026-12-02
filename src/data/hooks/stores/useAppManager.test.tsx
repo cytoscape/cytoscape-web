@@ -912,6 +912,29 @@ describe('useAppManager — core apps', () => {
     expect(coreStatus()).toBe(AppStatus.Active)
   })
 
+  // Review on #1029: app ids are any JS identifier, and `constructor` is
+  // inherited by every object, so a lookup must not mistake it for a record.
+  it('records turning off a core app whose id is constructor', async () => {
+    mockObtainCatalogEntries.mockResolvedValue([entry('constructor')])
+    mockLoadRemoteApp.mockImplementation(loadsFine)
+    const { result } = await renderManager()
+    await waitFor(() =>
+      expect(useAppStore.getState().loadStates['constructor']).toBe('loaded'),
+    )
+
+    await act(async () => {
+      await result.current.deactivateApp('constructor')
+    })
+
+    expect(installed()).toEqual([
+      expect.objectContaining({
+        entry: expect.objectContaining({ id: 'constructor' }),
+        status: AppStatus.Inactive,
+        source: 'manifest',
+      }),
+    ])
+  })
+
   it('records the user turning a core app off, so it stays off after a reload', async () => {
     mockLoadRemoteApp.mockImplementation(loadsFine)
     const first = await renderManager()

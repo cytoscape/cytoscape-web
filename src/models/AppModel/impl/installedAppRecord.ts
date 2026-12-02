@@ -179,6 +179,17 @@ export const toServiceApp = (record: InstalledServiceApp): ServiceApp => ({
   url: record.id,
 })
 
+/**
+ * The installed client app with this id, or undefined. An own-property
+ * lookup: app ids are any JS identifier, and `constructor` or `toString`
+ * would otherwise find what every object inherits.
+ */
+export const installedClientAppById = (
+  apps: Readonly<Record<string, InstalledClientApp>>,
+  id: string,
+): InstalledClientApp | undefined =>
+  Object.prototype.hasOwnProperty.call(apps, id) ? apps[id] : undefined
+
 /** The client records among `records`. */
 export const clientApps = (
   records: readonly InstalledApp[],
