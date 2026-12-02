@@ -1,0 +1,184 @@
+import type { Core, NodeSingular } from 'cytoscape'
+
+import type { Annotation } from '../../../../models/AnnotationModel'
+import { type Box, paintAnnotations } from './annotationPainter'
+
+/** The `cytoscape-canvas` layer API this module uses. */
+interface CyCanvasLayer {
+  getCanvas(): HTMLCanvasElement
+  clear(ctx: CanvasRenderingContext2D): void
+  resetTransform(ctx: CanvasRenderingContext2D): void
+  setTransform(ctx: CanvasRenderingContext2D): void
+}
+
+type CyWithCanvas = Core & {
+  cyCanvas(options: { zIndex: number }): CyCanvasLayer
+}
+
+export interface AnnotationLayers {
+  /** (Re-)register the redraw handlers. Idempotent. */
+  attach(): void
+  /** Replace the annotations drawn from the next paint on. */
+  setAnnotations(annotations: readonly Annotation[]): void
+  /** Color of the bottom-most canvas; `undefined` leaves it transparent. */
+  setBackgroundColor(color: string | undefined): void
+  /** Paint now, rather than waiting for the next `render` event. */
+  redraw(): void
+  /** Drop the handlers and remove the canvases from the container. */
+  dispose(): void
+}
+
+const nodeBox = (node: NodeSingular): Box => {
+  const { x, y } = node.position()
+  const width = node.width()
+  const height = node.height()
+  return { x: x - width / 2, y: y - height / 2, width, height }
+}
+
+const contains = (b: Box, x: number, y: number): boolean =>
+  x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height
+
+/**
+ * Owns the three annotation canvases of one Cytoscape instance.
+ *
+ * `cyCanvas()` appends a new `<canvas>` on every call and never reuses one, so
+ * creating layers per render left one frozen canvas set behind per render
+ * (issue #675). The layers are created once here; each render swaps the
+ * annotation data and repaints the same canvases.
+ *
+ * `renderNetwork` calls `cy.removeAllListeners()`, which drops both the redraw
+ * handler and the `resize` handler the extension registers for its canvas.
+ * `attach()` re-registers both and is idempotent, so callers run it after every
+ * render.
+ */
+export const createAnnotationLayers = (cy: CyWithCanvas): AnnotationLayers => {
+  const backgroundLayer = cy.cyCanvas({ zIndex: -2 })
+  const bottomLayer = cy.cyCanvas({ zIndex: -1 })
+  const topLayer = cy.cyCanvas({ zIndex: 1 })
+
+  const backgroundCanvas = backgroundLayer.getCanvas()
+  const bottomCanvas = bottomLayer.getCanvas()
+  const topCanvas = topLayer.getCanvas()
+  const canvases = [backgroundCanvas, bottomCanvas, topCanvas]
+  const backgroundCtx = backgroundCanvas.getContext(
+    '2d',
+  ) as CanvasRenderingContext2D
+  const bottomCtx = bottomCanvas.getContext('2d') as CanvasRenderingContext2D
+  const topCtx = topCanvas.getContext('2d') as CanvasRenderingContext2D
+
+  let annotations: readonly Annotation[] = []
+  let backgroundColor: string | undefined
+  let disposed = false
+
+  // Arrow `targetNode` holds the node's centre at save time. Desktop finds the
+  // node at that point on load; this remembers which node it found, so the
+  // arrow follows the node when it moves.
+  const nodeAtPoint = new Map<string, string>()
+  const nodeAt = (x: number, y: number): Box | undefined => {
+    const key = `${x},${y}`
+    const known = nodeAtPoint.get(key)
+    if (known !== undefined) {
+      const node = cy.getElementById(known)
+      if (node.nonempty() && node.isNode()) {
+        return nodeBox(node)
+      }
+      nodeAtPoint.delete(key)
+    }
+    // The last node whose box holds the point, as Desktop's picker returns.
+    const nodes = cy.nodes()
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const box = nodeBox(nodes[i])
+      if (contains(box, x, y)) {
+        nodeAtPoint.set(key, nodes[i].id())
+        return box
+      }
+    }
+    return undefined
+  }
+
+  // Match the canvases to the container. The extension does this on `resize`
+  // and loses the handler to `removeAllListeners`, and Cytoscape does not emit
+  // `resize` for every layout change that moves the container, so this runs on
+  // every paint instead. Assigning `width` clears a canvas, hence the guard.
+  const syncSize = (): void => {
+    const container = cy.container()
+    if (container === null || container === undefined) {
+      return
+    }
+    const pixelRatio = window.devicePixelRatio || 1
+    const width = container.offsetWidth
+    const height = container.offsetHeight
+    canvases.forEach((canvas) => {
+      if (
+        canvas.width === width * pixelRatio &&
+        canvas.height === height * pixelRatio
+      ) {
+        return
+      }
+      canvas.width = width * pixelRatio
+      canvas.height = height * pixelRatio
+      canvas.style.width = width + 'px'
+      canvas.style.height = height + 'px'
+    })
+  }
+
+  const paint = (): void => {
+    if (disposed) {
+      return
+    }
+    syncSize()
+    if (backgroundColor === undefined) {
+      backgroundCtx.clearRect(
+        0,
+        0,
+        backgroundCanvas.width,
+        backgroundCanvas.height,
+      )
+    } else {
+      backgroundCtx.fillStyle = backgroundColor
+      backgroundCtx.fillRect(
+        0,
+        0,
+        backgroundCanvas.width,
+        backgroundCanvas.height,
+      )
+    }
+    for (const [layer, ctx] of [
+      [bottomLayer, bottomCtx],
+      [topLayer, topCtx],
+    ] as const) {
+      layer.resetTransform(ctx)
+      layer.clear(ctx)
+      layer.setTransform(ctx)
+    }
+    paintAnnotations({ top: topCtx, bottom: bottomCtx }, annotations, {
+      nodeAt,
+      onImageSettled: paint,
+    })
+  }
+
+  const off = (): void => {
+    cy.off('render cyCanvas.resize resize', paint)
+  }
+
+  return {
+    attach() {
+      off()
+      cy.on('render cyCanvas.resize resize', paint)
+    },
+    setAnnotations(next) {
+      annotations = next
+    },
+    setBackgroundColor(color) {
+      backgroundColor = color
+    },
+    redraw() {
+      paint()
+    },
+    dispose() {
+      disposed = true
+      off()
+      canvases.forEach((canvas) => canvas.remove())
+    },
+  }
+}

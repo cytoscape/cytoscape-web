@@ -2,6 +2,7 @@ import { act, render, waitFor } from '@testing-library/react'
 import type { Core } from 'cytoscape'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
 import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
 import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
@@ -34,6 +35,8 @@ import { CyjsRenderer } from './CyjsRenderer'
 
 const created = vi.hoisted(() => ({ instances: [] as Core[] }))
 const cancelPendingFit = vi.hoisted(() => vi.fn())
+/** Every list handed to the annotation layers, in order. */
+const painted = vi.hoisted(() => ({ lists: [] as unknown[][] }))
 
 vi.mock('cytoscape', async (importOriginal) => {
   // `export =` module: its namespace's `default` is the factory itself.
@@ -60,10 +63,10 @@ vi.mock('cytoscape', async (importOriginal) => {
 // Canvas-backed extensions and the resize observer have nothing to work on in
 // jsdom.
 vi.mock('./registerCyExtensions', () => ({ registerCyExtensions: () => {} }))
-vi.mock('./annotations/cyjsAnnotationRenderer', () => ({
+vi.mock('./annotations/annotationLayers', () => ({
   createAnnotationLayers: () => ({
     attach: () => {},
-    setAnnotations: () => {},
+    setAnnotations: (list: unknown[]) => painted.lists.push(list),
     setBackgroundColor: () => {},
     redraw: () => {},
     dispose: () => {},
@@ -424,5 +427,39 @@ describe('CyjsRenderer tap on an inactive view (regression: #921)', () => {
       expect(selectedNodeIds(cy)).toEqual(['n1'])
     })
     expect(cy.autounselectify()).toBe(false)
+  })
+})
+
+describe('CyjsRenderer annotations', () => {
+  const SHAPE =
+    'type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|' +
+    'uuid=6723bbfb-39e1-49b5-83a3-b31b33426b53|canvas=background|' +
+    'name=Shape|x=0.0|y=0.0|z=0|width=10.0|height=10.0|shapeType=RECTANGLE'
+
+  beforeEach(() => {
+    created.instances.length = 0
+    painted.lists.length = 0
+    useAnnotationStore.setState({
+      annotations: {},
+      sources: {},
+      detached: {},
+    } as any)
+  })
+
+  // The HierarchyViewer subnetwork has no summary; its annotations are loaded
+  // into the store alone, and used to be drawn from the summary only.
+  it('paints the store list of a network that has no summary', async () => {
+    const network = seed('subnetwork-no-summary')
+    act(() => {
+      useAnnotationStore.getState().load('subnetwork-no-summary', [SHAPE])
+    })
+    await mount(network)
+
+    await waitFor(() => {
+      const last = painted.lists.at(-1) as { uuid: string }[] | undefined
+      expect(last?.map((a) => a.uuid)).toEqual([
+        '6723bbfb-39e1-49b5-83a3-b31b33426b53',
+      ])
+    })
   })
 })

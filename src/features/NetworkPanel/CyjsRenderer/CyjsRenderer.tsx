@@ -18,6 +18,7 @@ import {
   useState,
 } from 'react'
 
+import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
 import { useLayoutStore } from '../../../data/hooks/stores/LayoutStore'
 import { useNetworkStore } from '../../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../../data/hooks/stores/NetworkSummaryStore'
@@ -33,7 +34,6 @@ import { useUndoStack } from '../../../data/hooks/useUndoStack'
 import { logUi, registerDebugTool } from '../../../debug'
 import { useReadOnly } from '../../../ReadOnlyContext'
 import { isHCX } from '../../../features/HierarchyViewer/utils/hierarchyUtil'
-import { CX_ANNOTATIONS_KEY } from '../../../models/CxModel/impl/extractor'
 import { DisplayMode } from '../../../models/FilterModel/DisplayMode'
 import { IdType } from '../../../models/IdType'
 import { Network } from '../../../models/NetworkModel'
@@ -50,7 +50,10 @@ import type {
   Orientation,
   PaperSize,
 } from '../../ToolBar/DataMenu/ExportNetworkToImage/PdfExportForm'
-import { createAnnotationLayers } from './annotations/cyjsAnnotationRenderer'
+import {
+  type AnnotationLayers,
+  createAnnotationLayers,
+} from './annotations/annotationLayers'
 import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
 import {
@@ -134,7 +137,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // Annotation canvases. They belong to the Cytoscape instance, not to a single
   // render: `cyCanvas()` appends a new canvas on every call, so creating them
   // per render left a frozen copy behind each time (issue #675).
-  const annotationLayersRef = useRef<any>(null)
+  const annotationLayersRef = useRef<AnnotationLayers | null>(null)
 
   // Cytoscape instance and container ref
   const [cy, setCy] = useState<any>(null)
@@ -325,6 +328,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // Table and summary stores
   const tables = useTableStore((state) => state.tables)
   const summaries = useNetworkSummaryStore((state) => state.summaries)
+  // This network's typed annotations, as last read. Painting calls the store's
+  // `get`, which re-reads a changed summary; this selector re-renders on that.
+  const annotationList = useAnnotationStore((state) => state.annotations[id])
 
   // Bumped by every topology action. Networks are mutated in place, so this is
   // the only value that says their nodes or edges changed (#861).
@@ -393,11 +399,15 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   nodeGraphicsRef.current = nodeGraphics
 
   /**
-   * Paints the network's CX annotations, and the background behind them, on
+   * Paints the network's annotations, and the background behind them, on
    * the canvases created with the Cytoscape instance.
    *
-   * Runs on every full render and whenever the summary or the background color
-   * changes, since style changes no longer redraw the network.
+   * The typed list comes from the annotation store, which parses
+   * `__Annotations` once per value; a network with no summary (the
+   * HierarchyViewer subnetwork) has its list loaded there directly.
+   *
+   * Runs on every full render and whenever the annotations or the background
+   * color change, since style changes no longer redraw the network.
    * `cy.removeAllListeners()` in renderNetwork drops the canvases' redraw
    * handlers, so they are re-attached here; `attach()` is idempotent.
    */
@@ -407,24 +417,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       return
     }
 
-    // Extract CX annotations from the network summary
-    const annotations = (summary?.properties ?? []).filter(
-      (p) => p.predicateString === CX_ANNOTATIONS_KEY,
-    )
+    const annotations = useAnnotationStore.getState().get(id)
 
-    // Prepare CX format for annotation rendering
-    const niceCXForCyAnnotationRendering = {
-      networkAttributes: {
-        elements: annotations.map((a) => {
-          return {
-            n: CX_ANNOTATIONS_KEY,
-            v: !Array.isArray(a.value) ? [a.value] : a.value,
-          }
-        }),
-      },
-    }
-
-    annotationLayers.setAnnotations(niceCXForCyAnnotationRendering)
+    annotationLayers.setAnnotations(annotations)
     annotationLayers.setBackgroundColor(
       annotations.length > 0 ? bgColor : undefined,
     )
@@ -1249,7 +1244,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       cyInstance.current = cy
 
       // One annotation canvas set per instance, reused by every render.
-      annotationLayersRef.current = createAnnotationLayers(cy)
+      annotationLayersRef.current = createAnnotationLayers(
+        cy as Parameters<typeof createAnnotationLayers>[0],
+      )
 
       const unregisterDebugTool = registerDebugTool('cy', cy)
       setCy(cy)
@@ -1321,9 +1318,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   /**
-   * Effect: repaint the annotations when the summary or the background color
-   * changes after the network is on screen. Full renders paint them too, and
-   * used to run on every style change, which hid that nothing else did (#861).
+   * Effect: repaint the annotations when they, the summary they are read from,
+   * or the background color change after the network is on screen. Full
+   * renders paint them too, and used to run on every style change, which hid
+   * that nothing else did (#861).
    */
   useEffect(
     function onAnnotationSourcesChange() {
@@ -1336,8 +1334,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       }
       paintAnnotations()
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- paintAnnotations reads exactly these two; it is a new closure each render
-    [summary, bgColor],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- paintAnnotations reads exactly these three; it is a new closure each render
+    [summary, annotationList, bgColor],
   )
 
   /**

@@ -123,6 +123,8 @@ Displays the interaction network associated with a selected subsystem.
 - Applies circle packing layout positioning to nodes based on hierarchy positions
 - Handles filter configuration from interaction network aspects (not from HCX network)
 - Synchronizes selection between hierarchy and interaction network
+- Draws the interaction network's annotations. The subnetwork has no summary, so its
+  `__Annotations` are loaded into `AnnotationStore`, which `CyjsRenderer` paints from
 - Shows processing progress during network loading and registration
 - Displays error messages for failed network loads
 

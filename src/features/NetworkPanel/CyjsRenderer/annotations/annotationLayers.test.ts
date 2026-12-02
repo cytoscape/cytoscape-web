@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createAnnotationLayers } from './cyjsAnnotationRenderer'
+
+import { readAnnotations } from '../../../../models/AnnotationModel'
+import { createAnnotationLayers } from './annotationLayers'
 
 /**
  * The single shape annotation from
@@ -13,22 +15,24 @@ const SHAPE_ANNOTATION =
   'shapeType=CUSTOM|edgeColor=-16777216|edgeOpacity=100.0|name=Round Rectangle|' +
   'x=300.0|width=285.33|y=650.66|z=0|height=50.66'
 
-const niceCX = (annotations: string[]): any => ({
-  networkAttributes: {
-    elements: [{ n: '__Annotations', v: annotations }],
-  },
-})
+const ARROW_TO_NODE =
+  'type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|' +
+  'uuid=4d6f6171-0508-4b6c-9a09-3ee28ad020c2|canvas=foreground|' +
+  'sourceAnnotation=6723bbfb-39e1-49b5-83a3-b31b33426b53|' +
+  'targetNode=1000.0,1000.0|name=Arrow 1|x=0.0|y=0.0|z=1'
+
+const typed = (strings: string[]) => readAnnotations(strings).annotations
 
 /** A 2D context that records the drawing calls made against it. */
 const createRecordingContext = (): any => {
-  const calls: string[] = []
+  const calls: { op: string; args: any[] }[] = []
   const target: any = { calls }
   return new Proxy(target, {
     get(t, prop) {
       if (prop in t) return t[prop]
       return (...args: any[]) => {
-        calls.push(String(prop))
-        return args
+        calls.push({ op: String(prop), args })
+        return { width: 0 }
       }
     },
     set(t, prop, value) {
@@ -46,7 +50,13 @@ const createRecordingContext = (): any => {
 const CONTAINER_WIDTH = 400
 const CONTAINER_HEIGHT = 300
 
-const createFakeCy = (): any => {
+interface FakeNode {
+  id: string
+  x: number
+  y: number
+}
+
+const createFakeCy = (nodes: FakeNode[] = []): any => {
   const container = document.createElement('div')
   // jsdom does no layout, so the offsets a real container reports are stubbed.
   Object.defineProperty(container, 'offsetWidth', { value: CONTAINER_WIDTH })
@@ -54,8 +64,19 @@ const createFakeCy = (): any => {
   document.body.appendChild(container)
   let handlers: Array<{ event: string; handler: (...a: any[]) => void }> = []
 
+  const nodeView = (n: FakeNode | undefined): any => ({
+    nonempty: () => n !== undefined,
+    isNode: () => true,
+    id: () => n?.id,
+    position: () => ({ x: n!.x, y: n!.y }),
+    width: () => 20,
+    height: () => 20,
+  })
+
   const cy: any = {
     container: () => container,
+    nodes: () => nodes.map(nodeView),
+    getElementById: (id: string) => nodeView(nodes.find((n) => n.id === id)),
     on(events: string, handler: (...a: any[]) => void) {
       events.split(/\s+/).forEach((event) => handlers.push({ event, handler }))
     },
@@ -97,20 +118,23 @@ const createFakeCy = (): any => {
 /** What `renderNetwork` does around the annotation layers on every render. */
 const simulateRender = (cy: any, layers: any, annotations: string[]): void => {
   cy.removeAllListeners()
-  layers.setAnnotations(niceCX(annotations))
+  layers.setAnnotations(typed(annotations))
   layers.setBackgroundColor('#FFFFFF')
   layers.attach()
   layers.redraw()
 }
 
-const paintedShapes = (cy: any): number =>
+const allCalls = (cy: any): { op: string; args: any[] }[] =>
   cy
     .canvases()
     .flatMap(
       (canvas: HTMLCanvasElement) => (canvas.getContext('2d') as any).calls,
     )
-    .filter((call: string) => call === 'bezierCurveTo' || call === 'lineTo')
-    .length
+
+const paintedShapes = (cy: any): number =>
+  allCalls(cy).filter(
+    (call) => call.op === 'bezierCurveTo' || call.op === 'lineTo',
+  ).length
 
 describe('createAnnotationLayers', () => {
   let cy: any
@@ -189,5 +213,23 @@ describe('createAnnotationLayers', () => {
     layers.dispose()
     expect(cy.canvases()).toHaveLength(0)
     expect(cy.handlerCount()).toBe(0)
+  })
+
+  it('keeps an arrow on the node it found at targetNode after the node moves', () => {
+    const node = { id: 'n1', x: 1000, y: 1000 }
+    cy = createFakeCy([node])
+    const layers = createAnnotationLayers(cy)
+    simulateRender(cy, layers, [SHAPE_ANNOTATION, ARROW_TO_NODE])
+
+    const lineEnd = (): any[] => {
+      const lines = allCalls(cy).filter((c) => c.op === 'lineTo')
+      return lines[lines.length - 1].args
+    }
+    // The node's left face: centre x − half its 20-unit width.
+    expect(lineEnd()).toEqual([990, 1000])
+
+    node.x = 2000
+    cy.trigger('render')
+    expect(lineEnd()).toEqual([1990, 1000])
   })
 })

@@ -143,14 +143,19 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
    - Mouseover/mouseout for hover highlighting
 
 9. **Annotations**
-   - Use `createAnnotationLayers` and `CX_ANNOTATIONS_KEY` to render CX annotations onto a canvas overlay
+   - `paintAnnotations` reads the typed list from `AnnotationStore.get(id)` and hands it to the
+     layers from `createAnnotationLayers` (`annotations/annotationLayers.ts`). The store parses
+     `__Annotations` once per summary value; the renderer never parses strings. A network with
+     no summary (the HierarchyViewer subnetwork) has its list loaded into the store directly,
+     so it is drawn the same way.
    - The three canvases are created once per Cytoscape instance and held in `annotationLayersRef`.
      `cyCanvas()` appends a new canvas on every call, so creating them per render left a frozen
      copy behind each time (issue #675).
    - `paintAnnotations` calls `setAnnotations`, `setBackgroundColor`, `attach` and `redraw`. Each
-     full render runs it, and so does `onAnnotationSourcesChange` when the summary or the
-     background color changes while the network is on screen. `attach` is idempotent and
-     re-registers the redraw handlers that `cy.removeAllListeners()` dropped.
+     full render runs it, and so does `onAnnotationSourcesChange` when the store's list, the
+     summary or the background color changes while the network is on screen. `attach` is
+     idempotent and re-registers the redraw handlers that `cy.removeAllListeners()` dropped.
+   - `annotationPainter.ts` draws what Desktop draws; see "Annotation drawing" below.
 
 10. **Record what is on screen**
     - Set `renderedRef` and `appliedStyleInputsRef`. From here on, style, table and visual editor
@@ -304,6 +309,31 @@ but never written back.
 
 `performance.md` records what each change to the draw path measured
 (`scripts/bench-full-app.mjs`).
+
+## Annotation drawing
+
+`annotations/annotationPainter.ts` paints the typed list. Geometry and defaults follow
+Cytoscape Desktop (`ding-impl`, package `cyannotator`).
+
+| Type | Drawn as |
+| --- | --- |
+| Shape | All 13 `shapeType` values, including `V`, `DIAMOND`, `CUSTOM`. Name or display name, any case; unknown → rectangle. Fill, `lingrad`/`radgrad`/legacy gradient, border. |
+| Text | Lines split on the two characters `\n` (`\\n` is a literal); left-aligned from `x`,`y`. |
+| BoundedText | The shape, then a centred block of left-aligned lines. |
+| Image | `http(s)` and `data:` URLs load once per URL (`annotationImages.ts`) and repaint when loaded. `file:` URLs and failed loads draw a dashed placeholder with the file name. `opacity`, `brightness`, `contrast`, border. |
+| Arrow | Line from the source's face midpoint to a `targetPoint`, or to the face of a `targetAnnotation` or `targetNode`. Heads 0–8 by ordinal; sizes ×10 (DIAMOND ×5). |
+| Group | Nothing of its own: members are annotations in the same list. Arrows to a group use the union of its members. |
+
+- `rotation`: clockwise about the centre of the unrotated box.
+- `fontStyle`: bitmask, 1 bold, 2 italic.
+- Colors: signed ARGB ints; the alpha byte is the opacity (text opacity included), multiplied by
+  `fillOpacity`/`edgeOpacity`. `#RRGGBB` is opaque.
+- Legacy `zoom`: divides `width`, `height`, `edgeThickness`, `lineThickness` and `fontSize`.
+- Paint order: per canvas, descending `z`. Unknown types are skipped.
+- `targetNode` holds a node centre, not an id. `annotationLayers.ts` finds the last node whose
+  box holds that point and remembers it, so the arrow follows the node when it moves. The saved
+  coordinate is not rewritten (editing is a later ticket).
+- An image from a server without CORS headers still draws, and taints the annotation canvas.
 
 ## Design Decisions
 
