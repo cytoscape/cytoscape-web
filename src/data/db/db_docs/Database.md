@@ -79,8 +79,12 @@ rather than to a workspace (#705, #849, #1026):
   and `_syncNodes` stores and have every write tracked.
 - **Not written through `scheduleWrite`.** `suspendWritesUntilReload()` is
   global and a workspace reset flips it.
-- **Not in snapshots or crash reports, except installed apps.** Both read
-  `getDb()` for everything else. Installed apps used to live in `cyweb-db`
+- **In snapshots: installed apps always, settings only when listed.** A
+  snapshot carries the settings its caller lists, each validated by its
+  owner (`profile.settings`, see the snapshot docs): the user's own Export
+  Database Snapshot lists the LLM Query options and the catalog source; crash
+  reports and the debug state export list none. Everything else in snapshots
+  comes from `getDb()`. Installed apps used to live in `cyweb-db`
   and so were in every snapshot; to keep that, a snapshot carries the
   profile's `installedApps` rows under `profile.installedApps`, and import
   merges them (adds or updates, never removes). A snapshot made before #1026

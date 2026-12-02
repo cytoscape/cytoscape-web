@@ -40,15 +40,28 @@ const snapshotJson = await exportDatabaseSnapshot()
     // ... all object stores
   },
   "profile": {
-    "installedApps": [...]
+    "installedApps": [...],
+    "settings": { "llmQueryOptions": {...}, "manifestSource": {...} }
   }
 }
 ```
 
 `profile.installedApps` holds this browser's installed apps, client and
-service, from `cyweb-profile-db` (#1026). It is the only profile data a
-snapshot carries, kept because installed apps used to live in `cyweb-db`. It
-is left out when the profile database cannot be read.
+service, from `cyweb-profile-db` (#1026). It is left out when the profile
+database cannot be read.
+
+`profile.settings` holds browser-level settings, by key, and only those the
+caller lists (`exportDatabaseSnapshot({ profileSettings })`). Each listed
+setting is a `SnapshotProfileSetting`: its key, and a `parse` from the feature
+that owns it, applied on export (so the file holds only valid values and
+nothing a row picked up beside them) and again on import. Help › Developer ›
+Export and Import Database Snapshot pass `SNAPSHOT_PROFILE_SETTINGS`
+(`src/features/ToolBar/HelpMenu/snapshotProfileSettings.ts`): the LLM Query
+provider, endpoint and model, and the App Manager's catalog source. Crash
+reports and `exportApplicationState` pass none, so they carry no
+`settings`: they leave the browser, and a custom LLM endpoint can be an
+address the user would not send to the crash-report server. API keys are
+never settings and are never in a snapshot.
 
 ### Function: `exportDatabaseSnapshotToFile(filename?)`
 
@@ -88,7 +101,11 @@ const result = await importDatabaseSnapshot(snapshotJson, {
 Installed apps are **merged** into the profile database: added or updated,
 never removed, even when the import replaces `cyweb-db`. Each row is
 sanitized and validated; an invalid one is skipped. They are merged only when
-`objectStores` is not given. A snapshot made before #1026 has them in
+`objectStores` is not given. Listed settings (`profileSettings`) are
+restored over the current values, each only when its `parse` accepts it; a
+setting the snapshot lacks or carries invalid is left as it is. A snapshot
+made before #1026 has its catalog source in `appSettings`, which import reads
+for the listed `manifestSource`. A snapshot made before #1026 has them in
 `workspace[].installedApps` and `serviceApps`; import converts those into
 profile records. `cyweb-db` v15 has no `apps`, `serviceApps` or
 `appSettings` store, so those are skipped as unknown stores, and the
@@ -101,6 +118,7 @@ interface ImportResult {
   success: boolean
   importedCounts: Record<ObjectStoreNames, number>
   importedInstalledApps?: number // merged into the profile database
+  importedSettings?: string[] // keys of the settings the import saved
   skippedCounts?: Record<ObjectStoreNames, number>
   errors?: string[]
 }

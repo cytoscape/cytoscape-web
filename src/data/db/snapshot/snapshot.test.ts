@@ -25,9 +25,12 @@ import {
  */
 import {
   deleteProfileDb,
+  getProfileSetting,
   putInstalledApps,
+  putProfileSetting,
   readInstalledApps,
 } from '../profileDb'
+import { parseManifestSource } from '../../../models/AppModel/impl/installedAppRecord'
 import {
   InstalledClientApp,
   InstalledServiceApp,
@@ -36,6 +39,7 @@ import {
   exportDatabaseSnapshot,
   importDatabaseSnapshot,
   importDatabaseSnapshotFromFile,
+  SnapshotProfileSetting,
 } from './index'
 import {
   MAX_SNAPSHOT_SIZE_BYTES,
@@ -650,6 +654,152 @@ describe('Database Snapshot Import/Export', () => {
       await importDatabaseSnapshot(snapshotJson)
 
       expect(await readInstalledApps()).toEqual([client('current')])
+    })
+  })
+
+  // Browser-level settings travel only in snapshots whose caller lists them
+  // (the user's Export Database Snapshot), each checked by its owner's parse.
+  describe('profile settings', () => {
+    const SOURCE = { type: 'url', url: 'https://apps.example.org/apps.json' }
+    // A stand-in for a feature's setting: keeps `name`, drops anything else.
+    const parseColor = (value: unknown): unknown =>
+      typeof value === 'object' &&
+      value !== null &&
+      typeof (value as { name?: unknown }).name === 'string'
+        ? { name: (value as { name: string }).name }
+        : undefined
+    const LISTED: SnapshotProfileSetting[] = [
+      { key: 'manifestSource', parse: parseManifestSource },
+      { key: 'color', parse: parseColor },
+    ]
+    const metadata = {
+      version: 15,
+      exportDate: new Date().toISOString(),
+      exportVersion: 'test',
+    }
+
+    beforeEach(async () => {
+      await deleteProfileDb()
+    })
+
+    afterEach(async () => {
+      await deleteProfileDb()
+    })
+
+    it('leaves settings out of a snapshot whose caller lists none, as crash reports do', async () => {
+      await putProfileSetting('manifestSource', SOURCE)
+
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+
+      expect(snapshot.profile.settings).toBeUndefined()
+      expect(JSON.stringify(snapshot)).not.toContain('apps.example.org')
+    })
+
+    it('exports the listed settings as their parse returns them', async () => {
+      await putProfileSetting('manifestSource', SOURCE)
+      await putProfileSetting('color', { name: 'blue', secret: 'x' })
+      await putProfileSetting('unlisted', 'not exported')
+
+      const snapshot = JSON.parse(
+        await exportDatabaseSnapshot({ profileSettings: LISTED }),
+      )
+
+      expect(snapshot.profile.settings).toEqual({
+        manifestSource: SOURCE,
+        color: { name: 'blue' },
+      })
+    })
+
+    it('leaves out a stored setting its parse rejects', async () => {
+      await putProfileSetting('manifestSource', { type: 'ftp' })
+
+      const snapshot = JSON.parse(
+        await exportDatabaseSnapshot({ profileSettings: LISTED }),
+      )
+
+      expect(snapshot.profile.settings).toEqual({})
+    })
+
+    it('round-trips the listed settings, replacing current values', async () => {
+      await putProfileSetting('manifestSource', SOURCE)
+      await putProfileSetting('color', { name: 'blue' })
+      const snapshotJson = await exportDatabaseSnapshot({
+        profileSettings: LISTED,
+      })
+      await putProfileSetting('color', { name: 'red' })
+      await deleteProfileDb()
+      await putProfileSetting('color', { name: 'red' })
+
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+        profileSettings: LISTED,
+      })
+
+      expect(result.success).toBe(true)
+      expect(result.importedSettings?.sort()).toEqual([
+        'color',
+        'manifestSource',
+      ])
+      expect(await getProfileSetting('manifestSource')).toEqual(SOURCE)
+      expect(await getProfileSetting('color')).toEqual({ name: 'blue' })
+    })
+
+    it('keeps a current setting the snapshot lacks or carries invalid', async () => {
+      await putProfileSetting('manifestSource', SOURCE)
+      await putProfileSetting('color', { name: 'red' })
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: { settings: { manifestSource: { type: 'ftp' } } },
+      })
+
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        profileSettings: LISTED,
+      })
+
+      expect(result.importedSettings).toBeUndefined()
+      expect(await getProfileSetting('manifestSource')).toEqual(SOURCE)
+      expect(await getProfileSetting('color')).toEqual({ name: 'red' })
+    })
+
+    it('imports no settings when the caller lists none', async () => {
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: { settings: { manifestSource: SOURCE } },
+      })
+
+      await importDatabaseSnapshot(snapshotJson)
+
+      expect(await getProfileSetting('manifestSource')).toBeUndefined()
+    })
+
+    it('reads only listed keys, so the file cannot reach other settings or Object.prototype', async () => {
+      const snapshotJson = `{"metadata":${JSON.stringify(metadata)},"data":{},"profile":{"settings":{"__proto__":{"polluted":true},"unlisted":"x","color":{"name":"blue"}}}}`
+
+      await importDatabaseSnapshot(snapshotJson, { profileSettings: LISTED })
+
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+      expect(await getProfileSetting('unlisted')).toBeUndefined()
+      expect(await getProfileSetting('__proto__')).toBeUndefined()
+      expect(await getProfileSetting('color')).toEqual({ name: 'blue' })
+    })
+
+    it('restores the catalog source of a snapshot made before #1026', async () => {
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {
+          appSettings: [
+            { key: 'manifestSource', value: SOURCE },
+            { key: 'color', value: { name: 'green' } },
+          ],
+        },
+      })
+
+      await importDatabaseSnapshot(snapshotJson, { profileSettings: LISTED })
+
+      expect(await getProfileSetting('manifestSource')).toEqual(SOURCE)
+      expect(await getProfileSetting('color')).toEqual({ name: 'green' })
     })
   })
 
