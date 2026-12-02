@@ -51,8 +51,8 @@ import type {
   PaperSize,
 } from '../../ToolBar/DataMenu/ExportNetworkToImage/PdfExportForm'
 import { createAnnotationLayers } from './annotations/cyjsAnnotationRenderer'
-import { addCyElements } from './cyjsFactoryUtil'
-import { applyViewModel, createCyjsDataMapper } from './cyjsRenderUtil'
+import { createCyElements } from './cyjsFactoryUtil'
+import { applyCyElementData } from './cyjsRenderUtil'
 import {
   EDGE_CREATION_MODE_OFF,
   EDGE_CREATION_ATTR,
@@ -513,31 +513,26 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
     // Apply the visual style to the network view model
     const updatedNetworkView: NetworkView = VisualStyleFn.applyVisualStyle(data)
-    const { nodeViews, edgeViews } = updatedNetworkView
 
-    // Add nodes and edges to Cytoscape.js (with raw data)
-    addCyElements(cy, Object.values(nodeViews), network.edges, edgeViews)
+    // Every element with its final data, selected as the view says
+    const { nodes, edges, stylesheet } = createCyElements(
+      network.edges,
+      updatedNetworkView,
+      vs,
+      visualEditorProperties,
+      {
+        selection: {
+          nodes: networkView?.selectedNodes ?? [],
+          edges: networkView?.selectedEdges ?? [],
+        },
+      },
+    )
 
-    // Apply transformations and visual editor property overrides via view model
-    applyViewModel(cy, updatedNetworkView, visualEditorProperties)
-
-    // Generate the Cytoscape.js style
-    const newStyle = createCyjsDataMapper(vs)
-
-    // Restore selection state for nodes and edges
-    const selectedNodes = networkView?.selectedNodes ?? []
-    const selectedEdges = networkView?.selectedEdges ?? []
-
-    cy.nodes()
-      .filter((ele: SingularElementArgument) => {
-        return selectedNodes.includes(ele.data('id'))
-      })
-      .select()
-    cy.edges()
-      .filter((ele: SingularElementArgument) => {
-        return selectedEdges.includes(ele.data('id'))
-      })
-      .select()
+    // The stylesheet goes in before the elements, so endBatch styles each
+    // element once, from the new stylesheet
+    cy.style(stylesheet as any)
+    cy.add(nodes)
+    cy.add(edges)
 
     // --- Event Listeners ---
 
@@ -547,19 +542,16 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       debounce(() => {
         const selectedNodes: IdType[] = []
         const selectedEdges: IdType[] = []
-        cy.elements()
-          .filter((e: SingularElementArgument) => e.selected())
-          .forEach((ele: SingularElementArgument) => {
-            const eleId: string = ele.data('id')
-            if (ele.isNode()) {
-              selectedNodes.push(eleId)
-            } else {
-              selectedEdges.push(eleId)
-            }
-          })
+        cy.elements(':selected').forEach((ele: SingularElementArgument) => {
+          const eleId: string = ele.data('id')
+          if (ele.isNode()) {
+            selectedNodes.push(eleId)
+          } else {
+            selectedEdges.push(eleId)
+          }
+        })
         exclusiveSelect(id, selectedNodes, selectedEdges)
-      }),
-      100,
+      }, 100),
     )
 
     // --- Edge Creation Mode: Handle clicks when in creation mode ---
@@ -930,14 +922,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
     // --- Finalize Rendering ---
 
-    // End Cytoscape.js batch operation
+    // End Cytoscape.js batch operation: styles every element
     cy.endBatch()
 
-    // Apply the computed style to Cytoscape.js
-    cy.style(newStyle)
-
-    // Must follow cy.style(): node.width()/height() feed the SVG size wrapper
-    // and only report correct values once the new stylesheet is installed.
+    // Must follow endBatch(): node.width()/height() feed the SVG size wrapper
+    // and only report correct values once the elements are styled.
     applyNodeGraphics(cy, nodeGraphicsRef.current)
 
     // Both the restore and the fit compute with cy's cached canvas size, which
@@ -1060,8 +1049,6 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       }
       appliedStyleInputsRef.current = inputs
 
-      cy.startBatch()
-
       const data: NetworkViewSources = {
         network,
         networkView,
@@ -1071,13 +1058,20 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       }
       const updatedNetworkView: NetworkView =
         VisualStyleFn.applyVisualStyle(data)
-      // Apply style from view model
-      applyViewModel(cy, updatedNetworkView, visualEditorProperties)
-
-      cy.endBatch()
       // Built from the current style: which visual properties it maps decides
-      // the stylesheet's selectors.
-      cy.style(createCyjsDataMapper(vs))
+      // the stylesheet's selectors, and which values its base rules hold
+      const { nodes, edges, stylesheet } = createCyElements(
+        network.edges,
+        updatedNetworkView,
+        vs,
+        visualEditorProperties,
+      )
+
+      cy.startBatch()
+      cy.style(stylesheet as any)
+      applyCyElementData(cy, nodes)
+      applyCyElementData(cy, edges)
+      cy.endBatch()
 
       // Reapplying the stylesheet does not clear element bypasses, but it does
       // reset node sizes, so re-run the apply to resize any SVG images.
@@ -1140,17 +1134,21 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       const { nodeViews } = viewModel
       const viewCount = Object.keys(nodeViews).length
       const cyNodeCount = cy.nodes().length
+      // Every style change writes a new view model and re-runs this, so
+      // only nodes whose position differs are moved
+      cy.startBatch()
       cy.nodes().forEach((cyNode: NodeSingular) => {
-        const cyNodeId = cyNode.data('id')
-        if (nodeViews[cyNodeId] === undefined) {
+        const nodeView = nodeViews[cyNode.id()]
+        if (nodeView === undefined) {
           cy.remove(cyNode)
-        } else {
-          cyNode.position({
-            x: nodeViews[cyNodeId].x,
-            y: nodeViews[cyNodeId].y,
-          })
+          return
+        }
+        const { x, y } = cyNode.position()
+        if (x !== nodeView.x || y !== nodeView.y) {
+          cyNode.position({ x: nodeView.x, y: nodeView.y })
         }
       })
+      cy.endBatch()
       if (viewCount === cyNodeCount) {
         // Only fit if no saved viewport exists, otherwise preserve the current
         // viewport — unless the new positions have moved the graph completely

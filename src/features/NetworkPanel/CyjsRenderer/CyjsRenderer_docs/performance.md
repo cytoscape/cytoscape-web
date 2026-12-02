@@ -78,3 +78,28 @@ Medians of 3 runs. `root` was rerun with 5 runs: visible 8,639, done 9,571, fetc
 - `cytoplasm` is 436 ms faster. `fetch` 0 shows the click reused the hover's download.
 - `root` is 3–4% slower than the baseline in both runs. Suspected cause: machine load; the baseline commit was not re-measured in the same session.
   The root is not prefetched, and its time is main-thread work (`blocked`) that these changes do not touch.
+
+## Element data built once, shared styles, lone edges straight (headless)
+
+- `createCyElements` (`cyjsFactoryUtil.ts`) builds each element's final data in one pass, and `renderNetwork` adds it with one `cy.add`.
+  Before, it added raw data, then `applyViewModel` rewrote every visual property of every element.
+- A value every node (or edge) shares moves into the stylesheet's base `node` / `edge` rule.
+- The stylesheet goes in before the elements, inside the batch.
+  Before, `cy.style()` after `endBatch()` styled every element a second time.
+- Only edges sharing their two nodes with another edge, and self-loops, are `bezier`; every other edge is `straight`.
+  A `bezier` edge makes Cytoscape.js 3.34 scan every edge of its source node, which is quadratic around a hub node.
+- Elements are created selected; the position sync runs in one batch and skips nodes that did not move.
+
+| Scenario  | visible | done  | settled | blocked | p95 | max   | fetch |
+| --------- | ------- | ----- | ------- | ------- | --- | ----- | ----- |
+| wp1742    | 1,238   | 1,267 | 1,267   | 106     | 17  | 75    | 608   |
+| das       | 2,594   | 2,896 | 2,992   | 1,501   | 17  | 1,208 | 895   |
+| sars2     | 4,213   | 5,003 | 5,536   | 3,921   | 25  | 2,925 | 1,020 |
+| zoom      | —       | —     | —       | 92      | 9   | 92    | 0     |
+| hierarchy | 1,538   | 1,538 | 1,538   | 251     | 17  | 83    | 1,058 |
+| root      | 5,938   | 6,511 | 6,718   | 5,683   | 50  | 3,050 | 648   |
+| cytoplasm | 2,504   | 2,506 | 2,506   | 1,670   | 26  | 1,000 | 395   |
+
+Against the baseline: `done` falls 48% on `sars2` (9.7 s → 5.0 s), 29% on `root` and 27% on `das`; `blocked` falls 55% on `sars2`, 44% on `das` and 34% on `root`.
+`das` `done` varied between runs: 2,751 ms (3 runs), 2,896 ms (this table) and 3,165 ms (5 runs, fetch 1,003 ms), that is 31%, 27% and 20% below the baseline.
+Its `blocked` stayed between 1,437 and 1,501 ms in all three, so the spread is outside the main thread (NDEx and machine load).

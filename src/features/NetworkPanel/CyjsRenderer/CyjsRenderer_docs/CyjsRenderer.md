@@ -18,7 +18,7 @@ The `CyjsRenderer` feature is the core network visualization engine for Cytoscap
 The feature is split into three main parts:
 
 - **`CyjsRenderer.tsx`**: React component that owns the Cytoscape.js lifecycle and connects to Zustand stores
-- **`cyjsFactoryUtil.ts`**: Transforms application node/edge data into Cytoscape.js elements
+- **`cyjsFactoryUtil.ts`**: Builds the Cytoscape.js elements, with their final data, and the stylesheet that reads it
 - **`cyjsRenderUtil.ts`**: Maps visual styles to Cytoscape.js styles and applies view models
 - **`renderGuard.ts`**: Decides when a full render is needed (by topology version) and which style inputs are already applied (#861)
 - **`annotations/`**: Canvas-based annotation renderer layered on top of the Cytoscape viewport
@@ -120,16 +120,16 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
 
 4. **Apply visual style**
    - Call `VisualStyleFn.applyVisualStyle` to produce an updated `NetworkView`
-   - Extract `nodeViews` and `edgeViews`
 
-5. **Add elements**
-   - Use `addCyElements` (from `cyjsFactoryUtil.ts`) to convert `NetworkView` into Cytoscape nodes/edges
-   - Apply transformed node/edge properties (shape, label rotation, etc.)
+5. **Build elements and stylesheet**
+   - `createCyElements` (`cyjsFactoryUtil.ts`) builds every node and edge with its final data,
+     selected as the view says, and the stylesheet that reads it
+   - A value every element of a group shares moves into the stylesheet's base `node` / `edge`
+     rule instead of each element's data (see `cyjsFactoryUtil.ts`)
 
-6. **Apply view model**
-   - Use `createCyjsDataMapper` and `applyViewModel` (from `cyjsRenderUtil.ts`) to
-     - Map view model properties to Cytoscape data fields
-     - Ensure calculated properties (label positions, arrow shapes) are represented
+6. **Add elements**
+   - Install the stylesheet, then add the nodes and edges with one `cy.add` each, inside the batch
+   - `endBatch` styles each element once, from the new stylesheet
 
 7. **Viewport handling**
    - Restore saved viewport from `RendererStore` when available
@@ -137,7 +137,8 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
    - Listen for zoom/pan events and update global viewport state
 
 8. **Interaction event handlers**
-   - Box selection and tap selection
+   - Box selection and tap selection. Box selection emits one `boxend` per selected element;
+     the handler writes the selection to the store once, 100 ms after the last one
    - Node drag/dragfree for position updates and undo/redo commands
    - Mouseover/mouseout for hover highlighting
 
@@ -252,8 +253,15 @@ written then may still hold those copies; removing them is tracked in #860.
 The effect is the only path for these changes once the network is on screen.
 It runs as soon as `renderedRef` names the current network, and skips inputs
 identical to `appliedStyleInputsRef` — the ones the render that put the network
-on screen already applied in the same commit. The stylesheet is rebuilt from the
-current style with `createCyjsDataMapper`.
+on screen already applied in the same commit. It rebuilds the elements and
+stylesheet with `createCyElements`, installs the stylesheet, and gives the
+elements on screen their new data with `applyCyElementData`, which also removes
+keys the new data lacks: a custom graphic the view no longer has, or a value that
+moved into a base rule.
+
+Each run writes a new view model, which re-runs `onNodePositionAndNodeDeletion`.
+That effect moves nodes inside one batch and skips every node already at its
+view position, so a style change moves no node.
 
 Before #861 the effect waited on `isViewCreated`, which every full render cleared
 and a 1000 ms timer set again, and every style or table change also caused a
@@ -266,42 +274,36 @@ but never written back.
 
 ### `cyjsFactoryUtil.ts`
 
-- **NodeShapeMapping**
-  - Maps application-level `NodeShapeType` values to Cytoscape.js shape strings (e.g., `RoundRectangle → roundrectangle`)
-
-- **Transform functions**
-  - `transformNodeProperties`
-    - Converts node visual properties to Cytoscape-friendly values
-    - Special cases:
-      - Label rotation: degrees → radians
-      - Node shape: mapped via `NodeShapeMapping`
-  - `transformEdgeProperties`
-    - Converts edge visual properties
-    - Special cases:
-      - Edge label rotation: degrees → radians
-
-- **Element creation**
-  - Builds `CyNode` and `CyEdge` objects from `NodeView` and `EdgeView`
-  - Includes view model and visual properties in `data` payload
-  - Adds nodes/edges to the Cytoscape instance
+- **`createCyElements`**
+  - Builds the Cytoscape.js nodes, edges and stylesheet that draw a styled `NetworkView`
+  - Takes optional `positions` (replace the view's) and `selection` (elements created selected)
+  - Moves each value every element of a group shares into a base `node` / `edge` rule, unless
+    another rule (such as `node:selected`) reads the same data key
+  - Draws only bundled edges (`BUNDLED_EDGE_CLASS`: edges sharing their two nodes with another
+    edge, in either direction, and self-loops) as `bezier`, every other edge as `straight`. A lone
+    `bezier` edge draws the same as a `straight` one, but Cytoscape.js 3.34 looks up its parallel
+    edges by scanning every edge of its source node, which around a hub node with thousands of
+    edges is quadratic
+  - The full app (including the `/embed` route) and the style previews (`renderStylePreview.ts`)
+    draw through it
+- **`viewToCyData`**
+  - One element's data: each view value through its Cytoscape.js transform (node shape names,
+    label rotation in radians, `Arrow` → `Triangle` with its fill), then the visual editor
+    overrides (node size lock, arrow colour matches edge)
 
 ### `cyjsRenderUtil.ts`
 
-- **Special visual property handlers** (`vpHandlers`)
-  - Node label position
-    - Computes alignment, margins, and justification via `computeNodeLabelPosition`
-    - Stores them as special data fields for Cytoscape style
-  - Edge arrow shapes
-    - Handles source/target arrow shape and fill
-    - Maps unsupported `Arrow` shape to `Triangle` for Cytoscape
-
 - **`createCyjsDataMapper`**
-  - Iterates visual properties and applies `vpHandlers` and default mappings
-  - Produces style data that Cytoscape.js can consume
+  - One `node[vp]` / `edge[vp]` data rule per visual property, plus the selection, hover and
+    custom graphics rules
+- **`applyCyElementData`**
+  - Gives the elements on screen the data of new element definitions, removing keys the new
+    data lacks
 
-- **`applyViewModel`**
-  - Applies `NetworkView` properties (positions, data) onto Cytoscape elements
-  - Ensures that view-level properties (e.g., visibility, selection) are reflected in the Cytoscape graph
+### Performance
+
+`performance.md` records what each change to the draw path measured
+(`scripts/bench-full-app.mjs`).
 
 ## Design Decisions
 

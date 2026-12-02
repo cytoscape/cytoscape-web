@@ -196,10 +196,10 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
     // A full render removes every element and adds a new one in its place.
     expect(cy.getElementById('n1')[0] === n1).toBe(true)
     expect(cy.getElementById('e1')[0] === e1).toBe(true)
-    expect(cy.getElementById('n1').data(VisualPropertyName.NodeWidth)).toBe(40)
-    expect(cy.getElementById('n1').data(VisualPropertyName.NodeLabel)).toBe(
-      'renamed',
-    )
+    // Read the computed style: a value every node shares sits in the
+    // stylesheet's base node rule, not in the element data
+    expect(cy.getElementById('n1').style('width')).toBe('40px')
+    expect(cy.getElementById('n1').style('label')).toBe('renamed')
   })
 
   it('writes back every change, however quickly they follow each other', async () => {
@@ -216,7 +216,7 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
     setName('n1', 'renamed')
     expect(storedNodeValue('n1', VisualPropertyName.NodeLabel)).toBe('renamed')
     expect(storedNodeValue('n1', VisualPropertyName.NodeWidth)).toBe(40)
-    expect(cy.getElementById('n1').data(VisualPropertyName.NodeHeight)).toBe(70)
+    expect(cy.getElementById('n1').style('height')).toBe('70px')
   })
 
   it('still draws nodes and edges added to the network', async () => {
@@ -276,7 +276,74 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
     expect(
       storedNodeValue('m1', VisualPropertyName.NodeWidth, 'other-net'),
     ).toBe(55)
-    expect(cy.getElementById('m1').data(VisualPropertyName.NodeWidth)).toBe(55)
+    expect(cy.getElementById('m1').style('width')).toBe('55px')
+  })
+})
+
+describe('CyjsRenderer position sync and box selection', () => {
+  beforeEach(() => {
+    created.instances.length = 0
+    useNetworkStore.setState({
+      networks: new Map(),
+      topologyVersions: new Map(),
+    } as any)
+    useTableStore.setState({ tables: {} } as any)
+    useVisualStyleStore.setState({ visualStyles: {} } as any)
+    useViewModelStore.setState({ viewModels: {} } as any)
+  })
+
+  /** IDs of the nodes that emit `position` while `act` runs. */
+  const movedDuring = (cy: Core, change: () => void): IdType[] => {
+    const moved: IdType[] = []
+    const onPosition = (event: any): void => {
+      moved.push(event.target.id())
+    }
+    cy.on('position', 'node', onPosition)
+    change()
+    cy.removeListener('position', 'node', onPosition)
+    return moved
+  }
+
+  it('moves only the nodes whose position changed, in one batch', async () => {
+    const { cy } = await mount(seed())
+    const startBatch = vi.spyOn(cy, 'startBatch')
+
+    // A style change writes a new view model with the same positions
+    expect(
+      movedDuring(cy, () => setDefault(VisualPropertyName.NodeWidth, 40)),
+    ).toEqual([])
+
+    startBatch.mockClear()
+    const moved = movedDuring(cy, () => {
+      act(() => {
+        useViewModelStore
+          .getState()
+          .updateNodePositions(NETWORK_ID, new Map([['n1', [123, 456]]]))
+      })
+    })
+    expect(moved).toEqual(['n1'])
+    expect(cy.getElementById('n1').position()).toEqual({ x: 123, y: 456 })
+    expect(startBatch).toHaveBeenCalled()
+  })
+
+  it('writes a box selection to the store 100 ms after it ends', async () => {
+    const { cy } = await mount(seed())
+    const selected = (): IdType[] | undefined =>
+      useViewModelStore.getState().getViewModel(NETWORK_ID)?.selectedNodes
+
+    act(() => {
+      cy.getElementById('n1').select()
+      cy.emit('boxend')
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    })
+    // A box selection emits one boxend per element; waiting collects them
+    expect(selected()).toEqual([])
+
+    await waitFor(() => {
+      expect(selected()).toEqual(['n1'])
+    })
   })
 })
 
