@@ -142,9 +142,14 @@ The on-disk version is the marker: after the upgrade nothing is left to read.
 If the upgrade does not happen, the next boot moves again, and the add-only
 write keeps what is already there. The legacy global `apps` table is not
 moved: nothing has written it since 2026-06-16, and startup emptied it from
-then on. If the profile database refuses the records, the boot goes on and
-the upgrade drops them; `appsMoveFailedAtBoot()` lets the App Manager tell the
-user to reinstall what is missing.
+then on. If the old tables cannot be read, or the profile database refuses the
+records, boot opens `cyweb-db` at v14 for that session instead
+(`keepAppTablesThisSession`, `APP_TABLES_LAST_VERSION`): nothing is dropped,
+and the next start tries again. Nothing else reads the app tables, so the app
+works the same at v14; the session just starts without installed apps, and
+`appsMoveFailedAtBoot()` lets the App Manager say so. Load Workspace and Clear
+Local Cache still delete the kept tables with the rest of `cyweb-db`, as they
+did before #1026.
 
 ### Database Versioning
 

@@ -779,7 +779,8 @@ to register would reject service apps that work today.
 > `appSettings` and `apps` and removes the workspace rows' `installedApps`.
 > Before opening an older database at v15, boot reads those at the on-disk
 > version and copies them to the profile database (`moveAppsToProfileDb.ts`,
-> from `openDatabaseForStartup`); the on-disk version is the marker. The
+> from `openDatabaseForStartup`); the on-disk version is the marker. If
+> the copy fails, that session opens at v14 and the next start retries. The
 > legacy `apps` table is not moved, and `migrateLegacyApps` (§10.1) is gone:
 > nothing had written that table since June 2026.
 

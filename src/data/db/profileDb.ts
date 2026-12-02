@@ -216,9 +216,8 @@ export const readInstalledApps = async (): Promise<InstalledApp[]> => {
 /** Save one installed app, replacing the record with the same key. */
 export const putInstalledApp = async (record: InstalledApp): Promise<void> => {
   try {
-    ;(await getProfileDb())[ProfileStoreNames.InstalledApps].put(
-      toPlainObject(record),
-    )
+    const db = await getProfileDb()
+    await db[ProfileStoreNames.InstalledApps].put(toPlainObject(record))
   } catch (e) {
     logDb.error(
       `[putInstalledApp] Could not save ${record.type} app "${record.id}"`,
@@ -237,7 +236,8 @@ export const putInstalledApps = async (
 ): Promise<void> => {
   if (records.length === 0) return
   try {
-    ;(await getProfileDb())[ProfileStoreNames.InstalledApps].bulkPut(
+    const db = await getProfileDb()
+    await db[ProfileStoreNames.InstalledApps].bulkPut(
       records.map((record) => toPlainObject(record)),
     )
   } catch (e) {
@@ -252,7 +252,8 @@ export const deleteInstalledApp = async (
   id: string,
 ): Promise<void> => {
   try {
-    ;(await getProfileDb())[ProfileStoreNames.InstalledApps].delete([type, id])
+    const db = await getProfileDb()
+    await db[ProfileStoreNames.InstalledApps].delete([type, id])
   } catch (e) {
     logDb.error(`[deleteInstalledApp] Could not delete ${type} app "${id}"`, e)
     throw e

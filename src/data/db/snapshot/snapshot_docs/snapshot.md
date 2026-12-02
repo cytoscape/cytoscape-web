@@ -98,6 +98,12 @@ const result = await importDatabaseSnapshot(snapshotJson, {
   - `skipConflicts`: `boolean` - Skip records that already exist (only when merge=true, default: false)
   - `objectStores`: `ObjectStoreNames[]` - Specific stores to import (default: all)
 
+The profile section, and an older snapshot's `serviceApps` and
+`appSettings`, are validated like the stores (`validateSnapshotStructure`:
+shape, record count, nesting depth) and parsed before a replace-import
+clears anything, so a snapshot that fails there leaves the current data
+alone.
+
 Installed apps are **merged** into the profile database: added or updated,
 never removed, even when the import replaces `cyweb-db`. Each row is
 sanitized and validated; an invalid one is skipped. They are merged only when

@@ -189,6 +189,21 @@ const Keys = {
 } as const
 
 /**
+ * The last schema that had the app tables (#1026). Boot opens the database
+ * at it, instead of the current one, for a session whose copy of installed
+ * apps to the profile database failed: the v15 upgrade would drop what was
+ * not copied. See {@link keepAppTablesThisSession}.
+ */
+export const APP_TABLES_LAST_VERSION = 14
+
+const KeysWithAppTables = {
+  ...Keys,
+  apps: 'id',
+  serviceApps: 'url',
+  appSettings: 'key',
+}
+
+/**
  * Tag every transaction with the id of the tab that opened it.
  *
  * dexie-observable copies `trans.source` onto each row it appends to its
@@ -264,20 +279,29 @@ class CyDB extends Dexie {
     AppliedWorkspaceFilter & { id: IdType }
   >
 
-  constructor(dbName: string, options?: DexieOptions) {
+  /**
+   * @param keepAppTables open at {@link APP_TABLES_LAST_VERSION}, keeping
+   *   the app tables, instead of upgrading to the current version
+   */
+  constructor(dbName: string, options?: DexieOptions, keepAppTables = false) {
     super(dbName, options)
-    this.version(currentVersion)
-      .stores(Keys)
-      // v15 (#1026): the workspace row no longer carries installed apps. They
-      // were copied to the profile database before this open (startupOpen).
-      .upgrade(async (tx) => {
-        await tx
-          .table(ObjectStoreNames.Workspace)
-          .toCollection()
-          .modify((row: Record<string, unknown>) => {
-            delete row.installedApps
-          })
-      })
+    if (keepAppTables) {
+      this.version(APP_TABLES_LAST_VERSION).stores(KeysWithAppTables)
+    } else {
+      this.version(currentVersion)
+        .stores(Keys)
+        // v15 (#1026): the workspace row no longer carries installed apps.
+        // They were copied to the profile database before this open
+        // (startupOpen).
+        .upgrade(async (tx) => {
+          await tx
+            .table(ObjectStoreNames.Workspace)
+            .toCollection()
+            .modify((row: Record<string, unknown>) => {
+              delete row.installedApps
+            })
+        })
+    }
 
     stampTransactionSource(this)
 
@@ -344,9 +368,28 @@ if (!IN_MEMORY) {
   }
 }
 
+let keepAppTables = false
+
+/**
+ * Open the database at {@link APP_TABLES_LAST_VERSION} this session, keeping
+ * the app tables, instead of upgrading it (#1026). Boot calls this before
+ * `initializeDb`, with `true` when copying the installed apps to the profile
+ * database failed, so the next start can try again. Nothing else reads the
+ * app tables, so the session works the same at that version.
+ */
+export const keepAppTablesThisSession = async (
+  keep: boolean,
+): Promise<void> => {
+  if (keep === keepAppTables) return
+  keepAppTables = keep
+  if (db !== undefined && !db.isOpen()) {
+    db = new CyDB(DB_NAME, await getDexieOptions(), keepAppTables)
+  }
+}
+
 export const initializeDb = async (): Promise<void> => {
   if (db === undefined) {
-    db = new CyDB(DB_NAME, await getDexieOptions())
+    db = new CyDB(DB_NAME, await getDexieOptions(), keepAppTables)
   }
   await db.open()
   logDb.info('[initializeDb] IndexedDB is opened')
@@ -518,6 +561,8 @@ const deleteDatabaseBounded = async (
 /** Point the module-level `db` at a fresh, open instance. */
 const reopenDb = async (): Promise<boolean> => {
   try {
+    // A deleted database has no app tables left to keep.
+    keepAppTables = false
     db = new CyDB(DB_NAME, await getDexieOptions())
     await db.open()
     logDb.info(`[DeleteDB] ${DB_NAME} is opened and ready to use`)

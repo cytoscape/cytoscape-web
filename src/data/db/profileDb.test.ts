@@ -248,6 +248,19 @@ describe('profile database', () => {
       expect(warn).toHaveBeenCalledTimes(invalid.length)
     })
 
+    // A record without its key is one IndexedDB refuses, which makes the
+    // write itself reject (as a quota error or a closed database would).
+    it('rejects when the database refuses a write', async () => {
+      vi.spyOn(logDb, 'error').mockImplementation(() => {})
+      const keyless = { type: 'client' } as unknown as InstalledClientApp
+
+      await expect(putInstalledApp(keyless)).rejects.toThrow()
+      await expect(putInstalledApps([keyless])).rejects.toThrow()
+      await expect(
+        deleteInstalledApp('client', undefined as unknown as string),
+      ).rejects.toThrow()
+    })
+
     it('rejects a read the database cannot serve', async () => {
       closeProfileDb()
       vi.spyOn(indexedDB, 'open').mockImplementation(() => {

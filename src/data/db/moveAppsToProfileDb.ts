@@ -67,9 +67,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 let failedThisSession = false
 
 /**
- * True when this session's boot could not keep the installed apps of an
- * older `cyweb-db`: the profile database refused them, and the v15 upgrade
- * then dropped them. The App Manager tells the user once.
+ * True when this session's boot could not copy the installed apps of an
+ * older `cyweb-db`: their tables could not be read, or the profile database
+ * refused them. They are kept where they were (the database stays at v14
+ * this session) and the next start tries again; until then this session has
+ * none. The App Manager tells the user once.
  */
 export const appsMoveFailedAtBoot = (): boolean => failedThisSession
 
@@ -147,18 +149,27 @@ const readLegacyAppData = async (): Promise<LegacyAppData | undefined> => {
  * The legacy `apps` table is not read: nothing has written it since
  * 2026-06-16, startup has emptied it since, and its rows carry no URL.
  *
- * If the profile database cannot take the records, they are lost when the
- * upgrade drops the tables. The boot goes on: an app the user re-adds is a
- * smaller cost than a Cytoscape Web that will not start. The failure is
- * logged and reported by {@link appsMoveFailedAtBoot}. Never throws.
+ * If the old tables cannot be read, or the profile database cannot take the
+ * records, this returns `failed` and boot opens the database at v14
+ * (`keepAppTablesThisSession`), so the upgrade drops nothing and the next
+ * start tries again. The session has no installed apps until then; the
+ * failure is logged and reported by {@link appsMoveFailedAtBoot}. Load
+ * Workspace and Clear Local Cache still delete the kept tables with the
+ * rest of `cyweb-db`, as they did before #1026. Never throws.
  */
 export const moveAppsBeforeUpgrade = async (): Promise<MoveAppsOutcome> => {
   let legacy: LegacyAppData | undefined
   try {
     legacy = await readLegacyAppData()
   } catch (e) {
-    logDb.warn('[moveAppsToProfileDb] Cannot read the old app data', e)
-    return 'nothing-to-move'
+    // Not "nothing to move": the tables may hold apps this read could not
+    // see, and the upgrade would drop them.
+    failedThisSession = true
+    logDb.warn(
+      '[moveAppsToProfileDb] Cannot read the old app data; keeping it for the next start',
+      e,
+    )
+    return 'failed'
   }
   if (legacy === undefined) return 'nothing-to-move'
 
@@ -175,7 +186,7 @@ export const moveAppsBeforeUpgrade = async (): Promise<MoveAppsOutcome> => {
   } catch (e) {
     failedThisSession = true
     logDb.error(
-      `[moveAppsToProfileDb] Cannot write ${records.length} installed app(s) to the profile database; the upgrade will drop them`,
+      `[moveAppsToProfileDb] Cannot write ${records.length} installed app(s) to the profile database; keeping them for the next start`,
       e,
     )
     return 'failed'

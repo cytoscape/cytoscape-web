@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { logDb, logModel } from '../../debug'
 import { InstalledClientApp } from '../../models/AppModel/InstalledApp'
 import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
-import { closeDb, DB_NAME, deleteDb, getDb } from './index'
+import {
+  closeDb,
+  DB_NAME,
+  deleteDb,
+  getDb,
+  initializeDb,
+  keepAppTablesThisSession,
+} from './index'
 import {
   appsMoveFailedAtBoot,
   moveAppsBeforeUpgrade,
@@ -47,19 +54,17 @@ const noDatabase = async (): Promise<void> => {
   await Dexie.delete(DB_NAME)
 }
 
-/** Lay down a `cyweb-db` as a v14 build (before #1026) left it. */
+/**
+ * Lay down a `cyweb-db` as a v14 build (before #1026) left it: every v14
+ * store, opened through the app itself so dexie-observable's stores are
+ * there too, then the app data.
+ */
 const seedV14 = async (): Promise<void> => {
   await noDatabase()
-  const v14 = new Dexie(DB_NAME, { addons: [] })
-  v14.version(14).stores({
-    workspace: 'id',
-    cyNetworks: 'id',
-    apps: 'id',
-    serviceApps: 'url',
-    appSettings: 'key',
-  })
-  await v14.open()
-  await v14.table('workspace').put({
+  await keepAppTablesThisSession(true)
+  await initializeDb()
+  const db = await getDb()
+  await db.table('workspace').put({
     ...createWorkspace(),
     id: 'ws-1',
     installedApps: [
@@ -79,16 +84,16 @@ const seedV14 = async (): Promise<void> => {
       { entry: { id: 'broken' }, status: 'active' },
     ],
   })
-  await v14.table('cyNetworks').put({ id: 'net-1' })
-  await v14
+  await db.table('cyNetworks').put({ id: 'net-1' })
+  await db
     .table('serviceApps')
     .put(serviceRow('https://service.example.org/v1'))
-  await v14.table('appSettings').put({ key: 'manifestSource', value: SOURCE })
+  await db.table('appSettings').put({ key: 'manifestSource', value: SOURCE })
   // A row of the legacy global table, which carries no URL. Not moved.
-  await v14
-    .table('apps')
-    .put({ id: 'legacy', name: 'Legacy', status: 'active' })
-  v14.close()
+  await db.table('apps').put({ id: 'legacy', name: 'Legacy', status: 'active' })
+  await closeDb()
+  // Boot decides this for itself; start each scenario from the default.
+  await keepAppTablesThisSession(false)
 }
 
 const storesOnDisk = async (): Promise<string[]> =>
@@ -149,7 +154,9 @@ describe('moving installed apps at boot (#1026)', () => {
     expect(stores).not.toContain('apps')
     const db = await getDb()
     expect('installedApps' in (await db.workspace.get('ws-1'))).toBe(false)
-    expect(await db.table('cyNetworks').get('net-1')).toEqual({ id: 'net-1' })
+    expect(await db.table('cyNetworks').get('net-1')).toMatchObject({
+      id: 'net-1',
+    })
     expect(appsMoveFailedAtBoot()).toBe(false)
   })
 
@@ -188,7 +195,9 @@ describe('moving installed apps at boot (#1026)', () => {
     expect(await readInstalledApps()).toHaveLength(3)
   })
 
-  it('still opens the database, and reports the loss, when the profile database refuses the apps', async () => {
+  // Review on #1029: a copy that failed must not be followed by the upgrade
+  // that drops what it could not copy.
+  it('keeps the app tables at v14, and copies them at the next start, when the profile database refuses the apps', async () => {
     await seedV14()
     vi.spyOn(profileModule, 'commitAppsMove').mockRejectedValueOnce(
       new Error('QuotaExceededError'),
@@ -197,8 +206,44 @@ describe('moving installed apps at boot (#1026)', () => {
     expect(await openDatabaseForStartup()).toEqual({ kind: 'ok' })
 
     expect(appsMoveFailedAtBoot()).toBe(true)
-    expect(await storesOnDisk()).not.toContain('serviceApps')
+    expect((await getDb()).verno).toBe(14)
+    expect(await storesOnDisk()).toEqual(
+      expect.arrayContaining(['serviceApps', 'appSettings', 'apps']),
+    )
+    expect(
+      (await (await getDb()).workspace.get('ws-1')).installedApps,
+    ).toHaveLength(3)
     expect(await readInstalledApps()).toEqual([])
+
+    // The next start: the profile database takes them, and the upgrade runs.
+    await closeDb()
+    resetAppsMoveFailureForTesting()
+
+    expect(await openDatabaseForStartup()).toEqual({ kind: 'ok' })
+
+    expect(appsMoveFailedAtBoot()).toBe(false)
+    expect((await getDb()).verno).toBe(15)
+    expect(await storesOnDisk()).not.toContain('serviceApps')
+    expect(await readInstalledApps()).toHaveLength(3)
+    expect(await getProfileSetting(MANIFEST_SOURCE_SETTING)).toEqual(SOURCE)
+  })
+
+  it('keeps the app tables when they cannot be read', async () => {
+    await seedV14()
+    const read = vi
+      .spyOn(Dexie.prototype, 'table')
+      .mockImplementationOnce(() => {
+        throw new Error('the old tables cannot be read')
+      })
+    const commit = vi.spyOn(profileModule, 'commitAppsMove')
+
+    expect(await openDatabaseForStartup()).toEqual({ kind: 'ok' })
+
+    expect(read).toHaveBeenCalled()
+    expect(commit).not.toHaveBeenCalled()
+    expect(appsMoveFailedAtBoot()).toBe(true)
+    expect((await getDb()).verno).toBe(14)
+    expect(await storesOnDisk()).toContain('serviceApps')
   })
 
   it('does nothing on a first visit', async () => {

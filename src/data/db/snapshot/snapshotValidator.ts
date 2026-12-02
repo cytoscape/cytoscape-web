@@ -26,6 +26,13 @@ export const MAX_RECORDS_PER_STORE = 1_000_000
 export const MAX_OBJECT_DEPTH = 10
 
 /**
+ * Stores of a snapshot made before #1026 that `cyweb-db` no longer has but
+ * import still reads, to convert their apps and settings into profile
+ * records. Validated like the stores it imports.
+ */
+const LEGACY_CONVERTED_STORES = ['serviceApps', 'appSettings'] as const
+
+/**
  * Validation result for database snapshot validation
  */
 export interface SnapshotValidationResult {
@@ -168,6 +175,76 @@ export const validateSnapshotStructure = (
             if (depth > MAX_OBJECT_DEPTH) {
               errors.push(
                 `Object store "${storeName}" record at index ${i} exceeds maximum depth (${depth} > ${MAX_OBJECT_DEPTH})`,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Data outside the cyweb-db stores that import still reads (#1026): the
+  // profile section, and the stores of a snapshot made before #1026 that it
+  // converts into profile records. Checked here, like the stores above,
+  // because import sanitizes them recursively, and a replace-import must
+  // fail before it clears anything, not after. Every record is checked:
+  // there are few, unlike the stores above, which are sampled.
+  const checkRecords = (where: string, records: unknown): void => {
+    if (!Array.isArray(records)) {
+      errors.push(`${where} must be an array`)
+      return
+    }
+    if (records.length > MAX_RECORDS_PER_STORE) {
+      errors.push(
+        `${where} has too many records (${records.length}). Maximum allowed: ${MAX_RECORDS_PER_STORE}`,
+      )
+      return
+    }
+    records.forEach((record, i) => {
+      const depth = getObjectDepth(record)
+      if (depth > MAX_OBJECT_DEPTH) {
+        errors.push(
+          `${where} record at index ${i} exceeds maximum depth (${depth} > ${MAX_OBJECT_DEPTH})`,
+        )
+      }
+    })
+  }
+  const data: unknown = snapshot.data
+  if (typeof data === 'object' && data !== null) {
+    for (const store of LEGACY_CONVERTED_STORES) {
+      const records = (data as Record<string, unknown>)[store]
+      if (records !== undefined)
+        checkRecords(`Object store "${store}"`, records)
+    }
+  }
+  const profile: unknown = (snapshot as { profile?: unknown }).profile
+  if (profile !== undefined) {
+    if (
+      typeof profile !== 'object' ||
+      profile === null ||
+      Array.isArray(profile)
+    ) {
+      errors.push('Profile must be an object')
+    } else {
+      const { installedApps, settings } = profile as Record<string, unknown>
+      if (installedApps !== undefined) {
+        checkRecords('Profile installedApps', installedApps)
+      }
+      if (settings !== undefined) {
+        if (
+          typeof settings !== 'object' ||
+          settings === null ||
+          Array.isArray(settings)
+        ) {
+          errors.push('Profile settings must be an object')
+        } else {
+          for (const key of Object.keys(settings)) {
+            const depth = getObjectDepth(
+              (settings as Record<string, unknown>)[key],
+            )
+            if (depth > MAX_OBJECT_DEPTH) {
+              errors.push(
+                `Profile setting "${key}" exceeds maximum depth (${depth} > ${MAX_OBJECT_DEPTH})`,
               )
             }
           }

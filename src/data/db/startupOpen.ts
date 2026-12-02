@@ -6,6 +6,7 @@ import {
   DB_NAME,
   getDexieOptions,
   initializeDb,
+  keepAppTablesThisSession,
   verifyTransactionSourceStamp,
 } from './index'
 import { moveAppsBeforeUpgrade } from './moveAppsToProfileDb'
@@ -63,8 +64,11 @@ const readOnDiskVersion = async (): Promise<number | undefined> => {
 
 export const openDatabaseForStartup = async (): Promise<DbOpenResult> => {
   // Before the open, which may upgrade the database to v15 and drop the
-  // tables that held installed apps (#1026). Never throws.
-  await moveAppsBeforeUpgrade()
+  // tables that held installed apps (#1026). Never throws. If the copy
+  // failed, this session stays at v14 so nothing is dropped, and the next
+  // start tries again.
+  const moved = await moveAppsBeforeUpgrade()
+  await keepAppTablesThisSession(moved === 'failed')
   try {
     await initializeDb()
     // Not awaited into the result: a missing origin stamp degrades cross-tab

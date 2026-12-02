@@ -752,13 +752,13 @@ export const useAppManager = (): AppManagerCommands => {
     if (initRef.current === false) {
       initRef.current = true
       const init = async (): Promise<void> => {
-        // Installed apps are per browser (#1026). Boot moved them out of an
+        // Installed apps are per browser (#1026). Boot moves them out of an
         // older cyweb-db before upgrading it (startupOpen); say so if it could
-        // not keep them.
+        // not, and kept them there for the next start.
         if (appsMoveFailedAtBoot()) {
           addMessage({
             message:
-              'Cytoscape Web was updated, and your installed apps could not be kept. Reinstall any app or service app that is missing.',
+              'Your installed apps could not be loaded after an update. They are kept, and Cytoscape Web tries again the next time it starts.',
             duration: 10000,
             severity: MessageSeverity.WARNING,
           })

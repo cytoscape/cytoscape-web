@@ -657,6 +657,78 @@ describe('Database Snapshot Import/Export', () => {
     })
   })
 
+  // Review on #1029: profile data, and the legacy stores import converts,
+  // must be depth-checked before a replace-import clears anything.
+  describe('nesting limits outside the cyweb-db stores', () => {
+    const metadata = {
+      version: 15,
+      exportDate: new Date().toISOString(),
+      exportVersion: 'test',
+    }
+    /** An object nested `depth` levels deep. */
+    const nested = (depth: number): Record<string, unknown> => {
+      let value: Record<string, unknown> = { leaf: true }
+      for (let i = 0; i < depth; i++) value = { next: value }
+      return value
+    }
+
+    beforeEach(async () => {
+      await deleteProfileDb()
+      await putWorkspaceToDb({ ...createWorkspace(), id: 'kept-ws' })
+    })
+
+    afterEach(async () => {
+      await deleteProfileDb()
+    })
+
+    it.each([
+      [
+        'an installed app',
+        { profile: { installedApps: [{ type: 'client', deep: nested(50) }] } },
+      ],
+      ['a setting', { profile: { settings: { manifestSource: nested(50) } } }],
+      [
+        'a service app of an older snapshot',
+        { serviceApps: [{ url: 'https://s.example.org', deep: nested(50) }] },
+      ],
+      [
+        'an app setting of an older snapshot',
+        { appSettings: [{ key: 'manifestSource', value: nested(50) }] },
+      ],
+    ])(
+      'rejects %s nested too deep, and clears nothing',
+      async (_what, extra) => {
+        const { profile, ...legacyStores } = extra as {
+          profile?: unknown
+        } & Record<string, unknown>
+        const snapshotJson = JSON.stringify({
+          metadata,
+          data: { ...legacyStores },
+          ...(profile !== undefined && { profile }),
+        })
+
+        await expect(
+          importDatabaseSnapshot(snapshotJson, {
+            clearExisting: true,
+            profileSettings: [
+              { key: 'manifestSource', parse: parseManifestSource },
+            ],
+          }),
+        ).rejects.toThrow(/depth/)
+
+        expect((await getWorkspaceFromDb('kept-ws')).id).toBe('kept-ws')
+      },
+    )
+
+    it('rejects a profile section that is not an object', async () => {
+      const snapshotJson = JSON.stringify({ metadata, data: {}, profile: [] })
+
+      await expect(importDatabaseSnapshot(snapshotJson)).rejects.toThrow(
+        /[Pp]rofile/,
+      )
+    })
+  })
+
   // Browser-level settings travel only in snapshots whose caller lists them
   // (the user's Export Database Snapshot), each checked by its owner's parse.
   describe('profile settings', () => {

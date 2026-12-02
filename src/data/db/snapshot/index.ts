@@ -547,6 +547,19 @@ export const importDatabaseSnapshot = async (
       )
     }
 
+    // Parse what goes to the profile database now, before anything is
+    // cleared: a snapshot that fails here must leave the current data alone.
+    const profileImport =
+      objectStores === undefined
+        ? {
+            installed: installedAppsOfSnapshot(snapshot),
+            settings:
+              profileSettings.length > 0
+                ? profileSettingsOfSnapshot(snapshot, profileSettings)
+                : {},
+          }
+        : undefined
+
     // Only clear existing data once the snapshot is known to be valid —
     // never before (a corrupt file must not destroy user data). All app
     // stores are cleared, not just workspace, so "replace" really replaces
@@ -718,8 +731,8 @@ export const importDatabaseSnapshot = async (
     // added or updated, never removed, so a replace-import keeps the apps
     // this browser already has.
     let importedInstalledApps: number | undefined
-    if (objectStores === undefined) {
-      const installed = installedAppsOfSnapshot(snapshot)
+    if (profileImport !== undefined) {
+      const { installed } = profileImport
       try {
         await putInstalledApps(installed)
         importedInstalledApps = installed.length
@@ -733,9 +746,8 @@ export const importDatabaseSnapshot = async (
     // Settings the caller listed, each validated by its own parse. Saved
     // over the current value; one the snapshot lacks is left as it is.
     const importedSettings: string[] = []
-    if (objectStores === undefined && profileSettings.length > 0) {
-      const settings = profileSettingsOfSnapshot(snapshot, profileSettings)
-      for (const [key, value] of Object.entries(settings)) {
+    if (profileImport !== undefined) {
+      for (const [key, value] of Object.entries(profileImport.settings)) {
         try {
           await putProfileSetting(key, value)
           importedSettings.push(key)

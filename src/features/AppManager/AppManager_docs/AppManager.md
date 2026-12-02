@@ -138,8 +138,9 @@ the profile setting `manifestSource`.
   `installedApps`, the `serviceApps` table and `appSettings.manifestSource`).
   Boot moves them to the profile database before it opens `cyweb-db` at v15,
   whose upgrade drops them (`src/data/db/moveAppsToProfileDb.ts`, called by
-  `openDatabaseForStartup`). If the profile database refused them,
-  `useAppManager` warns the user once (`appsMoveFailedAtBoot`).
+  `openDatabaseForStartup`). If the copy failed, boot keeps them where they
+  were (the database stays at v14 that session) and tries again at the next
+  start; `useAppManager` tells the user once (`appsMoveFailedAtBoot`).
 - At startup `useAppManager` reads the records from the profile database and
   composes the catalog from the manifest and the client records.
 - If the profile database cannot be read at startup, the session starts with

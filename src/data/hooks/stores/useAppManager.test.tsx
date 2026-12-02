@@ -1555,7 +1555,7 @@ describe('useAppManager — profile database', () => {
     mockObtainCatalogEntries.mockResolvedValue([])
   })
 
-  it('tells the user when boot could not keep their installed apps', async () => {
+  it('tells the user when boot could not move their installed apps', async () => {
     mockMoveFailed.mockReturnValueOnce(true)
     hydrate()
 
@@ -1564,11 +1564,13 @@ describe('useAppManager — profile database', () => {
     expect(
       useMessageStore
         .getState()
-        .messages.some((m) => /could not be kept/.test(m.message)),
+        .messages.some((m) =>
+          /could not be loaded after an update/.test(m.message),
+        ),
     ).toBe(true)
   })
 
-  it('says nothing when boot kept them', async () => {
+  it('says nothing when boot moved them', async () => {
     hydrate()
 
     await renderManager()
@@ -1576,7 +1578,9 @@ describe('useAppManager — profile database', () => {
     expect(
       useMessageStore
         .getState()
-        .messages.some((m) => /could not be kept/.test(m.message)),
+        .messages.some((m) =>
+          /could not be loaded after an update/.test(m.message),
+        ),
     ).toBe(false)
   })
 
