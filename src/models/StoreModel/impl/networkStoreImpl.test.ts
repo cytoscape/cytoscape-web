@@ -99,10 +99,7 @@ describe('NetworkStoreImpl', () => {
 
       const edges = extractDeletedEdges(deletedElements)
 
-      expect(edges.length).toBeGreaterThan(0)
-      expect(edges[0]).toHaveProperty('id')
-      expect(edges[0]).toHaveProperty('s')
-      expect(edges[0]).toHaveProperty('t')
+      expect(edges).toEqual([{ id: 'e1', s: 'n1', t: 'n2' }])
     })
   })
 
@@ -116,8 +113,7 @@ describe('NetworkStoreImpl', () => {
 
       expect(event.networkId).toBe(networkId)
       expect(event.type).toBe(UpdateEventType.DELETE)
-      expect(event.payload).toBeDefined()
-      expect(event.payload.length).toBeGreaterThan(0)
+      expect(event.payload).toEqual(['n1', 'e1'])
     })
   })
 
@@ -131,8 +127,7 @@ describe('NetworkStoreImpl', () => {
 
       expect(event.networkId).toBe(networkId)
       expect(event.type).toBe(UpdateEventType.DELETE)
-      expect(event.payload).toBeDefined()
-      expect(event.payload).toContain('e1')
+      expect(event.payload).toEqual(['e1'])
     })
   })
 
@@ -182,7 +177,11 @@ describe('NetworkStoreImpl', () => {
       )
 
       expect(updatedNetwork.nodes.find((n) => n.id === 'n1')).toBeUndefined()
-      expect(deletedElements).toBeDefined()
+      expect(updatedNetwork).toBe(network)
+      expect(deletedElements).toEqual({
+        deletedNodeIds: ['n1'],
+        deletedEdges: [{ id: 'e1', s: 'n1', t: 'n2' }],
+      })
     })
   })
 
@@ -196,7 +195,10 @@ describe('NetworkStoreImpl', () => {
       )
 
       expect(updatedNetwork.edges.find((e) => e.id === 'e1')).toBeUndefined()
-      expect(deletedElements).toBeDefined()
+      expect(deletedElements).toEqual({
+        deletedNodeIds: [],
+        deletedEdges: [{ id: 'e1', s: 'n1', t: 'n2' }],
+      })
     })
   })
 

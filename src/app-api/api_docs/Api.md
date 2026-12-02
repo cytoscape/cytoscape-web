@@ -380,9 +380,10 @@ creating an edge.
 
 ### Graph Traversal
 
-Read-only methods wrapping the internal cytoscape.js graph engine. These are
+Read-only methods over the network's topology. These are
 useful for apps that need adjacency queries, graph walking, or structural
-analysis (e.g., pathway expand/collapse).
+analysis (e.g., pathway expand/collapse). Every edge is directed from its
+source to its target. The order of the returned ids is not specified.
 
 #### `getNodeIds(networkId): ApiResult<{ nodeIds: IdType[] }>`
 
@@ -402,42 +403,47 @@ round-trip per edge, which matters on networks with thousands of edges.
 
 #### `getConnectedEdges(networkId, nodeId): ApiResult<{ edges: Array<{ id, sourceId, targetId, attributes }> }>`
 
-Returns all edges connected to the given node (both incoming and outgoing).
+Returns all edges connected to the given node (both incoming and outgoing),
+each once; a self-loop appears once.
 Each edge includes its `id`, `sourceId`, `targetId`, and `attributes`, so the
 results can be selected or deleted directly.
 
 #### `getConnectedNodes(networkId, nodeId): ApiResult<{ nodeIds: IdType[] }>`
 
-Returns all nodes directly connected to the given node (undirected
-neighborhood, excluding the node itself).
+Returns all nodes directly connected to the given node in either direction,
+each once. The node itself is included only when it has a self-loop.
 
 #### `getOutgoers(networkId, nodeId): ApiResult<{ nodeIds, edgeIds }>`
 
-Returns immediate outgoing neighbors and the edges connecting to them
-(directed, one hop). For undirected networks, returns all neighbors.
+Returns the targets of the node's outgoing edges and those edges (one hop).
+A self-loop lists the node itself.
 
 #### `getIncomers(networkId, nodeId): ApiResult<{ nodeIds, edgeIds }>`
 
-Returns immediate incoming neighbors and the edges connecting from them
-(directed, one hop). For undirected networks, returns all neighbors.
+Returns the sources of the node's incoming edges and those edges (one hop).
+A self-loop lists the node itself.
 
 #### `getSuccessors(networkId, nodeId): ApiResult<{ nodeIds: IdType[] }>`
 
-Returns all downstream nodes reachable from the given node (transitive closure,
-directed). Does not include the starting node.
+Returns all downstream nodes reachable from the given node along outgoing
+edges (transitive closure). The starting node is included only when a cycle
+or self-loop leads back to it.
 
 #### `getPredecessors(networkId, nodeId): ApiResult<{ nodeIds: IdType[] }>`
 
 Returns all upstream nodes from which the given node is reachable (transitive
-closure, directed). Does not include the starting node.
+closure). The starting node is included only when a cycle or self-loop leads
+back to it.
 
 #### `getRoots(networkId): ApiResult<{ nodeIds: IdType[] }>`
 
-Returns nodes with no incoming edges (roots of the directed graph).
+Returns nodes with no incoming edge from another node (roots of the directed
+graph). A self-loop does not count.
 
 #### `getLeaves(networkId): ApiResult<{ nodeIds: IdType[] }>`
 
-Returns nodes with no outgoing edges (leaves of the directed graph).
+Returns nodes with no outgoing edge to another node (leaves of the directed
+graph). A self-loop does not count.
 
 **Common errors for graph traversal methods:**
 
