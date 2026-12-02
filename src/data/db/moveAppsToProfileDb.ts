@@ -7,7 +7,7 @@ import {
   parseManifestSource,
   serviceAppFromLegacyRow,
 } from '../../models/AppModel/impl/installedAppRecord'
-import { DB_NAME } from './index'
+import { DB_NAME, getDexieOptions } from './index'
 import { commitAppsMove, MANIFEST_SOURCE_SETTING } from './profileDb'
 
 /**
@@ -86,7 +86,9 @@ export const resetAppsMoveFailureForTesting = (): void => {
  * is nothing to read: no database yet, or one already at v15 or above.
  */
 const readLegacyAppData = async (): Promise<LegacyAppData | undefined> => {
-  const old = new Dexie(DB_NAME, { addons: [] })
+  // The same backend the real open uses: in embed scope, an in-memory one
+  // that holds no older database (see getDexieOptions).
+  const old = new Dexie(DB_NAME, { ...(await getDexieOptions()), addons: [] })
   try {
     try {
       await old.open()

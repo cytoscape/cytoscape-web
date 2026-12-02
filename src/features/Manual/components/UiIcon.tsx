@@ -5,6 +5,7 @@ import { Avatar, Box } from '@mui/material'
 import type { ReactElement, ReactNode } from 'react'
 
 import { ApplyLayoutIcon } from '@/features/FloatingToolBar/ApplyLayoutButton'
+import { EmbedIcon } from '@/features/FloatingToolBar/EmbedNetworkButton'
 import { FitIcon } from '@/features/FloatingToolBar/FitButton'
 import { OpenInCytoscapeIcon } from '@/features/FloatingToolBar/OpenInCytoscapeButton'
 import { ShareIcon } from '@/features/FloatingToolBar/ShareNetworkButton'
@@ -37,6 +38,7 @@ const UI_ICONS: Record<UiIconName, ReactNode> = {
   fit: <FitIcon fontSize="inherit" />,
   'open-in-cytoscape': <OpenInCytoscapeIcon fontSize="inherit" />,
   share: <ShareIcon fontSize="inherit" />,
+  embed: <EmbedIcon fontSize="inherit" />,
   'search-settings': <SearchSettingsIcon fontSize="inherit" />,
   'open-panel': <OpenPanelIcon fontSize="inherit" />,
   'insert-column': glyph(INSERT_COLUMN_GLYPH),

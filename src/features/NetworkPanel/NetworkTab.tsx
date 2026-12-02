@@ -113,7 +113,11 @@ export const NetworkTab = ({
       >
         {rendererComponent}
       </Box>
-      <FloatingToolBar rendererId={renderer.id} viewNetworkId={network.id} />
+      <FloatingToolBar
+        rendererId={renderer.id}
+        viewNetworkId={network.id}
+        showEmbed
+      />
       <FloatingLayoutToolsPanel />
     </Box>
   )

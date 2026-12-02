@@ -1,9 +1,10 @@
 import 'dexie-observable'
 
-import Dexie, { IndexableType, Table as DxTable } from 'dexie'
+import Dexie, { DexieOptions, IndexableType, Table as DxTable } from 'dexie'
 
 import { logDb, registerDebugTool } from '../../debug'
-import { currentDbScope, dbNameFor } from './dbScope'
+import { currentDbScope, dbNameFor, isInMemoryScope } from './dbScope'
+import { loadInMemoryBackend } from './inMemoryBackend'
 import { getTabId } from '@/data/tabState/tabId'
 import { APP_DATA_GLOBAL_SCOPE, AppDataRow } from '@/models/AppDataModel'
 import { CyNetwork } from '../../models/CyNetworkModel'
@@ -70,9 +71,15 @@ import {
   serializeWorkspaceFilter,
   WorkspaceFilterRow,
 } from './serialization/workspaceFilter'
-// `cyweb-db` for the editor, `cyweb-manual-db` for the in-app manual. Fixed
-// for the life of the document: see dbScope.ts.
+// `cyweb-db` for the editor, `cyweb-manual-db` for the in-app manual,
+// `cyweb-embed-db` for the embed. Fixed for the life of the document: see
+// dbScope.ts.
 export const DB_NAME: string = dbNameFor(currentDbScope())
+
+// Whether the database is held in memory (the embed scope). Its backend loads
+// asynchronously, so the instance is created in initializeDb instead of at
+// module load.
+const IN_MEMORY: boolean = isInMemoryScope(currentDbScope())
 
 // Current version of the DB (integer only).
 // If older version is found, the migration
@@ -257,8 +264,8 @@ class CyDB extends Dexie {
     AppliedWorkspaceFilter & { id: IdType }
   >
 
-  constructor(dbName: string) {
-    super(dbName)
+  constructor(dbName: string, options?: DexieOptions) {
+    super(dbName, options)
     this.version(currentVersion)
       .stores(Keys)
       // v15 (#1026): the workspace row no longer carries installed apps. They
@@ -307,16 +314,40 @@ const observeValidation = <T>(
   return value
 }
 
-// Initialize the DB
+// Memoized in-memory backend options for embed scope; empty for on-disk scopes.
+let inMemoryOptionsPromise: Promise<DexieOptions> | undefined
+
+/**
+ * Options for any Dexie instance opened on DB_NAME (see startupOpen.ts).
+ * Always awaits the in-memory backend in embed scope so no caller can open
+ * DB_NAME against the browser's real IndexedDB before initializeDb() runs.
+ */
+export const getDexieOptions = async (): Promise<DexieOptions> => {
+  if (!IN_MEMORY) {
+    return {}
+  }
+  if (inMemoryOptionsPromise === undefined) {
+    inMemoryOptionsPromise = loadInMemoryBackend()
+  }
+  return inMemoryOptionsPromise
+}
+
+// Initialize the DB. In memory, initializeDb creates it once the backend has
+// loaded; nothing reads the database before that phase.
 let db: CyDB
-try {
-  db = new CyDB(DB_NAME)
-} catch (err) {
-  logDb.error('[initializeDb] Failed to create Dixie instance', err)
-  throw err
+if (!IN_MEMORY) {
+  try {
+    db = new CyDB(DB_NAME)
+  } catch (err) {
+    logDb.error('[initializeDb] Failed to create Dixie instance', err)
+    throw err
+  }
 }
 
 export const initializeDb = async (): Promise<void> => {
+  if (db === undefined) {
+    db = new CyDB(DB_NAME, await getDexieOptions())
+  }
   await db.open()
   logDb.info('[initializeDb] IndexedDB is opened')
 
@@ -443,7 +474,10 @@ const deleteDatabaseBounded = async (
 ): Promise<'deleted' | 'blocked'> => {
   // `addons: []` keeps dexie-observable off the throwaway deleter instance;
   // this is what Dexie's own static `delete()` does.
-  const deleter = new Dexie(DB_NAME, { addons: [] })
+  const deleter = new Dexie(DB_NAME, {
+    ...(await getDexieOptions()),
+    addons: [],
+  })
   const onBlocked = (): void => {
     logDb.warn(
       `[DeleteDB] ${DB_NAME} delete is blocked: another connection still has ` +
@@ -484,7 +518,7 @@ const deleteDatabaseBounded = async (
 /** Point the module-level `db` at a fresh, open instance. */
 const reopenDb = async (): Promise<boolean> => {
   try {
-    db = new CyDB(DB_NAME)
+    db = new CyDB(DB_NAME, await getDexieOptions())
     await db.open()
     logDb.info(`[DeleteDB] ${DB_NAME} is opened and ready to use`)
     return true

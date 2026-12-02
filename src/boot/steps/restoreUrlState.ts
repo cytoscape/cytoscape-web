@@ -3,6 +3,7 @@ import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { SelectionStates } from '@/features/FloatingToolBar/ShareNetworkButton'
+import { useSubNetworkStore } from '@/features/HierarchyViewer/store/SubNetworkStore'
 import { shownSubsystemId } from '@/features/HierarchyViewer/utils/shownSubsystemId'
 import {
   DisplayMode,
@@ -184,6 +185,18 @@ export const restoreUrlState = (
   // returns, because `search` is a mount-time snapshot rather than a live read.
   const activeNetworkViewId = search.get('activeNetworkView')
   if (activeNetworkViewId == null) return
+
+  // A subnetwork view is selected through its subsystem in the hierarchy:
+  // the Cell View zooms to it once shown (#871).
+  const subsystemId = splitIds(
+    search.get(SelectionStates.SelectedNodes) ?? '',
+  )[0]
+  if (subsystemId !== undefined) {
+    useSubNetworkStore.getState().requestCellViewFocus({
+      networkId: currentNetworkId,
+      subsystemId,
+    })
+  }
 
   whenViewModelReady(
     activeNetworkViewId,
