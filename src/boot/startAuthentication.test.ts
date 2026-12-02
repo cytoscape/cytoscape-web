@@ -185,3 +185,80 @@ describe('startAuthentication', () => {
     expect(source.get()).toBeNull()
   })
 })
+
+describe('startAuthentication SSO check per host', () => {
+  const onHost = (origin: string): void => {
+    const { hostname } = new URL(origin)
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      ...window.location,
+      hostname,
+      origin,
+      search: '',
+    } as any)
+  }
+
+  const initOptionsFor = (urlBaseName = '/'): Record<string, unknown> => {
+    const keycloak = makeKeycloak(new Promise(() => {}))
+    startAuthentication({
+      keycloak,
+      checkUserVerification: vi.fn(),
+      urlBaseName,
+    })
+    return keycloak.init.mock.calls[0][0]
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('runs the silent SSO check on a deployed host', () => {
+    onHost('https://app.example.com')
+
+    expect(initOptionsFor('/cyweb')).toEqual({
+      onLoad: 'check-sso',
+      checkLoginIframe: false,
+      silentCheckSsoRedirectUri:
+        'https://app.example.com/cyweb/silent-check-sso.html',
+    })
+  })
+
+  it('runs the silent SSO check on the localhost dev server', () => {
+    // The regression this guards: the dev server skipped the check, so a
+    // login lasted only until the next reload — including the reload that
+    // opening a workspace from NDEx triggers.
+    vi.stubEnv('DEV', true)
+    onHost('http://localhost:5500')
+
+    expect(initOptionsFor()).toEqual({
+      onLoad: 'check-sso',
+      checkLoginIframe: false,
+      silentCheckSsoRedirectUri: 'http://localhost:5500/silent-check-sso.html',
+    })
+  })
+
+  it('skips the check on 127.0.0.1, which Keycloak rejects as a redirect', () => {
+    // keycloak-js puts no timeout on the silent-check iframe and there is no
+    // watchdog locally, so a rejected redirect would hang the token gate.
+    vi.stubEnv('DEV', true)
+    onHost('http://127.0.0.1:5500')
+
+    expect(initOptionsFor()).toEqual({ checkLoginIframe: false })
+  })
+
+  it('skips the check on a dev server started on another port', () => {
+    // `strictPort` only stops Vite falling back to another port; an explicit
+    // `--port 5501` still starts there, and Keycloak rejects that origin.
+    vi.stubEnv('DEV', true)
+    onHost('http://localhost:5501')
+
+    expect(initOptionsFor()).toEqual({ checkLoginIframe: false })
+  })
+
+  it('skips the check on a production build served from localhost', () => {
+    // `vite preview` for e2e and local measurements: unchanged behaviour.
+    vi.stubEnv('DEV', false)
+    onHost('http://localhost:5500')
+
+    expect(initOptionsFor()).toEqual({ checkLoginIframe: false })
+  })
+})
