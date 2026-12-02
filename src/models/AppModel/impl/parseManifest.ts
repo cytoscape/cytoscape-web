@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
 import { logApp } from '../../../debug'
-import { AppCatalogEntry } from '../../../models/AppModel/AppCatalogEntry'
-import { AppType } from '../../../models/AppModel/AppType'
+import { AppCatalogEntry } from '../AppCatalogEntry'
+import { AppType } from '../AppType'
 
 const JS_IDENTIFIER_PATTERN = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/
 

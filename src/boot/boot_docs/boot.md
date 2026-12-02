@@ -39,6 +39,7 @@ index.html
                  ├─ startAuthentication()  ← not awaited; overlaps the DB open
                  │    └─ releaseTokenGate()  ← on SSO settle, any time later  [auth-settled]
                  ├─ phase DATABASE   openDatabaseForStartup()   ← the gate; fatal
+                 │    └─ moveAppsBeforeUpgrade()  ← apps of a pre-v15 cyweb-db → profile DB (#1026)
                  ├─ root.render(<AppBootstrap/>)                [react-render]
                  └─ runOnIdle(analytics)  ← gtag deferred off the boot path
                       └─ <App/>  (prefetched chunk)

@@ -117,7 +117,7 @@ network has loaded once, it opens without the key.
 
 `installApp` points at an app's manifest or a service app's address. Cytoscape
 Web fetches each URL and then asks before installing anything: a dialog titled
-**Install into this workspace?** lists the apps. Click **Install** to add them
+**Install in this browser?** lists the apps. Click **Install** to add them
 or **Cancel** to skip.
 
 - An app that loads code into Cytoscape Web is installed only from an
@@ -183,9 +183,14 @@ The **Help → Developer** menu can save and restore everything Cytoscape Web
 keeps in your browser:
 
 - **Export Database Snapshot** downloads it as a JSON file named
-  `cyweb-db-snapshot-<version>-<date>.json`.
-- **Import Database Snapshot...** asks for a snapshot file and replaces all of
-  your local data with its contents. This cannot be undone.
+  `cyweb-db-snapshot-<version>-<date>.json`. Besides your workspace, it
+  includes your installed apps and Service Apps, the LLM Query provider,
+  endpoint and model, and the app catalog you set in **Manage Apps**. It
+  never includes an API key.
+- **Import Database Snapshot...** asks for a snapshot file and replaces your
+  workspace with its contents. This cannot be undone. The apps in the file
+  are added to the ones you have, and its LLM Query and app catalog settings
+  replace yours.
 
 A snapshot is also useful when you report a bug: it lets the developers see
 the workspace that caused the problem.

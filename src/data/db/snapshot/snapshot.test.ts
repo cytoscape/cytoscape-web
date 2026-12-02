@@ -24,9 +24,22 @@ import {
  * Tests for database snapshot import/export functionality
  */
 import {
+  deleteProfileDb,
+  getProfileSetting,
+  putInstalledApps,
+  putProfileSetting,
+  readInstalledApps,
+} from '../profileDb'
+import { parseManifestSource } from '../../../models/AppModel/impl/installedAppRecord'
+import {
+  InstalledClientApp,
+  InstalledServiceApp,
+} from '../../../models/AppModel/InstalledApp'
+import {
   exportDatabaseSnapshot,
   importDatabaseSnapshot,
   importDatabaseSnapshotFromFile,
+  SnapshotProfileSetting,
 } from './index'
 import {
   MAX_SNAPSHOT_SIZE_BYTES,
@@ -472,6 +485,445 @@ describe('Database Snapshot Import/Export', () => {
   // JSON.stringify (Maps → {}, Dates → strings), exported and re-imported
   // dexie-observable's internal tables, only "replaced" the workspace
   // store, and stamped no usable format version.
+  // #1026: installed apps moved out of cyweb-db into the profile database.
+  // Snapshots keep them, as the one exception to "profile data is not in
+  // snapshots", and import merges them.
+  describe('installed apps', () => {
+    const client = (
+      id: string,
+      status: InstalledClientApp['status'] = 'active',
+    ): InstalledClientApp => ({
+      type: 'client',
+      id,
+      entry: {
+        id,
+        url: `https://apps.cytoscape.org/web/${id}/1.0.0/remoteEntry.js`,
+        author: 'Test',
+      },
+      status,
+      source: 'appstore',
+      installedAt: '2026-12-01T00:00:00.000Z',
+    })
+    const service = (url: string): InstalledServiceApp => ({
+      type: 'service',
+      id: url,
+      metadata: {
+        name: 'Service',
+        version: '1.0.0',
+        cyWebActions: [],
+        cyWebMenuItem: { root: 'Apps', path: [] },
+        author: null,
+        citation: null,
+        parameters: [],
+      },
+      source: 'appstore',
+      installedAt: '2026-12-01T00:00:00.000Z',
+    })
+    const sorted = async () =>
+      (await readInstalledApps()).sort((a, b) =>
+        `${a.type}${a.id}`.localeCompare(`${b.type}${b.id}`),
+      )
+    const metadata = {
+      version: 14,
+      exportDate: new Date().toISOString(),
+      exportVersion: 'test',
+    }
+
+    beforeEach(async () => {
+      await deleteProfileDb()
+    })
+
+    afterEach(async () => {
+      await deleteProfileDb()
+    })
+
+    it('round-trips installed apps through export → import', async () => {
+      const apps = [client('hello'), service('https://service.example.org/v1')]
+      await putInstalledApps(apps)
+
+      const snapshotJson = await exportDatabaseSnapshot()
+      expect(JSON.parse(snapshotJson).profile.installedApps).toHaveLength(2)
+      await deleteProfileDb()
+
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+      })
+
+      expect(result.success).toBe(true)
+      expect(result.importedInstalledApps).toBe(2)
+      expect(await sorted()).toEqual(apps)
+    })
+
+    // Review on #1029: a record wraps service metadata in `metadata`, one
+    // level deeper than the flat serviceApps row it replaced, so metadata
+    // at the depth limit must still round-trip.
+    it('round-trips a service app whose metadata is at the depth limit', async () => {
+      let extension: unknown = true
+      for (let i = 0; i < 9; i++) extension = { next: extension }
+      const deep = {
+        ...service('https://service.example.org/deep'),
+        metadata: {
+          ...service('https://service.example.org/deep').metadata,
+          extension,
+        },
+      }
+      await putInstalledApps([deep])
+
+      const snapshotJson = await exportDatabaseSnapshot()
+      await deleteProfileDb()
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+      })
+
+      expect(result.success).toBe(true)
+      expect(await readInstalledApps()).toEqual([deep])
+    })
+
+    it('merges on import: adds and updates, never removes', async () => {
+      await putInstalledApps([client('kept'), client('hello', 'active')])
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          installedApps: [client('hello', 'inactive'), client('new')],
+        },
+      })
+
+      await importDatabaseSnapshot(snapshotJson, { clearExisting: true })
+
+      expect(await sorted()).toEqual([
+        client('hello', 'inactive'),
+        client('kept'),
+        client('new'),
+      ])
+    })
+
+    it('skips invalid installed apps in a snapshot', async () => {
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          installedApps: [
+            { ...client('bad'), entry: { id: 'bad' } },
+            client('good'),
+            'not a record',
+          ],
+        },
+      })
+
+      const result = await importDatabaseSnapshot(snapshotJson)
+
+      expect(result.importedInstalledApps).toBe(1)
+      expect(await readInstalledApps()).toEqual([client('good')])
+    })
+
+    it('converts the app data of a snapshot made before #1026', async () => {
+      const { type: _type, id: _id, ...legacyClient } = client('hello')
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {
+          [ObjectStoreNames.Workspace]: [
+            {
+              ...createWorkspace(),
+              id: 'ws-old',
+              installedApps: [legacyClient],
+            },
+          ],
+          serviceApps: [
+            {
+              url: 'https://service.example.org/v1',
+              ...service('https://service.example.org/v1').metadata,
+            },
+          ],
+          appSettings: [
+            { key: 'manifestSource', value: { type: 'inline', content: '[]' } },
+          ],
+        },
+      })
+
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+      })
+
+      expect(result.success).toBe(true)
+      expect(await sorted()).toEqual([
+        client('hello'),
+        {
+          ...service('https://service.example.org/v1'),
+          installedAt: expect.any(String),
+        },
+      ])
+      // The dropped stores are skipped (cyweb-db v15 has none), and the
+      // workspace field is not written back into the row.
+      const db = await getDb()
+      expect(db.tables.map((table) => table.name)).not.toContain('serviceApps')
+      expect(result.importedCounts).not.toHaveProperty('serviceApps')
+      expect(result.importedCounts).not.toHaveProperty('appSettings')
+      const row = await db.table(ObjectStoreNames.Workspace).get('ws-old')
+      expect(row).toBeDefined()
+      expect('installedApps' in row).toBe(false)
+    })
+
+    it('ignores the workspace field of a snapshot that has a profile section', async () => {
+      const { type: _type, id: _id, ...stale } = client('stale')
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {
+          [ObjectStoreNames.Workspace]: [
+            { ...createWorkspace(), id: 'ws-1', installedApps: [stale] },
+          ],
+        },
+        profile: { installedApps: [client('current')] },
+      })
+
+      await importDatabaseSnapshot(snapshotJson)
+
+      expect(await readInstalledApps()).toEqual([client('current')])
+    })
+  })
+
+  // Review on #1029: profile data, and the legacy stores import converts,
+  // must be depth-checked before a replace-import clears anything.
+  describe('nesting limits outside the cyweb-db stores', () => {
+    const metadata = {
+      version: 15,
+      exportDate: new Date().toISOString(),
+      exportVersion: 'test',
+    }
+    /** An object nested `depth` levels deep. */
+    const nested = (depth: number): Record<string, unknown> => {
+      let value: Record<string, unknown> = { leaf: true }
+      for (let i = 0; i < depth; i++) value = { next: value }
+      return value
+    }
+
+    beforeEach(async () => {
+      await deleteProfileDb()
+      await putWorkspaceToDb({ ...createWorkspace(), id: 'kept-ws' })
+    })
+
+    afterEach(async () => {
+      await deleteProfileDb()
+    })
+
+    it.each([
+      [
+        'an installed app',
+        { profile: { installedApps: [{ type: 'client', deep: nested(50) }] } },
+      ],
+      ['a setting', { profile: { settings: { manifestSource: nested(50) } } }],
+      [
+        'a service app of an older snapshot',
+        { serviceApps: [{ url: 'https://s.example.org', deep: nested(50) }] },
+      ],
+      [
+        'an app setting of an older snapshot',
+        { appSettings: [{ key: 'manifestSource', value: nested(50) }] },
+      ],
+    ])(
+      'rejects %s nested too deep, and clears nothing',
+      async (_what, extra) => {
+        const { profile, ...legacyStores } = extra as {
+          profile?: unknown
+        } & Record<string, unknown>
+        const snapshotJson = JSON.stringify({
+          metadata,
+          data: { ...legacyStores },
+          ...(profile !== undefined && { profile }),
+        })
+
+        await expect(
+          importDatabaseSnapshot(snapshotJson, {
+            clearExisting: true,
+            profileSettings: [
+              { key: 'manifestSource', parse: parseManifestSource },
+            ],
+          }),
+        ).rejects.toThrow(/depth/)
+
+        expect((await getWorkspaceFromDb('kept-ws')).id).toBe('kept-ws')
+      },
+    )
+
+    it('rejects service metadata one level past the depth limit', async () => {
+      let extension: unknown = true
+      for (let i = 0; i < 10; i++) extension = { next: extension }
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          installedApps: [
+            {
+              type: 'service',
+              id: 'https://service.example.org/deep',
+              metadata: { name: 'Service', parameters: [], extension },
+              source: 'appstore',
+              installedAt: '2026-12-01T00:00:00.000Z',
+            },
+          ],
+        },
+      })
+
+      await expect(
+        importDatabaseSnapshot(snapshotJson, { clearExisting: true }),
+      ).rejects.toThrow(/depth/)
+    })
+
+    it('rejects a profile section that is not an object', async () => {
+      const snapshotJson = JSON.stringify({ metadata, data: {}, profile: [] })
+
+      await expect(importDatabaseSnapshot(snapshotJson)).rejects.toThrow(
+        /[Pp]rofile/,
+      )
+    })
+  })
+
+  // Browser-level settings travel only in snapshots whose caller lists them
+  // (the user's Export Database Snapshot), each checked by its owner's parse.
+  describe('profile settings', () => {
+    const SOURCE = { type: 'url', url: 'https://apps.example.org/apps.json' }
+    // A stand-in for a feature's setting: keeps `name`, drops anything else.
+    const parseColor = (value: unknown): unknown =>
+      typeof value === 'object' &&
+      value !== null &&
+      typeof (value as { name?: unknown }).name === 'string'
+        ? { name: (value as { name: string }).name }
+        : undefined
+    const LISTED: SnapshotProfileSetting[] = [
+      { key: 'manifestSource', parse: parseManifestSource },
+      { key: 'color', parse: parseColor },
+    ]
+    const metadata = {
+      version: 15,
+      exportDate: new Date().toISOString(),
+      exportVersion: 'test',
+    }
+
+    beforeEach(async () => {
+      await deleteProfileDb()
+    })
+
+    afterEach(async () => {
+      await deleteProfileDb()
+    })
+
+    it('leaves settings out of a snapshot whose caller lists none, as crash reports do', async () => {
+      await putProfileSetting('manifestSource', SOURCE)
+
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+
+      expect(snapshot.profile.settings).toBeUndefined()
+      expect(JSON.stringify(snapshot)).not.toContain('apps.example.org')
+    })
+
+    it('exports the listed settings as their parse returns them', async () => {
+      await putProfileSetting('manifestSource', SOURCE)
+      await putProfileSetting('color', { name: 'blue', secret: 'x' })
+      await putProfileSetting('unlisted', 'not exported')
+
+      const snapshot = JSON.parse(
+        await exportDatabaseSnapshot({ profileSettings: LISTED }),
+      )
+
+      expect(snapshot.profile.settings).toEqual({
+        manifestSource: SOURCE,
+        color: { name: 'blue' },
+      })
+    })
+
+    it('leaves out a stored setting its parse rejects', async () => {
+      await putProfileSetting('manifestSource', { type: 'ftp' })
+
+      const snapshot = JSON.parse(
+        await exportDatabaseSnapshot({ profileSettings: LISTED }),
+      )
+
+      expect(snapshot.profile.settings).toEqual({})
+    })
+
+    it('round-trips the listed settings, replacing current values', async () => {
+      await putProfileSetting('manifestSource', SOURCE)
+      await putProfileSetting('color', { name: 'blue' })
+      const snapshotJson = await exportDatabaseSnapshot({
+        profileSettings: LISTED,
+      })
+      await putProfileSetting('color', { name: 'red' })
+      await deleteProfileDb()
+      await putProfileSetting('color', { name: 'red' })
+
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+        profileSettings: LISTED,
+      })
+
+      expect(result.success).toBe(true)
+      expect(result.importedSettings?.sort()).toEqual([
+        'color',
+        'manifestSource',
+      ])
+      expect(await getProfileSetting('manifestSource')).toEqual(SOURCE)
+      expect(await getProfileSetting('color')).toEqual({ name: 'blue' })
+    })
+
+    it('keeps a current setting the snapshot lacks or carries invalid', async () => {
+      await putProfileSetting('manifestSource', SOURCE)
+      await putProfileSetting('color', { name: 'red' })
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: { settings: { manifestSource: { type: 'ftp' } } },
+      })
+
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        profileSettings: LISTED,
+      })
+
+      expect(result.importedSettings).toBeUndefined()
+      expect(await getProfileSetting('manifestSource')).toEqual(SOURCE)
+      expect(await getProfileSetting('color')).toEqual({ name: 'red' })
+    })
+
+    it('imports no settings when the caller lists none', async () => {
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: { settings: { manifestSource: SOURCE } },
+      })
+
+      await importDatabaseSnapshot(snapshotJson)
+
+      expect(await getProfileSetting('manifestSource')).toBeUndefined()
+    })
+
+    it('reads only listed keys, so the file cannot reach other settings or Object.prototype', async () => {
+      const snapshotJson = `{"metadata":${JSON.stringify(metadata)},"data":{},"profile":{"settings":{"__proto__":{"polluted":true},"unlisted":"x","color":{"name":"blue"}}}}`
+
+      await importDatabaseSnapshot(snapshotJson, { profileSettings: LISTED })
+
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+      expect(await getProfileSetting('unlisted')).toBeUndefined()
+      expect(await getProfileSetting('__proto__')).toBeUndefined()
+      expect(await getProfileSetting('color')).toEqual({ name: 'blue' })
+    })
+
+    it('restores the catalog source of a snapshot made before #1026', async () => {
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {
+          appSettings: [
+            { key: 'manifestSource', value: SOURCE },
+            { key: 'color', value: { name: 'green' } },
+          ],
+        },
+      })
+
+      await importDatabaseSnapshot(snapshotJson, { profileSettings: LISTED })
+
+      expect(await getProfileSetting('manifestSource')).toEqual(SOURCE)
+      expect(await getProfileSetting('color')).toEqual({ name: 'green' })
+    })
+  })
+
   describe('snapshot fidelity (regression: R2-6/7/8/14)', () => {
     it('round-trips Maps and Dates through export → import (R2-6)', async () => {
       await putUndoRedoStackToDb('fidelity-net', {

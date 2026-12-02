@@ -5,10 +5,6 @@ import { getTabId } from '@/data/tabState/tabId'
 
 import { logDb } from '../../debug'
 
-import { AppStatus } from '../../models/AppModel/AppStatus'
-import type { CyApp } from '../../models/AppModel/CyApp'
-import { RootMenu } from '../../models/AppModel/RootMenu'
-import type { ServiceApp } from '../../models/AppModel/ServiceApp'
 import { DisplayMode } from '../../models/FilterModel/DisplayMode'
 import type { FilterConfig } from '../../models/FilterModel/FilterConfig'
 import { FilterWidgetType } from '../../models/FilterModel/FilterWidgetType'
@@ -63,8 +59,6 @@ import {
   CyNetworkCacheMissError,
   DB_NAME,
   deleteAppDataFromDb,
-  deleteAppFromDb,
-  deleteAppSettingFromDb,
   deleteDb,
   clearFiltersFromDb,
   deleteFilterFromDb,
@@ -75,7 +69,6 @@ import {
   deleteNetworkSummaryFromDb,
   deleteNetworkViewsFromDb,
   deleteOpaqueAspectsFromDb,
-  deleteServiceAppFromDb,
   deleteStyleTemplateFromDb,
   deleteTablesFromDb,
   deleteUiStateFromDb,
@@ -86,10 +79,7 @@ import {
   getAllAppDataFromDb,
   getAllWorkspaceFiltersFromDb,
   getAllNetworkKeys,
-  getAllServiceAppsFromDb,
   getAllStyleTemplatesFromDb,
-  getAppFromDb,
-  getAppSettingFromDb,
   getCyNetworkFromDb,
   getDatabaseVersion,
   getDb,
@@ -112,15 +102,12 @@ import {
   getWorkspaceFromDb,
   initializeDb,
   putAppDataToDb,
-  putAppSettingToDb,
-  putAppToDb,
   putFilterToDb,
   putNetworkSummaryToDb,
   putNetworkToDb,
   putNetworkViewsToDb,
   putNetworkViewToDb,
   putOpaqueAspectsToDb,
-  putServiceAppToDb,
   putStyleTemplateToDb,
   putTablesToDb,
   putUiStateToDb,
@@ -348,31 +335,6 @@ const createFilterConfigModel = (name: string): FilterConfig => {
     },
     visualMapping: discreteMapping,
   }
-}
-
-const createCyAppModel = (id: string): CyApp => {
-  return {
-    id,
-    name: `App ${id}`,
-    description: 'Test application',
-    status: AppStatus.Active,
-  }
-}
-
-const createServiceAppModel = (url: string): ServiceApp => {
-  return {
-    url,
-    name: 'Test Service',
-    version: '1.0.0',
-    cyWebActions: [],
-    cyWebMenuItem: {
-      root: RootMenu.Apps,
-      path: [{ name: 'Tools', gravity: 1 }],
-    },
-    author: 'Test Author',
-    citation: 'Test Citation',
-    parameters: [],
-  } as ServiceApp
 }
 
 afterEach(async () => {
@@ -783,23 +745,6 @@ describe('CyDB helper coverage', () => {
     expect(selected.id).toBe('ws-a')
   })
 
-  it('supports app setting CRUD and returns undefined for missing keys', async () => {
-    await setupFreshDb()
-
-    await putAppSettingToDb('theme', { mode: 'dark' })
-    expect(await getAppSettingFromDb('theme')).toEqual({ mode: 'dark' })
-
-    // put on an existing key overwrites the stored value
-    await putAppSettingToDb('theme', { mode: 'light' })
-    expect(await getAppSettingFromDb('theme')).toEqual({ mode: 'light' })
-
-    // reading a key that was never written resolves to undefined
-    expect(await getAppSettingFromDb('missing-key')).toBeUndefined()
-
-    await deleteAppSettingFromDb('theme')
-    expect(await getAppSettingFromDb('theme')).toBeUndefined()
-  })
-
   it('handles network summary storage and cleanup', async () => {
     await setupFreshDb()
 
@@ -947,35 +892,6 @@ describe('CyDB helper coverage', () => {
     await clearFiltersFromDb()
 
     expect(await getAllFilterConfigsFromDb()).toEqual([])
-  })
-
-  it('persists custom app metadata', async () => {
-    await setupFreshDb()
-
-    const app = createCyAppModel('app-1')
-    await putAppToDb(app)
-
-    const stored = await getAppFromDb('app-1')
-    expect(stored?.name).toBe(app.name)
-
-    await deleteAppFromDb('app-1')
-    expect(await getAppFromDb('app-1')).toBeUndefined()
-  })
-
-  it('manages service app records', async () => {
-    await setupFreshDb()
-
-    expect(await getAllServiceAppsFromDb()).toEqual([])
-
-    const serviceApp = createServiceAppModel('https://service.local')
-    await putServiceAppToDb(serviceApp)
-
-    const storedApps = await getAllServiceAppsFromDb()
-    expect(storedApps).toHaveLength(1)
-    expect(storedApps[0].url).toBe('https://service.local')
-
-    await deleteServiceAppFromDb('https://service.local')
-    expect(await getAllServiceAppsFromDb()).toEqual([])
   })
 
   it('handles opaque aspects persistence helpers', async () => {
@@ -1843,5 +1759,59 @@ describe('schema upgrade from v13', () => {
       filterId: 'f1',
       displayMode: DisplayMode.SHOW_HIDE,
     })
+  })
+
+  // #1026: installed apps moved to the profile database, so v15 drops the
+  // three app tables and the workspace rows' installedApps field. Boot copies
+  // them first (moveAppsToProfileDb.test.ts); this is the upgrade alone.
+  it('drops the app tables and the workspace field when upgrading v14 to v15', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const v14 = new Dexie(DB_NAME, { addons: [] })
+    v14.version(14).stores({
+      workspace: 'id',
+      cyNetworks: 'id',
+      apps: 'id',
+      serviceApps: 'url',
+      appSettings: 'key',
+    })
+    await v14.open()
+    await v14.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      installedApps: [{ entry: { id: 'a' } }],
+    })
+    await v14.table('cyNetworks').put({ id: 'net-1', kept: true })
+    await v14.table('apps').put({ id: 'legacy' })
+    await v14.table('serviceApps').put({ url: 'https://service.local' })
+    await v14.table('appSettings').put({ key: 'manifestSource', value: {} })
+    v14.close()
+
+    await initializeDb()
+
+    const stores = await storeNamesOnDisk()
+    expect(stores).not.toContain('apps')
+    expect(stores).not.toContain('serviceApps')
+    expect(stores).not.toContain('appSettings')
+    const db = await getDb()
+    const row = await db.workspace.get('ws-1')
+    expect('installedApps' in row).toBe(false)
+    expect(row.name).toBe(createWorkspaceModel('ws-1').name)
+    expect(await db.table('cyNetworks').get('net-1')).toEqual({
+      id: 'net-1',
+      kept: true,
+    })
+  })
+
+  it('creates no app tables in a new database', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+
+    const stores = await storeNamesOnDisk()
+    expect(stores).not.toContain('apps')
+    expect(stores).not.toContain('serviceApps')
+    expect(stores).not.toContain('appSettings')
+    expect(stores).toContain('workspace')
   })
 })
