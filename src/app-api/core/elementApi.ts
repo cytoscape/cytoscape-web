@@ -18,7 +18,7 @@ import {
   type NodeOperationStoreActions,
 } from '../../models/CyNetworkModel'
 import { IdType } from '../../models/IdType'
-import { getInternalNetworkDataStore } from '../../models/NetworkModel/impl/networkImpl'
+import NetworkFn from '../../models/NetworkModel'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { ValueType } from '../../models/TableModel'
 import { AttributeName } from '../../models/TableModel/AttributeName'
@@ -1293,21 +1293,17 @@ export const elementApi: ElementApi = {
       if (network === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      const cy = getInternalNetworkDataStore(network)
-      const cyNode = cy.$id(nodeId)
-      if (cyNode.empty()) {
+      if (!NetworkFn.hasNode(network, nodeId)) {
         return fail(ElementCodes.NODE_NOT_FOUND, nodeId)
       }
       const tableRecord = useTableStore.getState().tables[networkId]
-      const edges: Array<{ id: IdType } & EdgeData> = cyNode
-        .connectedEdges()
-        .map((cyEdge: any) => {
-          const edgeId = cyEdge.id() as IdType
-          const row = tableRecord?.edgeTable?.rows?.get(edgeId) ?? {}
+      const edges: Array<{ id: IdType } & EdgeData> =
+        NetworkFn.getConnectedEdges(network, nodeId).map((edge) => {
+          const row = tableRecord?.edgeTable?.rows?.get(edge.id) ?? {}
           return {
-            id: edgeId,
-            sourceId: cyEdge.source().id() as IdType,
-            targetId: cyEdge.target().id() as IdType,
+            id: edge.id,
+            sourceId: edge.s,
+            targetId: edge.t,
             attributes: row as Record<AttributeName, ValueType>,
           }
         })
@@ -1323,16 +1319,10 @@ export const elementApi: ElementApi = {
       if (network === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      const cy = getInternalNetworkDataStore(network)
-      const cyNode = cy.$id(nodeId)
-      if (cyNode.empty()) {
+      if (!NetworkFn.hasNode(network, nodeId)) {
         return fail(ElementCodes.NODE_NOT_FOUND, nodeId)
       }
-      const nodeIds: IdType[] = cyNode
-        .neighborhood()
-        .nodes()
-        .map((n: any) => n.id() as IdType)
-      return ok({ nodeIds })
+      return ok({ nodeIds: NetworkFn.getConnectedNodes(network, nodeId) })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -1347,16 +1337,10 @@ export const elementApi: ElementApi = {
       if (network === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      const cy = getInternalNetworkDataStore(network)
-      const cyNode = cy.$id(nodeId)
-      if (cyNode.empty()) {
+      if (!NetworkFn.hasNode(network, nodeId)) {
         return fail(ElementCodes.NODE_NOT_FOUND, nodeId)
       }
-      const outgoers = cyNode.outgoers()
-      return ok({
-        nodeIds: outgoers.nodes().map((n: any) => n.id() as IdType),
-        edgeIds: outgoers.edges().map((e: any) => e.id() as IdType),
-      })
+      return ok(NetworkFn.getOutgoers(network, nodeId))
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -1371,16 +1355,10 @@ export const elementApi: ElementApi = {
       if (network === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      const cy = getInternalNetworkDataStore(network)
-      const cyNode = cy.$id(nodeId)
-      if (cyNode.empty()) {
+      if (!NetworkFn.hasNode(network, nodeId)) {
         return fail(ElementCodes.NODE_NOT_FOUND, nodeId)
       }
-      const incomers = cyNode.incomers()
-      return ok({
-        nodeIds: incomers.nodes().map((n: any) => n.id() as IdType),
-        edgeIds: incomers.edges().map((e: any) => e.id() as IdType),
-      })
+      return ok(NetworkFn.getIncomers(network, nodeId))
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -1392,16 +1370,10 @@ export const elementApi: ElementApi = {
       if (network === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      const cy = getInternalNetworkDataStore(network)
-      const cyNode = cy.$id(nodeId)
-      if (cyNode.empty()) {
+      if (!NetworkFn.hasNode(network, nodeId)) {
         return fail(ElementCodes.NODE_NOT_FOUND, nodeId)
       }
-      const nodeIds: IdType[] = cyNode
-        .successors()
-        .nodes()
-        .map((n: any) => n.id() as IdType)
-      return ok({ nodeIds })
+      return ok({ nodeIds: NetworkFn.getSuccessors(network, nodeId) })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -1413,16 +1385,10 @@ export const elementApi: ElementApi = {
       if (network === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      const cy = getInternalNetworkDataStore(network)
-      const cyNode = cy.$id(nodeId)
-      if (cyNode.empty()) {
+      if (!NetworkFn.hasNode(network, nodeId)) {
         return fail(ElementCodes.NODE_NOT_FOUND, nodeId)
       }
-      const nodeIds: IdType[] = cyNode
-        .predecessors()
-        .nodes()
-        .map((n: any) => n.id() as IdType)
-      return ok({ nodeIds })
+      return ok({ nodeIds: NetworkFn.getPredecessors(network, nodeId) })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -1434,12 +1400,7 @@ export const elementApi: ElementApi = {
       if (network === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      const cy = getInternalNetworkDataStore(network)
-      const nodeIds: IdType[] = cy
-        .nodes()
-        .roots()
-        .map((n: any) => n.id() as IdType)
-      return ok({ nodeIds })
+      return ok({ nodeIds: NetworkFn.getRoots(network) })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -1451,12 +1412,7 @@ export const elementApi: ElementApi = {
       if (network === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      const cy = getInternalNetworkDataStore(network)
-      const nodeIds: IdType[] = cy
-        .nodes()
-        .leaves()
-        .map((n: any) => n.id() as IdType)
-      return ok({ nodeIds })
+      return ok({ nodeIds: NetworkFn.getLeaves(network) })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }

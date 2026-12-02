@@ -943,8 +943,10 @@ Focus: make it easy for third-party developers to build and publish Cytoscape We
 
 ### Pre-Beta: Graph Traversal API (Step 3.6)
 
-Add read-only graph query methods to `ElementApi`, wrapping cytoscape.js core
-methods via `getInternalNetworkDataStore()`. All methods follow the existing
+Add read-only graph query methods to `ElementApi`, wrapping the `NetworkFn`
+graph queries (`getConnectedEdges`, `getOutgoers`, `getRoots`, …) in
+`src/models/NetworkModel/impl/networkImpl.ts`. They originally wrapped a
+headless Cytoscape.js core, removed in #997. All methods follow the existing
 2-layer pattern (core function + React hook) and return `ApiResult<T>`.
 
 **New `ElementApi` methods (Group A — thin wrappers):**

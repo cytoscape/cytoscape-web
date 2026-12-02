@@ -327,7 +327,7 @@ const useElementApi: () => ElementApi // React hook — returns elementApi from 
 - **`getNode` / `getEdge`**: Read attributes and topology/view data from the relevant stores. Missing elements return `GL1` or `GL2`; a missing network returns `APP1`.
 - **`createNode` / `createEdge`**: Coordinate `NetworkStore`, `TableStore`, `ViewModelStore`, `VisualStyleStore`, `NetworkSummaryStore`, and `UndoStore`. They reject an `id` key in the attribute payload (`N3`/`E6`) and return the complete created element data with its ID.
 - **`deleteNodes` / `deleteEdges`**: Return complete deleted element snapshots as well as counts, allowing callers to retain removed data without pre-reading it.
-- **Graph reads**: `getEdges` provides all edge endpoints in one call; the traversal methods wrap the headless Cytoscape.js core and return JSON-serializable arrays.
+- **Graph reads**: `getEdges` provides all edge endpoints in one call; the traversal methods wrap the `NetworkFn` graph queries (`networkImpl.ts`) and return JSON-serializable arrays.
 - **`moveEdge`**: Atomically updates an edge's endpoints while preserving its ID and associated data. Invalid edge/node IDs return `GL2`/`GL1`. See [§ 3.1.1](#311-moveedge--detailed-implementation-design).
 
 #### 1.5.2 Network API
@@ -1410,7 +1410,9 @@ The bypass loss is structurally unrecoverable: the current app API has no `getBy
 
 ##### Internal Mechanism: Cytoscape.js `edge.move()`
 
-The internal graph storage is a headless Cytoscape.js `Core` instance inside `NetworkImpl` (`src/models/NetworkModel/impl/networkImpl.ts`). Cytoscape.js natively supports `edge.move({ source?, target? })`, which atomically changes an edge's endpoints while preserving its identity (ID, data, classes). This is the correct primitive to use.
+> Since #997 `NetworkImpl` (`src/models/NetworkModel/impl/networkImpl.ts`) stores topology in plain Maps with per-node incoming and outgoing edge-id sets, not in Cytoscape.js. `NetworkFn.moveEdge` replaces the edge's endpoints in place, keeps its ID and its position in `network.edges`, and throws on a missing edge, source or target. The design below records the original Cytoscape.js implementation.
+
+The internal graph storage was a headless Cytoscape.js `Core` instance inside `NetworkImpl` (`src/models/NetworkModel/impl/networkImpl.ts`). Cytoscape.js natively supports `edge.move({ source?, target? })`, which atomically changes an edge's endpoints while preserving its identity (ID, data, classes). This is the correct primitive to use.
 
 **The `Edge` interface is `readonly`:**
 
