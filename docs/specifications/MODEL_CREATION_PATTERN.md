@@ -108,6 +108,10 @@ export const removeItem = (
 - Pure functions only — no side effects, no mutations
 - Accept data as parameters, return new data
 - Use spread operator or `Object.create` for immutable transformations
+- Exception: a keyed write to a large Map a store holds goes into the
+  collection in place, because the store passes an Immer draft. Name it in
+  the JSDoc ("Writes in place"). See `TableModel/impl/inMemoryTable.ts`
+  row writes and `STORE_CREATION_PATTERN.md` §2.
 - No React, no Zustand, no DOM, no async operations
 - Private classes can implement interfaces internally (see `NetworkImpl` in `networkImpl.ts`)
 

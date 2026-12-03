@@ -134,8 +134,10 @@ export const useDeleteNodes = () => {
       }
 
       // Check if any of the requested nodes actually exist
+      // Set lookups: Array.includes here is O(nodes × ids)
+      const requestedIds = new Set(nodeIds)
       const nodesToDelete = network.nodes.filter((node) =>
-        nodeIds.includes(node.id),
+        requestedIds.has(node.id),
       )
 
       if (nodesToDelete.length === 0) {
@@ -172,10 +174,9 @@ export const useDeleteNodes = () => {
       if (visualStyle) {
         // Get all IDs that will be deleted (nodes + their connected edges)
         // We need to get edges before deletion, so check which edges connect to these nodes
+        const existingIdSet = new Set(existingNodeIds)
         const edgesToBeDeleted = network.edges.filter(
-          (edge) =>
-            existingNodeIds.includes(edge.s) ||
-            existingNodeIds.includes(edge.t),
+          (edge) => existingIdSet.has(edge.s) || existingIdSet.has(edge.t),
         )
         const allDeletedIds = [
           ...existingNodeIds,

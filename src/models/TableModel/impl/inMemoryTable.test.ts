@@ -1,8 +1,10 @@
 // @vitest-environment node
+import { produce } from 'immer'
 import { describe, expect, it } from 'vitest'
 
 import { IdType } from '../../IdType'
 import { Column } from '../Column'
+import { Table } from '../Table'
 import { ValueType } from '../ValueType'
 import { ValueTypeName } from '../ValueTypeName'
 import {
@@ -409,7 +411,21 @@ describe('InMemoryTable', () => {
 
       expect(result.rows.get('n1')?.score).toBe(100)
       expect(result.rows.get('n2')?.score).toBe(20) // Unchanged
-      expect(result).not.toBe(table) // Immutability check
+    })
+
+    it('writes only the listed rows, in place', () => {
+      const table = createTable('test-table', [
+        { name: 'score', type: 'double' },
+      ])
+      table.rows.set('n1', { score: 10 })
+      const n2 = { score: 20 }
+      table.rows.set('n2', n2)
+      const rows = table.rows
+
+      const result = applyValueToElements(table, 'score', 100, ['n1'])
+
+      expect(result.rows).toBe(rows)
+      expect(result.rows.get('n2')).toBe(n2)
     })
 
     it('should apply value to all elements when elementIds is undefined', () => {
@@ -512,11 +528,32 @@ describe('InMemoryTable', () => {
       ])
       table.rows.set('n1', { score: 10 })
 
+      const n1 = table.rows.get('n1')
+      const rows = table.rows
+
       const result = setValue(table, 'n1', 'score', 100)
 
       expect(result.rows.get('n1')?.score).toBe(100)
-      expect(result).not.toBe(table) // Immutability check
-      expect(table.rows.get('n1')?.score).toBe(10) // Original unchanged
+      // Writes into table.rows (an Immer draft in the store) instead of
+      // copying the whole Map per edit; the row object itself is replaced.
+      expect(result.rows).toBe(rows)
+      expect(n1?.score).toBe(10)
+    })
+
+    it('writes into a draft without touching other rows', () => {
+      const table = createTable('test-table', [
+        { name: 'score', type: 'double' },
+      ])
+      for (let i = 0; i < 100; i++) table.rows.set(`n${i}`, { score: i })
+      const base = table
+
+      const next = produce(base, (draft) => {
+        setValue(draft as Table, 'n5', 'score', 500)
+      })
+
+      expect(next.rows.get('n5')?.score).toBe(500)
+      expect(base.rows.get('n5')?.score).toBe(5)
+      expect(next.rows.get('n6')).toBe(base.rows.get('n6'))
     })
 
     it('should return unchanged if row does not exist', () => {
@@ -545,7 +582,7 @@ describe('InMemoryTable', () => {
 
       expect(result.rows.get('n1')?.score).toBe(100)
       expect(result.rows.get('n2')?.score).toBe(200)
-      expect(result).not.toBe(table) // Immutability check
+      expect(result.rows).toBe(table.rows) // Written in place
     })
 
     it('should handle non-existent rows gracefully', () => {
@@ -612,12 +649,13 @@ describe('InMemoryTable', () => {
       table.rows.set('n1', { name: 'Node 1' })
       table.rows.set('n2', { name: 'Node 2' })
 
+      const rows = table.rows
+
       const result = deleteRows(table, ['n1'])
 
       expect(result.rows.has('n1')).toBe(false)
       expect(result.rows.has('n2')).toBe(true)
-      expect(result).not.toBe(table) // Immutability check
-      expect(table.rows.has('n1')).toBe(true) // Original unchanged
+      expect(result.rows).toBe(rows) // Written in place
     })
 
     it('should handle empty rowIds array', () => {
@@ -649,7 +687,7 @@ describe('InMemoryTable', () => {
       expect(result.rows.get('n1')?.name).toBe('Updated Node 1')
       expect(result.rows.get('n1')?.score).toBe(100)
       expect(result.rows.get('n2')?.name).toBe('Updated Node 2')
-      expect(result).not.toBe(table) // Immutability check
+      expect(result.rows).toBe(table.rows) // Written in place
     })
   })
 

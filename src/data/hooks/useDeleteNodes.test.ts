@@ -278,6 +278,29 @@ describe('useDeleteNodes', () => {
       expect(network?.edges[0].id).toBe('e2')
     })
 
+    it('looks requested node ids up in a Set, not with Array.includes', () => {
+      // Array.includes over the id list inside network.nodes.filter costs
+      // O(nodes × ids): 711 ms on a 3k-node delete (Q-37).
+      const { result: hookResult } = renderHook(() => useDeleteNodes())
+      const nodeIds = ['1', '2']
+      const includesSpy = vi.spyOn(Array.prototype, 'includes')
+
+      try {
+        act(() => {
+          hookResult.current.deleteNodes(networkId, nodeIds)
+        })
+        const scansOfIdList = includesSpy.mock.contexts.filter(
+          (ctx) =>
+            Array.isArray(ctx) &&
+            ctx.length === nodeIds.length &&
+            ctx.every((id, i) => id === nodeIds[i]),
+        )
+        expect(scansOfIdList).toHaveLength(0)
+      } finally {
+        includesSpy.mockRestore()
+      }
+    })
+
     it('should delete all edges when deleting multiple nodes', () => {
       const { result: hookResult } = renderHook(() => useDeleteNodes())
       const { result: networkResult } = renderHook(() => useNetworkStore())
