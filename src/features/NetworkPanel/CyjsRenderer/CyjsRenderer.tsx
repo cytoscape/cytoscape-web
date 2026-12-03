@@ -21,6 +21,7 @@ import {
 import { createAnnotation } from '../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
 import { useLayoutStore } from '../../../data/hooks/stores/LayoutStore'
+import { useMessageStore } from '../../../data/hooks/stores/MessageStore'
 import { useNetworkStore } from '../../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../../data/hooks/stores/NetworkSummaryStore'
 import { useRendererFunctionStore } from '../../../data/hooks/stores/RendererFunctionStore'
@@ -66,6 +67,7 @@ import {
 } from './annotations/annotationLayers'
 import { AnnotationPropertiesPanel } from './annotations/AnnotationPropertiesPanel'
 import { useAnnotationEditor } from './annotations/useAnnotationEditor'
+import { chartLimitWarner } from './chartLimitWarning'
 import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
 import {
@@ -418,6 +420,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   >(nodeGraphics)
   nodeGraphicsRef.current = nodeGraphics
 
+  // Networks already warned that their chart custom graphics are hidden
+  // (MAX_CHART_NODES), so a restyle does not repeat the warning.
+  const addMessage = useMessageStore((state) => state.addMessage)
+  const chartLimitWarnedRef = useRef(new Set<IdType>())
+
   /**
    * Paints the network's annotations, and the background behind them, on
    * the canvases created with the Cytoscape instance.
@@ -524,6 +531,12 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       nodeTable: table.nodeTable,
       edgeTable: table.edgeTable,
       visualStyle: vs,
+      visualEditorProperties,
+      onChartsHidden: chartLimitWarner(
+        id,
+        chartLimitWarnedRef.current,
+        addMessage,
+      ),
     }
 
     // Apply the visual style to the network view model
@@ -1070,6 +1083,12 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         nodeTable: table.nodeTable,
         edgeTable: table.edgeTable,
         visualStyle: vs,
+        visualEditorProperties,
+        onChartsHidden: chartLimitWarner(
+          id,
+          chartLimitWarnedRef.current,
+          addMessage,
+        ),
       }
       const updatedNetworkView: NetworkView =
         VisualStyleFn.applyVisualStyle(data)

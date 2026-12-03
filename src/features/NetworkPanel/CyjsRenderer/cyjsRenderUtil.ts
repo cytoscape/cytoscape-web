@@ -22,7 +22,6 @@ import VisualStyleFn, {
   VisualStyle,
 } from '../../../models/VisualStyleModel'
 import {
-  getFirstValidCustomGraphicVp,
   getNonCustomGraphicVps,
   getPieBackgroundColorViewModelProp,
   getPieBackgroundSizeViewModelProp,
@@ -172,13 +171,10 @@ export const createCyjsDataMapper = (vs: VisualStyle): CyjsDirectMapper[] => {
     },
   )
 
-  // Handle custom graphics (pie/ring/image) if present in the node visual properties.
-  // Only default values and bypasses are supported for now.
-  const firstValidCustomGraphicVp = getFirstValidCustomGraphicVp(nodeVps)
-
-  if (firstValidCustomGraphicVp !== undefined) {
-    // Add all custom graphics properties for pie, ring, and image.
-    // This ensures that any node can use any custom graphic in its style or bypass.
+  // Custom graphics: the nine slots become the native pie and a list of
+  // background-image layers (customGraphicsLayers.ts). The rules are always
+  // present; a node without custom graphics has none of their data keys.
+  {
     /**
      * Adds Cytoscape.js pie chart style properties for up to 16 slices.
      */
@@ -253,26 +249,38 @@ export const createCyjsDataMapper = (vs: VisualStyle): CyjsDirectMapper[] => {
     }
 
     /**
-     * Adds Cytoscape.js image custom graphics properties.
+     * Adds the background-image layer properties. Each data value is a JS
+     * array with one entry per layer, the same length in every property.
      */
     const addCyjsImageProperties = () => {
       const imageProps: Array<{
         selectorStr: SpecialPropertyName
         styleStr: string
       }> = [
-        {
-          selectorStr: SpecialPropertyName.BackgroundImage,
-          styleStr: 'background-image',
-        },
-        {
-          selectorStr: SpecialPropertyName.BackgroundFit,
-          styleStr: 'background-fit',
-        },
-        {
-          selectorStr: SpecialPropertyName.BackgroundImageCrossorigin,
-          styleStr: 'background-image-crossorigin',
-        },
-      ]
+        [SpecialPropertyName.BackgroundImage, 'background-image'],
+        [SpecialPropertyName.BackgroundFit, 'background-fit'],
+        [
+          SpecialPropertyName.BackgroundImageCrossorigin,
+          'background-image-crossorigin',
+        ],
+        [
+          SpecialPropertyName.BackgroundImageContainment,
+          'background-image-containment',
+        ],
+        [
+          SpecialPropertyName.BackgroundImageOpacity,
+          'background-image-opacity',
+        ],
+        [SpecialPropertyName.BackgroundWidth, 'background-width'],
+        [SpecialPropertyName.BackgroundHeight, 'background-height'],
+        [SpecialPropertyName.BackgroundPositionX, 'background-position-x'],
+        [SpecialPropertyName.BackgroundPositionY, 'background-position-y'],
+        [SpecialPropertyName.BackgroundClip, 'background-clip'],
+        [SpecialPropertyName.BoundsExpansion, 'bounds-expansion'],
+      ].map(([selectorStr, styleStr]) => ({
+        selectorStr: selectorStr as SpecialPropertyName,
+        styleStr,
+      }))
 
       imageProps.forEach(({ selectorStr, styleStr }) => {
         const mapping = {

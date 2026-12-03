@@ -181,7 +181,8 @@ const drawLoneEdgesStraight = (rules: CyRule[]): CyRule[] => {
 /**
  * For each data key of `group` that only `group[key]` rules read, and that
  * every element has: put its most common value in a `group` rule and drop
- * it from the elements holding that value.
+ * it from the elements holding that value. Primitives and arrays of
+ * primitives (custom graphics layer lists) qualify.
  */
 const moveCommonValues = (
   group: 'node' | 'edge',
@@ -209,31 +210,48 @@ const moveCommonValues = (
   propsOf.forEach((props, key) => {
     if (pinned.has(key)) return
     const counts = new Map<unknown, number>()
+    const valueOf = new Map<unknown, unknown>()
     for (const element of elements) {
       const value = element.data[key]
-      // Only primitives compare by value; an element without the key
-      // matches no rule today, and a default would change it
-      if (value === undefined || (typeof value === 'object' && value !== null))
-        return
-      counts.set(value, (counts.get(value) ?? 0) + 1)
+      // An element without the key matches no rule today, and a default
+      // would change it
+      const compared = comparable(value)
+      if (compared === undefined) return
+      counts.set(compared, (counts.get(compared) ?? 0) + 1)
+      valueOf.set(compared, value)
     }
     let common: unknown
     let best = 0
-    counts.forEach((count, value) => {
+    counts.forEach((count, compared) => {
       if (count > best) {
         best = count
-        common = value
+        common = compared
       }
     })
     if (best === 0) return
     props.forEach((prop) => {
-      style[prop] = common
+      style[prop] = valueOf.get(common)
     })
     elements.forEach((element) => {
-      if (element.data[key] === common) delete element.data[key]
+      if (comparable(element.data[key]) === common) delete element.data[key]
     })
   })
   return { selector: group, style }
+}
+
+/**
+ * A value that compares equal for equal data values: a primitive as is, and
+ * an array of primitives (a custom graphics layer list) as its JSON text.
+ * `undefined` for anything else, which keeps the key in the element data.
+ */
+const comparable = (value: unknown): unknown => {
+  if (value === undefined) return undefined
+  if (Array.isArray(value)) {
+    return value.every((item) => typeof item !== 'object' || item === null)
+      ? `\u0000${JSON.stringify(value)}`
+      : undefined
+  }
+  return typeof value === 'object' && value !== null ? undefined : value
 }
 
 /**

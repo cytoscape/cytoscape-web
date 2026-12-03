@@ -161,10 +161,18 @@ export const getCustomGraphicsPropertyKeys = (): string[] => {
     propertyKeys.push(getPieBackgroundSizeViewModelProp(i))
   }
 
-  // Image properties
+  // Background image layers (images, charts drawn as SVG, gradients)
   propertyKeys.push(SpecialPropertyName.BackgroundImage)
   propertyKeys.push(SpecialPropertyName.BackgroundFit)
   propertyKeys.push(SpecialPropertyName.BackgroundImageCrossorigin)
+  propertyKeys.push(SpecialPropertyName.BackgroundImageContainment)
+  propertyKeys.push(SpecialPropertyName.BackgroundImageOpacity)
+  propertyKeys.push(SpecialPropertyName.BackgroundWidth)
+  propertyKeys.push(SpecialPropertyName.BackgroundHeight)
+  propertyKeys.push(SpecialPropertyName.BackgroundPositionX)
+  propertyKeys.push(SpecialPropertyName.BackgroundPositionY)
+  propertyKeys.push(SpecialPropertyName.BackgroundClip)
+  propertyKeys.push(SpecialPropertyName.BoundsExpansion)
 
   return propertyKeys
 }

@@ -298,7 +298,8 @@ but never written back.
   - Builds the Cytoscape.js nodes, edges and stylesheet that draw a styled `NetworkView`
   - Takes optional `positions` (replace the view's) and `selection` (elements created selected)
   - Moves each value every element of a group shares into a base `node` / `edge` rule, unless
-    another rule (such as `node:selected`) reads the same data key
+    another rule (such as `node:selected`) reads the same data key. Primitives and arrays of
+    primitives (custom graphics layer lists) qualify
   - Draws only bundled edges (`BUNDLED_EDGE_CLASS`: edges sharing their two nodes with another
     edge, in either direction, and self-loops) as `bezier`, every other edge as `straight`. A lone
     `bezier` edge draws the same as a `straight` one, but Cytoscape.js 3.34 looks up its parallel
@@ -315,10 +316,42 @@ but never written back.
 
 - **`createCyjsDataMapper`**
   - One `node[vp]` / `edge[vp]` data rule per visual property, plus the selection, hover and
-    custom graphics rules
+    custom graphics rules. The custom graphics rules are always present
 - **`applyCyElementData`**
   - Gives the elements on screen the data of new element definitions, removing keys the new
     data lacks
+
+### Custom graphics
+
+`computeView` draws all nine slots (`nodeImageChart1..9`) through
+`computeNodeCustomGraphics`
+(`src/models/VisualStyleModel/impl/customGraphics/customGraphicsLayers.ts`).
+
+| Slot content                                             | Drawn as                                   |
+| -------------------------------------------------------- | ------------------------------------------ |
+| First Pie or Ring centred on the node, at most 16 slices | Native `pie-*` properties                  |
+| Any other Pie or Ring, Bar, Box, HeatMap, Line chart     | `chartSvg.ts` SVG `background-image` layer |
+| Linear and Radial gradient                               | `chartSvg.ts` SVG `background-image` layer |
+| Image and SVG image                                      | `background-image` layer                   |
+
+- Layers stack in slot order; a later slot is on top. Layers after the native
+  pie's slot are `background-image-containment: over`.
+- Each layer property is a JS array in the element data, one entry per layer:
+  `background-image`, `-fit`, `-crossorigin`, `-containment`, `-opacity`,
+  `background-width`, `-height`, `background-position-x`, `-y`,
+  `background-clip`. Arrays are never split at white space.
+- `nodeCustomGraphicsSizeSync` (default true) sizes each graphic to the node.
+  When false, each graphic is `nodeImageChartSize<n>` square.
+  `nodeImageChartPosition<n>` places it by its nine anchors and margins, as
+  Desktop's `CustomGraphicsPositionCalculator` does.
+- A layer off the node's box draws at a px size and place, unclipped. Its
+  overhang becomes `bounds-expansion`, so the viewport and `full` PNG/SVG/PDF
+  exports include it.
+- Above `MAX_CHART_NODES` (1,000) nodes, chart layers are left out. Images,
+  gradients and the native pie still draw. `onChartsHidden` shows one warning
+  per network (`chartLimitWarning.ts`).
+- A render hook image (`nodeGraphicsApply.ts`) bypasses the layer lists with
+  one layer: `auto` size, `50%` position, zero offset, `node` clip.
 
 ### Performance
 

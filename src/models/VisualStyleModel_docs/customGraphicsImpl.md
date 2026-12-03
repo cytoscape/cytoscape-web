@@ -92,11 +92,7 @@ When slice indices fall outside the valid range (1-16):
 
 ### Image Graphics
 
-Image graphics are currently not implemented. When an Image type is encountered:
-
-- The system returns an empty array of properties
-- No errors are thrown
-- This allows the system to handle Image types without breaking
+Image graphics draw as `background-image` layers. See [Rendering All Nine Slots](#rendering-all-nine-slots).
 
 ## Design Decisions
 
@@ -265,7 +261,18 @@ Custom graphics integrate with the standard visual property system:
 - `AnchorType` has all nine Desktop anchors: `C`, `N`, `S`, `E`, `W`, `NE`, `NW`, `SE`, `SW`.
 - `VisualEditorProperties.nodeCustomGraphicsSizeSync` is Desktop's "Lock Size to Node". Absent means `true`; read it through `customGraphicsSizeSync()`. CX2 import and export carry it in `visualEditorProperties`.
 
-The renderer still draws only Pie, Ring and Image, in one slot. The other kinds round-trip through CX2 but do not render yet.
+## Rendering All Nine Slots
+
+`computeView` (`computeViewUtil.ts`) resolves each slot's graphic, `nodeImageChartSize<n>` and `nodeImageChartPosition<n>` per node (bypass, then mapping, then default). `computeNodeCustomGraphics` (`impl/customGraphics/customGraphicsLayers.ts`, ported from cx2 `src/cytoscape3/customGraphics.ts`) turns them into view model pairs:
+
+- The first Pie or Ring centred on the node with at most 16 slices: the native `pie*` keys. Slices are each value's share of the sum; a value not above 0 counts as 0.
+- Every other chart, both gradients, and every image: one entry in each `background*` layer list, in slot order. Charts and gradients are `chartSvg.ts` `data:` URLs.
+- Size: `nodeCustomGraphicsSizeSync` (default true) makes each graphic the node's size. When false, each graphic is `SIZE` square, and a slot whose size is not above 0 draws nothing.
+- Position: all nine anchors plus `MARGIN_X`/`MARGIN_Y`, placed by `customGraphicBox`. A graphic off the node's box draws at a px size and place, unclipped, and `boundsExpansion` covers its overhang.
+- Above `MAX_CHART_NODES` (1,000) nodes, chart layers are left out; images, gradients and the native pie still draw. `NetworkViewSources.onChartsHidden` reports it once per computation.
+- `NetworkViewSources.visualEditorProperties` carries `nodeCustomGraphicsSizeSync` and `nodeSizeLocked`. Callers without it get Desktop's default, `true`.
+
+`getFirstValidCustomGraphicVp` and `computeCustomGraphicsProperties` no longer drive rendering. The Vizmapper still uses `getFirstValidCustomGraphicVp`.
 
 ## Chart Data
 
@@ -290,7 +297,7 @@ Import binds `VPCustomGraphicsSizeConverter` to `NODE_CUSTOMGRAPHICS_SIZE_1..9`.
 
 ## Future Enhancements
 
-1. **Rendering**: Bar, Box, HeatMap, Line and gradient rendering, all nine slots, and Size/Position placement are tracked in the custom graphics design (`.agents/designs/custom-graphics/design.md`).
+1. **Authoring**: the Vizmapper 9-slot editor and App API validation are tracked in the custom graphics design (`.agents/designs/custom-graphics/design.md`).
 
 2. **Dynamic Slice Limits**: The 16-slice limit could be made configurable or removed with dynamic property generation.
 
@@ -298,6 +305,8 @@ Import binds `VPCustomGraphicsSizeConverter` to `NODE_CUSTOMGRAPHICS_SIZE_1..9`.
 
 - **Type Definitions**: `src/models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType.ts`
 - **Chart Data**: `src/models/VisualStyleModel/impl/customGraphics/customGraphicsData.ts`
+- **Slot Layers and Placement**: `src/models/VisualStyleModel/impl/customGraphics/customGraphicsLayers.ts`
+- **Chart and Gradient SVG**: `src/models/VisualStyleModel/impl/customGraphics/chartSvg.ts`
 - **CX2 Export**: `src/models/CxModel/impl/styleAspectBuilder.ts`
 - **Cytoscape.js Conversion**: `src/models/VisualStyleModel/impl/cyJsVisualPropertyConverter.ts`
 - **Rendering**: `src/features/NetworkPanel/CyjsRenderer/cyjsRenderUtil.ts`

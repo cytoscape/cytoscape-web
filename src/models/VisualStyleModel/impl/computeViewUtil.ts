@@ -21,11 +21,25 @@ import {
   VisualStyle,
 } from '..'
 import {
-  computeCustomGraphicsProperties,
+  CustomGraphicsNameType,
+  CustomGraphicsPositionType,
+} from '../VisualPropertyValue/CustomGraphicsType'
+import {
+  customGraphicsSizeSync,
+  VisualEditorProperties,
+} from '../VisualStyleOptions'
+import {
+  computeNodeCustomGraphics,
+  MAX_CHART_NODES,
+} from './customGraphics/customGraphicsLayers'
+import {
   getCustomGraphicNodeVps,
-  getFirstValidCustomGraphicVp,
   getNonCustomGraphicVps,
 } from './customGraphicsImpl'
+import {
+  DEFAULT_CUSTOM_GRAPHICS_POSITION,
+  DEFAULT_CUSTOM_GRAPHICS_SIZE,
+} from './defaultVisualStyle'
 import { SpecialPropertyName } from './CyjsProperties/CyjsStyleModels/directMappingSelector'
 import { isOpenShape, openShapeToFilledShape } from './edgeArrowShapeImpl'
 import * as MapperFactory from './mapperFactory'
@@ -66,6 +80,47 @@ const buildMappers = (vs: VisualStyle): Map<VisualPropertyName, Mapper> => {
   return mappers
 }
 
+/** Inputs to a view computation beyond the network, style and tables. */
+export interface NetworkViewOptions {
+  readonly visualEditorProperties?: Partial<VisualEditorProperties>
+  /** See `NetworkViewSources.onChartsHidden`. */
+  readonly onChartsHidden?: (nodeCount: number) => void
+}
+
+/** What every node's custom graphics computation shares. */
+interface CustomGraphicsContext {
+  readonly columns: Table['columns']
+  readonly fitted: boolean
+  readonly sizeLocked: boolean
+  readonly chartsHidden: boolean
+  /** Nodes that left out at least one chart layer. */
+  hiddenChartNodes: number
+}
+
+const customGraphicsContext = (
+  nodeCount: number,
+  nodeTable: Table,
+  options: NetworkViewOptions,
+): CustomGraphicsContext => ({
+  columns: nodeTable.columns,
+  fitted: customGraphicsSizeSync(options.visualEditorProperties),
+  sizeLocked: options.visualEditorProperties?.nodeSizeLocked === true,
+  chartsHidden: nodeCount > MAX_CHART_NODES,
+  hiddenChartNodes: 0,
+})
+
+const reportHiddenCharts = (
+  context: CustomGraphicsContext,
+  nodeCount: number,
+  options: NetworkViewOptions,
+): void => {
+  if (context.hiddenChartNodes === 0) return
+  logUi.warn(
+    `[computeView]: ${nodeCount} nodes is above ${MAX_CHART_NODES}; chart custom graphics are hidden on ${context.hiddenChartNodes} nodes`,
+  )
+  options.onChartsHidden?.(nodeCount)
+}
+
 /**
  *
  * Utility function to create new network view
@@ -78,9 +133,15 @@ export const createNewNetworkView = (
   vs: VisualStyle,
   nodeTable: Table,
   edgeTable: Table,
+  options: NetworkViewOptions = {},
 ): NetworkView => {
   const mappers = buildMappers(vs)
-  return {
+  const context = customGraphicsContext(
+    network.nodes.length,
+    nodeTable,
+    options,
+  )
+  const view: NetworkView = {
     id: network.id,
     values: new Map<VisualPropertyName, VisualPropertyValueType>(),
     nodeViews: nodeViewBuilder(
@@ -88,6 +149,7 @@ export const createNewNetworkView = (
       VisualStyleFnImpl.nodeVisualProperties(vs),
       mappers,
       nodeTable,
+      context,
     ),
     edgeViews: edgeViewBuilder(
       network.edges,
@@ -98,6 +160,8 @@ export const createNewNetworkView = (
     selectedNodes: [],
     selectedEdges: [],
   }
+  reportHiddenCharts(context, network.nodes.length, options)
+  return view
 }
 export const updateNetworkView = (
   network: Network,
@@ -105,10 +169,16 @@ export const updateNetworkView = (
   vs: VisualStyle,
   nodeTable: Table,
   edgeTable: Table,
+  options: NetworkViewOptions = {},
 ): NetworkView => {
   // Extract positions from the existing network view
   const { nodeViews } = networkView
   const mappers = buildMappers(vs)
+  const context = customGraphicsContext(
+    network.nodes.length,
+    nodeTable,
+    options,
+  )
 
   const nodeViewCount = Object.keys(nodeViews).length
   const nodeCount = network.nodes.length
@@ -128,6 +198,7 @@ export const updateNetworkView = (
       VisualStyleFnImpl.nodeVisualProperties(vs),
       mappers,
       nodeTable,
+      context,
       nodeViews,
     ),
     edgeViews: edgeViewBuilder(
@@ -145,6 +216,7 @@ export const updateNetworkView = (
     ...(networkView.viewId !== undefined && { viewId: networkView.viewId }),
   }
 
+  reportHiddenCharts(context, network.nodes.length, options)
   return nextView
 }
 
@@ -153,9 +225,11 @@ const nodeViewBuilder = (
   visualProps: Array<VisualProperty<VisualPropertyValueType>>,
   mappers: Map<VisualPropertyName, Mapper>,
   nodeTable: Table,
+  context: CustomGraphicsContext,
   nodeViews?: Record<IdType, NodeView>,
 ): Record<IdType, NodeView> => {
   const result: Record<IdType, NodeView> = {}
+  const slots = customGraphicSlotVps(visualProps)
   let idx: number = nodes.length
   if (idx !== nodes.length) {
     logUi.info(
@@ -175,14 +249,14 @@ const nodeViewBuilder = (
       )
     }
 
+    const row = nodeTable.rows.get(nodeId) ?? {}
+    const values = computeView(node.id, visualProps, mappers, row)
+    if (slots !== undefined) {
+      addCustomGraphics(nodeId, values, slots, mappers, row, context)
+    }
     const nv: NodeView = {
       id: nodeId,
-      values: computeView(
-        node.id,
-        visualProps,
-        mappers,
-        nodeTable.rows.get(nodeId) ?? {},
-      ),
+      values,
       x: nodeView !== undefined ? nodeView.x : 0,
       y: nodeView !== undefined ? nodeView.y : 0,
     }
@@ -315,9 +389,7 @@ const computeView = (
 ): Map<VisualPropertyName, VisualPropertyValueType> => {
   const pairs = new Map<VisualPropertyName, VisualPropertyValueType>()
 
-  const customGraphicNodeVps = getCustomGraphicNodeVps(visualProperties)
-  const nonCustomGraphicNodeVps = getNonCustomGraphicVps(visualProperties)
-  nonCustomGraphicNodeVps.forEach(
+  getNonCustomGraphicVps(visualProperties).forEach(
     (vp: VisualProperty<VisualPropertyValueType>) => {
       const pairsToAdd = computeViewModelStyleProperties(id, vp, mappers, row)
       pairsToAdd.forEach(([computedName, computedValue]) => {
@@ -326,60 +398,114 @@ const computeView = (
     },
   )
 
-  const firstValidCustomGraphicVp =
-    getFirstValidCustomGraphicVp(customGraphicNodeVps)
-
-  if (firstValidCustomGraphicVp !== undefined) {
-    const { name, mapping, bypassMap } = firstValidCustomGraphicVp
-    // const customGraphicsSizeVP = getSizePropertyForCustomGraphic(
-    //   firstValidCustomGraphicVp,
-    //   customGraphicNodeVps,
-    // )
-
-    const heightvp = nonCustomGraphicNodeVps.find(
-      (vp) => vp.name === NodeVisualPropertyName.NodeHeight,
-    )
-    const widthvp = nonCustomGraphicNodeVps.find(
-      (vp) => vp.name === NodeVisualPropertyName.NodeWidth,
-    )
-
-    // Bypass, then mapping, then the slot default. A node whose mapped cell is
-    // missing takes the default, as every other visual property does.
-    let value: CustomGraphicsType | undefined =
-      firstValidCustomGraphicVp.defaultValue
-    const bypass = bypassMap.get(id)
-    if (bypass !== undefined) {
-      value = bypass
-    } else if (mapping !== undefined) {
-      const mapper: Mapper | undefined = mappers.get(name)
-      const attributeValueAssigned: ValueType | undefined =
-        row[mapping.attribute]
-      if (mapper === undefined) {
-        logUi.warn(
-          `[${computeView.name}]: Mapping is defined, but Mapper for ${name} is not found`,
-        )
-        value = undefined
-      } else if (attributeValueAssigned !== undefined) {
-        value = mapper(attributeValueAssigned) as CustomGraphicsType
-      }
-    }
-
-    const customGraphicPropertyPairs: [string, VisualPropertyValueType][] =
-      value === undefined
-        ? []
-        : computeCustomGraphicsProperties(
-            id,
-            value,
-            row,
-            widthvp as VisualProperty<VisualPropertyValueType>,
-            heightvp as VisualProperty<VisualPropertyValueType>,
-            mappers,
-          )
-
-    customGraphicPropertyPairs.forEach(([computedName, computedValue]) => {
-      pairs.set(computedName as VisualPropertyName, computedValue)
-    })
-  }
-
   return pairs
+}
+
+/** One slot's graphic, Size and Position visual properties. */
+interface SlotVps {
+  readonly graphic: VisualProperty<VisualPropertyValueType>
+  readonly size: VisualProperty<VisualPropertyValueType> | undefined
+  readonly position: VisualProperty<VisualPropertyValueType> | undefined
+}
+
+/**
+ * The nine slots with their Size and Position, in slot order. `undefined`
+ * when no slot can draw: every default is `None` and no slot has a bypass or
+ * a mapping, so nodes skip the slot computation.
+ */
+const customGraphicSlotVps = (
+  visualProps: Array<VisualProperty<VisualPropertyValueType>>,
+): SlotVps[] | undefined => {
+  const byName = new Map(visualProps.map((vp) => [vp.name as string, vp]))
+  const slots = getCustomGraphicNodeVps(visualProps).map((graphic) => {
+    const n = graphic.name.slice(-1)
+    return {
+      graphic,
+      size: byName.get(`nodeImageChartSize${n}`),
+      position: byName.get(`nodeImageChartPosition${n}`),
+    }
+  })
+  const active = slots.some(
+    ({ graphic }) =>
+      graphic.mapping !== undefined ||
+      graphic.bypassMap.size > 0 ||
+      (graphic.defaultValue as CustomGraphicsType).name !==
+        CustomGraphicsNameType.None,
+  )
+  return active ? slots : undefined
+}
+
+/**
+ * One visual property's value at one element: bypass, then mapping, then
+ * default. A mapped cell that is missing takes the default.
+ */
+const resolveValue = (
+  id: IdType,
+  vp: VisualProperty<VisualPropertyValueType>,
+  mappers: Map<AttributeName, Mapper>,
+  row: Record<AttributeName, ValueType>,
+): VisualPropertyValueType => {
+  const bypass = vp.bypassMap.get(id)
+  if (bypass !== undefined) return bypass
+  if (vp.mapping === undefined) return vp.defaultValue
+  const cell = row[vp.mapping.attribute]
+  if (cell === undefined) return vp.defaultValue
+  const mapper = mappers.get(vp.name)
+  if (mapper === undefined) {
+    logUi.warn(
+      `[computeView]: Mapping is defined, but Mapper for ${vp.name} is not found`,
+    )
+    return vp.defaultValue
+  }
+  return mapper(cell)
+}
+
+/**
+ * Add the view model pairs that draw the node's nine custom graphics slots
+ * (customGraphicsLayers.ts). Reads the node's computed width and height,
+ * with `nodeSizeLocked` applied as viewToCyData applies it.
+ */
+const addCustomGraphics = (
+  id: IdType,
+  values: Map<VisualPropertyName, VisualPropertyValueType>,
+  slots: readonly SlotVps[],
+  mappers: Map<AttributeName, Mapper>,
+  row: Record<AttributeName, ValueType>,
+  context: CustomGraphicsContext,
+): void => {
+  const height = Number(values.get(NodeVisualPropertyName.NodeHeight))
+  const width = context.sizeLocked
+    ? height
+    : Number(values.get(NodeVisualPropertyName.NodeWidth))
+  const { pairs, hiddenCharts } = computeNodeCustomGraphics({
+    slots: slots.map(({ graphic, size, position }) => ({
+      graphic: resolveValue(id, graphic, mappers, row) as CustomGraphicsType,
+      size: Number(
+        size === undefined
+          ? DEFAULT_CUSTOM_GRAPHICS_SIZE
+          : resolveValue(id, size, mappers, row),
+      ),
+      position: (position === undefined
+        ? DEFAULT_CUSTOM_GRAPHICS_POSITION
+        : resolveValue(
+            id,
+            position,
+            mappers,
+            row,
+          )) as CustomGraphicsPositionType,
+    })),
+    width,
+    height,
+    fitted: context.fitted,
+    chartsHidden: context.chartsHidden,
+    columns: context.columns,
+    row,
+  })
+  if (hiddenCharts > 0) context.hiddenChartNodes++
+  pairs.forEach(([name, value]) => {
+    values.set(
+      name as VisualPropertyName,
+      value as unknown as VisualPropertyValueType,
+    )
+  })
 }

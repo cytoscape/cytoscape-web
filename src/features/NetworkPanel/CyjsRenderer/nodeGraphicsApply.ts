@@ -7,10 +7,10 @@
 // deliberate. The rest of the renderer drives every visual property through
 // `ele.data()` plus one shared stylesheet, but neither works here:
 //
-//   1. The `background-image` stylesheet mapper only exists when the visual
-//      style has a usable custom-graphics slot (`getFirstValidCustomGraphicVp`
-//      gate, cyjsRenderUtil.ts:291). A hook must work regardless of the user's
-//      Vizmapper setup, so it cannot depend on that mapper existing.
+//   1. The `background-image` stylesheet mapper reads the Vizmapper's custom
+//      graphics layers (customGraphicsLayers.ts). A hook must work regardless
+//      of the user's Vizmapper setup, and must replace those layers rather
+//      than join them.
 //   2. `applyCyElementData` (cyjsRenderUtil.ts) removes every data key the
 //      view model does not give an element, on every style update. A
 //      hook-written `data('backgroundImage', …)` would be wiped by the next
@@ -38,15 +38,33 @@ import type { ResolvedNodeGraphics } from '../../../models/StoreModel/NodeGraphi
 import { wrapSvgDataUriForSize } from '../../../models/VisualStyleModel/impl/imageSourceImpl'
 
 /**
+ * Layout of the one hook layer: the node's box, centred, clipped to the node.
+ *
+ * Bypassed with the image because the Vizmapper's custom graphics write
+ * per-layer lists of these properties (customGraphicsLayers.ts). Without the
+ * bypass, the hook image would take layer 0's px size, position and clip.
+ */
+const HOOK_LAYOUT = {
+  'background-width': 'auto',
+  'background-height': 'auto',
+  'background-position-x': '50%',
+  'background-position-y': '50%',
+  'background-offset-x': 0,
+  'background-offset-y': 0,
+  'background-clip': 'node',
+} as const
+
+/**
  * Space-separated property list for `removeStyle`. Must cover every property
  * `applyNodeGraphics` sets, or clearing a hook would leave a partial bypass.
  */
-const HOOK_STYLE_PROPS = [
+export const HOOK_STYLE_PROPS = [
   'background-image',
   'background-fit',
   'background-image-opacity',
   'background-image-crossorigin',
   'background-image-containment',
+  ...Object.keys(HOOK_LAYOUT),
 ].join(' ')
 
 /**
@@ -211,6 +229,7 @@ export const applyNodeGraphics = (
           'background-image-opacity': graphics.opacity,
           'background-image-crossorigin': graphics.crossOrigin,
           'background-image-containment': graphics.containment,
+          ...HOOK_LAYOUT,
         })
       } catch (e) {
         logUi.warn(

@@ -131,7 +131,90 @@ describe('custom graphics passthrough with a missing cell', () => {
       view.nodeViews[id].values.get(
         SpecialPropertyName.BackgroundImage as VisualPropertyName,
       )
-    expect(image('n1')).toBe('https://example.com/n1.png')
-    expect(image('n2')).toBe('https://example.com/default.png')
+    expect(image('n1')).toEqual(['https://example.com/n1.png'])
+    expect(image('n2')).toEqual(['https://example.com/default.png'])
+  })
+})
+
+describe('nine custom graphics slots in the view', () => {
+  const bar: CustomGraphicsType = {
+    type: 'chart',
+    name: CustomGraphicsNameType.BarChart,
+    properties: { cy_values: [1, 2], cy_colors: ['#0000ff'] },
+  }
+  const image: CustomGraphicsType = {
+    type: 'image',
+    name: CustomGraphicsNameType.Image,
+    properties: { url: 'https://example.com/a.png' },
+  }
+  const networkOf = (count: number) =>
+    NetworkFn.createNetworkFromLists(
+      'net',
+      Array.from({ length: count }, (_v, at) => ({ id: `n${at}` })),
+      [],
+    )
+  const valueOf = (view: any, key: string) =>
+    view.nodeViews.n0.values.get(key as VisualPropertyName)
+
+  it('draws every slot, with Size and Position, as one layer each', () => {
+    const vs = createVisualStyle()
+    vs.nodeImageChart2.defaultValue = image
+    vs.nodeImageChart7.defaultValue = bar
+    vs.nodeImageChartSize7.defaultValue = 20
+    vs.nodeImageChartPosition7.defaultValue = {
+      JUSTIFICATION: 'center',
+      MARGIN_X: 0,
+      MARGIN_Y: 0,
+      ENTITY_ANCHOR: 'E',
+      GRAPHICS_ANCHOR: 'W',
+    }
+    const view = createNewNetworkView(
+      networkOf(1),
+      vs,
+      createTable('nodes'),
+      createTable('edges'),
+      { visualEditorProperties: { nodeCustomGraphicsSizeSync: false } },
+    )
+    const images = valueOf(view, SpecialPropertyName.BackgroundImage)
+    expect(images).toHaveLength(2)
+    expect(images[0]).toBe('https://example.com/a.png')
+    expect(valueOf(view, SpecialPropertyName.BackgroundWidth)).toEqual([
+      '50px',
+      '20px',
+    ])
+    expect(valueOf(view, SpecialPropertyName.BoundsExpansion)).toBeDefined()
+  })
+
+  it('hides chart layers above MAX_CHART_NODES and reports it once', () => {
+    const vs = createVisualStyle()
+    vs.nodeImageChart1.defaultValue = bar
+    vs.nodeImageChart2.defaultValue = image
+    const reports: number[] = []
+    const view = createNewNetworkView(
+      networkOf(1001),
+      vs,
+      createTable('nodes'),
+      createTable('edges'),
+      { onChartsHidden: (count) => reports.push(count) },
+    )
+    expect(reports).toEqual([1001])
+    expect(valueOf(view, SpecialPropertyName.BackgroundImage)).toEqual([
+      'https://example.com/a.png',
+    ])
+  })
+
+  it('draws charts at MAX_CHART_NODES without a report', () => {
+    const vs = createVisualStyle()
+    vs.nodeImageChart1.defaultValue = bar
+    const reports: number[] = []
+    const view = createNewNetworkView(
+      networkOf(1000),
+      vs,
+      createTable('nodes'),
+      createTable('edges'),
+      { onChartsHidden: (count) => reports.push(count) },
+    )
+    expect(reports).toEqual([])
+    expect(valueOf(view, SpecialPropertyName.BackgroundImage)).toHaveLength(1)
   })
 })

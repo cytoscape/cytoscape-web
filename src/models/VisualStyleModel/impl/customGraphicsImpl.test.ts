@@ -141,8 +141,9 @@ describe('CustomGraphicsImpl', () => {
 
     it('should have correct total count of properties', () => {
       const keys = getCustomGraphicsPropertyKeys()
-      // 3 main properties + 16 color properties + 16 size properties + 3 image properties = 38
-      expect(keys.length).toBe(38)
+      // 3 main properties + 16 color properties + 16 size properties
+      // + 10 background layer properties + bounds expansion = 46
+      expect(keys.length).toBe(46)
     })
 
     it('should include image properties', () => {

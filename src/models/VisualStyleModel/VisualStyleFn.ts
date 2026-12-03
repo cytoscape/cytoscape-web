@@ -4,6 +4,7 @@ import { NetworkView } from '../ViewModel'
 import { VisualProperty } from './VisualProperty'
 import { VisualPropertyValueType } from './VisualPropertyValue'
 import { VisualStyle } from './VisualStyle'
+import { VisualEditorProperties } from './VisualStyleOptions'
 
 export interface NetworkViewSources {
   /**
@@ -18,6 +19,18 @@ export interface NetworkViewSources {
   nodeTable: Table
   edgeTable: Table
   visualStyle: VisualStyle
+
+  /**
+   * The style's editor options. `nodeSizeLocked` and
+   * `nodeCustomGraphicsSizeSync` decide where custom graphics draw.
+   */
+  visualEditorProperties?: Partial<VisualEditorProperties>
+
+  /**
+   * Called once when the network is above `MAX_CHART_NODES` and chart custom
+   * graphics were left out, with the node count.
+   */
+  onChartsHidden?: (nodeCount: number) => void
 }
 
 export interface VisualStyleFn {
