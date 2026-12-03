@@ -181,6 +181,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // skips inputs renderNetwork already applied in the same commit.
   const appliedStyleInputsRef = useRef<StyleInputs | null>(null)
 
+  // The stylesheet on the instance, as JSON. cy.style() restyles every
+  // element, so onStyleModelUpdate calls it only when the stylesheet changed.
+  const appliedStylesheetRef = useRef<string | null>(null)
+
   // Avoid unnecessary re-rendering / fit
   const [nodesMoved, setNodesMoved] = useState<boolean>(false)
 
@@ -559,6 +563,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     // The stylesheet goes in before the elements, so endBatch styles each
     // element once, from the new stylesheet
     cy.style(stylesheet as any)
+    appliedStylesheetRef.current = JSON.stringify(stylesheet)
     cy.add(nodes)
     cy.add(edges)
 
@@ -1108,14 +1113,21 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         visualEditorProperties,
       )
 
+      // A one-cell edit usually leaves the stylesheet as it was. Setting it
+      // again would restyle all elements, not only those whose data changed.
+      const stylesheetJson = JSON.stringify(stylesheet)
+      const stylesheetChanged = stylesheetJson !== appliedStylesheetRef.current
       cy.startBatch()
-      cy.style(stylesheet as any)
+      if (stylesheetChanged) {
+        cy.style(stylesheet as any)
+        appliedStylesheetRef.current = stylesheetJson
+      }
       applyCyElementData(cy, nodes)
       applyCyElementData(cy, edges)
       cy.endBatch()
 
-      // Reapplying the stylesheet does not clear element bypasses, but it does
-      // reset node sizes, so re-run the apply to resize any SVG images.
+      // A new stylesheet or a data write can change node sizes, so re-run the
+      // apply to resize any SVG images. It skips nodes whose box is unchanged.
       applyNodeGraphics(cy, nodeGraphicsRef.current)
 
       // Keep the computed values in the store. The view row is not rewritten:

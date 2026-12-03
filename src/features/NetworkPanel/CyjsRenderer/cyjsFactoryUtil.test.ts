@@ -345,4 +345,27 @@ describe('applyCyElementData', () => {
     })
     expect(cy.getElementById('missing').empty()).toBe(true)
   })
+
+  it('writes data only to the element and key a one-cell edit changed', () => {
+    const cy = headless()
+    const nodes = ['a', 'b', 'c'].map((id) => ({
+      data: { id, color: '#000', size: 30, graphic: { type: 'pie', v: [1] } },
+    }))
+    cy.add(nodes.map((n) => ({ group: 'nodes' as const, data: { ...n.data } })))
+    const written: string[] = []
+    cy.on('data', (event) => {
+      written.push(event.target.id())
+    })
+
+    // A fresh rebuild of the definitions: equal values, new objects
+    const edited = nodes.map((n) => ({
+      data: { ...n.data, graphic: { type: 'pie', v: [1] } },
+    }))
+    edited[1].data.color = '#f00'
+    applyCyElementData(cy, edited)
+
+    expect(written).toEqual(['b'])
+    expect(cy.getElementById('b').data('color')).toBe('#f00')
+    expect(cy.getElementById('a').data('color')).toBe('#000')
+  })
 })

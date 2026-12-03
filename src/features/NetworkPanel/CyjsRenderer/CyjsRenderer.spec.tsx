@@ -208,6 +208,23 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
     expect(cy.getElementById('n1').style('label')).toBe('renamed')
   })
 
+  it('sets the stylesheet again only when it changed (Q-33)', async () => {
+    const { cy } = await mount(seed())
+    const styleSpy = vi.spyOn(cy, 'style')
+    const stylesheetWrites = (): number =>
+      styleSpy.mock.calls.filter((args) => args.length > 0).length
+
+    // A cell edit changes element data; cy.style() would restyle every element
+    setName('n1', 'renamed')
+    expect(cy.getElementById('n1').style('label')).toBe('renamed')
+    expect(stylesheetWrites()).toBe(0)
+
+    // A shared default lives in the base node rule, so the stylesheet changes
+    setDefault(VisualPropertyName.NodeWidth, 40)
+    expect(stylesheetWrites()).toBe(1)
+    expect(cy.getElementById('n1').style('width')).toBe('40px')
+  })
+
   it('writes back every change, however quickly they follow each other', async () => {
     const { cy } = await mount(seed())
 

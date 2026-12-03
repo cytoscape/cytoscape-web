@@ -392,10 +392,43 @@ export const createCyjsDataMapper = (vs: VisualStyle): CyjsDirectMapper[] => {
 const FIXED_DATA_KEYS = new Set(['id', 'source', 'target', 'parent'])
 
 /**
+ * Whether two data values are equal by content. createCyElements builds new
+ * objects and arrays (custom graphics) on every call, so identity is not
+ * enough.
+ */
+const sameDataValue = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true
+  if (
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    a === null ||
+    b === null ||
+    Array.isArray(a) !== Array.isArray(b)
+  ) {
+    return false
+  }
+  const aKeys = Object.keys(a)
+  const bKeys = Object.keys(b)
+  if (aKeys.length !== bKeys.length) return false
+  return aKeys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(b, key) &&
+      sameDataValue(
+        (a as Record<string, unknown>)[key],
+        (b as Record<string, unknown>)[key],
+      ),
+  )
+}
+
+/**
  * Give the elements on screen the data of `definitions` (createCyElements in
  * cyjsFactoryUtil.ts): set every key they carry and remove every other key,
  * such as a custom graphic the view no longer has, or a value that moved
  * into the stylesheet's base `node` / `edge` rule.
+ *
+ * Writes only the keys whose value changed, and skips an element with no
+ * change. Each `ele.data` write makes Cytoscape.js compute the element's
+ * style again, so a one-cell edit restyles one element, not all of them.
  *
  * Elements without a definition, and definitions without an element, are
  * left alone. Call inside cy.startBatch() / cy.endBatch().
@@ -407,14 +440,19 @@ export const applyCyElementData = (
   definitions.forEach(({ data }) => {
     const ele = cy.getElementById(data.id as string)
     if (ele.empty()) return
-    const stale = Object.keys(ele.data()).filter(
+    const current: Record<string, unknown> = ele.data()
+    const stale = Object.keys(current).filter(
       (key) => !FIXED_DATA_KEYS.has(key) && !(key in data),
     )
     if (stale.length > 0) ele.removeData(stale.join(' '))
-    const values: Record<string, unknown> = {}
+    let changed: Record<string, unknown> | undefined
     Object.keys(data).forEach((key) => {
-      if (!FIXED_DATA_KEYS.has(key)) values[key] = data[key]
+      if (FIXED_DATA_KEYS.has(key)) return
+      const value = (data as Record<string, unknown>)[key]
+      if (key in current && sameDataValue(current[key], value)) return
+      changed ??= {}
+      changed[key] = value
     })
-    ele.data(values)
+    if (changed !== undefined) ele.data(changed)
   })
 }

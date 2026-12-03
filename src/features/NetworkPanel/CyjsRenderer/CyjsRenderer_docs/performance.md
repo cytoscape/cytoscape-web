@@ -191,3 +191,25 @@ Top self time:
 - The `types-*.js` chunk holds the most self time, 18.7%. The function behind it is not identified; a `--minify false` profile names it.
 - Garbage collection is 10.2%. Cytoscape.js functions together pass 20%.
 - `sars2`: 19.9 s sampled; the same `types-*.js` function leads with 16.2%.
+
+## Changed data keys only, stylesheet only when changed (Q-33, headless)
+
+- `applyCyElementData` writes only the data keys whose value changed, and skips an unchanged element.
+  Before, it wrote every key of every element, and Cytoscape.js restyled them all.
+- `onStyleModelUpdate` calls `cy.style()` only when the stylesheet's JSON changed.
+  `cy.style()` runs `Style.update()`, which restyles every element; a cell edit rarely changes the stylesheet.
+
+Medians of 3 runs, `loop bench --runs 3 --headless --only sars2,mouse`, 2026-12-03.
+Percentages compare with "Baseline with `mouse` and edits".
+
+| Scenario | style         | cell          | move  | delete |
+| -------- | ------------- | ------------- | ----- | ------ |
+| sars2    | 3,268 (−7%)   | 4,279 (−2%)   | 1,716 | 5,251  |
+| mouse    | 11,924 (−22%) | 15,331 (−13%) | 4,101 | 18,440 |
+
+With the data change alone (stylesheet still set on every edit), `mouse` measured style 14,470 and cell 17,345.
+
+- The drop is far from c2w's 1.3–1.5 s for a one-key write at 117k elements.
+  The effect still runs `applyVisualStyle` and `createCyElements` over every element and persists the whole view model.
+  Suspected: that work holds most of the remaining 15 s. Not profiled per edit.
+- `move` and `delete` do not run this path; their change is run-to-run spread.

@@ -288,6 +288,11 @@ elements on screen their new data with `applyCyElementData`, which also removes
 keys the new data lacks: a custom graphic the view no longer has, or a value that
 moved into a base rule.
 
+Both steps skip what did not change (Q-33). `cy.style()` restyles every element,
+so the effect installs the stylesheet only when its JSON differs from
+`appliedStylesheetRef`. `applyCyElementData` writes only the keys whose value
+changed, so a one-cell edit restyles the one element it touched.
+
 Each run writes a new view model, which re-runs `onNodePositionAndNodeDeletion`.
 That effect moves nodes inside one batch and skips every node already at its
 view position, so a style change moves no node.
@@ -329,6 +334,8 @@ but never written back.
 - **`applyCyElementData`**
   - Gives the elements on screen the data of new element definitions, removing keys the new
     data lacks
+  - Writes only changed keys, compared by content (custom graphics are rebuilt as new objects
+    on every call), and skips an element with no change
 
 ### Custom graphics
 
