@@ -280,6 +280,54 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
     expect(cy.edges().length).toBe(1)
   })
 
+  it('adds and removes only the changed elements on a topology change (Q-34)', async () => {
+    const { cy } = await mount(seed())
+    act(() => {
+      useViewModelStore.getState().exclusiveSelect(NETWORK_ID, ['n1'], [])
+    })
+    const n1 = cy.getElementById('n1')[0]
+    const e1 = cy.getElementById('e1')[0]
+    const removeAll = vi.spyOn(cy, 'removeAllListeners')
+
+    // Add: the elements on screen stay, the new ones join them
+    act(() => {
+      useNetworkStore
+        .getState()
+        .addNodesAndEdges(NETWORK_ID, ['n3'], [{ id: 'e2', s: 'n2', t: 'n3' }])
+      useViewModelStore
+        .getState()
+        .addNodeView(NETWORK_ID, { id: 'n3', x: 30, y: 40, values: new Map() })
+    })
+    await waitFor(() => {
+      expect(cy.nodes().length).toBe(3)
+    })
+    expect(cy.edges().length).toBe(2)
+    expect(cy.getElementById('n1')[0] === n1).toBe(true)
+    expect(cy.getElementById('e1')[0] === e1).toBe(true)
+    expect(cy.getElementById('n1').selected()).toBe(true)
+    expect(cy.getElementById('n3').position('x')).toBe(30)
+    expect(cy.getElementById('e2').source().id()).toBe('n2')
+    expect(cy.getElementById('n3').style('shape')).toBe(
+      cy.getElementById('n1').style('shape'),
+    )
+
+    // Delete: only the deleted node and its edge go
+    act(() => {
+      useNetworkStore.getState().deleteNodes(NETWORK_ID, ['n2'])
+      useViewModelStore.getState().deleteObjects(NETWORK_ID, ['n2', 'e1', 'e2'])
+    })
+    await waitFor(() => {
+      expect(cy.nodes().length).toBe(2)
+    })
+    expect(cy.edges().length).toBe(0)
+    expect(cy.getElementById('n1')[0] === n1).toBe(true)
+    expect(cy.getElementById('n1').selected()).toBe(true)
+
+    // The listeners registered by the first render are still in place
+    expect(removeAll).not.toHaveBeenCalled()
+    removeAll.mockRestore()
+  })
+
   it('does not rewrite computed values the store already holds on a full render (Q-38)', async () => {
     const { cy } = await mount(seed())
     // The first render computed and stored every element's values

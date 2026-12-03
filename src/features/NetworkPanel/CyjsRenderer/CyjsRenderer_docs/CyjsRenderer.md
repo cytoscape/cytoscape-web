@@ -21,6 +21,7 @@ The feature is split into three main parts:
 - **`cyjsFactoryUtil.ts`**: Builds the Cytoscape.js elements, with their final data, and the stylesheet that reads it
 - **`cyjsRenderUtil.ts`**: Maps visual styles to Cytoscape.js styles and applies view models
 - **`renderGuard.ts`**: Decides when a full render is needed (by topology version) and which style inputs are already applied (#861)
+- **`syncCyElements.ts`**: Adds and removes only the changed elements on a topology change of the network on screen (Q-34)
 - **`annotations/`**: Canvas-based annotation renderer layered on top of the Cytoscape viewport
 - **`useCenterAnchoredResize.ts`**: Keeps the graph's center fixed when the canvas is resized (zoom unchanged), and redoes a `fit()` that was made while the canvas was not laid out yet (below 50 px, e.g. a tab reloaded in the background) once it gets its real size
 - **`viewportTrace.ts`**: Always-on recorder of zoom changes and their causes, plus page lifecycle events, read with `debug.viewportTrace()` (see `docs/specifications/DEBUG_GUIDE.md` §6)
@@ -182,12 +183,28 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
 | ---------------------- | ------------------------ | ----------------------------------------------------- |
 | New Cytoscape instance | `onCyJsRendererChange`   | always (the instance is empty)                        |
 | `network` prop changes | `onLoadNewNetwork`       | another network is handed in                          |
-| Topology version bumps | `onTopologyChange`       | nodes or edges were added, removed or replaced        |
 | Table or style changes | `onNetworkDataCompleted` | the network is not on screen yet (late-arriving rows) |
 
-Deletions bump the topology version too, so they redraw in full; `onNodePositionAndNodeDeletion`
-and `onEdgeDeletion` still drop any element whose view is gone. Applying topology changes
-incrementally, instead of redrawing every element, is tracked in #863.
+#### Topology changes
+
+A topology version bump on the network on screen runs `onTopologyChange`, which calls
+`updateTopology`, not `renderNetwork` (Q-34):
+
+1. Build the elements and stylesheet as `renderNetwork` does (`applyVisualStyle`,
+   `createCyElements`). One added or removed element can change the stylesheet's base rules,
+   the data of the elements that stay, and which edges are bundled.
+2. Inside one batch: set the stylesheet only if its JSON changed, then `syncCyElements`
+   removes the elements the network no longer has (and an edge whose id now joins other
+   nodes), gives the elements that stay their new data and bundled class
+   (`applyCyElementData` writes only changed keys), and adds the new elements, selected and
+   placed as the view says.
+3. Re-apply node graphics (added nodes get their images), store computed values if added
+   elements lack them, and record the new topology version in `renderedRef`.
+
+Listeners, the viewport, annotations, and the selection and positions of the elements that
+stay are untouched. `cy.add` styles only the added elements and their connected nodes, so a
+node added to or deleted from a large network costs that node, not the whole graph.
+`onNodePositionAndNodeDeletion` and `onEdgeDeletion` still drop any element whose view is gone.
 Because the Cytoscape.js listeners now live until the next full render, they read the view model
 and `createEdge` at event time instead of closing over the values of the render that
 registered them.
@@ -561,9 +578,10 @@ existing one. It follows pan and zoom and shows the annotation's font family and
 ### Performance Considerations
 
 - Uses **batch operations** (`cy.startBatch` / `cy.endBatch`) when rebuilding graphs
-- Style, table and visual editor changes update the elements on screen in place; a full render
-  (remove and re-add every element) runs only for a new instance, another network, a topology
-  change, or the first render after late-arriving rows (see "When a full render runs")
+- Style, table and visual editor changes update the elements on screen in place; a topology
+  change adds and removes only the changed elements. A full render (remove and re-add every
+  element) runs only for a new instance, another network, or the first render after
+  late-arriving rows (see "When a full render runs")
 - Whether a full render is needed is a constant-time check on `NetworkStore.topologyVersions`,
   never a walk over the elements
 - Avoids repeated `fit` calls after the user interacts with the network

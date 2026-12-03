@@ -18,13 +18,14 @@
 //   longest  the longest task up to `settled`
 //   fetch    first NDEx request start to last NDEx response end
 //
-// `sars2` and `mouse` then time four edits through window.CyWebApi on the
-// first node, each from the call to the first draw after it or the end of
-// the last long task, whichever is later:
+// `sars2` and `mouse` then time five edits through window.CyWebApi, the first
+// four on the first node, each from the call to the first draw after it or
+// the end of the last long task, whichever is later:
 //   style    a discrete mapping of node fill colour on `name`
 //   cell     that node's `name` cell
 //   move     that node, 100 px right and down
 //   delete   that node and its edges
+//   add      a new node at (0, 0), not selected
 //
 // Usage:
 //   npx vite build --outDir /tmp/full-bench
@@ -297,12 +298,13 @@ const waitForNetwork = async (
   return { ...times, settled: await waitForQuiet(page) }
 }
 
-const EDITS = ['style', 'cell', 'move', 'delete']
+const EDITS = ['style', 'cell', 'move', 'delete', 'add']
 
 /**
  * Time each of EDITS on the first node of `networkId` in the main pane: from
- * the call to the first Cytoscape.js draw after it (for `delete`, the frame
- * after the node leaves the instance), or to the end of the last long task,
+ * the call to the first Cytoscape.js draw after it (for `delete` and `add`,
+ * the frame after the node leaves or joins the instance), or to the end of
+ * the last long task,
  * whichever is later. Waits for quiet between edits.
  */
 const runEdits = async (page, networkId) => {
@@ -360,6 +362,12 @@ const runEdits = async (page, networkId) => {
               )
             },
             delete: () => check(api.element.deleteNodes(networkId, [node])),
+            add: () =>
+              check(
+                api.element.createNode(networkId, [0, 0], {
+                  autoSelect: false,
+                }),
+              ),
           }[edit]
           const timer = setTimeout(
             () => reject(new Error(`${edit}: nothing drawn in 120 s`)),
@@ -370,15 +378,21 @@ const runEdits = async (page, networkId) => {
             clearTimeout(timer)
             resolve({ start, drawn: performance.now() })
           }
-          if (edit === 'delete') {
-            // A topology change rebuilds the instance's elements, and that
-            // calls cy.removeAllListeners(): watch for the node to go, then
-            // take the next frame.
-            const gone = () =>
-              cy.getElementById(node).empty()
+          if (edit === 'delete' || edit === 'add') {
+            // Watch for the node to go (or a node to arrive), then take the
+            // next frame. Before Q-34 a topology change rebuilt every element
+            // and called cy.removeAllListeners(), which dropped a `render`
+            // listener.
+            const count = cy.nodes().length
+            const isDone = () =>
+              edit === 'delete'
+                ? cy.getElementById(node).empty()
+                : cy.nodes().length > count
+            const wait = () =>
+              isDone()
                 ? requestAnimationFrame(drawn)
-                : requestAnimationFrame(gone)
-            requestAnimationFrame(gone)
+                : requestAnimationFrame(wait)
+            requestAnimationFrame(wait)
           } else {
             cy.one('render', drawn)
           }

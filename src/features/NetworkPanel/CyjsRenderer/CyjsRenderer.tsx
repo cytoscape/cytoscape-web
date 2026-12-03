@@ -89,6 +89,7 @@ import {
   RenderedNetwork,
   StyleInputs,
 } from './renderGuard'
+import { syncCyElements } from './syncCyElements'
 import { syncCySelection } from './syncCySelection'
 import {
   cancelPendingFit,
@@ -1018,6 +1019,94 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   }
 
   /**
+   * Brings the network on screen to its current topology: adds the nodes and
+   * edges it lacks, removes those the network no longer has, and leaves every
+   * other element in place (Q-34). `cy.add` styles only the added elements
+   * and their connected nodes, so a node added to or deleted from a large
+   * network no longer restyles and redraws the whole graph.
+   *
+   * Listeners, the viewport, annotations and the selection of the elements
+   * that stay are untouched. Elements are built as renderNetwork builds them,
+   * because an added or removed element can change the stylesheet's base
+   * rules, the data of the elements that stay, and which edges are bundled.
+   *
+   * Only for the network `cy` already shows: renderNetwork draws a new network
+   * or a new instance in full.
+   */
+  const updateTopology = (): void => {
+    if (
+      network === undefined ||
+      cy === null ||
+      cy.destroyed() ||
+      !isShowing(renderedRef.current, cy, id) ||
+      isNetworkOnScreen(renderedRef.current, cy, id, topologyVersion)
+    ) {
+      return
+    }
+    if (table === undefined || vs === undefined) {
+      logUi.info(
+        `[${CyjsRenderer.name}]: Skipping topology update of ${id} — table or visual style not loaded`,
+      )
+      return
+    }
+
+    const data: NetworkViewSources = {
+      network,
+      networkView,
+      nodeTable: table.nodeTable,
+      edgeTable: table.edgeTable,
+      visualStyle: vs,
+      visualEditorProperties,
+      onChartsHidden: chartLimitWarner(
+        id,
+        chartLimitWarnedRef.current,
+        addMessage,
+      ),
+    }
+    const updatedNetworkView: NetworkView = VisualStyleFn.applyVisualStyle(data)
+    const { nodes, edges, stylesheet } = createCyElements(
+      network.edges,
+      updatedNetworkView,
+      vs,
+      visualEditorProperties,
+      {
+        selection: {
+          nodes: networkView?.selectedNodes ?? [],
+          edges: networkView?.selectedEdges ?? [],
+        },
+      },
+    )
+
+    const stylesheetJson = JSON.stringify(stylesheet)
+    cy.startBatch()
+    // Before the elements are added, so endBatch styles each new element once
+    if (stylesheetJson !== appliedStylesheetRef.current) {
+      cy.style(stylesheet as any)
+      appliedStylesheetRef.current = stylesheetJson
+    }
+    syncCyElements(cy, nodes, edges)
+    cy.endBatch()
+
+    // Paints the images of added nodes and forgets those of removed ones
+    applyNodeGraphics(cy, nodeGraphicsRef.current)
+
+    // Added elements have no computed values in the store yet
+    if (
+      networkView !== undefined &&
+      ViewModelFn.lacksComputedValues(networkView, updatedNetworkView)
+    ) {
+      setComputedView(id, updatedNetworkView)
+    }
+
+    renderedRef.current = { cy, networkId: id, topologyVersion }
+    appliedStyleInputsRef.current = {
+      visualStyle: vs,
+      table,
+      visualEditorProperties,
+    }
+  }
+
+  /**
    * Effect: Render the new network when the `network` prop changes.
    * e.g. when the users click another network in the workspace, the new network is loaded and this effect is triggered.
    */
@@ -1031,15 +1120,18 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   /**
-   * Effect: Redraws the network, without fitting the view, when its topology
-   * changes: nodes or edges added, removed or replaced (e.g. creation, deletion,
-   * undo of a deletion, or an app editing the network through the App API).
+   * Effect: Adds and removes the changed elements, without fitting the view,
+   * when the network's topology changes: nodes or edges added, removed or
+   * replaced (e.g. creation, deletion, undo of a deletion, or an app editing
+   * the network through the App API). The elements that stay are not redrawn
+   * (Q-34); see updateTopology.
    *
    * Keyed on `NetworkStore.topologyVersions`, which every topology action
    * bumps. Element counts used to be the trigger, and they miss a replacement
    * of as many elements as were removed (#861). The effect only acts once the
    * network is on screen; until then the first render draws every element
-   * anyway, and renderNetwork returns early when the version it drew is current.
+   * anyway, and updateTopology returns early when the version on screen is
+   * current.
    */
   useEffect(
     function onTopologyChange() {
@@ -1049,9 +1141,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       if (!isShowing(renderedRef.current, cy, id)) {
         return
       }
-      renderNetwork(false)
+      updateTopology()
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the topology version is the intended trigger; renderNetwork is a new closure each render
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the topology version is the intended trigger; updateTopology is a new closure each render
     [topologyVersion],
   )
 

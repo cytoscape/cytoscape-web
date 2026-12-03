@@ -5,10 +5,11 @@
  * in place is enough (#861).
  *
  * `renderNetwork` removes every element and adds it back. It is needed only
- * when the Cytoscape.js instance does not show the network yet, or the
- * network's topology changed since it was drawn. Style, table and visual
- * editor changes are applied in place by `onStyleModelUpdate`, and it needs to
- * know which inputs the elements on screen were already styled from.
+ * when the Cytoscape.js instance does not show the network yet. A topology
+ * change to the network on screen goes to `updateTopology`, which adds and
+ * removes only the changed elements (Q-34). Style, table and visual editor
+ * changes are applied in place by `onStyleModelUpdate`, and it needs to know
+ * which inputs the elements on screen were already styled from.
  *
  * Topology changes are detected with `NetworkStore.topologyVersions`, which
  * every topology action bumps. Networks are mutated in place, so their identity

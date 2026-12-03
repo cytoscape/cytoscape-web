@@ -56,9 +56,10 @@ All times in ms, from navigation (or, for `zoom`, `root` and `cytoplasm`, from t
 
 ### Edits
 
-After the load settles, `sars2` and `mouse` make four edits through `window.CyWebApi`, all on the network's first node.
+After the load settles, `sars2` and `mouse` make five edits through `window.CyWebApi`, the first four on the network's first node.
 Each time runs from the call to the first Cytoscape.js `render` event after it, or to the end of the last long task, whichever is later.
-For `delete` the first point is the frame after the node leaves the instance: a topology change runs `renderNetwork`, whose `cy.removeAllListeners()` drops a `render` listener.
+For `delete` and `add` the first point is the frame after the node leaves or joins the instance.
+Before Q-34 a topology change ran `renderNetwork`, whose `cy.removeAllListeners()` dropped a `render` listener.
 The script waits 3 s without a long task between edits.
 
 | Edit   | Call                                                                                |
@@ -67,6 +68,7 @@ The script waits 3 s without a long task between edits.
 | cell   | `table.setValue`: the node's `name` gains " (edited)", so it leaves the mapping too |
 | move   | `viewport.updateNodePositions`: 100 px right and down                               |
 | delete | `element.deleteNodes`: the node and its edges                                       |
+| add    | `element.createNode`: a new node at (0, 0), not selected                            |
 
 ## Scenarios
 
