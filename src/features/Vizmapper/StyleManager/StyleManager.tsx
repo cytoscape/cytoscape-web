@@ -41,7 +41,6 @@ type DialogKind =
   | 'delete'
   | 'saveToLibrary'
   | 'library'
-  | 'picker'
 
 /**
  * Style selector + management menu shown at the top of the Vizmapper panel.
@@ -81,6 +80,10 @@ export const StyleManager = (props: {
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [dialog, setDialog] = useState<DialogKind>('none')
+  // Separate from `dialog`: a tile's Rename / Delete opens its dialog ON TOP of
+  // the picker, which must still be there when that dialog closes. Sharing one
+  // state closed the picker whenever a tile action opened anything.
+  const [pickerOpen, setPickerOpen] = useState(false)
   // Which style the tile menu acted on; the dialogs below are shared with the
   // MoreVert menu, which always targets the active style.
   const [targetStyleId, setTargetStyleId] = useState<IdType | undefined>()
@@ -123,6 +126,12 @@ export const StyleManager = (props: {
   const closeDialog = (): void => {
     setDialog('none')
     setTargetStyleId(undefined)
+  }
+
+  /** Close the picker too: for actions that finish the browse (switch, copy). */
+  const closeAll = (): void => {
+    closeDialog()
+    setPickerOpen(false)
   }
 
   const handleSwitch = (styleId: IdType): void => {
@@ -186,7 +195,7 @@ export const StyleManager = (props: {
         markModified()
       }
     }
-    closeDialog()
+    closeAll()
   }
 
   const handleCreate = (name: string): void => {
@@ -261,7 +270,7 @@ export const StyleManager = (props: {
     >
       <Tooltip title={`${activeEntry.name} — click to browse styles`}>
         <ButtonBase
-          onClick={() => openDialogFor('picker')}
+          onClick={() => setPickerOpen(true)}
           data-testid="style-manager-picker-button"
           sx={{
             flexGrow: 1,
@@ -391,12 +400,12 @@ export const StyleManager = (props: {
       </Menu>
 
       <StylePickerDialog
-        open={dialog === 'picker'}
+        open={pickerOpen}
         networkId={networkId}
-        onClose={closeDialog}
+        onClose={closeAll}
         onSwitch={(styleId) => {
           handleSwitch(styleId)
-          closeDialog()
+          closeAll()
         }}
         onCopyIn={handleCopyIn}
         onRename={(styleId) => openDialogFor('rename', styleId)}

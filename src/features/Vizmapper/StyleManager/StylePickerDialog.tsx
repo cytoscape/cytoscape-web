@@ -19,12 +19,13 @@ import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { logUi } from '@/debug'
 import { IdType } from '@/models/IdType'
-import { VisualStyle } from '@/models/VisualStyleModel'
+import { StyleTemplate, VisualStyle } from '@/models/VisualStyleModel'
 import { PRESET_VISUAL_STYLES } from '@/models/VisualStyleModel/impl/presetVisualStyles'
 import { useStylePreviewSample } from './preview/useStylePreviewSample'
 import { styleFingerprint } from './styleFingerprint'
 import { copiedStyleName } from './styleNaming'
 import { StyleTile, StyleTileAction } from './StyleTile'
+import { WorkspaceStyleDialogs } from './WorkspaceStyleDialogs'
 
 export interface StylePickerDialogProps {
   open: boolean
@@ -116,6 +117,7 @@ export const StylePickerDialog = (
   )
   const templates = useStyleLibraryStore((state) => state.templates)
   const hydrateLibrary = useStyleLibraryStore((state) => state.hydrate)
+  const addTemplate = useStyleLibraryStore((state) => state.addTemplate)
   const summaries = useNetworkSummaryStore((state) => state.summaries)
   const networkIds = useWorkspaceStore((state) => state.workspace.networkIds)
 
@@ -301,6 +303,23 @@ export const StylePickerDialog = (
     },
   ]
 
+  // Workspace styles are managed here rather than through the on* props: they
+  // belong to the browser-local library, not this network, so none of these
+  // records an undo entry or marks the network modified. The picker stays open
+  // underneath the rename / delete dialogs.
+  const [renameTemplateId, setRenameTemplateId] = useState<IdType>()
+  const [deleteTemplateId, setDeleteTemplateId] = useState<IdType>()
+
+  const templateActions = (template: StyleTemplate): StyleTileAction[] => [
+    { label: 'Rename', onSelect: () => setRenameTemplateId(template.id) },
+    {
+      label: 'Duplicate',
+      // addTemplate de-duplicates the name ("X" -> "X 2"), like duplicateStyle.
+      onSelect: () => addTemplate(template.name, template.visualStyle),
+    },
+    { label: 'Delete', onSelect: () => setDeleteTemplateId(template.id) },
+  ]
+
   const nothingMatches =
     visibleLocal.length === 0 &&
     visibleForeign.length === 0 &&
@@ -308,172 +327,181 @@ export const StylePickerDialog = (
     visiblePresets.length === 0
 
   return (
-    <CyDialog
-      open={open}
-      fullWidth
-      maxWidth="md"
-      data-testid="style-picker-dialog"
-    >
-      <DialogTitle sx={{ pb: 1 }}>Styles</DialogTitle>
-      {/* Outside DialogContent, which is the part of the dialog that scrolls:
+    <>
+      <CyDialog
+        open={open}
+        fullWidth
+        maxWidth="md"
+        data-testid="style-picker-dialog"
+      >
+        <DialogTitle sx={{ pb: 1 }}>Styles</DialogTitle>
+        {/* Outside DialogContent, which is the part of the dialog that scrolls:
           the search stays in place while the sections scroll under it. */}
-      <Box sx={{ px: 3, pb: 2 }}>
-        <TextField
-          size="small"
-          fullWidth
-          autoFocus
-          placeholder="Search styles"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          inputProps={{ 'data-testid': 'style-picker-search' }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon fontSize="small" />
-              </InputAdornment>
-            ),
-          }}
-        />
-      </Box>
-      <DialogContent sx={{ pt: 0 }}>
-        {visibleLocal.length > 0 && (
-          <Section
-            title="This Network"
-            hint="Click to make active"
-            testId="style-picker-section-local"
-          >
-            {visibleLocal.map((entry) => (
-              <StyleTile
-                key={entry.id}
-                name={entry.name}
-                visualStyle={entry.visualStyle}
-                sample={sample}
-                selected={entry.isActive}
-                onClick={() => onSwitch(entry.id)}
-                actions={localActions(entry)}
-                testId={`style-picker-local-${entry.id}`}
-              />
-            ))}
-          </Section>
-        )}
+        <Box sx={{ px: 3, pb: 2 }}>
+          <TextField
+            size="small"
+            fullWidth
+            autoFocus
+            placeholder="Search styles"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            inputProps={{ 'data-testid': 'style-picker-search' }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+            }}
+          />
+        </Box>
+        <DialogContent sx={{ pt: 0 }}>
+          {visibleLocal.length > 0 && (
+            <Section
+              title="This Network"
+              hint="Click to make active"
+              testId="style-picker-section-local"
+            >
+              {visibleLocal.map((entry) => (
+                <StyleTile
+                  key={entry.id}
+                  name={entry.name}
+                  visualStyle={entry.visualStyle}
+                  sample={sample}
+                  selected={entry.isActive}
+                  onClick={() => onSwitch(entry.id)}
+                  actions={localActions(entry)}
+                  testId={`style-picker-local-${entry.id}`}
+                />
+              ))}
+            </Section>
+          )}
 
-        {visibleForeign.length > 0 && (
-          <Section
-            title="Other Networks"
-            hint="Click to copy into this network — the original is not changed"
-            testId="style-picker-section-foreign"
-          >
-            {visibleForeign.map((entry) => (
-              <StyleTile
-                key={`${entry.networkId}:${entry.styleId}`}
-                // Network first, style name second — the reverse of what reads
-                // naturally, because almost every network's style is called
-                // "Default" and the network is the only part that identifies it.
-                // The style name stays as the secondary line so two styles from
-                // one network ("Default", "Default 2") remain distinguishable.
-                name={entry.networkName}
-                provenance={entry.name}
-                visualStyle={entry.visualStyle}
-                sample={sample}
-                selected={false}
-                onClick={() => {
-                  if (entry.visualStyle !== undefined) {
-                    onCopyIn(
-                      copiedStyleName(entry.name, entry.networkName),
-                      entry.visualStyle,
-                    )
-                  }
-                }}
-                testId={`style-picker-foreign-${entry.networkId}-${entry.styleId}`}
-              />
-            ))}
-          </Section>
-        )}
+          {visibleForeign.length > 0 && (
+            <Section
+              title="Other Networks"
+              hint="Click to copy into this network — the original is not changed"
+              testId="style-picker-section-foreign"
+            >
+              {visibleForeign.map((entry) => (
+                <StyleTile
+                  key={`${entry.networkId}:${entry.styleId}`}
+                  // Network first, style name second — the reverse of what reads
+                  // naturally, because almost every network's style is called
+                  // "Default" and the network is the only part that identifies it.
+                  // The style name stays as the secondary line so two styles from
+                  // one network ("Default", "Default 2") remain distinguishable.
+                  name={entry.networkName}
+                  provenance={entry.name}
+                  visualStyle={entry.visualStyle}
+                  sample={sample}
+                  selected={false}
+                  onClick={() => {
+                    if (entry.visualStyle !== undefined) {
+                      onCopyIn(
+                        copiedStyleName(entry.name, entry.networkName),
+                        entry.visualStyle,
+                      )
+                    }
+                  }}
+                  testId={`style-picker-foreign-${entry.networkId}-${entry.styleId}`}
+                />
+              ))}
+            </Section>
+          )}
 
-        {visibleTemplates.length > 0 && (
-          <Section
-            title="Workspace Styles"
-            hint="Click to copy into this network"
-            testId="style-picker-section-library"
-          >
-            {visibleTemplates.map((template) => (
-              <StyleTile
-                key={template.id}
-                name={template.name}
-                visualStyle={template.visualStyle}
-                sample={sample}
-                selected={false}
-                onClick={() => onCopyIn(template.name, template.visualStyle)}
-                testId={`style-picker-library-${template.id}`}
-              />
-            ))}
-          </Section>
-        )}
+          {visibleTemplates.length > 0 && (
+            <Section
+              title="Workspace Styles"
+              hint="Click to copy into this network"
+              testId="style-picker-section-library"
+            >
+              {visibleTemplates.map((template) => (
+                <StyleTile
+                  key={template.id}
+                  name={template.name}
+                  visualStyle={template.visualStyle}
+                  sample={sample}
+                  selected={false}
+                  onClick={() => onCopyIn(template.name, template.visualStyle)}
+                  actions={templateActions(template)}
+                  testId={`style-picker-library-${template.id}`}
+                />
+              ))}
+            </Section>
+          )}
 
-        {visiblePresets.length > 0 && (
-          <Section
-            title="General Styles"
-            hint="Click to copy into this network"
-            testId="style-picker-section-presets"
-          >
-            {visiblePresets.map((preset) => (
-              <StyleTile
-                key={preset.id}
-                name={preset.name}
-                provenance={preset.description}
-                visualStyle={preset.visualStyle}
-                sample={sample}
-                selected={false}
-                onClick={() => onCopyIn(preset.name, preset.visualStyle)}
-                testId={`style-picker-preset-${preset.id}`}
-              />
-            ))}
-          </Section>
-        )}
+          {visiblePresets.length > 0 && (
+            <Section
+              title="General Styles"
+              hint="Click to copy into this network"
+              testId="style-picker-section-presets"
+            >
+              {visiblePresets.map((preset) => (
+                <StyleTile
+                  key={preset.id}
+                  name={preset.name}
+                  provenance={preset.description}
+                  visualStyle={preset.visualStyle}
+                  sample={sample}
+                  selected={false}
+                  onClick={() => onCopyIn(preset.name, preset.visualStyle)}
+                  testId={`style-picker-preset-${preset.id}`}
+                />
+              ))}
+            </Section>
+          )}
 
-        {nothingMatches && (
-          <Typography
-            variant="body2"
-            sx={{ color: 'text.secondary', py: 2 }}
-            data-testid="style-picker-no-matches"
-          >
-            No styles match &ldquo;{query}&rdquo;.
-          </Typography>
-        )}
+          {nothingMatches && (
+            <Typography
+              variant="body2"
+              sx={{ color: 'text.secondary', py: 2 }}
+              data-testid="style-picker-no-matches"
+            >
+              No styles match &ldquo;{query}&rdquo;.
+            </Typography>
+          )}
 
-        {duplicateForeign.length > 0 && (
-          <Typography
-            variant="caption"
-            sx={{ color: 'text.secondary', display: 'block', mt: 1 }}
-            data-testid="style-picker-duplicates-note"
-          >
-            {/* Said out loud rather than silently filtered: a list that quietly
+          {duplicateForeign.length > 0 && (
+            <Typography
+              variant="caption"
+              sx={{ color: 'text.secondary', display: 'block', mt: 1 }}
+              data-testid="style-picker-duplicates-note"
+            >
+              {/* Said out loud rather than silently filtered: a list that quietly
                 drops entries reads as a bug the first time someone counts. */}
-            {duplicateForeign.length} style
-            {duplicateForeign.length === 1 ? '' : 's'} from other networks{' '}
-            {duplicateForeign.length === 1 ? 'is' : 'are'} hidden because this
-            network already has an identical copy.
-          </Typography>
-        )}
+              {duplicateForeign.length} style
+              {duplicateForeign.length === 1 ? '' : 's'} from other networks{' '}
+              {duplicateForeign.length === 1 ? 'is' : 'are'} hidden because this
+              network already has an identical copy.
+            </Typography>
+          )}
 
-        {unopenedCount > 0 && (
-          <Typography
-            variant="caption"
-            sx={{ color: 'text.secondary', display: 'block', mt: 1 }}
-            data-testid="style-picker-unopened-note"
-          >
-            {unopenedCount} network{unopenedCount === 1 ? '' : 's'} in this
-            workspace {unopenedCount === 1 ? 'has' : 'have'} not been opened
-            yet, so {unopenedCount === 1 ? 'its' : 'their'} styles are not
-            available here.
-          </Typography>
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} data-testid="style-picker-close-button">
-          Close
-        </Button>
-      </DialogActions>
-    </CyDialog>
+          {unopenedCount > 0 && (
+            <Typography
+              variant="caption"
+              sx={{ color: 'text.secondary', display: 'block', mt: 1 }}
+              data-testid="style-picker-unopened-note"
+            >
+              {unopenedCount} network{unopenedCount === 1 ? '' : 's'} in this
+              workspace {unopenedCount === 1 ? 'has' : 'have'} not been opened
+              yet, so {unopenedCount === 1 ? 'its' : 'their'} styles are not
+              available here.
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose} data-testid="style-picker-close-button">
+            Close
+          </Button>
+        </DialogActions>
+      </CyDialog>
+      <WorkspaceStyleDialogs
+        renameTargetId={renameTemplateId}
+        deleteTargetId={deleteTemplateId}
+        onRenameClose={() => setRenameTemplateId(undefined)}
+        onDeleteClose={() => setDeleteTemplateId(undefined)}
+      />
+    </>
   )
 }

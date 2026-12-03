@@ -278,6 +278,17 @@ Also: a search field filtering all sections, per-tile Rename / Duplicate /
 Delete, and selection shown by both a ring and a check badge (never colour
 alone).
 
+Per-tile actions exist where the tile is user data: **This Network** (routed to
+`StyleManager`, which marks the network modified) and **Workspace Styles**
+(handled in the picker through `useStyleLibraryStore` `renameTemplate` /
+`addTemplate` / `deleteTemplate`, sharing `WorkspaceStyleDialogs` with
+`StyleLibraryDialog`; library-only, so no undo entry and no network marked
+modified, and delete is confirmation-gated). **Other Networks** tiles have none
+because the style belongs to another network, and **General Styles** none
+because presets are code. A tile's Rename / Delete dialog opens on top of the
+picker and returns to it, so the picker's open state is kept apart from
+`StyleManager`'s sub-dialog state; only a switch or a copy-in closes it.
+
 ### Naming: "Default" is a non-name
 
 A CX2 network expressing one style in the standard aspects registers it as

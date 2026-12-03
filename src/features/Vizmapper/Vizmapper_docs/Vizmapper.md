@@ -60,6 +60,9 @@ The Vizmapper is organized around visual properties, which are grouped into thre
 - **StyleManager/StyleLibraryDialog.tsx**: Workspace-level style library browser,
   titled "Workspace Styles" in the UI (#704);
   applying a template copies it into the network's style set (copy-on-assign)
+- **StyleManager/WorkspaceStyleDialogs.tsx**: Rename prompt and delete
+  confirmation for a workspace style, shared by `StyleLibraryDialog` and the
+  Workspace Styles tile menu in `StylePickerDialog`
 - See `docs/specifications/MULTIPLE_VISUAL_STYLES.md` for the full model,
   IndexedDB, and CX2/NDEx persistence design
 

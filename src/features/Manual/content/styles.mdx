@@ -4,7 +4,7 @@
 
 A style decides how a network looks: node colors and shapes, edge widths and
 arrows, labels, and the background. You edit it in the **STYLE** tab of the
-side panel, also called the *Vizmapper*.
+side panel, also called the _Vizmapper_.
 
 <DemoOnly>
 
@@ -18,11 +18,11 @@ The **STYLE** tab has three tabs of its own: **NODES**, **EDGES** and
 **NETWORK**. Each lists the visual properties of that group. Every property
 row has three boxes:
 
-| Box | What it holds |
-| --- | --- |
-| Default | The value every node or edge gets unless something overrides it. Click it to change the default. |
-| Mapping | A rule that sets the value from a table column, per node or edge. Click it to create or edit the mapping. See [How Mappings Work](#how-mappings-work). |
-| Bypass | A fixed value for the nodes or edges you select. It overrides both the default and the mapping. Select at least one node or edge first; the box is inactive otherwise. |
+| Box     | What it holds                                                                                                                                                          |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Default | The value every node or edge gets unless something overrides it. Click it to change the default.                                                                       |
+| Mapping | A rule that sets the value from a table column, per node or edge. Click it to create or edit the mapping. See [How Mappings Work](#how-mappings-work).                 |
+| Bypass  | A fixed value for the nodes or edges you select. It overrides both the default and the mapping. Select at least one node or edge first; the box is inactive otherwise. |
 
 A mapping wins over the default for every node or edge it covers. A bypass
 wins over both.
@@ -43,19 +43,19 @@ Hover over an inactive box to see why it is inactive.
 A mapping reads a table column and turns each value into a visual value. Open
 a property's **Mapping** box, choose a **Column**, then a **Mapping Type**:
 
-| Mapping type | What it does |
-| --- | --- |
-| Passthrough | The column value is used as-is. Typical use: label each node with its gene name. For a color property the column must hold text that names a color (`#ff0000`, `red`, `rgb(255,0,0)`); a value that is not a color falls back to the default. |
-| Discrete | Each distinct column value gets its own visual value. Typical use: a different shape per molecule type, or a different edge color per interaction type. |
-| Continuous | A numeric column maps onto a range. A color property gets a color gradient; a size property gets a size range. Drag the handles on the chart to change where the range starts and ends, and click the chart to add a handle. |
+| Mapping type | What it does                                                                                                                                                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Passthrough  | The column value is used as-is. Typical use: label each node with its gene name. For a color property the column must hold text that names a color (`#ff0000`, `red`, `rgb(255,0,0)`); a value that is not a color falls back to the default. |
+| Discrete     | Each distinct column value gets its own visual value. Typical use: a different shape per molecule type, or a different edge color per interaction type.                                                                                       |
+| Continuous   | A numeric column maps onto a range. A color property gets a color gradient; a size property gets a size range. Drag the handles on the chart to change where the range starts and ends, and click the chart to add a handle.                  |
 
 Each mapping type accepts only some columns:
 
-| Mapping type | Columns it accepts |
-| --- | --- |
-| Passthrough | A column of the property's own type. Text properties accept any column that is not a list. Color properties and **Image/Chart 1** accept String columns only. |
-| Discrete | Any column, including lists. For a list column, each node or edge uses the first value in its list, as Cytoscape Desktop does. An empty list gets the default. |
-| Continuous | Integer, Long integer and Double columns. |
+| Mapping type | Columns it accepts                                                                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Passthrough  | A column of the property's own type. Text properties accept any column that is not a list. Color properties and **Image/Chart 1** accept String columns only.  |
+| Discrete     | Any column, including lists. For a list column, each node or edge uses the first value in its list, as Cytoscape Desktop does. An empty list gets the default. |
+| Continuous   | Integer, Long integer and Double columns.                                                                                                                      |
 
 A column or mapping type that cannot apply is grayed out. Hover over it to
 see why.
@@ -161,26 +161,33 @@ A network can own several named styles, and you choose which one is active.
 The bar above the **NODES**, **EDGES** and **NETWORK** tabs shows the active
 style. Click its name to open the **Styles** dialog:
 
-| Section | Clicking a style |
-| --- | --- |
-| This Network | Makes it the active style. You can undo the switch. |
-| Other Networks | Copies it into this network. The original does not change. |
-| Workspace Styles | Copies it into this network. |
-| General Styles | Copies a style that comes with Cytoscape Web into this network. |
+| Section          | Clicking a style                                                |
+| ---------------- | --------------------------------------------------------------- |
+| This Network     | Makes it the active style. You can undo the switch.             |
+| Other Networks   | Copies it into this network. The original does not change.      |
+| Workspace Styles | Copies it into this network.                                    |
+| General Styles   | Copies a style that comes with Cytoscape Web into this network. |
+
+Point at a style in **This Network** or **Workspace Styles** to show its ⋮
+button, with **Rename**, **Duplicate** and **Delete**. The **Styles** dialog
+stays open while you use them. In **Workspace Styles**
+these change only the saved workspace style. Networks that already use a copy
+of it do not change. Deleting a workspace style asks first and cannot be
+undone.
 
 Type in **Search styles** to filter every section by name. The general
 styles are:
 
-| Style | Looks like |
-| --- | --- |
-| Minimal | Small pale nodes, faint edges |
-| Directed | Arrowheads for directed graphs |
+| Style         | Looks like                       |
+| ------------- | -------------------------------- |
+| Minimal       | Small pale nodes, faint edges    |
+| Directed      | Arrowheads for directed graphs   |
 | High Contrast | Heavy dark shapes for projectors |
-| Dark | Light nodes on a dark canvas |
-| Big Labels | Oversized text for figures |
-| Outline | Unfilled nodes, colored borders |
-| Box | Square-cornered rectangles |
-| Blueprint | Dashed edges, hexagonal nodes |
+| Dark          | Light nodes on a dark canvas     |
+| Big Labels    | Oversized text for figures       |
+| Outline       | Unfilled nodes, colored borders  |
+| Box           | Square-cornered rectangles       |
+| Blueprint     | Dashed edges, hexagonal nodes    |
 
 The ⋮ button at the right of the bar manages the network's styles:
 
@@ -257,7 +264,7 @@ version you are running.
 <DemoOnly>
 
 Use the live demo at the top of this page. It runs on a 10-node piece of
-the *galFiltered* yeast network, which has gene expression columns. Press
+the _galFiltered_ yeast network, which has gene expression columns. Press
 **Reset** at any time to start over.
 
 </DemoOnly>
@@ -265,7 +272,7 @@ the *galFiltered* yeast network, which has gene expression columns. Press
 <WithoutDemo>
 
 Follow along in the editor on a network with a numeric node column. The
-steps name the columns of the *galFiltered* yeast network: `interaction` on
+steps name the columns of the _galFiltered_ yeast network: `interaction` on
 edges and `gal1RGexp` on nodes.
 
 </WithoutDemo>
