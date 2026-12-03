@@ -280,6 +280,46 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
     expect(cy.edges().length).toBe(1)
   })
 
+  it('does not rewrite computed values the store already holds on a full render (Q-38)', async () => {
+    const { cy } = await mount(seed())
+    // The first render computed and stored every element's values
+    expect(storedNodeValue('n2', VisualPropertyName.NodeShape)).toBeDefined()
+    const setComputedView = vi.spyOn(
+      useViewModelStore.getState(),
+      'setComputedView',
+    )
+
+    // A delete is a topology change, so it redraws every element
+    act(() => {
+      useNetworkStore.getState().deleteEdges(NETWORK_ID, ['e1'])
+      useViewModelStore.getState().deleteObjects(NETWORK_ID, ['e1'])
+    })
+    await waitFor(() => {
+      expect(cy.edges().length).toBe(0)
+    })
+
+    expect(setComputedView).not.toHaveBeenCalled()
+    setComputedView.mockRestore()
+  })
+
+  it('stores computed values for elements a full render finds without them', async () => {
+    const { cy } = await mount(seed())
+
+    act(() => {
+      useNetworkStore
+        .getState()
+        .addNodesAndEdges(NETWORK_ID, ['n3'], [{ id: 'e2', s: 'n2', t: 'n3' }])
+      useViewModelStore
+        .getState()
+        .addNodeView(NETWORK_ID, { id: 'n3', x: 0, y: 0, values: new Map() })
+    })
+    await waitFor(() => {
+      expect(cy.nodes().length).toBe(3)
+    })
+
+    expect(storedNodeValue('n3', VisualPropertyName.NodeShape)).toBeDefined()
+  })
+
   it('redraws in full when handed another network', async () => {
     const { cy, rerender } = await mount(seed())
     const other = seed('other-net', ['m1', 'm2', 'm3'])

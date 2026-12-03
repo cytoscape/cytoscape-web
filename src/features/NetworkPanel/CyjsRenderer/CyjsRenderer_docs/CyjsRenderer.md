@@ -265,7 +265,12 @@ view only when its `viewId` matches and appends one otherwise, so
 carries the input view's `viewId` and `type` through. That keeps a network at
 one node-link view, and gives that view the current computed `values` that
 readers of `getViewModel` (e.g. `useNodeGraphicsSync`) rely on. `renderNetwork`
-stores its computed view the same way.
+stores its computed view the same way, but only when the stored view lacks
+values for an element (`ViewModelFn.lacksComputedValues`): a view loaded from
+IndexedDB, or an element added since the last render. A delete leaves every
+remaining element with its values, so its full render writes nothing back.
+Replacing the view there re-rendered every view subscriber and cost the mouse
+benchmark's node delete about 6 s (Q-38).
 
 Per-element `values` are not persisted (Q-36). `serializeNetworkView` writes
 them as empty lists, so replacing a stored view through `setComputedView`

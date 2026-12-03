@@ -462,6 +462,29 @@ export const deleteEdgeViews = (
   }
 }
 
+const lacksValues = <T extends NodeView | EdgeView>(
+  stored: Record<IdType, T>,
+  computed: Record<IdType, T>,
+): boolean => {
+  for (const id in computed) {
+    const view = stored[id]
+    if (view === undefined || view.values.size === 0) return true
+  }
+  return false
+}
+
+/**
+ * True when `stored` is missing computed values for an element `computed`
+ * holds: a view loaded from IndexedDB, or an element added since the last
+ * render. False when every element already has values, as after a delete.
+ */
+export const lacksComputedValues = (
+  stored: NetworkView,
+  computed: NetworkView,
+): boolean =>
+  lacksValues(stored.nodeViews, computed.nodeViews) ||
+  lacksValues(stored.edgeViews, computed.edgeViews)
+
 const carryValues = <T extends NodeView | EdgeView>(
   incoming: Record<IdType, T>,
   current: Record<IdType, T>,

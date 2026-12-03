@@ -44,7 +44,7 @@ import type { ViewPort } from '../../../models/RendererModel/ViewPort'
 import { isLayoutRunningOn } from '../../../models/StoreModel/impl/layoutStoreImpl'
 import type { ResolvedNodeGraphics } from '../../../models/StoreModel/NodeGraphicsStoreModel'
 import { UndoCommandType } from '../../../models/StoreModel/UndoStoreModel'
-import { NetworkView, NodeView } from '../../../models/ViewModel'
+import ViewModelFn, { NetworkView, NodeView } from '../../../models/ViewModel'
 import VisualStyleFn, { VisualStyle } from '../../../models/VisualStyleModel'
 import { NetworkViewSources } from '../../../models/VisualStyleModel/VisualStyleFn'
 // Type-only: a value import here would pull PdfExportForm (and the whole
@@ -569,8 +569,13 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
     // The view row does not store computed values, so a view loaded from
     // IndexedDB has none until this point. Readers outside this renderer
-    // (node-graphics requests) take node size from the store.
-    if (networkView !== undefined) {
+    // (node-graphics requests) take node size from the store. A view that
+    // already holds them (after a delete) is left alone: replacing it makes
+    // every view subscriber re-render.
+    if (
+      networkView !== undefined &&
+      ViewModelFn.lacksComputedValues(networkView, updatedNetworkView)
+    ) {
       setComputedView(id, updatedNetworkView)
     }
 
