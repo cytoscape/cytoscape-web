@@ -12,6 +12,7 @@ import { rememberNdexAccessKeyFromUrl } from '../data/external-api/ndex/accessKe
 import { initializeDebug, logStartup } from '../debug'
 import ErrorBoundary from '../features/ErrorBoundary'
 import { AppBootstrap } from './AppBootstrap'
+import { BENCH_LIMITS_PROPERTY, withBenchLimits } from './benchLimits'
 import { installDatabaseResetListener } from './databaseResetListener'
 import { BootPhase } from './bootPhases'
 import { getBootState } from './bootState'
@@ -54,6 +55,13 @@ if (!isEmbed) {
     ;(window as any).CyWebApi = CyWebApi
   })
 }
+
+// scripts/bench-full-app.mjs raises the size limits for one scenario through
+// a window property; every other page load gets config.json as it is.
+const providedConfig = withBenchLimits(
+  appConfig,
+  (window as any)[BENCH_LIMITS_PROPERTY],
+)
 
 const initializeApp = async (): Promise<void> => {
   markBoot('init-exec')
@@ -134,7 +142,7 @@ const initializeApp = async (): Promise<void> => {
   }
 
   root.render(
-    <AppConfigContext.Provider value={appConfig}>
+    <AppConfigContext.Provider value={providedConfig}>
       <React.StrictMode>
         <KeycloakContext.Provider value={keycloak}>
           <ErrorBoundary>

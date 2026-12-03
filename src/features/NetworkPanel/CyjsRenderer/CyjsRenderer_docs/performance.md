@@ -16,8 +16,29 @@ node scripts/bench-full-app.mjs --dist /tmp/full-bench --runs 3 --headless
   Compare a change against a baseline measured the same way: headed and headless numbers differ.
 - Each run uses a fresh browser context, so IndexedDB is empty and every network comes from NDEx.
 - Networks are public on `dev1.ndexbio.org`. NDEx latency varies between runs; the `fetch` column shows it.
+- `mouse` does not reach NDEx. The script answers the app's two requests for it (`/v3/networks/<id>` and `/v2/batch/network/summary`) from a fixture.
 - The script serves the build on port 5504, so a dev server on 5500 can keep running.
 - `--only das,root` runs a subset; `--json out.json` writes the medians to a file.
+- Agents run it as `node .agents/scripts/loop.mjs bench [args]`, which builds first and takes the machine's locks.
+
+### The mouse fixture
+
+- File: `test/fixtures/large/52d57bf9-23dc-11e8-b939-0ac135e8bacf.biogrid-mouse.valid.cx2.gz`, 1.8 MB gzipped, 35 MB raw.
+- Git ignores `test/fixtures/large/`. The first run that includes `mouse` downloads the network from `www.ndexbio.org` and gzips it there.
+- The script fails when the file does not hold 18,630 nodes and 98,465 edges.
+  The same id on `dev1.ndexbio.org` is another version: 17,260 nodes, 86,296 edges.
+- The network is above `config.json`'s limits, which would skip its layout.
+  The script sets `window.__cywebBenchLimits` before the app loads; `src/boot/benchLimits.ts` raises `maxNetworkElementsThreshold` and `maxEdgeCountThreshold` to 200,000 for that page only.
+  Nothing in the app sets the property, so users keep the configured limits.
+
+### CPU profile
+
+`--profile` adds one run per scenario after the timed runs, so the profiler does not slow the medians.
+
+- It samples every 1 ms from the scenario's start to its last edit.
+- It writes `<scenario>.cpuprofile` to `--profile-dir` (default `$TMPDIR/full-bench-profiles`). Open it in the DevTools Performance panel.
+- It prints the 15 functions with the most self time, idle left out.
+- A default build is minified, so names are short. Build with `npx vite build --minify false --outDir /tmp/full-bench` and pass `--dist /tmp/full-bench` for readable names; time that build apart from the baseline.
 
 ## Metrics
 
@@ -30,21 +51,38 @@ All times in ms, from navigation (or, for `zoom`, `root` and `cytoplasm`, from t
 | settled   | The end of the last long task before 3 s without one                    |
 | blocked   | Main-thread time in tasks over 50 ms, up to `settled`                   |
 | p95 / max | Frame intervals up to `settled` (for `zoom`: while zooming)             |
+| longest   | The longest task up to `settled`                                        |
 | fetch     | First NDEx request start to last NDEx response end                      |
+
+### Edits
+
+After the load settles, `sars2` and `mouse` make four edits through `window.CyWebApi`, all on the network's first node.
+Each time runs from the call to the first Cytoscape.js `render` event after it, or to the end of the last long task, whichever is later.
+For `delete` the first point is the frame after the node leaves the instance: a topology change runs `renderNetwork`, whose `cy.removeAllListeners()` drops a `render` listener.
+The script waits 3 s without a long task between edits.
+
+| Edit   | Call                                                                                |
+| ------ | ----------------------------------------------------------------------------------- |
+| style  | `visualStyle.createDiscreteMapping`: node fill colour on `name`, one value mapped   |
+| cell   | `table.setValue`: the node's `name` gains " (edited)", so it leaves the mapping too |
+| move   | `viewport.updateNodePositions`: 100 px right and down                               |
+| delete | `element.deleteNodes`: the node and its edges                                       |
 
 ## Scenarios
 
-| Scenario  | Network                                                      | Nodes | Edges  |
-| --------- | ------------------------------------------------------------ | ----- | ------ |
-| wp1742    | WP1742 TP53 network, with annotations                        | 57    | 34     |
-| das       | DNA Damage Association Score                                 | 336   | 11,913 |
-| sars2     | BioGRID SARS-CoV-2                                           | 5,781 | 19,488 |
-| zoom      | `das`, 20 wheel steps in and 20 out once it has settled      | 336   | 11,913 |
-| hierarchy | MuSIC v1 hierarchy, Cell View tab opened                     | 70    | 87     |
-| root      | MuSIC v1, root circle clicked                                | 661   | 21,921 |
-| cytoplasm | MuSIC v1, "Cytoplasm" clicked after the pointer rests 600 ms | —     | —      |
+| Scenario  | Network                                                      | Nodes  | Edges  |
+| --------- | ------------------------------------------------------------ | ------ | ------ |
+| wp1742    | WP1742 TP53 network, with annotations                        | 57     | 34     |
+| das       | DNA Damage Association Score                                 | 336    | 11,913 |
+| sars2     | BioGRID SARS-CoV-2                                           | 5,781  | 19,488 |
+| mouse     | BioGRID mouse, from the fixture                              | 18,630 | 98,465 |
+| zoom      | `das`, 20 wheel steps in and 20 out once it has settled      | 336    | 11,913 |
+| hierarchy | MuSIC v1 hierarchy, Cell View tab opened                     | 70     | 87     |
+| root      | MuSIC v1, root circle clicked                                | 661    | 21,921 |
+| cytoplasm | MuSIC v1, "Cytoplasm" clicked after the pointer rests 600 ms | —      | —      |
 
 `sars2` is the largest network the default limits open (`maxEdgeCountThreshold` 20,000).
+`mouse` has 117,095 elements, 4.6 times `sars2`'s 25,269.
 For `zoom`, `visible`, `done` and `settled` are the length of the wheel sequence, so the table leaves them out.
 
 ## Baseline (`382af6c5`, headless)
@@ -103,3 +141,53 @@ Medians of 3 runs. `root` was rerun with 5 runs: visible 8,639, done 9,571, fetc
 Against the baseline: `done` falls 48% on `sars2` (9.7 s → 5.0 s), 29% on `root` and 27% on `das`; `blocked` falls 55% on `sars2`, 44% on `das` and 34% on `root`.
 `das` `done` varied between runs: 2,751 ms (3 runs), 2,896 ms (this table) and 3,165 ms (5 runs, fetch 1,003 ms), that is 31%, 27% and 20% below the baseline.
 Its `blocked` stayed between 1,437 and 1,501 ms in all three, so the spread is outside the main thread (NDEx and machine load).
+
+## Baseline with `mouse` and edits (`next` at `391d6edf`, headless)
+
+Medians of 3 runs, `loop bench --runs 3 --headless`, 2026-12-03.
+Other loop tickets may have shared the machine.
+
+| Scenario  | visible | done   | settled | blocked | p95 | max    | longest | fetch |
+| --------- | ------- | ------ | ------- | ------- | --- | ------ | ------- | ----- |
+| wp1742    | 959     | 983    | 983     | 51      | 18  | 100    | 51      | 368   |
+| das       | 1,994   | 2,299  | 2,392   | 1,351   | 25  | 1,126  | 831     | 581   |
+| sars2     | 3,936   | 4,700  | 5,251   | 3,978   | 42  | 3,017  | 2,273   | 739   |
+| mouse     | 12,531  | 16,223 | 18,950  | 17,665  | 124 | 12,592 | 8,905   | 571   |
+| zoom      | —       | —      | —       | 149     | 9   | 100    | 96      | 0     |
+| hierarchy | 1,458   | 1,458  | 1,458   | 262     | 26  | 100    | 75      | 963   |
+| root      | 5,940   | 6,517  | 6,724   | 5,712   | 50  | 3,042  | 3,050   | 588   |
+| cytoplasm | 2,101   | 2,104  | 2,104   | 1,751   | 67  | 1,017  | 1,023   | 0     |
+
+`mouse` `fetch` is the fixture answered by Playwright, not NDEx.
+
+| Scenario | style  | cell   | move  | delete |
+| -------- | ------ | ------ | ----- | ------ |
+| sars2    | 3,502  | 4,373  | 1,827 | 5,664  |
+| mouse    | 15,230 | 17,630 | 3,528 | 17,738 |
+
+- `mouse` takes 3.5 times `sars2`'s `done` for 4.6 times its elements.
+- The longest `mouse` task is 8.9 s; the page does not respond for that long.
+- On `mouse`, a one-cell edit (17.6 s) and a node delete (17.7 s) cost about a whole load (`done` 16.2 s).
+  The delete runs `renderNetwork`, which removes and re-adds every element.
+  Suspected cause for the cell edit: it restyles every element. Not profiled apart from the load.
+- A move is the cheapest edit: 3.5 s on `mouse`, 1.8 s on `sars2`.
+
+### Profile of `mouse`
+
+One `--profile` run of `sars2` and `mouse` (minified build), from the start to the last edit: 96.5 s sampled outside idle on `mouse`.
+Top self time:
+
+| Self, ms | %    | Function (minified)                     |
+| -------- | ---- | --------------------------------------- |
+| 18,068   | 18.7 | `(anonymous) types-*.js:7`              |
+| 9,865    | 10.2 | `(garbage collector)`                   |
+| 5,102    | 5.3  | `_u cytoscape.esm-*.js:4`               |
+| 5,101    | 5.3  | `(anonymous) cytoscape.esm-*.js:4`      |
+| 4,589    | 4.8  | `(anonymous) cyjsFactoryUtil-*.js:1`    |
+| 3,142    | 3.3  | `e.onsuccess types-*.js:7` (IndexedDB)  |
+| 2,617    | 2.7  | `Vu.apply cytoscape.esm-*.js:4` (style) |
+| 2,432    | 2.5  | `(anonymous) db-*.js:2`                 |
+
+- The `types-*.js` chunk holds the most self time, 18.7%. The function behind it is not identified; a `--minify false` profile names it.
+- Garbage collection is 10.2%. Cytoscape.js functions together pass 20%.
+- `sars2`: 19.9 s sampled; the same `types-*.js` function leads with 16.2%.

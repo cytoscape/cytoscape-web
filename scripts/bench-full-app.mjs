@@ -15,23 +15,50 @@
 //            up after 60 s)
 //   blocked  main-thread time in tasks over 50 ms, up to `settled`
 //   p95/max  frame intervals up to `settled` (for `zoom`: while zooming)
+//   longest  the longest task up to `settled`
 //   fetch    first NDEx request start to last NDEx response end
+//
+// `sars2` and `mouse` then time four edits through window.CyWebApi on the
+// first node, each from the call to the first draw after it or the end of
+// the last long task, whichever is later:
+//   style    a discrete mapping of node fill colour on `name`
+//   cell     that node's `name` cell
+//   move     that node, 100 px right and down
+//   delete   that node and its edges
 //
 // Usage:
 //   npx vite build --outDir /tmp/full-bench
 //   node scripts/bench-full-app.mjs --dist /tmp/full-bench [--runs 3]
 //     [--headless] [--only das,root] [--json out.json]
+//     [--profile [--profile-dir dir]]
 //
 // Headed by default: headless Chromium renders WebGL in software. The
 // networks are public on dev1.ndexbio.org, so NDEx latency is in `visible`;
-// `fetch` shows how much. Port 5504, so a dev server on 5500 can keep
-// running.
+// `fetch` shows how much. `mouse` is served from a fixture instead: the
+// script downloads it from www.ndexbio.org once into test/fixtures/large/
+// (git-ignored) and answers the app's NDEx requests for it. Port 5504, so a
+// dev server on 5500 can keep running.
+//
+// `--profile` adds one run per scenario, after the timed runs, under a V8
+// CPU profile (from the scenario's start to its last edit). It writes
+// <scenario>.cpuprofile (open it in the DevTools Performance panel) and
+// prints the functions with the most self time. Build with
+// `--minify false` for readable function names.
 
 import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { gunzipSync, gzipSync } from 'node:zlib'
 
 import { chromium } from 'playwright'
+
+import {
+  cx2Facts,
+  ndexSummary,
+  topSelfTime,
+} from './bench-full-app/benchHelpers.mjs'
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -43,9 +70,16 @@ const runs = Number(option('--runs', '3'))
 const headless = args.includes('--headless')
 const only = option('--only')?.split(',')
 const jsonOut = option('--json')
+const profile = args.includes('--profile')
+const profileDir = option(
+  '--profile-dir',
+  path.join(os.tmpdir(), 'full-bench-profiles'),
+)
 const PORT = 5504
+const ORIGIN = `http://localhost:${PORT}`
 const QUIET_MS = 3000
 const MAX_SETTLE_MS = 60000
+const PROFILE_TOP = 15
 
 if (!dist || !fs.existsSync(path.join(dist, 'index.html'))) {
   console.error('--dist must name a folder with a built index.html')
@@ -55,6 +89,24 @@ if (!dist || !fs.existsSync(path.join(dist, 'index.html'))) {
 const HIERARCHY = '1366ba85-9acc-11ef-9702-005056ae6f73' // MuSIC v1, dev1
 const MAIN = '[data-testid="workspace-editor-center-pane"]'
 const SIDE = '[data-testid="workspace-editor-right-pane"]'
+
+// BioGRID mouse as www.ndexbio.org served it on 2026-12-03. The same id on
+// dev1 is another version (17,260 nodes, 86,296 edges).
+const MOUSE = '52d57bf9-23dc-11e8-b939-0ac135e8bacf'
+const MOUSE_NODES = 18630
+const MOUSE_EDGES = 98465
+const MOUSE_SOURCE = `https://www.ndexbio.org/v3/networks/${MOUSE}`
+const MOUSE_FILE = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'test/fixtures/large',
+  `${MOUSE}.biogrid-mouse.valid.cx2.gz`,
+)
+// Above the network: config.json's limits would skip its layout
+const MOUSE_LIMITS = {
+  maxNetworkElementsThreshold: 200000,
+  maxEdgeCountThreshold: 200000,
+}
 
 const SCENARIOS = [
   {
@@ -74,6 +126,17 @@ const SCENARIOS = [
     about: 'BioGRID SARS-CoV-2: 5,781 nodes, 19,488 edges, 13.5 MB CX2',
     url: `/bench/networks/6398ce70-cee6-11ea-aaef-0ac135e8bacf`,
     run: (page) => waitForNetwork(page, MAIN, 5781, 19488),
+    edits: '6398ce70-cee6-11ea-aaef-0ac135e8bacf',
+  },
+  {
+    name: 'mouse',
+    about: 'BioGRID mouse, fixture: 18,630 nodes, 98,465 edges, 35 MB CX2',
+    url: `/bench/networks/${MOUSE}`,
+    fixture: true,
+    limits: MOUSE_LIMITS,
+    timeoutMs: 900000,
+    run: (page) => waitForNetwork(page, MAIN, MOUSE_NODES, MOUSE_EDGES, 600000),
+    edits: MOUSE,
   },
   {
     name: 'zoom',
@@ -195,12 +258,18 @@ const now = (page) => page.evaluate(() => performance.now())
  * Times at which the instance under `container` first holds every node,
  * and every edge plus one drawn frame. Polled once per frame in the page.
  */
-const waitForNetwork = async (page, container, nodes, edges) => {
+const waitForNetwork = async (
+  page,
+  container,
+  nodes,
+  edges,
+  timeoutMs = 180000,
+) => {
   const times = await page.evaluate(
-    ([sel, nodes, edges]) =>
+    ([sel, nodes, edges, timeoutMs]) =>
       new Promise((resolve, reject) => {
         let visible
-        const giveUp = performance.now() + 180000
+        const giveUp = performance.now() + timeoutMs
         const tick = () => {
           if (performance.now() > giveUp) {
             reject(new Error(`${sel}: not every node and edge drawn`))
@@ -223,9 +292,110 @@ const waitForNetwork = async (page, container, nodes, edges) => {
         }
         tick()
       }),
-    [container, nodes, edges],
+    [container, nodes, edges, timeoutMs],
   )
   return { ...times, settled: await waitForQuiet(page) }
+}
+
+const EDITS = ['style', 'cell', 'move', 'delete']
+
+/**
+ * Time each of EDITS on the first node of `networkId` in the main pane: from
+ * the call to the first Cytoscape.js draw after it (for `delete`, the frame
+ * after the node leaves the instance), or to the end of the last long task,
+ * whichever is later. Waits for quiet between edits.
+ */
+const runEdits = async (page, networkId) => {
+  await page.waitForFunction(() => window.CyWebApi !== undefined)
+  const times = {}
+  for (const edit of EDITS) {
+    const { start, drawn } = await page.evaluate(
+      ([sel, networkId, edit]) =>
+        new Promise((resolve, reject) => {
+          const cy = document.querySelector(
+            `${sel} [data-testid="cyjs-renderer"]`,
+          )._cyreg.cy
+          const api = window.CyWebApi
+          const node = cy.nodes()[0].id()
+          const check = (result) => {
+            if (!result.success) {
+              throw new Error(`${edit}: ${result.error.message}`)
+            }
+            return result.data
+          }
+          const name = () =>
+            String(
+              check(api.table.getValue(networkId, 'node', node, 'name')).value,
+            )
+          const run = {
+            style: () =>
+              check(
+                api.visualStyle.createDiscreteMapping(
+                  networkId,
+                  'nodeBackgroundColor',
+                  'name',
+                  'string',
+                  { [name()]: '#E53935' },
+                ),
+              ),
+            cell: () =>
+              check(
+                api.table.setValue(
+                  networkId,
+                  'node',
+                  node,
+                  'name',
+                  `${name()} (edited)`,
+                ),
+              ),
+            move: () => {
+              const { positions } = check(
+                api.viewport.getNodePositions(networkId, [node]),
+              )
+              const [x, y] = positions[node]
+              check(
+                api.viewport.updateNodePositions(networkId, {
+                  [node]: [x + 100, y + 100],
+                }),
+              )
+            },
+            delete: () => check(api.element.deleteNodes(networkId, [node])),
+          }[edit]
+          const timer = setTimeout(
+            () => reject(new Error(`${edit}: nothing drawn in 120 s`)),
+            120000,
+          )
+          let start
+          const drawn = () => {
+            clearTimeout(timer)
+            resolve({ start, drawn: performance.now() })
+          }
+          if (edit === 'delete') {
+            // A topology change rebuilds the instance's elements, and that
+            // calls cy.removeAllListeners(): watch for the node to go, then
+            // take the next frame.
+            const gone = () =>
+              cy.getElementById(node).empty()
+                ? requestAnimationFrame(drawn)
+                : requestAnimationFrame(gone)
+            requestAnimationFrame(gone)
+          } else {
+            cy.one('render', drawn)
+          }
+          start = performance.now()
+          try {
+            run()
+          } catch (error) {
+            clearTimeout(timer)
+            reject(error)
+          }
+        }),
+      [MAIN, networkId, edit],
+    )
+    const lastEnd = await waitForQuiet(page)
+    times[edit] = Math.max(drawn, lastEnd) - start
+  }
+  return times
 }
 
 /**
@@ -271,16 +441,90 @@ const serve = () =>
     })
     .listen(PORT)
 
+/**
+ * The mouse CX2 and its NDEx summary. Downloads and gzips it into
+ * MOUSE_FILE the first time; fails when the counts are not the pinned ones.
+ */
+const loadMouseFixture = async () => {
+  const expectCounts = (facts, where) => {
+    if (facts.nodes !== MOUSE_NODES || facts.edges !== MOUSE_EDGES) {
+      throw new Error(
+        `${where}: ${facts.nodes} nodes, ${facts.edges} edges; expected ${MOUSE_NODES}, ${MOUSE_EDGES}`,
+      )
+    }
+  }
+  if (!fs.existsSync(MOUSE_FILE)) {
+    console.error(`downloading ${MOUSE_SOURCE}`)
+    const response = await fetch(MOUSE_SOURCE)
+    if (!response.ok) {
+      throw new Error(`${MOUSE_SOURCE}: HTTP ${response.status}`)
+    }
+    const raw = Buffer.from(await response.arrayBuffer())
+    expectCounts(cx2Facts(JSON.parse(raw)), MOUSE_SOURCE)
+    fs.mkdirSync(path.dirname(MOUSE_FILE), { recursive: true })
+    fs.writeFileSync(MOUSE_FILE, gzipSync(raw))
+  }
+  const body = gunzipSync(fs.readFileSync(MOUSE_FILE))
+  const facts = cx2Facts(JSON.parse(body))
+  expectCounts(facts, MOUSE_FILE)
+  return { body, summary: ndexSummary(MOUSE, facts, body.length) }
+}
+
+const CORS = {
+  'Access-Control-Allow-Origin': ORIGIN,
+  'Access-Control-Allow-Credentials': 'true',
+  'Access-Control-Allow-Headers': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+}
+
+/** Answer the app's NDEx requests for the mouse network from the fixture. */
+const routeMouse = async (context, fixture) => {
+  await context.route(`**/v3/networks/${MOUSE}**`, (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fulfill({ status: 204, headers: CORS })
+      : route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: CORS,
+          body: fixture.body,
+        }),
+  )
+  await context.route('**/v2/batch/network/summary**', (route) => {
+    const request = route.request()
+    if (request.method() === 'OPTIONS') {
+      return route.fulfill({ status: 204, headers: CORS })
+    }
+    if (!(request.postData() ?? '').includes(MOUSE)) return route.continue()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: CORS,
+      body: JSON.stringify([fixture.summary]),
+    })
+  })
+}
+
 const median = (values) => {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.floor(sorted.length / 2)]
 }
 
-const runOnce = async (browser, scenario) => {
+/**
+ * One run of `scenario` in a fresh context. With `profiled`, a V8 CPU
+ * profile from the scenario's start to its last edit comes back as
+ * `cpuProfile`.
+ */
+const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
   const context = await browser.newContext({
     viewport: { width: 1400, height: 900 },
   })
+  if (scenario.fixture) await routeMouse(context, fixture)
   const page = await context.newPage()
+  if (scenario.limits) {
+    await page.addInitScript((limits) => {
+      window.__cywebBenchLimits = limits
+    }, scenario.limits)
+  }
   await page.addInitScript(() => {
     localStorage.setItem(
       'cyweb.onboarding',
@@ -307,6 +551,13 @@ const runOnce = async (browser, scenario) => {
   if (scenario.setup) await scenario.setup(page)
   // Scenario time starts here: at navigation, or after setup
   const t0 = scenario.setup ? await now(page) : 0
+  let cdp
+  if (profiled) {
+    cdp = await context.newCDPSession(page)
+    await cdp.send('Profiler.enable')
+    await cdp.send('Profiler.setSamplingInterval', { interval: 1000 })
+    await cdp.send('Profiler.start')
+  }
   await page.evaluate(() => {
     window.__frames = []
     let last = performance.now()
@@ -326,9 +577,10 @@ const runOnce = async (browser, scenario) => {
         .filter(([t]) => t <= to)
         .map(([, d]) => d)
         .sort((a, b) => a - b)
-      const blocked = window.__longTasks
+      const tasks = window.__longTasks
         .filter(([s]) => s >= from && s <= to)
-        .reduce((sum, [, d]) => sum + d, 0)
+        .map(([, d]) => d)
+      const blocked = tasks.reduce((sum, d) => sum + d, 0)
       const ndex = performance
         .getEntriesByType('resource')
         .filter((e) => /ndexbio/.test(e.name) && e.startTime >= from)
@@ -341,31 +593,69 @@ const runOnce = async (browser, scenario) => {
         blocked,
         p95: frames[Math.floor(frames.length * 0.95)] ?? 0,
         max: frames[frames.length - 1] ?? 0,
+        longest: Math.max(0, ...tasks),
         fetch,
       }
     },
     [t0, end],
   )
+  const edits = scenario.edits ? await runEdits(page, scenario.edits) : {}
+  const cpuProfile = cdp ? (await cdp.send('Profiler.stop')).profile : undefined
   await context.close()
-  if (Date.now() - start > 240000) throw new Error('scenario timed out')
+  if (Date.now() - start > (scenario.timeoutMs ?? 240000)) {
+    throw new Error('scenario timed out')
+  }
   return {
-    visible: visible - t0,
-    done: done - t0,
-    settled: Math.max(0, end - t0),
-    ...stats,
+    metrics: {
+      visible: visible - t0,
+      done: done - t0,
+      settled: Math.max(0, end - t0),
+      ...stats,
+      ...edits,
+    },
+    cpuProfile,
   }
 }
 
+/** Write the profile and print its top self-time functions. */
+const reportProfile = (name, cpuProfile) => {
+  fs.mkdirSync(profileDir, { recursive: true })
+  const file = path.join(profileDir, `${name}.cpuprofile`)
+  fs.writeFileSync(file, JSON.stringify(cpuProfile))
+  const { busyMs, top } = topSelfTime(cpuProfile, PROFILE_TOP)
+  console.log(`\n${name}: ${Math.round(busyMs)} ms sampled, not idle (${file})`)
+  console.log('self ms      %  function')
+  for (const { name: fn, ms, share } of top) {
+    console.log(
+      `${String(Math.round(ms)).padStart(7)}  ${(100 * share).toFixed(1).padStart(5)}  ${fn}`,
+    )
+  }
+}
+
+const chosen = SCENARIOS.filter((s) => !only || only.includes(s.name))
+const fixture = chosen.some((s) => s.fixture)
+  ? await loadMouseFixture()
+  : undefined
 const server = serve()
 const browser = await chromium.launch({ headless })
 const results = {}
+const profiles = []
 try {
-  for (const scenario of SCENARIOS) {
-    if (only && !only.includes(scenario.name)) continue
+  for (const scenario of chosen) {
     const samples = []
     console.error(`${scenario.name}...`)
-    for (let i = 0; i < runs; i++)
-      samples.push(await runOnce(browser, scenario))
+    for (let i = 0; i < runs; i++) {
+      samples.push((await runOnce(browser, scenario, { fixture })).metrics)
+    }
+    if (profile) {
+      console.error(`${scenario.name}, profiled...`)
+      const { cpuProfile } = await runOnce(browser, scenario, {
+        fixture,
+        profiled: true,
+      })
+      profiles.push([scenario.name, cpuProfile])
+    }
+    if (samples.length === 0) continue
     const keys = Object.keys(samples[0])
     results[scenario.name] = Object.fromEntries(
       keys.map((k) => [k, Math.round(median(samples.map((s) => s[k])))]),
@@ -376,6 +666,7 @@ try {
       `  (${scenario.about})`,
     )
   }
+  for (const [name, cpuProfile] of profiles) reportProfile(name, cpuProfile)
 } finally {
   await browser.close()
   server.close()
