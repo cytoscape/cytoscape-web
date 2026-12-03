@@ -156,6 +156,19 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
      summary or the background color changes while the network is on screen. `attach` is
      idempotent and re-registers the redraw handlers that `cy.removeAllListeners()` dropped.
    - `annotationPainter.ts` draws what Desktop draws; see "Annotation drawing" below.
+   - Image exports include annotations (design decision 9). The `exportPng`, `exportSvg` and
+     `exportPdf` renderer functions run `cy.png()`, `cy.svg()` and `cy.pdf()` inside
+     `exportWithAnnotations` (`annotations/annotationExport.ts`). All three call
+     `renderer.drawElements(ctx, eles)` once, on a context already in network units. The
+     wrapper paints the background annotations before that call and the foreground ones after
+     it. It also widens the box of `cy.mutableElements()` to the annotations, so a full export
+     frames annotations outside the nodes. Both patches are undone when the call returns.
+     `cy.pdf()` records its drawing before its promise settles, so the patch covers it.
+   - Export contexts lack canvas methods. `canvas2svg` (SVG) has no `ellipse()`, so the
+     painter traces four Bézier curves. The PDF recorder has no `measureText()`, so a
+     detached canvas measures text. An image from a server without CORS headers would taint
+     the export canvas and make `toDataURL()` throw; `isReadableImage` detects it and the
+     export draws the placeholder box instead.
 
 10. **Record what is on screen**
     - Set `renderedRef` and `appliedStyleInputsRef`. From here on, style, table and visual editor
@@ -315,14 +328,14 @@ but never written back.
 `annotations/annotationPainter.ts` paints the typed list. Geometry and defaults follow
 Cytoscape Desktop (`ding-impl`, package `cyannotator`).
 
-| Type | Drawn as |
-| --- | --- |
-| Shape | All 13 `shapeType` values, including `V`, `DIAMOND`, `CUSTOM`. Name or display name, any case; unknown → rectangle. Fill, `lingrad`/`radgrad`/legacy gradient, border. |
-| Text | Lines split on the two characters `\n` (`\\n` is a literal); left-aligned from `x`,`y`. |
-| BoundedText | The shape, then a centred block of left-aligned lines. |
-| Image | `http(s)` and `data:` URLs load once per URL (`annotationImages.ts`) and repaint when loaded. `file:` URLs and failed loads draw a dashed placeholder with the file name. `opacity`, `brightness`, `contrast`, border. |
-| Arrow | Line from the source's face midpoint to a `targetPoint`, or to the face of a `targetAnnotation` or `targetNode`. Heads 0–8 by ordinal; sizes ×10 (DIAMOND ×5). |
-| Group | Nothing of its own: members are annotations in the same list. Arrows to a group use the union of its members. |
+| Type        | Drawn as                                                                                                                                                                                                               |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shape       | All 13 `shapeType` values, including `V`, `DIAMOND`, `CUSTOM`. Name or display name, any case; unknown → rectangle. Fill, `lingrad`/`radgrad`/legacy gradient, border.                                                 |
+| Text        | Lines split on the two characters `\n` (`\\n` is a literal); left-aligned from `x`,`y`.                                                                                                                                |
+| BoundedText | The shape, then a centred block of left-aligned lines.                                                                                                                                                                 |
+| Image       | `http(s)` and `data:` URLs load once per URL (`annotationImages.ts`) and repaint when loaded. `file:` URLs and failed loads draw a dashed placeholder with the file name. `opacity`, `brightness`, `contrast`, border. |
+| Arrow       | Line from the source's face midpoint to a `targetPoint`, or to the face of a `targetAnnotation` or `targetNode`. Heads 0–8 by ordinal; sizes ×10 (DIAMOND ×5).                                                         |
+| Group       | Nothing of its own: members are annotations in the same list. Arrows to a group use the union of its members.                                                                                                          |
 
 - `rotation`: clockwise about the centre of the unrotated box.
 - `fontStyle`: bitmask, 1 bold, 2 italic.

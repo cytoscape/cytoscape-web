@@ -51,6 +51,7 @@ import type {
   PaperSize,
 } from '../../ToolBar/DataMenu/ExportNetworkToImage/PdfExportForm'
 import { AnnotationContextMenu } from './annotations/AnnotationContextMenu'
+import { exportWithAnnotations } from './annotations/annotationExport'
 import {
   type AnnotationLayers,
   createAnnotationLayers,
@@ -1400,8 +1401,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
             opt.bg = 'white'
           }
 
-          const result = cy.png(opt)
-          return result
+          return exportWithAnnotations(cy, annotationLayersRef.current, () =>
+            cy.png(opt),
+          )
         } else {
           return ''
         }
@@ -1422,17 +1424,17 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           )
           registerExportExtensions()
 
-          const result = cy.pdf({
-            paperSize,
-            orientation,
-            full: fullBg,
-            margin,
-            width: customWidth,
-            height: customHeight,
-            debug: false,
-          })
-
-          return result
+          return exportWithAnnotations(cy, annotationLayersRef.current, () =>
+            cy.pdf({
+              paperSize,
+              orientation,
+              full: fullBg,
+              margin,
+              width: customWidth,
+              height: customHeight,
+              debug: false,
+            }),
+          )
         } else {
           return Promise.resolve(new Blob())
         }
@@ -1446,11 +1448,16 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           )
           registerExportExtensions()
 
-          const result = cy.svg({
-            scale: 1,
-            full: fullBg,
-            background: 'white',
-          })
+          const result = exportWithAnnotations(
+            cy,
+            annotationLayersRef.current,
+            () =>
+              cy.svg({
+                scale: 1,
+                full: fullBg,
+                background: 'white',
+              }),
+          )
 
           const svgBlob = new Blob([result], { type: 'image/svg+xml' })
 

@@ -24,7 +24,11 @@ vi.mock('./annotationImages', () => ({
     images.entries.get(url) ?? { state: 'loading' },
 }))
 
-import { paintAnnotations } from './annotationPainter'
+import {
+  annotationBounds,
+  paintAnnotationLayer,
+  paintAnnotations,
+} from './annotationPainter'
 
 /** One recorded call or property assignment on a 2D context. */
 type Call = { op: string; args: unknown[] }
@@ -469,6 +473,118 @@ describe('paintAnnotations: cw5-audit bugs 1-15', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+/**
+ * The context an image export hands the painter: `canvas2svg` has no
+ * `ellipse()`, the PDF recorder has no `measureText()`.
+ */
+const exportContext = (missing: string[]): any => {
+  const inner = recordingContext()
+  return new Proxy(
+    {},
+    {
+      get: (_, prop: string) =>
+        missing.includes(prop) ? undefined : inner[prop],
+      set: (_, prop: string, value) => {
+        inner[prop] = value
+        return true
+      },
+    },
+  )
+}
+
+describe('painting onto export contexts', () => {
+  const typed = (strings: string[]) => readAnnotations(strings).annotations
+
+  it('traces an ELLIPSE with curves where the context has no ellipse()', () => {
+    const ctx = exportContext(['ellipse'])
+    paintAnnotationLayer(
+      ctx,
+      typed([shape({ shapeType: 'ELLIPSE' })]),
+      'foreground',
+    )
+    expect(ops(ctx, 'bezierCurveTo')).toHaveLength(4)
+    expect(ops(ctx, 'stroke')).toHaveLength(1)
+  })
+
+  it('draws text where the context has no measureText()', () => {
+    const ctx = exportContext(['measureText'])
+    paintAnnotationLayer(ctx, typed([text({})]), 'foreground')
+    expect(ops(ctx, 'fillText').map((c) => c.args[0])).toEqual(['Hello'])
+  })
+
+  it('draws the placeholder for an image the export may not read', () => {
+    images.entries.set('https://example.org/a.png', {
+      state: 'loaded',
+      image: { naturalWidth: 2, naturalHeight: 1 },
+    })
+    const ctx = recordingContext()
+    paintAnnotationLayer(
+      ctx,
+      typed([image({ URL: 'https://example.org/a.png' })]),
+      'foreground',
+      { imageUsable: () => false },
+    )
+    expect(ops(ctx, 'drawImage')).toHaveLength(0)
+    expect(ops(ctx, 'fillText')[0].args[0]).toBe('Image unavailable')
+  })
+
+  it('paints only the annotations of the given canvas', () => {
+    const ctx = recordingContext()
+    paintAnnotationLayer(
+      ctx,
+      typed([shape({ canvas: 'background' })]),
+      'foreground',
+    )
+    expect(ops(ctx, 'stroke')).toHaveLength(0)
+  })
+})
+
+describe('annotationBounds', () => {
+  const typed = (strings: string[]) => readAnnotations(strings).annotations
+
+  it('is undefined without a drawn annotation', () => {
+    expect(annotationBounds(recordingContext(), [])).toBeUndefined()
+  })
+
+  it('covers a rotated shape and half its border', () => {
+    const box = annotationBounds(
+      recordingContext(),
+      typed([
+        shape({
+          x: '0.0',
+          y: '0.0',
+          width: '100.0',
+          height: '50.0',
+          rotation: '90.0',
+          edgeThickness: '2.0',
+        }),
+      ]),
+    )!
+    expect(box.x).toBeCloseTo(24)
+    expect(box.y).toBeCloseTo(-26)
+    expect(box.width).toBeCloseTo(52)
+    expect(box.height).toBeCloseTo(102)
+  })
+
+  it('reaches an arrow target point', () => {
+    const box = annotationBounds(
+      recordingContext(),
+      typed([
+        shape({
+          x: '0.0',
+          y: '0.0',
+          width: '10.0',
+          height: '10.0',
+          edgeThickness: '0',
+        }),
+        arrow({ targetPoint: '200.0,-40.0', lineThickness: '2.0' }),
+      ]),
+    )!
+    expect(box.x + box.width).toBeGreaterThanOrEqual(200)
+    expect(box.y).toBeLessThanOrEqual(-40)
   })
 })
 

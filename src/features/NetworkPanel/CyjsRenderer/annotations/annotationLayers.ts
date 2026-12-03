@@ -1,9 +1,15 @@
 import type { Core, NodeSingular } from 'cytoscape'
 
-import type { Annotation } from '../../../../models/AnnotationModel'
+import type {
+  Annotation,
+  AnnotationCanvas,
+} from '../../../../models/AnnotationModel'
+import { isReadableImage } from './annotationImages'
 import {
+  annotationBounds,
   annotationBoxes,
   type Box,
+  paintAnnotationLayer,
   paintAnnotations,
 } from './annotationPainter'
 
@@ -34,6 +40,13 @@ export interface AnnotationLayers {
   setAfterPaint(callback: (() => void) | undefined): void
   /** Paint now, rather than waiting for the next `render` event. */
   redraw(): void
+  /** Network-unit box around the drawn annotations; `undefined` when none. */
+  bounds(): Box | undefined
+  /**
+   * Paints one canvas's annotations onto an export context already in network
+   * units. Unreadable images draw as placeholders (see `isReadableImage`).
+   */
+  paintExport(ctx: CanvasRenderingContext2D, canvas: AnnotationCanvas): void
   /** Drop the handlers and remove the canvases from the container. */
   dispose(): void
 }
@@ -204,6 +217,15 @@ export const createAnnotationLayers = (cy: CyWithCanvas): AnnotationLayers => {
     },
     redraw() {
       paint()
+    },
+    bounds() {
+      return annotationBounds(topCtx, annotations, { nodeAt })
+    },
+    paintExport(ctx, canvas) {
+      paintAnnotationLayer(ctx, annotations, canvas, {
+        nodeAt,
+        imageUsable: isReadableImage,
+      })
     },
     dispose() {
       disposed = true

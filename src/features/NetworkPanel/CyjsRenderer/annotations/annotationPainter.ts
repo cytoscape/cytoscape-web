@@ -8,6 +8,7 @@
 import { logUi } from '../../../../debug'
 import {
   type Annotation,
+  type AnnotationCanvas,
   AnnotationType,
   type AnnotationValue,
 } from '../../../../models/AnnotationModel'
@@ -41,6 +42,12 @@ export interface PaintEnv {
   readonly nodeAt?: (x: number, y: number) => Box | undefined
   /** Runs when an image still loading finishes or fails. */
   readonly onImageSettled?: () => void
+  /**
+   * Whether a loaded image may be drawn. `false` draws the placeholder. An
+   * export passes a taint check: a cross-origin image without CORS makes
+   * `toDataURL()` throw and loses the whole file.
+   */
+  readonly imageUsable?: (image: HTMLImageElement) => boolean
 }
 
 export interface AnnotationContexts {
@@ -316,6 +323,33 @@ const shapeKind = (a: Annotation): string => {
   return SHAPE_ALIASES[raw] ?? raw
 }
 
+/** Bézier constant for a quarter ellipse. */
+const KAPPA = 0.5522847498
+
+/**
+ * Traces a full ellipse. The SVG export's `canvas2svg` context has no
+ * `ellipse()`, so it gets four cubic curves instead.
+ */
+const ellipse = (
+  ctx: Ctx,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+): void => {
+  if (typeof ctx.ellipse === 'function') {
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, 2 * Math.PI)
+    return
+  }
+  const ox = rx * KAPPA
+  const oy = ry * KAPPA
+  ctx.moveTo(cx - rx, cy)
+  ctx.bezierCurveTo(cx - rx, cy - oy, cx - ox, cy - ry, cx, cy - ry)
+  ctx.bezierCurveTo(cx + ox, cy - ry, cx + rx, cy - oy, cx + rx, cy)
+  ctx.bezierCurveTo(cx + rx, cy + oy, cx + ox, cy + ry, cx, cy + ry)
+  ctx.bezierCurveTo(cx - ox, cy + ry, cx - rx, cy + oy, cx - rx, cy)
+}
+
 /**
  * Traces the shape's outline as a new path. Returns its fill rule, or
  * `undefined` when there is nothing to draw.
@@ -344,7 +378,7 @@ const tracePath = (
       return 'nonzero'
     }
     case 'ELLIPSE':
-      ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, 2 * Math.PI)
+      ellipse(ctx, x + w / 2, y + h / 2, w / 2, h / 2)
       ctx.closePath()
       return 'nonzero'
     case 'TRIANGLE':
@@ -529,8 +563,44 @@ const textStyle = (a: Annotation): TextStyle => {
 export const textLines = (text: string): string[] =>
   text.split(/(?<!\\)\\n|\r?\n/).map((line) => line.replace(/\\\\n/g, '\\n'))
 
-const measureLines = (ctx: Ctx, lines: readonly string[]): number =>
-  Math.max(0, ...lines.map((line) => ctx.measureText(line).width))
+let scratch: Ctx | null | undefined
+
+/** A detached 2D context for measuring text; `null` without a DOM canvas. */
+const scratchContext = (): Ctx | null => {
+  if (scratch === undefined) {
+    scratch =
+      typeof document === 'undefined'
+        ? null
+        : document.createElement('canvas').getContext('2d')
+  }
+  return scratch
+}
+
+/** Average advance of one character, as a fraction of the font size. */
+const AVERAGE_ADVANCE = 0.6
+
+/**
+ * Width of the widest line in the context's font. The PDF export's recording
+ * context has no `measureText()`; a detached canvas measures for it.
+ */
+const measureLines = (ctx: Ctx, lines: readonly string[]): number => {
+  let measurer: Ctx | null = ctx
+  if (typeof ctx.measureText !== 'function') {
+    measurer = scratchContext()
+    if (measurer !== null) {
+      measurer.font = ctx.font
+    }
+  }
+  if (measurer === null) {
+    const size = parseFloat(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1] ?? '12')
+    return Math.max(
+      0,
+      ...lines.map((line) => line.length * size * AVERAGE_ADVANCE),
+    )
+  }
+  const m = measurer
+  return Math.max(0, ...lines.map((line) => m.measureText(line).width))
+}
 
 /** Draws lines left-aligned from `(x, top)`. */
 const drawLines = (
@@ -800,9 +870,14 @@ const arrowEnds = (
     }
   }
   const start = faceMidpoint(sourceBox, targetPoint ?? centre(targetBox as Box))
-  targetPoint ??= faceMidpoint(targetBox as Box, start)
-  return { start, end: targetPoint }
+  return {
+    start,
+    end: targetPoint ?? faceMidpoint(targetBox as Box, start),
+  }
 }
+
+const arrowLineWidth = (a: Annotation): number =>
+  Math.max(1, num(a, 'lineThickness', 1) / legacyZoom(a) / 2)
 
 const paintArrow = (
   ctx: Ctx,
@@ -814,11 +889,8 @@ const paintArrow = (
   if (ends === undefined) {
     return
   }
-  const { start } = ends
-  const targetPoint = ends.end
-
-  const zoom = legacyZoom(a)
-  const lineWidth = Math.max(1, num(a, 'lineThickness', 1) / zoom / 2)
+  const { start, end: targetPoint } = ends
+  const lineWidth = arrowLineWidth(a)
   const lineColor = colorOr(a.fields['lineColor'], BLACK)
   if (lineColor[3] === 0) {
     return
@@ -896,7 +968,10 @@ const paintPlaceholder = (ctx: Ctx, b: Box, url: string): void => {
 }
 
 const paintImage = (ctx: Ctx, a: Annotation, b: Box, env: PaintEnv): void => {
-  const entry = imageEntry(a, env)
+  let entry = imageEntry(a, env)
+  if (entry.state === 'loaded' && env.imageUsable?.(entry.image) === false) {
+    entry = { state: 'failed' }
+  }
   if (entry.state === 'loaded') {
     ctx.save()
     ctx.globalAlpha = Math.max(0, Math.min(1, num(a, 'opacity', 1)))
@@ -1027,6 +1102,32 @@ export const annotationBoxes = (
   return boxes
 }
 
+/** A group draws nothing of its own; Desktop skips unknown types. */
+const isDrawn = (a: Annotation): boolean =>
+  a.type !== AnnotationType.Group && a.type !== AnnotationType.Unknown
+
+const paintLayer = (
+  ctx: Ctx,
+  annotations: readonly Annotation[],
+  canvas: AnnotationCanvas,
+  byUuid: ReadonlyMap<string, Annotation>,
+  env: PaintEnv,
+): void => {
+  const ordered = annotations
+    .filter((a) => isDrawn(a) && a.canvas === canvas)
+    .sort((p, q) => zOf(q) - zOf(p))
+  for (const a of ordered) {
+    ctx.save()
+    try {
+      paintOne(ctx, a, byUuid, env)
+    } catch (error) {
+      logUi.warn(`[annotations] could not paint ${a.uuid}:`, error)
+    } finally {
+      ctx.restore()
+    }
+  }
+}
+
 /**
  * Paints `annotations` onto the two layer contexts. Each canvas paints in
  * descending `z`, so `z=0` is front-most (Desktop). A group draws nothing of
@@ -1039,28 +1140,85 @@ export const paintAnnotations = (
   env: PaintEnv = {},
 ): void => {
   const byUuid = indexByUuid(annotations)
-  const layers: Record<'foreground' | 'background', Annotation[]> = {
-    foreground: [],
-    background: [],
+  paintLayer(contexts.bottom, annotations, 'background', byUuid, env)
+  paintLayer(contexts.top, annotations, 'foreground', byUuid, env)
+}
+
+/**
+ * Paints the annotations of one canvas onto `ctx`, whose transform already
+ * maps network units. Image exports call it around the network drawing.
+ */
+export const paintAnnotationLayer = (
+  ctx: Ctx,
+  annotations: readonly Annotation[],
+  canvas: AnnotationCanvas,
+  env: PaintEnv = {},
+): void => {
+  paintLayer(ctx, annotations, canvas, indexByUuid(annotations), env)
+}
+
+/**
+ * The network-unit box around every drawn annotation, rotation, borders and
+ * arrow heads included; `undefined` when nothing is drawn. `ctx` measures
+ * text. A full image export widens its frame to this box.
+ */
+export const annotationBounds = (
+  ctx: Ctx,
+  annotations: readonly Annotation[],
+  env: PaintEnv = {},
+): Box | undefined => {
+  const byUuid = indexByUuid(annotations)
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  const add = (p: Point, pad: number): void => {
+    minX = Math.min(minX, p.x - pad)
+    minY = Math.min(minY, p.y - pad)
+    maxX = Math.max(maxX, p.x + pad)
+    maxY = Math.max(maxY, p.y + pad)
   }
-  for (const a of annotations) {
-    if (a.type !== AnnotationType.Group && a.type !== AnnotationType.Unknown) {
-      layers[a.canvas].push(a)
-    }
-  }
-  const paintLayer = (ctx: Ctx, list: Annotation[]): void => {
-    const ordered = [...list].sort((p, q) => zOf(q) - zOf(p))
-    for (const a of ordered) {
-      ctx.save()
-      try {
-        paintOne(ctx, a, byUuid, env)
-      } catch (error) {
-        logUi.warn(`[annotations] could not paint ${a.uuid}:`, error)
-      } finally {
-        ctx.restore()
+  for (const a of annotations.filter(isDrawn)) {
+    try {
+      if (a.type === AnnotationType.Arrow) {
+        const ends = arrowEnds(ctx, a, byUuid, env)
+        if (ends === undefined) {
+          continue
+        }
+        const head = (type: string, size: string): number =>
+          num(a, type, Head.None) === Head.None ? 0 : num(a, size, 5) * 10
+        const pad = Math.max(
+          arrowLineWidth(a) / 2,
+          head('sourceType', 'sourceSize'),
+          head('targetType', 'targetSize'),
+        )
+        add(ends.start, pad)
+        add(ends.end, pad)
+        continue
       }
+      const b = boxOf(ctx, a, byUuid, env)
+      const pad =
+        a.type === AnnotationType.Text
+          ? 0
+          : Math.max(0, num(a, 'edgeThickness', 1) / legacyZoom(a) / 2)
+      const c = centre(b)
+      const angle = (num(a, 'rotation', 0) * Math.PI) / 180
+      const cos = Math.cos(angle)
+      const sin = Math.sin(angle)
+      for (const [dx, dy] of [
+        [-b.width / 2, -b.height / 2],
+        [b.width / 2, -b.height / 2],
+        [b.width / 2, b.height / 2],
+        [-b.width / 2, b.height / 2],
+      ]) {
+        add({ x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos }, pad)
+      }
+    } catch (error) {
+      logUi.warn(`[annotations] could not measure ${a.uuid}:`, error)
     }
   }
-  paintLayer(contexts.bottom, layers.background)
-  paintLayer(contexts.top, layers.foreground)
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+    return undefined
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
 }

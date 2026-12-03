@@ -95,6 +95,8 @@ describe('annotation editor pointer handling', () => {
       boxes: () => boxes,
       setAfterPaint: () => undefined,
       redraw: () => undefined,
+      bounds: () => undefined,
+      paintExport: () => undefined,
       dispose: () => undefined,
     }
     act(() => {

@@ -136,6 +136,32 @@ const paintedShapes = (cy: any): number =>
     (call) => call.op === 'bezierCurveTo' || call.op === 'lineTo',
   ).length
 
+describe('createAnnotationLayers for exports', () => {
+  it('reports the box of the drawn annotations', () => {
+    const layers = createAnnotationLayers(createFakeCy())
+    expect(layers.bounds()).toBeUndefined()
+    layers.setAnnotations(typed([SHAPE_ANNOTATION]))
+    const box = layers.bounds()!
+    expect(box.x).toBeCloseTo(299.5)
+    expect(box.y).toBeCloseTo(650.16)
+    expect(box.width).toBeCloseTo(286.33)
+    expect(box.height).toBeCloseTo(51.66)
+  })
+
+  it('paints one canvas onto an export context', () => {
+    const layers = createAnnotationLayers(createFakeCy())
+    layers.setAnnotations(typed([SHAPE_ANNOTATION]))
+    const background = createRecordingContext()
+    const foreground = createRecordingContext()
+    layers.paintExport(background, 'background')
+    layers.paintExport(foreground, 'foreground')
+    expect(background.calls.filter((c: any) => c.op === 'stroke')).toHaveLength(
+      1,
+    )
+    expect(foreground.calls).toHaveLength(0)
+  })
+})
+
 describe('createAnnotationLayers', () => {
   let cy: any
 

@@ -24,6 +24,35 @@ const cache = new Map<string, CacheEntry>()
 export const isDrawableUrl = (url: string): boolean =>
   /^(https?:|data:)/i.test(url.trim())
 
+const readable = new WeakMap<HTMLImageElement, boolean>()
+
+/**
+ * Whether a canvas that draws `image` can still be read back. An image from a
+ * server without CORS headers taints the canvas, and the export's
+ * `toDataURL()` then throws. Without a DOM canvas (tests), every image passes.
+ */
+export const isReadableImage = (image: HTMLImageElement): boolean => {
+  const known = readable.get(image)
+  if (known !== undefined) {
+    return known
+  }
+  let result = true
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1
+    canvas.height = 1
+    const ctx = canvas.getContext('2d')
+    if (ctx !== null) {
+      ctx.drawImage(image, 0, 0, 1, 1)
+      ctx.getImageData(0, 0, 1, 1)
+    }
+  } catch {
+    result = false
+  }
+  readable.set(image, result)
+  return result
+}
+
 /**
  * The state of `url`'s image. The first request starts the load; `onSettled`
  * runs once when a load still in flight finishes or fails.
