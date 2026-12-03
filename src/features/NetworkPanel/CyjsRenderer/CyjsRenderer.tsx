@@ -1406,8 +1406,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
             maxHeight: customHeight,
           }
 
+          // An opaque export paints the canvas color, as the screen does
           if (!transparentBg) {
-            opt.bg = 'white'
+            opt.bg = bgColor
           }
 
           return exportWithAnnotations(cy, annotationLayersRef.current, () =>
@@ -1500,7 +1501,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       setRendererFunction('cyjs', 'width', widthFunction, id)
       setRendererFunction('cyjs', 'height', heightFunction, id)
     },
-    [cy, id, setRendererFunction],
+    [cy, id, setRendererFunction, bgColor],
   )
 
   // Context menu handlers

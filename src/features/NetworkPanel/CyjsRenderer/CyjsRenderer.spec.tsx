@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
 import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
+import { useRendererFunctionStore } from '@/data/hooks/stores/RendererFunctionStore'
 import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
@@ -70,6 +71,8 @@ vi.mock('./annotations/annotationLayers', () => ({
     setBackgroundColor: () => {},
     redraw: () => {},
     dispose: () => {},
+    // No annotations to draw into an export
+    bounds: () => undefined,
   }),
 }))
 vi.mock('./useCenterAnchoredResize', () => ({
@@ -427,6 +430,54 @@ describe('CyjsRenderer tap on an inactive view (regression: #921)', () => {
       expect(selectedNodeIds(cy)).toEqual(['n1'])
     })
     expect(cy.autounselectify()).toBe(false)
+  })
+})
+
+// An opaque PNG export painted 'white' behind the network whatever its
+// style's background color, so the file differed from the canvas.
+describe('CyjsRenderer PNG export background', () => {
+  beforeEach(() => {
+    created.instances.length = 0
+  })
+
+  const exportPngOptions = (
+    cy: Core,
+    networkId: IdType,
+    transparentBg: boolean,
+  ): Record<string, unknown> => {
+    const png = vi
+      .spyOn(cy, 'png')
+      .mockReturnValue('data:image/png;base64,' as never)
+    const exportPng = useRendererFunctionStore
+      .getState()
+      .getFunction('cyjs', 'exportPng', networkId)
+    expect(exportPng).toBeDefined()
+    exportPng!(false, 100, 100, transparentBg)
+    return png.mock.calls.at(-1)?.[0] as Record<string, unknown>
+  }
+
+  it('paints the style background color behind an opaque export', async () => {
+    const network = seed('png-bg-net')
+    act(() => {
+      useVisualStyleStore
+        .getState()
+        .setDefault(
+          'png-bg-net',
+          VisualPropertyName.NetworkBackgroundColor,
+          '#123456',
+        )
+    })
+    const { cy } = await mount(network)
+
+    await waitFor(() => {
+      expect(exportPngOptions(cy, 'png-bg-net', false).bg).toBe('#123456')
+    })
+  })
+
+  it('leaves a transparent export without a background', async () => {
+    const { cy } = await mount(seed('png-clear-net'))
+
+    expect(exportPngOptions(cy, 'png-clear-net', true).bg).toBeUndefined()
   })
 })
 

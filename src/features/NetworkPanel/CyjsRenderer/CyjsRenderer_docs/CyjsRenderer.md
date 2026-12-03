@@ -164,6 +164,8 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
      it. It also widens the box of `cy.mutableElements()` to the annotations, so a full export
      frames annotations outside the nodes. Both patches are undone when the call returns.
      `cy.pdf()` records its drawing before its promise settles, so the patch covers it.
+   - An opaque PNG export (`transparentBg` false) paints `bgColor`, the style's
+     `networkBackgroundColor`, behind the network, so the file matches the canvas. A transparent export passes no `bg`. The SVG export still paints `'white'`.
    - Export contexts lack canvas methods. `canvas2svg` (SVG) has no `ellipse()`, so the
      painter traces four Bézier curves. The PDF recorder has no `measureText()`, so a
      detached canvas measures text. An image from a server without CORS headers would taint

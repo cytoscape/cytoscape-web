@@ -40,5 +40,6 @@ Vite 8 with the Module Federation Vite plugin provides the microfrontend build:
 | `scripts/batch-renaming/`                    | CSV-based batch file renaming with git-mv                                                                         |
 | `scripts/bench-embed.mjs`                    | Measure load and draw times of the `/embed` route against the standalone embed prototype (#871)                   |
 | `scripts/bench-full-app.mjs`                 | Measure the full app's load and draw times; results go in `CyjsRenderer_docs/performance.md`                      |
+| `scripts/render-parity/diff-png.mjs`         | Aligned image diff of two PNG renders: SSIM, pixel diff, ink IoU, heatmap. See its `README.md`                    |
 
 ---

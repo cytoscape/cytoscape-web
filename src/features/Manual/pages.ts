@@ -243,7 +243,10 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
     title: 'Exporting Your Data',
     legacyName: 'Export_Your_Data',
     group: 'Working with Networks',
-    sources: ['src/features/ToolBar/DataMenu/ExportNetworkToImage/**'],
+    sources: [
+      'src/features/ToolBar/DataMenu/ExportNetworkToImage/**',
+      'src/features/NetworkPanel/CyjsRenderer/CyjsRenderer.tsx',
+    ],
     load: () => import('./content/export.mdx'),
   },
   {
