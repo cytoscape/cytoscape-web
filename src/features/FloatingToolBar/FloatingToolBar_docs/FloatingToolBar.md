@@ -16,6 +16,7 @@ The FloatingToolBar follows a **component composition pattern** where:
 ```
 FloatingToolBar/
 ├── FloatingToolBar.tsx          # Main container component
+├── AnnotateButton.tsx           # Annotate mode toggle (edit annotations on the canvas)
 ├── ApplyLayoutButton.tsx        # Button to apply layout algorithms
 ├── FitButton.tsx                # Button to fit network to viewport
 ├── OpenInCytoscapeButton.tsx    # Button to open network in Cytoscape Desktop
@@ -44,6 +45,14 @@ The main container component that renders all toolbar buttons.
 - Positioned absolutely at bottom-right of viewport
 - Semi-transparent background for visual separation
 - Border and border-radius for visual separation
+
+### AnnotateButton
+
+Toggles Annotate mode (`AnnotationStore.editing`, `data-testid="annotate-button"`,
+`aria-pressed` reflects the state). Hidden in read-only views and for the circle
+packing renderer. On, canvas clicks select, move, resize and rotate annotations;
+off, they reach nodes and edges, and the annotation selection is cleared. The
+gestures are listed in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation editing").
 
 ### ApplyLayoutButton
 

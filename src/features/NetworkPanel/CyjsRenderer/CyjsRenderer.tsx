@@ -50,10 +50,12 @@ import type {
   Orientation,
   PaperSize,
 } from '../../ToolBar/DataMenu/ExportNetworkToImage/PdfExportForm'
+import { AnnotationContextMenu } from './annotations/AnnotationContextMenu'
 import {
   type AnnotationLayers,
   createAnnotationLayers,
 } from './annotations/annotationLayers'
+import { useAnnotationEditor } from './annotations/useAnnotationEditor'
 import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
 import {
@@ -142,6 +144,14 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // Cytoscape instance and container ref
   const [cy, setCy] = useState<any>(null)
   const cyContainer = useRef<HTMLDivElement | null>(null)
+
+  // Annotate mode: select, move, resize, rotate annotations on the canvas.
+  const annotationEditor = useAnnotationEditor(
+    cy,
+    annotationLayersRef,
+    id,
+    readOnly,
+  )
 
   // Avoid duplicate initialization of Cyjs
   const isInitialized = useRef(false)
@@ -1642,6 +1652,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         onCreateNode={handleCreateNodeFromContext}
         onCreateEdgeFromNode={handleCreateEdgeFromNode}
         isHierarchy={summary ? isHCX(summary) : false}
+      />
+      <AnnotationContextMenu
+        anchor={annotationEditor.menuAnchor}
+        networkId={id}
+        onClose={annotationEditor.closeMenu}
       />
     </>
   )

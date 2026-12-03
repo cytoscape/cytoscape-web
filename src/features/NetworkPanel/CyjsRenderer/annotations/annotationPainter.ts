@@ -179,11 +179,7 @@ const star = (b: Box, sides: number): Point[] => {
   return points
 }
 
-const quadExtent = (
-  x1: number,
-  x2: number,
-  x3: number,
-): [number, number] => {
+const quadExtent = (x1: number, x2: number, x3: number): [number, number] => {
   const range = x3 - x1
   const offset = x2 - x1
   const t = offset / range
@@ -770,15 +766,16 @@ const drawHead = (
   ctx.restore()
 }
 
-const paintArrow = (
+/** The arrow's line, or `undefined` when an end resolves to nothing. */
+const arrowEnds = (
   ctx: Ctx,
   a: Annotation,
   byUuid: ReadonlyMap<string, Annotation>,
   env: PaintEnv,
-): void => {
+): { start: Point; end: Point } | undefined => {
   const source = byUuid.get((str(a, 'sourceAnnotation') ?? '').toLowerCase())
   if (source === undefined || source === a) {
-    return
+    return undefined
   }
   const sourceBox = boxOf(ctx, source, byUuid, env)
 
@@ -799,14 +796,26 @@ const paintArrow = (
       }
     }
     if (targetBox === undefined) {
-      return
+      return undefined
     }
   }
-  const start = faceMidpoint(
-    sourceBox,
-    targetPoint ?? centre(targetBox as Box),
-  )
+  const start = faceMidpoint(sourceBox, targetPoint ?? centre(targetBox as Box))
   targetPoint ??= faceMidpoint(targetBox as Box, start)
+  return { start, end: targetPoint }
+}
+
+const paintArrow = (
+  ctx: Ctx,
+  a: Annotation,
+  byUuid: ReadonlyMap<string, Annotation>,
+  env: PaintEnv,
+): void => {
+  const ends = arrowEnds(ctx, a, byUuid, env)
+  if (ends === undefined) {
+    return
+  }
+  const { start } = ends
+  const targetPoint = ends.end
 
   const zoom = legacyZoom(a)
   const lineWidth = Math.max(1, num(a, 'lineThickness', 1) / zoom / 2)
@@ -848,7 +857,11 @@ const paintArrow = (
 
 const fileName = (url: string): string => {
   const path = url.split(/[?#]/)[0]
-  const last = path.split(/[/\\]/).filter((part) => part !== '').pop() ?? ''
+  const last =
+    path
+      .split(/[/\\]/)
+      .filter((part) => part !== '')
+      .pop() ?? ''
   try {
     return decodeURIComponent(last)
   } catch {
@@ -965,6 +978,55 @@ const zOf = (a: Annotation): number => {
   return typeof z === 'number' ? z : 0
 }
 
+const indexByUuid = (
+  annotations: readonly Annotation[],
+): Map<string, Annotation> => {
+  const byUuid = new Map<string, Annotation>()
+  for (const a of annotations) {
+    const key = a.uuid.toLowerCase()
+    if (!byUuid.has(key)) {
+      byUuid.set(key, a)
+    }
+  }
+  return byUuid
+}
+
+/**
+ * The unrotated bounds of every annotation, keyed by lower-cased uuid, as the
+ * painter lays them out: the hit test and selection handles use them. An
+ * arrow's box spans its line; one whose end resolves to nothing has no box.
+ */
+export const annotationBoxes = (
+  ctx: Ctx,
+  annotations: readonly Annotation[],
+  env: PaintEnv = {},
+): Map<string, Box> => {
+  const byUuid = indexByUuid(annotations)
+  const boxes = new Map<string, Box>()
+  for (const [key, a] of byUuid) {
+    try {
+      if (a.type === AnnotationType.Arrow) {
+        const ends = arrowEnds(ctx, a, byUuid, env)
+        if (ends !== undefined) {
+          const x = Math.min(ends.start.x, ends.end.x)
+          const y = Math.min(ends.start.y, ends.end.y)
+          boxes.set(key, {
+            x,
+            y,
+            width: Math.abs(ends.end.x - ends.start.x),
+            height: Math.abs(ends.end.y - ends.start.y),
+          })
+        }
+      } else if (a.type !== AnnotationType.Unknown) {
+        boxes.set(key, boxOf(ctx, a, byUuid, env))
+      }
+    } catch (error) {
+      logUi.warn(`[annotations] could not measure ${a.uuid}:`, error)
+    }
+  }
+  return boxes
+}
+
 /**
  * Paints `annotations` onto the two layer contexts. Each canvas paints in
  * descending `z`, so `z=0` is front-most (Desktop). A group draws nothing of
@@ -976,13 +1038,7 @@ export const paintAnnotations = (
   annotations: readonly Annotation[],
   env: PaintEnv = {},
 ): void => {
-  const byUuid = new Map<string, Annotation>()
-  for (const a of annotations) {
-    const key = a.uuid.toLowerCase()
-    if (!byUuid.has(key)) {
-      byUuid.set(key, a)
-    }
-  }
+  const byUuid = indexByUuid(annotations)
   const layers: Record<'foreground' | 'background', Annotation[]> = {
     foreground: [],
     background: [],

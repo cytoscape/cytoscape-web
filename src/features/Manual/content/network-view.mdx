@@ -34,11 +34,12 @@ The network view draws the current network. Click a node or edge to select
 it; Shift-drag to select several at once. Scroll to zoom and drag the
 background to pan.
 
-Five buttons at the bottom right of the network view act on the network:
+Six buttons at the bottom right of the network view act on the network:
 
 | Button | What it does |
 | --- | --- |
 | <UiIcon name="apply-layout" label="Apply default layout button" /> Apply default layout | Runs the default layout. Change the default in **Layout → Settings...**. It is inactive while a layout runs, since one layout runs at a time. |
+| <UiIcon name="annotate" label="Edit annotations button" /> Edit annotations | Turns Annotate mode on or off. On, clicking an annotation selects it: drag to move it, drag a corner or side handle to resize it, or hold Ctrl (⌘ on a Mac) and drag a handle to rotate it. Shift- or Ctrl/⌘-click adds to the selection; Shift-drag on empty canvas selects every annotation inside the rectangle. Delete removes the selection; right-click for front/back order and the foreground or background layer. Each change is one step of **Edit → Undo**. |
 | <UiIcon name="fit" label="Fit button" /> Fit network to the window | Zooms so the whole network fits in the view. |
 | <UiIcon name="open-in-cytoscape" label="Open in Cytoscape button" /> Open in Cytoscape | Sends the network to the Cytoscape desktop application. It needs Cytoscape Desktop running on your computer (default port: 1234), and it does not work in Safari. The first time, Cytoscape Web explains the browser's permission prompt for reaching your computer. |
 | <UiIcon name="share" label="Share button" /> Share | Copies a link to the network, including the current view and selection, to your clipboard. It works only for networks saved to NDEx; save a local network to NDEx first. See [Sharing a Network Link](sharing-and-embedding#sharing-a-network-link). |

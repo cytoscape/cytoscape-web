@@ -29,6 +29,14 @@ const PLAIN_CX2 = path.resolve(
 
 const PLAIN_NETWORK_NAME = 'Test Network 20 nodes'
 
+// One background shape annotation and one node (Q-17 edit round trip).
+const EDIT_CX2 = path.resolve(
+  __dirname,
+  '../fixtures/annotations/custom-shape-background.valid.cx2',
+)
+const EDIT_UUID = '6723bbfb-39e1-49b5-83a3-b31b33426b53'
+const EDIT_X = 300
+
 // Cytoscape's own three layers plus one annotation set: background (z-index
 // -2), bottom (-1) and top (1).
 const EXPECTED_CANVAS_COUNT = 6
@@ -260,5 +268,137 @@ test.describe('Annotation canvas lifecycle', () => {
         { timeout: 30000 },
       )
       .toEqual([])
+  })
+
+  test('moves an annotation in Annotate mode, undoes it, and keeps the move through export and re-import', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120000)
+
+    await gotoAndWaitReady(page)
+    await importNetworkFile(page, EDIT_CX2)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(1)
+    await waitForRenderedNetwork(page)
+
+    /** The annotation's `x` in the current network, through the App API. */
+    const annotationX = (): Promise<number | undefined> =>
+      page.evaluate((uuid) => {
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const current = api.workspace.getCurrentNetworkId()
+        if (!current.success) return undefined
+        const found = api.annotation.getAnnotation(current.data.networkId, uuid)
+        return found.success ? Number(found.data.fields.x) : undefined
+      }, EDIT_UUID)
+    await expect.poll(annotationX, { timeout: 30000 }).toBe(EDIT_X)
+
+    const container = page.locator('#cy-container')
+    const box = await container.boundingBox({ timeout: 10000 })
+    if (box === null) throw new Error('no renderer on screen')
+
+    // The fit frames the node alone, so it fills the view and the shape
+    // starts off screen. A node over a background annotation takes the press
+    // (Desktop), so move the node's centre to the lower-right corner (still
+    // visible: the renderer re-fits a view with no node in it) and put the
+    // shape in the free upper-left, both through the App API, reading the
+    // view from the bottom annotation canvas's transform (pan and zoom ×
+    // pixel ratio).
+    const placed = await page.evaluate((uuid) => {
+      const container = document.querySelector('#cy-container')
+      const canvas = Array.from(
+        document.querySelectorAll<HTMLCanvasElement>('#cy-container canvas'),
+      ).find((c) => c.style.zIndex === '-1')
+      const t = canvas?.getContext('2d')?.getTransform()
+      if (container === null || t === undefined) return undefined
+      const ratio = window.devicePixelRatio || 1
+      const zoom = t.a / ratio
+      const left = -t.e / ratio / zoom
+      const top = -t.f / ratio / zoom
+      const width = container.clientWidth / zoom
+      const height = container.clientHeight / zoom
+      const api = (window as unknown as { CyWebApi: any }).CyWebApi
+      const networkId = api.workspace.getCurrentNetworkId().data.networkId
+      const nodes = api.viewport.getNodePositions(networkId)
+      if (!nodes.success) return undefined
+      const away: Record<string, [number, number]> = {}
+      for (const nodeId of Object.keys(nodes.data.positions)) {
+        away[nodeId] = [left + width * 0.95, top + height * 0.95]
+      }
+      if (!api.viewport.updateNodePositions(networkId, away).success) {
+        return undefined
+      }
+      const fields = {
+        x: Math.round(left + width * 0.06),
+        y: Math.round(top + height * 0.06),
+        width: Math.round(width * 0.25),
+        height: Math.round(height * 0.25),
+      }
+      const result = api.annotation.updateAnnotation(networkId, uuid, {
+        fields,
+      })
+      return result.success ? fields.x : undefined
+    }, EDIT_UUID)
+    if (placed === undefined) throw new Error('could not place the shape')
+    await expect.poll(annotationX, { timeout: 10000 }).toBe(placed)
+
+    await page.locator('[data-testid="annotate-button"]').click()
+    await expect(
+      page.locator('[data-testid="annotate-button"]'),
+    ).toHaveAttribute('aria-pressed', 'true')
+
+    // Shift-drag a rubber band over the whole view: it selects the shape.
+    const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
+    await page.mouse.move(box.x + 20, box.y + 20)
+    await page.keyboard.down('Shift')
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
+      steps: 4,
+    })
+    await page.mouse.move(box.x + box.width - 20, box.y + box.height - 20, {
+      steps: 4,
+    })
+    await page.mouse.up()
+    await page.keyboard.up('Shift')
+    await expect(overlay).toHaveAttribute('data-selected', EDIT_UUID)
+
+    // Drag the shape by its centre.
+    const outline = overlay.locator(`rect[data-annotation="${EDIT_UUID}"]`)
+    const shapeBox = await outline.boundingBox({ timeout: 10000 })
+    if (shapeBox === null) throw new Error('no selection outline')
+    const cx = shapeBox.x + shapeBox.width / 2
+    const cy = shapeBox.y + shapeBox.height / 2
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx + 30, cy + 20, { steps: 5 })
+    await page.mouse.move(cx + 60, cy + 40, { steps: 5 })
+    await page.mouse.up()
+
+    await expect.poll(annotationX, { timeout: 10000 }).toBeGreaterThan(placed)
+    const movedX = (await annotationX()) as number
+
+    // One undo puts it back; one redo moves it again.
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(annotationX, { timeout: 10000 }).toBe(placed)
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect.poll(annotationX, { timeout: 10000 }).toBe(movedX)
+
+    // Export, re-import: the copy keeps the moved position.
+    await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
+    await page.getByRole('menuitem', { name: 'Export' }).click()
+    const downloading = page.waitForEvent('download')
+    await page
+      .getByRole('menuitem', { name: 'Download Network File (.cx2)' })
+      .click()
+    const download = await downloading
+    const file = testInfo.outputPath('moved-annotation.cx2')
+    await download.saveAs(file)
+    await page.keyboard.press('Escape')
+
+    await importNetworkFile(page, file)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(2)
+    await expect.poll(annotationX, { timeout: 30000 }).toBe(movedX)
   })
 })

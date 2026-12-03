@@ -126,6 +126,8 @@ export const useAnnotationStore = create(
       annotations: {},
       sources: {},
       detached: {},
+      editing: false,
+      selected: {},
 
       get(networkId) {
         const state = get()
@@ -199,11 +201,42 @@ export const useAnnotationStore = create(
       moveToCanvas: (networkId, uuid, canvas) =>
         commit(networkId, (list) => moveToCanvas(list, uuid, canvas)),
 
+      replace: (networkId, value) =>
+        commit(networkId, () => ({
+          ok: true,
+          value: undefined,
+          annotations: readAnnotations([...value]).annotations,
+          diagnostics: [],
+        })),
+
+      setEditing(editing) {
+        set((state) => {
+          state.editing = editing
+          if (!editing) {
+            state.selected = {}
+          }
+        })
+      },
+
+      setSelected(networkId, uuids) {
+        const current = get().selected[networkId] ?? []
+        if (
+          current.length === uuids.length &&
+          current.every((uuid, i) => uuid === uuids[i])
+        ) {
+          return
+        }
+        set((state) => {
+          state.selected[networkId] = [...uuids]
+        })
+      },
+
       remove(networkId) {
         set((state) => {
           delete state.annotations[networkId]
           delete state.sources[networkId]
           delete state.detached[networkId]
+          delete state.selected[networkId]
         })
       },
     }

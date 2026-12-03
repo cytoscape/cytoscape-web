@@ -101,7 +101,7 @@ All stores use Zustand with Immer middleware, which wraps state in Immer proxies
 - `LayoutStore`: Layout algorithm parameters and results
 - `VisualStyleStore`: Visual mapping definitions and style application
 - `OpaqueAspectStore`: Non-core aspects attached to networks
-- `AnnotationStore`: Typed network annotations (`src/models/AnnotationModel`). Not persisted itself: every change writes the `__Annotations` summary property, which `NetworkSummaryStore` persists. A list is read from the summary again whenever that property changes elsewhere. A network with no summary (an HCX subnetwork) gets its list through `load`; a change to such a network is held the same way until a summary appears.
+- `AnnotationStore`: Typed network annotations (`src/models/AnnotationModel`). Not persisted itself: every change writes the `__Annotations` summary property, which `NetworkSummaryStore` persists. A list is read from the summary again whenever that property changes elsewhere. A network with no summary (an HCX subnetwork) gets its list through `load`; a change to such a network is held the same way until a summary appears. It also holds Annotate mode (`editing`) and the selected annotation uuids per network (`selected`); neither is persisted. `replace` writes a whole `__Annotations` snapshot back, for undo and redo of canvas edits (`src/data/edit/annotationEdits.ts`, undo command `SET_ANNOTATIONS`).
 - `UndoStore`: Undo/redo stacks and commands
 - `CredentialStore`: Auth tokens and credentials
 - `MessageStore`: User-facing messages and notifications

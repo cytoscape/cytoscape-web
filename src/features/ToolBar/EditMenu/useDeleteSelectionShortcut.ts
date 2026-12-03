@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import { deleteSelectedAnnotations } from '../../../data/edit/annotationEdits'
 import { deleteSelectedElements } from '../../../data/edit/deleteSelection'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
@@ -37,8 +38,9 @@ const getDeleteTargetNetworkId = (): string => {
 }
 
 /**
- * Delete or Backspace deletes the selected nodes and edges of the current
- * network, as one undo step. It has no menu row. It acts only while the
+ * Delete or Backspace deletes the selected annotations of the current network
+ * when Annotate mode has any selected, and otherwise its selected nodes and
+ * edges, as one undo step. It has no menu row. It acts only while the
  * network canvas has the keyboard and no modal is open, so a text field, the
  * table browser (where Delete clears cells) and a menu keep the key.
  *
@@ -64,7 +66,15 @@ export const useDeleteSelectionShortcut = (): void => {
       event.preventDefault()
       if (event.repeat || isEdgeCreationActive()) return
       const networkId = getDeleteTargetNetworkId()
-      if (networkId === '' || !deleteSelectedElements(networkId)) return
+      if (networkId === '') return
+      // Selected annotations (Annotate mode) go first, as their own undo step.
+      if (deleteSelectedAnnotations(networkId)) {
+        logUi.info(
+          `[useDeleteSelectionShortcut]: deleted annotations from ${networkId}`,
+        )
+        return
+      }
+      if (!deleteSelectedElements(networkId)) return
       logUi.info(`[useDeleteSelectionShortcut]: deleted from ${networkId}`)
     }
     window.addEventListener('keydown', handleKeyDown)

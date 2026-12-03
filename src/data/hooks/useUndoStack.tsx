@@ -6,6 +6,7 @@ import {
 } from '../../app-api/core/elementApi'
 import { markNetworkModified } from '../../app-api/core/undo'
 import { AppConfigContext } from '../../AppConfigContext'
+import { replayAnnotationSnapshot } from '../edit/annotationEdits'
 import { logHistory } from '../../debug'
 import {
   Edge,
@@ -519,6 +520,7 @@ export const useUndoStack = () => {
       [UndoCommandType.SWITCH_STYLE]: (params: any[]) => {
         switchStyleOrThrow(params[0], params[1])
       },
+      [UndoCommandType.SET_ANNOTATIONS]: replayAnnotationSnapshot,
     }
 
     // Read the LATEST state at execution time — the render-captured
@@ -954,6 +956,7 @@ export const useUndoStack = () => {
       [UndoCommandType.SWITCH_STYLE]: (params: any[]) => {
         switchStyleOrThrow(params[0], params[1])
       },
+      [UndoCommandType.SET_ANNOTATIONS]: replayAnnotationSnapshot,
     }
     // Same latest-state discipline as undoLastEdit (REVIEW.md B4/B5)
     const latestActiveNetworkViewId =

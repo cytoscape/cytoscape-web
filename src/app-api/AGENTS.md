@@ -211,8 +211,9 @@ src/app-api/
     and marks the network modified on every change; the API adds the
     network check, the `AnnotationCodes` mapping and the try/catch. A network
     exists for it once it has a summary or a directly loaded list (HCX
-    subnetwork). Writes record no undo entry until annotation undo lands
-    (annotation design decision 8). `AnnotationCodes` reuse the model's
+    subnetwork). API writes record no undo entry; canvas edits do, through
+    `src/data/edit/annotationEdits.ts` (`SET_ANNOTATIONS`, annotation design
+    decision 8). `AnnotationCodes` reuse the model's
     `AnnotationWriteCode` strings, so add a write code in the model and a
     catalog entry together.
 

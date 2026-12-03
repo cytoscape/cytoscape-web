@@ -1,7 +1,11 @@
 import type { Core, NodeSingular } from 'cytoscape'
 
 import type { Annotation } from '../../../../models/AnnotationModel'
-import { type Box, paintAnnotations } from './annotationPainter'
+import {
+  annotationBoxes,
+  type Box,
+  paintAnnotations,
+} from './annotationPainter'
 
 /** The `cytoscape-canvas` layer API this module uses. */
 interface CyCanvasLayer {
@@ -22,6 +26,12 @@ export interface AnnotationLayers {
   setAnnotations(annotations: readonly Annotation[]): void
   /** Color of the bottom-most canvas; `undefined` leaves it transparent. */
   setBackgroundColor(color: string | undefined): void
+  /** The annotations painted now (a drag preview while one runs). */
+  annotations(): readonly Annotation[]
+  /** Unrotated bounds of each painted annotation, by lower-cased uuid. */
+  boxes(): ReadonlyMap<string, Box>
+  /** Runs after every paint; the editing overlay redraws from it. */
+  setAfterPaint(callback: (() => void) | undefined): void
   /** Paint now, rather than waiting for the next `render` event. */
   redraw(): void
   /** Drop the handlers and remove the canvases from the container. */
@@ -69,6 +79,10 @@ export const createAnnotationLayers = (cy: CyWithCanvas): AnnotationLayers => {
   let annotations: readonly Annotation[] = []
   let backgroundColor: string | undefined
   let disposed = false
+  let afterPaint: (() => void) | undefined
+  // Measured on demand and dropped on every paint: an arrow to a node moves
+  // with the node.
+  let boxCache: Map<string, Box> | undefined
 
   // Arrow `targetNode` holds the node's centre at save time. Desktop finds the
   // node at that point on load; this remembers which node it found, so the
@@ -155,6 +169,8 @@ export const createAnnotationLayers = (cy: CyWithCanvas): AnnotationLayers => {
       nodeAt,
       onImageSettled: paint,
     })
+    boxCache = undefined
+    afterPaint?.()
   }
 
   const off = (): void => {
@@ -168,6 +184,20 @@ export const createAnnotationLayers = (cy: CyWithCanvas): AnnotationLayers => {
     },
     setAnnotations(next) {
       annotations = next
+      boxCache = undefined
+    },
+    annotations() {
+      return annotations
+    },
+    boxes() {
+      boxCache ??= annotationBoxes(topCtx, annotations, {
+        nodeAt,
+        onImageSettled: paint,
+      })
+      return boxCache
+    },
+    setAfterPaint(callback) {
+      afterPaint = callback
     },
     setBackgroundColor(color) {
       backgroundColor = color

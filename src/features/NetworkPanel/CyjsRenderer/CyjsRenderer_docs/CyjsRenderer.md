@@ -332,8 +332,47 @@ Cytoscape Desktop (`ding-impl`, package `cyannotator`).
 - Paint order: per canvas, descending `z`. Unknown types are skipped.
 - `targetNode` holds a node centre, not an id. `annotationLayers.ts` finds the last node whose
   box holds that point and remembers it, so the arrow follows the node when it moves. The saved
-  coordinate is not rewritten (editing is a later ticket).
+  coordinate is not rewritten when the node moves.
 - An image from a server without CORS headers still draws, and taints the annotation canvas.
+
+## Annotation editing
+
+Annotate mode edits existing annotations on the canvas. The `AnnotateButton` in the floating
+toolbar sets `AnnotationStore.editing`; off, clicks reach nodes and edges as before. Turning it
+off clears the annotation selection (`AnnotationStore.selected`, per network, not persisted).
+
+| File | Role |
+| --- | --- |
+| `annotations/annotationEditor.ts` | Mouse handling and the SVG overlay (`data-testid="annotation-edit-overlay"`, `data-selected` lists the selected uuids). |
+| `annotations/annotationEditing.ts` | Pure geometry: hit test, rubber band, handles, move/resize/rotate field updates. |
+| `annotations/useAnnotationEditor.ts` | Attaches the editor once per Cytoscape instance; holds the context menu anchor. |
+| `annotations/AnnotationContextMenu.tsx` | Right-click menu: z-order, layer, remove. |
+| `src/data/edit/annotationEdits.ts` | The commands; each records one `SET_ANNOTATIONS` undo entry. |
+
+Gestures, following Desktop (`.agents/designs/annotations/desktop-audit.md` §2.3–2.10):
+
+| Gesture | Effect | Undo label |
+| --- | --- | --- |
+| Click | Selects the front-most annotation under the pointer, raised to its top-level group (by `parent` or the group's `memberUUIDs`). Foreground annotations, then nodes and edges, then background annotations. A click without a drag on one of several selected selects it alone. | — |
+| Shift/Ctrl/⌘ + click | Toggles it in the selection. | — |
+| Shift/Ctrl/⌘ + drag on empty canvas | Rubber band: adds top-level annotations whose box lies fully inside. | — |
+| Drag a selected annotation | Moves the selection; a group's members move once. Arrows are recomputed, not moved. | Move Annotation(s) |
+| Drag a handle | Scales the selection from its union box. Shift on a corner keeps the aspect. Text scales `fontSize` by the width factor (int). | Resize Annotation |
+| Ctrl/⌘ + drag a handle | Rotates the selection about the union centre. | Rotate Annotation |
+| Delete / Backspace | Removes the selection, a group with its members, and arrows from or to them. A rejected write keeps the selection, and the key deletes no nodes. | Remove Annotation(s) |
+| Context menu: front, forward, backward, back | Reorders within the canvas; a selected group reorders its members. The selection keeps its relative order; one step stops at the canvas edge. | Reorder Annotations |
+| Context menu: foreground / background layer | Moves the selection to the front of the other canvas, in the order it painted. | Reorder Annotations |
+
+- The editor listens on the Cytoscape container in the capture phase. A press on an annotation or
+  a handle stops there, so Cytoscape starts no node drag, pan or box select. Other presses pass
+  through: a drag on empty canvas pans, a click on a node selects it. A node, edge or label over a
+  background annotation takes the press (`findNearestElement` on the Cytoscape renderer).
+- A handle is hit within its drawn 8 px square, so a press inside a small Text box off the
+  handles moves it.
+- A drag previews on the canvas layers (`setAnnotations` on a copy) and commits once on mouse-up.
+- Hit testing and handles use the unrotated box, as Desktop does. `annotationBoxes` in the painter
+  measures every annotation the way it is drawn.
+- Undo restores the whole list and clears the selection, as Desktop does.
 
 ## Design Decisions
 

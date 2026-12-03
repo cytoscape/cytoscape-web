@@ -1,0 +1,86 @@
+import { Divider, Menu, MenuItem } from '@mui/material'
+
+import {
+  deleteSelectedAnnotations,
+  moveSelectedToCanvas,
+  reorderSelectedAnnotations,
+} from '../../../../data/edit/annotationEdits'
+import type { IdType } from '../../../../models/IdType'
+
+interface AnnotationContextMenuProps {
+  /** Viewport position to open at; `undefined` keeps the menu closed. */
+  readonly anchor: { top: number; left: number } | undefined
+  readonly networkId: IdType
+  readonly onClose: () => void
+}
+
+/**
+ * Right-click menu of the selected annotations in Annotate mode. Labels follow
+ * Desktop's Edit and canvas menus (desktop-audit §2.6, §2.9). Each item is one
+ * undo entry.
+ */
+export const AnnotationContextMenu = ({
+  anchor,
+  networkId,
+  onClose,
+}: AnnotationContextMenuProps): JSX.Element => {
+  const run = (action: () => unknown) => (): void => {
+    action()
+    onClose()
+  }
+  return (
+    <Menu
+      data-testid="annotation-context-menu"
+      open={anchor !== undefined}
+      onClose={onClose}
+      anchorReference="anchorPosition"
+      anchorPosition={anchor}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <MenuItem
+        data-testid="annotation-menu-front"
+        onClick={run(() => reorderSelectedAnnotations(networkId, 'front'))}
+      >
+        Bring Annotations to Front
+      </MenuItem>
+      <MenuItem
+        data-testid="annotation-menu-forward"
+        onClick={run(() => reorderSelectedAnnotations(networkId, 'forward'))}
+      >
+        Bring Annotations Forward
+      </MenuItem>
+      <MenuItem
+        data-testid="annotation-menu-backward"
+        onClick={run(() => reorderSelectedAnnotations(networkId, 'backward'))}
+      >
+        Send Annotations Backward
+      </MenuItem>
+      <MenuItem
+        data-testid="annotation-menu-back"
+        onClick={run(() => reorderSelectedAnnotations(networkId, 'back'))}
+      >
+        Send Annotations to Back
+      </MenuItem>
+      <Divider />
+      <MenuItem
+        data-testid="annotation-menu-foreground"
+        onClick={run(() => moveSelectedToCanvas(networkId, 'foreground'))}
+      >
+        Pull Annotations to Foreground Layer
+      </MenuItem>
+      <MenuItem
+        data-testid="annotation-menu-background"
+        onClick={run(() => moveSelectedToCanvas(networkId, 'background'))}
+      >
+        Push Annotations to Background Layer
+      </MenuItem>
+      <Divider />
+      <MenuItem
+        data-testid="annotation-menu-delete"
+        onClick={run(() => deleteSelectedAnnotations(networkId))}
+      >
+        Remove Selected Annotations
+      </MenuItem>
+    </Menu>
+  )
+}

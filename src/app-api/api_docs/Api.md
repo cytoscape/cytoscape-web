@@ -2848,7 +2848,7 @@ are in `src/models/AnnotationModel/AnnotationModel_docs/AnnotationModel.md`.
   mark the network modified: an empty batch, an empty patch, a move to the
   current z-order position.
 - Only batch methods prefix an error message with `input <index>: `.
-- Writes record no undo entry yet.
+- Writes record no undo entry. Canvas edits in Annotate mode do.
 - A network counts as existing once it has a summary (every workspace
   network), or once its annotations were loaded directly (an HCX
   subnetwork). Otherwise every method fails with `APP1`.

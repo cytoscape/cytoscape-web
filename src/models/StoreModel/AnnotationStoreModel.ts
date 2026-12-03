@@ -19,6 +19,13 @@ export interface AnnotationState {
   readonly sources: Record<IdType, unknown>
   /** Networks with no summary whose annotations were loaded directly. */
   readonly detached: Record<IdType, true>
+  /**
+   * Annotate mode (annotation design decision 7): on, canvas clicks select,
+   * move, resize and rotate annotations; off, they reach nodes and edges.
+   */
+  readonly editing: boolean
+  /** Selected annotation uuids per network. Not persisted. */
+  readonly selected: Record<IdType, readonly string[]>
 }
 
 /**
@@ -79,6 +86,16 @@ export interface AnnotationActions {
     uuid: string,
     canvas: AnnotationCanvas,
   ) => AnnotationResult<{ oldCanvas: AnnotationCanvas; oldIndex: number }>
+  /**
+   * Replaces the whole list with the `__Annotations` value given (an undo or
+   * redo snapshot) and writes it back.
+   */
+  replace: (
+    networkId: IdType,
+    value: readonly string[],
+  ) => AnnotationResult<void>
+  setEditing: (editing: boolean) => void
+  setSelected: (networkId: IdType, uuids: readonly string[]) => void
   /** Drops a network's annotations from memory; the summary is untouched. */
   remove: (networkId: IdType) => void
 }

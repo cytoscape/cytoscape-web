@@ -1,0 +1,266 @@
+// Canvas edits of annotations (Q-17). Each command is one undo entry,
+// `SET_ANNOTATIONS`, holding the whole `__Annotations` list before and after
+// (annotation design decision 8; Desktop `AnnotationEdit.java:25-48`). Plain
+// functions over the stores, with no React.
+
+import { corePostEdit } from '../../app-api/core/undo'
+import { logStore } from '../../debug'
+import {
+  type Annotation,
+  type AnnotationCanvas,
+  type AnnotationResult,
+  AnnotationType,
+  type AnnotationUpdate,
+  paintOrder,
+  serializeAnnotations,
+} from '../../models/AnnotationModel'
+import type { IdType } from '../../models/IdType'
+import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
+import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
+
+/** Desktop's undo labels (desktop-audit §2.10). */
+export const AnnotationEditLabel = {
+  Move: 'Move Annotation(s)',
+  Resize: 'Resize Annotation',
+  Rotate: 'Rotate Annotation',
+  Reorder: 'Reorder Annotations',
+  Remove: 'Remove Annotation(s)',
+} as const
+
+export type AnnotationEditLabel =
+  (typeof AnnotationEditLabel)[keyof typeof AnnotationEditLabel]
+
+const sameStrings = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((s, i) => s === b[i])
+
+/**
+ * Runs `change` against the store and records one undo entry when the list
+ * changed. A change that fails part way puts the list back as it was.
+ */
+export const editAnnotations = (
+  networkId: IdType,
+  label: AnnotationEditLabel,
+  change: () => boolean,
+): boolean => {
+  const store = useAnnotationStore.getState()
+  const before = serializeAnnotations(store.get(networkId))
+  const ok = change()
+  const after = serializeAnnotations(
+    useAnnotationStore.getState().get(networkId),
+  )
+  if (!ok) {
+    if (!sameStrings(before, after)) {
+      useAnnotationStore.getState().replace(networkId, before)
+    }
+    return false
+  }
+  if (sameStrings(before, after)) {
+    return false
+  }
+  corePostEdit(
+    networkId,
+    UndoCommandType.SET_ANNOTATIONS,
+    label,
+    [networkId, before],
+    [networkId, after],
+  )
+  logStore.info(`[editAnnotations]: ${label} on ${networkId}`)
+  return true
+}
+
+const succeeded = (result: AnnotationResult<unknown>): boolean => {
+  if (!result.ok) {
+    logStore.warn('[editAnnotations]: rejected', result.diagnostics)
+  }
+  return result.ok
+}
+
+/** Applies field updates (a move, resize or rotate) as one undo entry. */
+export const applyAnnotationUpdates = (
+  networkId: IdType,
+  label: AnnotationEditLabel,
+  updates: readonly AnnotationUpdate[],
+): boolean =>
+  updates.length > 0 &&
+  editAnnotations(networkId, label, () =>
+    succeeded(useAnnotationStore.getState().updateMany(networkId, updates)),
+  )
+
+/** The selected uuids that still name an annotation of the network. */
+const selectedOf = (networkId: IdType): Annotation[] => {
+  const store = useAnnotationStore.getState()
+  const wanted = new Set(
+    (store.selected[networkId] ?? []).map((u) => u.toLowerCase()),
+  )
+  return store.get(networkId).filter((a) => wanted.has(a.uuid.toLowerCase()))
+}
+
+/** `annotations` and every member of a group among them, recursively. */
+const withGroupMembers = (
+  list: readonly Annotation[],
+  annotations: readonly Annotation[],
+): string[] => {
+  const byUuid = new Map(list.map((a) => [a.uuid.toLowerCase(), a]))
+  const out = new Map<string, string>()
+  const visit = (a: Annotation | undefined): void => {
+    if (a === undefined || out.has(a.uuid.toLowerCase())) return
+    out.set(a.uuid.toLowerCase(), a.uuid)
+    if (a.type === AnnotationType.Group) {
+      String(a.fields['memberUUIDs'] ?? '')
+        .split(',')
+        .forEach((m) => visit(byUuid.get(m.trim().toLowerCase())))
+    }
+  }
+  annotations.forEach(visit)
+  return [...out.values()]
+}
+
+/**
+ * Deletes the selected annotations, a group with its members (Desktop
+ * `GroupAnnotationImpl.java:114-126`), and the arrows that point from or to
+ * them, as one undo entry, and clears the selection. Returns whether an
+ * annotation was selected: when one was, the Delete press is spent here even
+ * if the write is rejected, and the selection stays.
+ */
+export const deleteSelectedAnnotations = (networkId: IdType): boolean => {
+  const selected = selectedOf(networkId)
+  if (selected.length === 0) {
+    return false
+  }
+  const list = useAnnotationStore.getState().get(networkId)
+  const uuids = withGroupMembers(list, selected)
+  const done = editAnnotations(networkId, AnnotationEditLabel.Remove, () =>
+    succeeded(useAnnotationStore.getState().deleteMany(networkId, uuids)),
+  )
+  if (done) {
+    useAnnotationStore.getState().setSelected(networkId, [])
+  }
+  return true
+}
+
+/** Position of each annotation in its canvas's paint order, back to front. */
+const paintRank = (list: readonly Annotation[]): Map<string, number> => {
+  const rank = new Map<string, number>()
+  for (const canvas of ['background', 'foreground'] as const) {
+    paintOrder(list, canvas).forEach((index, position) =>
+      rank.set(list[index].uuid, position),
+    )
+  }
+  return rank
+}
+
+/**
+ * The annotations an order command moves: the selection with each selected
+ * group's members. A group paints nothing, so it is left out.
+ */
+const paintedTargets = (networkId: IdType): Annotation[] => {
+  const list = useAnnotationStore.getState().get(networkId)
+  const targets = new Set(withGroupMembers(list, selectedOf(networkId)))
+  return list.filter(
+    (a) => targets.has(a.uuid) && a.type !== AnnotationType.Group,
+  )
+}
+
+export type ReorderKind = 'front' | 'back' | 'forward' | 'backward'
+
+/**
+ * Moves the selected annotations to the front or back of their canvas, or one
+ * step, as one undo entry. A selected group moves its members. Each keeps its
+ * order relative to the others; one step stops at the canvas edge, and one
+ * stopped there stops the selected ones behind it.
+ */
+export const reorderSelectedAnnotations = (
+  networkId: IdType,
+  kind: ReorderKind,
+): boolean => {
+  const targets = paintedTargets(networkId)
+  if (targets.length === 0) {
+    return false
+  }
+  const rank = paintRank(useAnnotationStore.getState().get(networkId))
+  // Front: back-most first, so the last moved, the front-most, ends in front.
+  // Forward: front-most first, so each steps into the gap ahead. Back and
+  // backward mirror them.
+  const backFirst = kind === 'front' || kind === 'backward'
+  const ordered = [...targets].sort((a, b) => {
+    const d = (rank.get(a.uuid) ?? 0) - (rank.get(b.uuid) ?? 0)
+    return backFirst ? d : -d
+  })
+  const moving = new Set(targets.map((a) => a.uuid))
+  /** Whether a one-step move of `uuid` would pass a selected annotation. */
+  const blocked = (uuid: string, step: 1 | -1): boolean => {
+    const list = useAnnotationStore.getState().get(networkId)
+    const index = list.findIndex((a) => a.uuid === uuid)
+    const order = paintOrder(list, list[index].canvas)
+    const next = order[order.indexOf(index) + step]
+    return next === undefined || moving.has(list[next].uuid)
+  }
+  return editAnnotations(networkId, AnnotationEditLabel.Reorder, () =>
+    ordered.every((a) => {
+      const store = useAnnotationStore.getState()
+      if (kind === 'forward' || kind === 'backward') {
+        if (blocked(a.uuid, kind === 'forward' ? 1 : -1)) {
+          return true
+        }
+      }
+      switch (kind) {
+        case 'front':
+          return succeeded(store.moveToFront(networkId, a.uuid))
+        case 'back':
+          return succeeded(store.moveToBack(networkId, a.uuid))
+        case 'forward':
+          return succeeded(store.moveForward(networkId, a.uuid))
+        case 'backward':
+          return succeeded(store.moveBackward(networkId, a.uuid))
+      }
+    }),
+  )
+}
+
+/**
+ * Pulls the selected annotations to the foreground layer or pushes them to the
+ * background, as one undo entry (Desktop records it as "Reorder Annotations").
+ * They land in front of the target canvas in the order they painted.
+ */
+export const moveSelectedToCanvas = (
+  networkId: IdType,
+  canvas: AnnotationCanvas,
+): boolean => {
+  const rank = paintRank(useAnnotationStore.getState().get(networkId))
+  // Each lands in front, so the back-most goes first.
+  const moving = paintedTargets(networkId)
+    .filter((a) => a.canvas !== canvas)
+    .sort((a, b) => (rank.get(a.uuid) ?? 0) - (rank.get(b.uuid) ?? 0))
+  if (moving.length === 0) {
+    return false
+  }
+  return editAnnotations(networkId, AnnotationEditLabel.Reorder, () =>
+    moving.every((a) =>
+      succeeded(
+        useAnnotationStore.getState().moveToCanvas(networkId, a.uuid, canvas),
+      ),
+    ),
+  )
+}
+
+/**
+ * Undo and redo of `SET_ANNOTATIONS`: writes the snapshot back and clears the
+ * network's annotation selection (Desktop reloads the list, losing it).
+ * Throws on a malformed persisted entry, which the undo stack discards.
+ */
+export const replayAnnotationSnapshot = (params: any[]): void => {
+  const [networkId, strings] = params
+  if (
+    typeof networkId !== 'string' ||
+    !Array.isArray(strings) ||
+    !strings.every((s) => typeof s === 'string')
+  ) {
+    throw new Error('malformed SET_ANNOTATIONS entry')
+  }
+  const store = useAnnotationStore.getState()
+  const result = store.replace(networkId, strings)
+  if (!result.ok) {
+    throw new Error(result.diagnostics.map((d) => d.message).join('; '))
+  }
+  store.setSelected(networkId, [])
+}
