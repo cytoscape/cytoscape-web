@@ -166,6 +166,8 @@ Image custom graphics authored in Cytoscape Web must survive export to Cytoscape
 
 ### Shipping Decision: Authoring Withheld, Passthrough Kept
 
+> **Superseded for authoring (Q-29, 2026-12-03).** The Custom Graphics design (`.agents/designs/custom-graphics/design.md`, child 4) puts `Image` back on `AUTHORABLE_CUSTOM_GRAPHIC_KINDS`. Desktop still does not draw CX2-carried images. The dialog's Image URL section states so (`DESKTOP_IMAGE_ADVISORY`), and the export warnings below are unchanged. The rest of this section records the earlier decision.
+
 Because the "image bytes are not carried by CX2" row above is a Desktop architectural limitation and **not** something Cytoscape Web can fix by changing its output, this feature ships deliberately asymmetric:
 
 | Capability | Status | Where |

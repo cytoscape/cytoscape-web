@@ -9,6 +9,7 @@ import {
 import { PieChartRender as PieChartRenderComponent } from './PieChartRender'
 import { RingChartRender as RingChartRenderComponent } from './RingChartRender'
 import { CHART_CONSTANTS } from './utils/constants'
+import { previewSvgUrl } from './utils/kinds'
 import {
   isImageProperties,
   isPieChartProperties,
@@ -137,6 +138,39 @@ export function CustomGraphicRender(props: {
         return <ImageRender url={imageProperties.url} />
       }
     }
+  }
+
+  // Bar, box, heat map and line charts, and gradients: the SVG the renderer
+  // draws, with sample values in place of a node's
+  const svgUrl =
+    value.name === CustomGraphicsNameType.PieChart ||
+    value.name === CustomGraphicsNameType.RingChart
+      ? undefined
+      : previewSvgUrl(
+          value.name,
+          value.properties as Record<string, unknown>,
+          CHART_CONSTANTS.SIZES.VIEWBOX,
+        )
+  if (svgUrl !== undefined) {
+    return (
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          width: '100%',
+          height: '100%',
+        }}
+      >
+        <img
+          data-testid="custom-graphic-render-svg"
+          src={svgUrl}
+          alt="Custom Graphic"
+          width={CHART_CONSTANTS.SIZES.VIEWBOX}
+          height={CHART_CONSTANTS.SIZES.VIEWBOX}
+        />
+      </Box>
+    )
   }
 
   // Fallback for other types

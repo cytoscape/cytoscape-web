@@ -1,0 +1,128 @@
+import { act, renderHook } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { CustomGraphicsType } from '../../../../../models/VisualStyleModel'
+import {
+  CustomGraphicsNameType,
+  CustomGraphicsTypeType,
+} from '../../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
+import { DEFAULT_GRADIENT } from '../utils/constants'
+import { useCustomGraphicState } from './useCustomGraphicState'
+
+// The kinds beyond pie, donut and image: what carries over on a kind switch,
+// and what Confirm writes.
+
+const barValue: CustomGraphicsType = {
+  type: CustomGraphicsTypeType.Chart,
+  name: CustomGraphicsNameType.BarChart,
+  properties: {
+    cy_dataColumns: ['a', 'b'],
+    cy_colors: ['#FF0000', '#00FF00'],
+    cy_colorScheme: 'CUSTOM',
+    cy_type: 'STACKED',
+    cy_range: [0, 9],
+    cy_borderWidth: 2,
+  },
+}
+
+const linearValue: CustomGraphicsType = {
+  type: CustomGraphicsTypeType.Chart,
+  name: CustomGraphicsNameType.LinearGradient,
+  properties: {
+    cy_angle: 45,
+    cy_gradientFractions: [0, 0.5, 1],
+    cy_gradientColors: ['#000000', '#FF0000', '#FFFFFF'],
+  },
+}
+
+const renderState = (initialValue: CustomGraphicsType | null) =>
+  renderHook(() => useCustomGraphicState({ open: true, initialValue }))
+
+describe('useCustomGraphicState chart and gradient kinds', () => {
+  it('opens each Desktop class on its own kind with every property', () => {
+    const { result } = renderState(barValue)
+
+    expect(result.current.kind).toBe(CustomGraphicsNameType.BarChart)
+    expect(result.current.currentProps).toEqual(barValue.properties)
+    expect(result.current.buildValue()).toEqual(barValue)
+  })
+
+  it('carries columns and colors from bar to line, not the bar-only settings', () => {
+    const { result } = renderState(barValue)
+
+    act(() => result.current.selectKind(CustomGraphicsNameType.LineChart))
+
+    expect(result.current.currentProps).toEqual({
+      cy_dataColumns: ['a', 'b'],
+      cy_colors: ['#FF0000', '#00FF00'],
+      cy_colorScheme: 'CUSTOM',
+    })
+    expect(result.current.buildValue().name).toBe(
+      CustomGraphicsNameType.LineChart,
+    )
+  })
+
+  it('does not hand per-column colors to a heat map color scale', () => {
+    const { result } = renderState(barValue)
+
+    act(() => result.current.selectKind(CustomGraphicsNameType.HeatMapChart))
+
+    expect(result.current.currentProps.cy_dataColumns).toEqual(['a', 'b'])
+    expect(result.current.currentProps.cy_colors).toEqual([])
+  })
+
+  it('carries the color stops from a linear to a radial gradient', () => {
+    const { result } = renderState(linearValue)
+
+    act(() => result.current.selectKind(CustomGraphicsNameType.RadialGradient))
+
+    expect(result.current.currentProps).toEqual({
+      cy_center: { x: 0.5, y: 0.5 },
+      cy_radius: 1,
+      cy_gradientFractions: [0, 0.5, 1],
+      cy_gradientColors: ['#000000', '#FF0000', '#FFFFFF'],
+    })
+  })
+
+  it('carries nothing between a chart, a gradient and an image', () => {
+    const { result } = renderState(barValue)
+
+    act(() => result.current.selectKind(CustomGraphicsNameType.LinearGradient))
+    expect(result.current.currentProps).toEqual({
+      cy_angle: 0,
+      cy_gradientFractions: [...DEFAULT_GRADIENT.cy_gradientFractions],
+      cy_gradientColors: [...DEFAULT_GRADIENT.cy_gradientColors],
+    })
+    expect(result.current.isComplete).toBe(true)
+
+    act(() => result.current.selectKind(CustomGraphicsNameType.Image))
+    expect(result.current.currentProps).toEqual({ url: '' })
+    expect(result.current.isComplete).toBe(false)
+
+    // Going back finds the bar chart as it was left
+    act(() => result.current.selectKind(CustomGraphicsNameType.BarChart))
+    expect(result.current.currentProps).toEqual(barValue.properties)
+  })
+
+  it('updateProperties merges a patch and removes an undefined key', () => {
+    const { result } = renderState(barValue)
+
+    act(() =>
+      result.current.updateProperties({
+        cy_orientation: 'HORIZONTAL',
+        cy_borderWidth: undefined,
+      }),
+    )
+
+    expect(result.current.currentProps.cy_orientation).toBe('HORIZONTAL')
+    expect('cy_borderWidth' in result.current.currentProps).toBe(false)
+    expect(result.current.currentProps.cy_type).toBe('STACKED')
+  })
+
+  it('previews sample values when no node row has the columns', () => {
+    const { result } = renderState(barValue)
+
+    expect(result.current.previewSeries).toHaveLength(1)
+    expect(result.current.previewSeries[0].every(Number.isFinite)).toBe(true)
+  })
+})

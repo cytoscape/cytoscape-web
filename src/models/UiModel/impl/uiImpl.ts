@@ -240,6 +240,28 @@ export const setNodeSizeLockedState = (
 }
 
 /**
+ * Set `nodeCustomGraphicsSizeSync`, Desktop's "Lock Size to Node": when true
+ * each custom graphic is the node's size.
+ */
+export const setNodeCustomGraphicsSizeSync = (
+  ui: Ui,
+  networkId: IdType,
+  nodeCustomGraphicsSizeSync: boolean,
+): Ui => ({
+  ...ui,
+  visualStyleOptions: {
+    ...ui.visualStyleOptions,
+    [networkId]: {
+      ...ui.visualStyleOptions[networkId],
+      visualEditorProperties: {
+        ...ui.visualStyleOptions[networkId]?.visualEditorProperties,
+        nodeCustomGraphicsSizeSync,
+      },
+    },
+  },
+})
+
+/**
  * Set arrow color matches edge state
  */
 export const setArrowColorMatchesEdgeState = (

@@ -55,6 +55,40 @@ export const getCustomGraphicNodeVps = (
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** The number of custom graphics slots, as in Cytoscape Desktop. */
+export const CUSTOM_GRAPHIC_SLOT_COUNT = 9
+
+/**
+ * Whether a slot draws anything: its default is a graphic, or it has a
+ * mapping, or it has a bypass.
+ */
+export const isCustomGraphicSlotPopulated = (
+  vp: VisualProperty<VisualPropertyValueType>,
+): boolean =>
+  ((vp.defaultValue as CustomGraphicsType | undefined)?.name ??
+    CustomGraphicsNameType.None) !== CustomGraphicsNameType.None ||
+  vp.mapping !== undefined ||
+  vp.bypassMap.size > 0
+
+/**
+ * The slot numbers the Style panel lists, ascending: every populated slot,
+ * slot 1, and the slots the user added (`addedSlots`).
+ */
+export const getVisibleCustomGraphicSlots = (
+  vps: VisualProperty<VisualPropertyValueType>[],
+  addedSlots: readonly number[] = [],
+): number[] => {
+  const slots = new Set<number>([1, ...addedSlots])
+  getCustomGraphicNodeVps(vps).forEach((vp) => {
+    if (isCustomGraphicSlotPopulated(vp)) {
+      slots.add(Number(vp.name.slice(-1)))
+    }
+  })
+  return [...slots]
+    .filter((slot) => slot >= 1 && slot <= CUSTOM_GRAPHIC_SLOT_COUNT)
+    .sort((a, b) => a - b)
+}
+
 /** Every property except the slots and their paired Size and Position. */
 export const getNonCustomGraphicVps = (
   vps: VisualProperty<VisualPropertyValueType>[],

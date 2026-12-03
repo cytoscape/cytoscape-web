@@ -20,6 +20,10 @@ import {
 import { LockColorCheckbox } from '../VisualPropertyRender/Checkbox'
 import { Color, ColorPicker } from '../VisualPropertyRender/Color'
 import {
+  CustomGraphicPositionPicker,
+  CustomGraphicPositionRender,
+} from '../VisualPropertyRender/CustomGraphicPosition'
+import {
   CustomGraphicPicker,
   CustomGraphicRender,
 } from '../VisualPropertyRender/CustomGraphics'
@@ -132,8 +136,8 @@ const vpType2RenderMap: Record<
     valueRender: CustomGraphicRender,
   },
   customGraphicPosition: {
-    pickerRender: () => <></>,
-    valueRender: () => <></>,
+    pickerRender: CustomGraphicPositionPicker,
+    valueRender: CustomGraphicPositionRender,
   },
 }
 
@@ -188,16 +192,16 @@ export const isOpacityVisualProperty = (vpName: string): boolean =>
 export function VisualPropertyValueRender(
   props: VisualPropertyRenderProps,
 ): React.ReactElement {
-  if (props.vpName.includes('nodeImageChart')) {
-    const customGraphic = props.value as CustomGraphicsType
-    if (
-      customGraphic?.type === CustomGraphicsTypeType.None ||
-      customGraphic == null
-    ) {
-      return <EmptyVisualPropertyViewBox />
-    }
-  }
   if (props.value == null) {
+    return <EmptyVisualPropertyViewBox />
+  }
+  // The three custom graphics properties differ by value type: the graphic
+  // (`customGraphic`), its size (`number`) and its position
+  // (`customGraphicPosition`). Only the graphic has a "none" value.
+  if (
+    props.vpValueType === VisualPropertyValueTypeName.CustomGraphic &&
+    (props.value as CustomGraphicsType).type === CustomGraphicsTypeType.None
+  ) {
     return <EmptyVisualPropertyViewBox />
   }
 

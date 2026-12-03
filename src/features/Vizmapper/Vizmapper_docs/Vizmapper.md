@@ -102,19 +102,29 @@ The Vizmapper is organized around visual properties, which are grouped into thre
 
 ### Custom Graphics
 
-- Supports custom node graphics (images, charts) with associated size properties
-- Only the first valid custom graphic is displayed in the editor
-- Custom graphics require special handling for size properties
-- In the Custom Graphics dialog, switching between pie and donut
-  (`useCustomGraphicState.selectKind`) carries over the selected attributes,
-  colors, palette, data range and start angle, as Cytoscape Desktop does. The
-  donut's hole size and image settings stay with their own kind.
+`CustomGraphicsSection.tsx` closes the NODES tab.
+
+- Slots: one row per populated slot (`isCustomGraphicSlotPopulated`: a default that is not `none`, a mapping, or a bypass), and always slot 1. **Add Custom Graphic Slot** lists the lowest hidden slot, up to 9. Added slots are component state: an added slot left empty is hidden again on remount. `getVisibleCustomGraphicSlots` (`customGraphicsImpl.ts`) computes the list.
+- Size and Position: each slot's `nodeImageChartSize<n>` and `nodeImageChartPosition<n>` rows open under it from the slot's arrow button.
+- **Lock Size to Node**: `LockCustomGraphicsSizeCheckbox` writes `visualEditorProperties.nodeCustomGraphicsSizeSync` through `UiStateStore.setNodeCustomGraphicsSizeSync`. It records no undo entry, so it calls `setNetworkModified` itself. While it is on, `VisualPropertyView` disables the Size rows: the renderer ignores Size.
+- `VisualPropertyValueForm` tells the three properties apart by value type: `customGraphic` (dialog), `number` (size), `customGraphicPosition` (`CustomGraphicPositionPicker`: two 9-anchor grids, X and Y offsets, justification; nothing is written until Confirm).
+
+The Custom Graphics dialog (`CustomGraphicDialog.tsx`):
+
+- Kinds: `utils/kinds.ts` lists the nine kinds and their category. `chart` (pie, donut, bar, box, heat map, line) has Attributes, Colors and Properties sections. `gradient` (linear, radial) has one Gradient section. `image` has one Image URL section. A new graphic steps through the sections as a wizard; an existing one shows them as accordions.
+- State: `useCustomGraphicState` keeps one properties object per kind. The initial value's properties are spread over the kind's defaults, and every edit is a patch, so a property without a control is confirmed unchanged. A kind that did not change keeps its class name, so a Desktop SVG image stays `SVGCustomGraphics`.
+- Switching kind (`selectKind`) carries the data columns, colors and palette between charts, the data range and start angle between pie and donut, and the color stops between gradients, as Cytoscape Desktop does.
+- Heat map range: a heat map without `cy_range` draws every block light grey, as Desktop does, and the dialog has no range control. `withHeatMapRange` (`useCustomGraphicState.ts`) derives `cy_range` as the minimum and maximum of the data columns over all nodes and sets `cy_autoRange: true`. It recomputes while `cy_autoRange` is `true`. It leaves alone a `cy_range` not marked automatic and a per-node range (`cy_globalRange: false`).
+- Colors: heat maps, and bar charts of type `HEAT_STRIPS` or `UP_DOWN`, read `cy_colors` as up / zero / down (`usesColorScale`). They get `ScaleColorsForm`; the others get one color per column (`ColorsForm`). Crossing between the two layouts resets the colors.
+- Preview: pie and donut use the React renderers. The others draw `customGraphicSvgUrl` (`chartSvg.ts`), the SVG the network renderer draws, with the first node row's values, or sample values when that row has none. The Style panel row uses sample values.
+- `AUTHORABLE_CUSTOM_GRAPHIC_KINDS` (`utils/constants.ts`) is the list of kinds the dialog offers. Image is on it; the Image URL section shows `DESKTOP_IMAGE_ADVISORY` because Desktop does not draw CX2-carried images.
 
 ### Disabled States
 
 - Some properties can be disabled based on other settings:
   - Node width disabled when node size is locked
   - Arrow colors disabled when "Edge color to arrows" is enabled
+  - Image/Chart Size 1–9 disabled while "Lock Size to Node" is checked
 - Disabled properties show tooltips explaining why they're disabled
 
 ### Integration Points
@@ -140,9 +150,8 @@ The Vizmapper is organized around visual properties, which are grouped into thre
 
 ### Custom Graphics Support
 
-- Custom graphics are handled separately from standard properties
-- Only one custom graphic is shown at a time to avoid UI clutter
-- Size properties for custom graphics are automatically managed
+- Custom graphics have their own section instead of 27 rows (9 slots × graphic, size, position) in the property list.
+- Empty slots are hidden and Size and Position are collapsed, so a style with one chart shows one row.
 
 ### Disabled Property Handling
 

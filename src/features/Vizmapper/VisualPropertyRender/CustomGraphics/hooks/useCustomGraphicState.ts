@@ -2,72 +2,141 @@ import * as React from 'react'
 
 import { useTableStore } from '../../../../../data/hooks/stores/TableStore'
 import { useWorkspaceStore } from '../../../../../data/hooks/stores/WorkspaceStore'
+import { Table } from '../../../../../models/TableModel'
 import { AttributeName } from '../../../../../models/TableModel/AttributeName'
+import { chartSeries } from '../../../../../models/VisualStyleModel/impl/customGraphics/customGraphicsData'
 import { DEFAULT_CUSTOM_GRAPHICS } from '../../../../../models/VisualStyleModel/impl/defaultVisualStyle'
 import { ColorType } from '../../../../../models/VisualStyleModel/VisualPropertyValue/ColorType'
-import { CustomGraphicsType } from '../../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
 import {
   CustomGraphicsNameType,
-  isImageCustomGraphicsName,
+  CustomGraphicsType,
+  CustomGraphicsTypeType,
 } from '../../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
+import { CHART_CONSTANTS, DEFAULT_GRADIENT } from '../utils/constants'
 import {
-  ImagePropertiesType,
-  PieChartPropertiesType,
-  RingChartPropertiesType,
-} from '../../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
+  CustomGraphicKind,
+  isPieOrRingKind,
+  kindCategory,
+  kindOfName,
+  sampleSeries,
+  usesColorScale,
+} from '../utils/kinds'
 import { hasNumericColumns } from '../utils/numericColumnUtils'
-import { CustomGraphicKind } from '../WizardSteps/SelectTypeStep'
 
-// Default properties
-const defaultPieProps: PieChartPropertiesType = {
-  cy_range: [0, 1],
-  cy_colorScheme: '',
-  cy_startAngle: 0,
-  cy_colors: [] as ColorType[],
+/** A graphic's `properties`, including keys the dialog has no control for. */
+export type EditedProperties = Record<string, any>
+
+const chartDefaults = (): EditedProperties => ({
   cy_dataColumns: [] as AttributeName[],
-}
-
-import { CHART_CONSTANTS } from '../utils/constants'
-
-const defaultRingProps: RingChartPropertiesType = {
-  cy_range: [0, 1],
-  cy_colorScheme: '',
-  cy_startAngle: 0,
-  cy_holeSize: CHART_CONSTANTS.DEFAULT_HOLE_SIZE,
   cy_colors: [] as ColorType[],
-  cy_dataColumns: [] as AttributeName[],
-}
-
-const defaultImageProps: ImagePropertiesType = {
-  url: '',
-}
-
-type ChartKind =
-  | typeof CustomGraphicsNameType.PieChart
-  | typeof CustomGraphicsNameType.RingChart
-
-const isChartKind = (kind: CustomGraphicKind): kind is ChartKind =>
-  kind === CustomGraphicsNameType.PieChart ||
-  kind === CustomGraphicsNameType.RingChart
-
-// The properties every chart kind understands. Arrays are copied so the two
-// kinds never share a reference.
-const pickSharedChartProperties = (
-  props: PieChartPropertiesType | RingChartPropertiesType,
-): Pick<
-  PieChartPropertiesType,
-  | 'cy_dataColumns'
-  | 'cy_colors'
-  | 'cy_colorScheme'
-  | 'cy_range'
-  | 'cy_startAngle'
-> => ({
-  cy_dataColumns: [...props.cy_dataColumns],
-  cy_colors: [...props.cy_colors],
-  cy_colorScheme: props.cy_colorScheme,
-  cy_range: [props.cy_range[0], props.cy_range[1]],
-  cy_startAngle: props.cy_startAngle,
+  cy_colorScheme: '',
 })
+
+const gradientDefaults = (): EditedProperties => ({
+  cy_gradientFractions: [...DEFAULT_GRADIENT.cy_gradientFractions],
+  cy_gradientColors: [...DEFAULT_GRADIENT.cy_gradientColors],
+})
+
+/** The properties a new graphic of each kind starts from. */
+const defaultProperties = (): Record<CustomGraphicKind, EditedProperties> => ({
+  [CustomGraphicsNameType.PieChart]: {
+    cy_range: [0, 1],
+    cy_startAngle: 0,
+    ...chartDefaults(),
+  },
+  [CustomGraphicsNameType.RingChart]: {
+    cy_range: [0, 1],
+    cy_startAngle: 0,
+    cy_holeSize: CHART_CONSTANTS.DEFAULT_HOLE_SIZE,
+    ...chartDefaults(),
+  },
+  [CustomGraphicsNameType.BarChart]: { cy_type: 'GROUPED', ...chartDefaults() },
+  [CustomGraphicsNameType.BoxChart]: chartDefaults(),
+  [CustomGraphicsNameType.HeatMapChart]: chartDefaults(),
+  [CustomGraphicsNameType.LineChart]: chartDefaults(),
+  [CustomGraphicsNameType.LinearGradient]: {
+    cy_angle: 0,
+    ...gradientDefaults(),
+  },
+  [CustomGraphicsNameType.RadialGradient]: {
+    cy_center: { x: 0.5, y: 0.5 },
+    cy_radius: 1,
+    ...gradientDefaults(),
+  },
+  [CustomGraphicsNameType.Image]: { url: '' },
+})
+
+/**
+ * The properties that follow the user from one kind to another, so they are
+ * not picked twice. Cytoscape Desktop behaves the same way.
+ *
+ * - Chart to chart: the data columns, their colours and the palette.
+ * - Pie to donut and back: also the data range and the start angle.
+ * - Gradient to gradient: the colour stops.
+ *
+ * Arrays are copied so two kinds never share a reference.
+ */
+const sharedProperties = (
+  from: CustomGraphicKind,
+  to: CustomGraphicKind,
+  props: EditedProperties,
+): EditedProperties => {
+  const category = kindCategory(from)
+  if (category !== kindCategory(to)) return {}
+  if (category === 'gradient') {
+    return {
+      cy_gradientFractions: [...(props.cy_gradientFractions ?? [])],
+      cy_gradientColors: [...(props.cy_gradientColors ?? [])],
+    }
+  }
+  if (category !== 'chart') return {}
+  const shared: EditedProperties = {
+    cy_dataColumns: [...(props.cy_dataColumns ?? [])],
+    cy_colors: [...(props.cy_colors ?? [])],
+    cy_colorScheme: props.cy_colorScheme ?? '',
+  }
+  if (isPieOrRingKind(from) && isPieOrRingKind(to)) {
+    if (Array.isArray(props.cy_range)) {
+      shared.cy_range = [props.cy_range[0], props.cy_range[1]]
+    }
+    shared.cy_startAngle = props.cy_startAngle
+  }
+  return shared
+}
+
+/**
+ * A heat map's properties with `cy_range` filled from the node table.
+ *
+ * A heat map without `cy_range` draws every block light grey, and the dialog
+ * has no range control. As Desktop's chart editor does while its range is
+ * automatic, the range is the minimum and maximum of the data columns over
+ * all nodes, marked `cy_autoRange` so that it follows the columns.
+ *
+ * Unchanged when the range is per node (`cy_globalRange` is `false`), when
+ * `cy_range` is set and not marked automatic, or when no node has a number.
+ */
+export const withHeatMapRange = (
+  properties: EditedProperties,
+  nodeTable: Pick<Table, 'columns' | 'rows'> | undefined,
+): EditedProperties => {
+  if (properties.cy_globalRange === false) return properties
+  if (Array.isArray(properties.cy_range) && properties.cy_autoRange !== true) {
+    return properties
+  }
+  let lower = Infinity
+  let upper = -Infinity
+  nodeTable?.rows.forEach((row) => {
+    chartSeries(properties, nodeTable.columns, row).forEach((values) => {
+      values.forEach((value) => {
+        if (!Number.isFinite(value)) return
+        lower = Math.min(lower, value)
+        upper = Math.max(upper, value)
+      })
+    })
+  })
+  if (lower > upper) return properties
+  return { ...properties, cy_range: [lower, upper], cy_autoRange: true }
+}
 
 interface UseCustomGraphicStateProps {
   open: boolean
@@ -93,106 +162,74 @@ export const useCustomGraphicState = ({
   const [kind, setKind] = React.useState<CustomGraphicKind>(
     CustomGraphicsNameType.PieChart,
   )
-  const [pieProps, setPieProps] =
-    React.useState<PieChartPropertiesType>(defaultPieProps)
-  const [ringProps, setRingProps] =
-    React.useState<RingChartPropertiesType>(defaultRingProps)
-  const [imageProps, setImageProps] =
-    React.useState<ImagePropertiesType>(defaultImageProps)
+  const [propsByKind, setPropsByKind] =
+    React.useState<Record<CustomGraphicKind, EditedProperties>>(
+      defaultProperties,
+    )
+
+  const initialKind =
+    initialValue != null ? kindOfName(initialValue.name) : undefined
 
   React.useEffect(() => {
     if (!open) return
-
-    // Determine initial kind
-    const initialKind: CustomGraphicKind =
-      initialValue?.name === CustomGraphicsNameType.RingChart
-        ? CustomGraphicsNameType.RingChart
-        : initialValue && isImageCustomGraphicsName(initialValue.name)
-          ? CustomGraphicsNameType.Image
-          : CustomGraphicsNameType.PieChart
-    setKind(initialKind)
-
-    // Initialize pieProps
-    if (initialValue?.name === CustomGraphicsNameType.PieChart) {
-      const pieInit = initialValue.properties as PieChartPropertiesType
-      setPieProps({
-        ...defaultPieProps,
-        ...pieInit,
-      })
-    } else {
-      setPieProps(defaultPieProps)
+    const next = defaultProperties()
+    if (initialValue != null && initialKind !== undefined) {
+      // Defaults first: every property of the value, known to the dialog or
+      // not, survives into the edited copy.
+      next[initialKind] = { ...next[initialKind], ...initialValue.properties }
     }
+    setKind(initialKind ?? CustomGraphicsNameType.PieChart)
+    setPropsByKind(next)
+  }, [open, initialValue, initialKind])
 
-    // Initialize ringProps
-    if (initialValue?.name === CustomGraphicsNameType.RingChart) {
-      const ringInit = initialValue.properties as RingChartPropertiesType
-      setRingProps({
-        ...defaultRingProps,
-        ...ringInit,
-      })
-    } else {
-      setRingProps(defaultRingProps)
-    }
+  const editedProps = propsByKind[kind]
+  // The heat map range is derived, not stored: it follows the data columns
+  // however they arrive (the Attributes section or a kind switch).
+  const currentProps = React.useMemo(
+    () =>
+      kind === CustomGraphicsNameType.HeatMapChart
+        ? withHeatMapRange(editedProps, nodeTable)
+        : editedProps,
+    [kind, editedProps, nodeTable],
+  )
 
-    // Initialize imageProps
-    if (initialValue && isImageCustomGraphicsName(initialValue.name)) {
-      const imageInit = initialValue.properties as ImagePropertiesType
-      setImageProps({
-        ...defaultImageProps,
-        ...imageInit,
-      })
-    } else {
-      setImageProps(defaultImageProps)
-    }
-  }, [open, initialValue])
-
-  // Switch the graphic kind. Between chart kinds (pie and donut) the settings
-  // both share come along — the selected attributes, their colors and palette,
-  // the data range and the start angle — so the user does not have to pick
-  // them again; Cytoscape Desktop behaves the same way. Kind-only settings
-  // (the donut's hole size) and image settings stay with their own kind.
   const selectKind = (next: CustomGraphicKind) => {
     if (next === kind) return
-    if (isChartKind(kind) && isChartKind(next)) {
-      const shared = pickSharedChartProperties(
-        kind === CustomGraphicsNameType.PieChart ? pieProps : ringProps,
-      )
-      if (next === CustomGraphicsNameType.PieChart) {
-        setPieProps((prev) => ({ ...prev, ...shared }))
-      } else {
-        setRingProps((prev) => ({ ...prev, ...shared }))
-      }
+    const shared = sharedProperties(kind, next, currentProps)
+    // Per-column colours mean nothing to an up / zero / down colour scale,
+    // and the reverse: the target keeps its own colours.
+    if (
+      'cy_colors' in shared &&
+      usesColorScale(kind, currentProps) !==
+        usesColorScale(next, { ...propsByKind[next], ...shared })
+    ) {
+      delete shared.cy_colors
+      delete shared.cy_colorScheme
     }
+    setPropsByKind((prev) => ({
+      ...prev,
+      [next]: { ...prev[next], ...shared },
+    }))
     setKind(next)
   }
 
-  const currentProps =
-    kind === CustomGraphicsNameType.PieChart
-      ? pieProps
-      : kind === CustomGraphicsNameType.RingChart
-        ? ringProps
-        : imageProps
-
-  const updateCurrent = (
-    newProps:
-      | PieChartPropertiesType
-      | RingChartPropertiesType
-      | ImagePropertiesType,
-  ) => {
-    if (kind === CustomGraphicsNameType.PieChart) {
-      setPieProps(newProps as PieChartPropertiesType)
-    } else if (kind === CustomGraphicsNameType.RingChart) {
-      setRingProps(newProps as RingChartPropertiesType)
-    } else {
-      setImageProps(newProps as ImagePropertiesType)
-    }
+  /**
+   * Merge `patch` into the current kind's properties. A key whose value is
+   * `undefined` is removed, which leaves that property at Desktop's default.
+   */
+  const updateProperties = (patch: EditedProperties) => {
+    setPropsByKind((prev) => {
+      const merged: EditedProperties = { ...prev[kind], ...patch }
+      Object.keys(patch).forEach((key) => {
+        if (patch[key] === undefined) delete merged[key]
+      })
+      return { ...prev, [kind]: merged }
+    })
   }
 
   // Handler to remove graphics and reset to defaults
   const handleRemoveCharts = () => {
-    setPieProps(defaultPieProps)
-    setRingProps(defaultRingProps)
-    setImageProps(defaultImageProps)
+    setPropsByKind(defaultProperties())
     setKind(CustomGraphicsNameType.PieChart)
     return DEFAULT_CUSTOM_GRAPHICS
   }
@@ -203,20 +240,18 @@ export const useCustomGraphicState = ({
     colors: ColorType[],
     colorScheme: string,
   ) => {
-    if (kind === CustomGraphicsNameType.Image) return
-    updateCurrent({
-      ...currentProps,
+    if (kindCategory(kind) !== 'chart') return
+    updateProperties({
       cy_dataColumns: dataColumns,
       cy_colors: colors,
       cy_colorScheme: colorScheme,
     })
   }
 
-  // Handle properties update
+  // Handle the pie and donut properties
   const handlePropertiesUpdate = (startAngle: number, holeSize?: number) => {
-    if (kind === CustomGraphicsNameType.Image) return
-    updateCurrent({
-      ...currentProps,
+    if (!isPieOrRingKind(kind)) return
+    updateProperties({
       cy_startAngle: startAngle,
       ...(kind === CustomGraphicsNameType.RingChart && {
         cy_holeSize: holeSize,
@@ -226,17 +261,64 @@ export const useCustomGraphicState = ({
 
   // Handle image URL update
   const handleImageUrlUpdate = (url: string) => {
-    updateCurrent({
-      ...(currentProps as ImagePropertiesType),
-      url,
-    })
+    if (kind !== CustomGraphicsNameType.Image) return
+    updateProperties({ url })
   }
+
+  /** Whether the current kind has what it needs to draw. */
+  const isComplete = (() => {
+    switch (kindCategory(kind)) {
+      case 'chart':
+        return (currentProps.cy_dataColumns ?? []).length > 0
+      case 'gradient':
+        return (currentProps.cy_gradientColors ?? []).length > 0
+      default:
+        return (
+          typeof currentProps.url === 'string' &&
+          currentProps.url.trim().length > 0
+        )
+    }
+  })()
+
+  /**
+   * The value Confirm writes. A kind that did not change keeps the class
+   * name it came with, so a Desktop SVG image stays an SVG image.
+   */
+  const buildValue = (): CustomGraphicsType => ({
+    type:
+      kind === CustomGraphicsNameType.Image
+        ? CustomGraphicsTypeType.Image
+        : CustomGraphicsTypeType.Chart,
+    name:
+      initialValue != null && initialKind === kind ? initialValue.name : kind,
+    properties: currentProps,
+  })
+
+  /**
+   * The series a preview draws: the first node row's values in the chart's
+   * columns, or sample values when that row has no number there.
+   */
+  const previewSeries = React.useMemo(() => {
+    if (kindCategory(kind) !== 'chart') return []
+    const firstRow = nodeTable?.rows?.values().next().value
+    const series =
+      firstRow !== undefined
+        ? chartSeries(currentProps, nodeTable?.columns ?? [], firstRow)
+        : []
+    return series.some((values) => values.some(Number.isFinite))
+      ? series
+      : sampleSeries(currentProps)
+  }, [kind, currentProps, nodeTable])
 
   return {
     kind,
     selectKind,
     currentProps,
     hasNumericProperties,
+    isComplete,
+    previewSeries,
+    buildValue,
+    updateProperties,
     handleRemoveCharts,
     handleAttributesAndColorsUpdate,
     handlePropertiesUpdate,

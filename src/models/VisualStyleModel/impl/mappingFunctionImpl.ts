@@ -35,11 +35,11 @@ const valueType2BaseType: Record<
   // case explicitly (#812).
   [VisualPropertyValueTypeName.Color]: null,
   // 'string' (not null) deliberately enables string column → custom graphic
-  // passthrough, which is how image custom graphics are authored: the Vizmapper
-  // has no image authoring UI (the wizard offers pie/donut only) because
-  // Cytoscape Desktop cannot render CX2-carried images at all — it loads
-  // custom-graphic bytes from its own session image pool and never fetches
-  // properties.url. Flipping this to null would remove the Passthrough option
+  // passthrough, which is how a per-node image is authored: the Custom
+  // Graphics dialog sets one image for every node. Cytoscape Desktop cannot
+  // render CX2-carried images at all — it loads custom-graphic bytes from its
+  // own session image pool and never fetches properties.url. Flipping this to
+  // null would remove the Passthrough option
   // for nodeImageChart* VPs entirely — a product decision, not a formatting one.
   // See docs/design/custom-graphics-image/custom-graphics-image-passthrough.md
   [VisualPropertyValueTypeName.CustomGraphic]: 'string',

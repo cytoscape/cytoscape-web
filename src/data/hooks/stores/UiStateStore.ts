@@ -213,6 +213,21 @@ export const useUiStateStore = create(
         return state
       })
     },
+    setNodeCustomGraphicsSizeSync(networkId, nodeCustomGraphicsSizeSync) {
+      set((state) => {
+        const nextUi = UiImpl.setNodeCustomGraphicsSizeSync(
+          state.ui,
+          networkId,
+          nodeCustomGraphicsSizeSync,
+        )
+
+        // Convert Immer proxy to plain object before saving
+        persistUiState(nextUi)
+
+        state.ui = nextUi
+        return state
+      })
+    },
     setArrowColorMatchesEdgeState(networkId, arrowColorMatchesEdge) {
       set((state) => {
         const nextUi = UiImpl.setArrowColorMatchesEdgeState(
