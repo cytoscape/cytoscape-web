@@ -1,0 +1,696 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 10
+      },
+      {
+        "name": "edges",
+        "elementCount": 9
+      },
+      {
+        "name": "visualProperties",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "nodes": {
+          "name": {
+            "d": "string"
+          },
+          "chart": {
+            "d": "string"
+          },
+          "a": {
+            "d": "double"
+          },
+          "b": {
+            "d": "double"
+          },
+          "c": {
+            "d": "double"
+          },
+          "s1": {
+            "d": "list_of_double"
+          },
+          "s2": {
+            "d": "list_of_double"
+          },
+          "s3": {
+            "d": "list_of_double"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0,
+        "v": {
+          "name": "pie",
+          "chart": "pie",
+          "a": 3,
+          "b": 2,
+          "c": 1,
+          "s1": [
+            1.2,
+            -0.4,
+            0.8,
+            2.1
+          ],
+          "s2": [
+            0.3,
+            0.9,
+            -1.1,
+            0.5
+          ],
+          "s3": [
+            -0.6,
+            1.4,
+            0.2,
+            -0.9
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "x": 160,
+        "y": 0,
+        "v": {
+          "name": "ring",
+          "chart": "ring",
+          "a": 1,
+          "b": 4,
+          "c": 2,
+          "s1": [
+            0.5,
+            1.5,
+            -0.5,
+            1
+          ],
+          "s2": [
+            1.1,
+            -0.2,
+            0.7,
+            0.4
+          ],
+          "s3": [
+            0.9,
+            0.1,
+            -1.3,
+            1.6
+          ]
+        }
+      },
+      {
+        "id": 3,
+        "x": 320,
+        "y": 0,
+        "v": {
+          "name": "bar grouped",
+          "chart": "barGrouped",
+          "a": 2,
+          "b": -1,
+          "c": 3,
+          "s1": [
+            1.2,
+            -0.4,
+            0.8
+          ],
+          "s2": [
+            0.3,
+            0.9,
+            -1.1
+          ],
+          "s3": [
+            -0.6,
+            1.4,
+            0.2
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "x": 0,
+        "y": 160,
+        "v": {
+          "name": "bar stacked",
+          "chart": "barStacked",
+          "a": 1,
+          "b": 2,
+          "c": 1,
+          "s1": [
+            1.2,
+            -0.4,
+            0.8
+          ],
+          "s2": [
+            0.3,
+            0.9,
+            -1.1
+          ],
+          "s3": [
+            -0.6,
+            1.4,
+            0.2
+          ]
+        }
+      },
+      {
+        "id": 5,
+        "x": 160,
+        "y": 160,
+        "v": {
+          "name": "heat strips",
+          "chart": "heatStrips",
+          "a": -2,
+          "b": 0.5,
+          "c": 1.8,
+          "s1": [
+            1.2,
+            -0.4,
+            0.8
+          ],
+          "s2": [
+            0.3,
+            0.9,
+            -1.1
+          ],
+          "s3": [
+            -0.6,
+            1.4,
+            0.2
+          ]
+        }
+      },
+      {
+        "id": 6,
+        "x": 320,
+        "y": 160,
+        "v": {
+          "name": "up-down",
+          "chart": "upDown",
+          "a": -1.5,
+          "b": 2.5,
+          "c": -0.5,
+          "s1": [
+            1.2,
+            -0.4,
+            0.8
+          ],
+          "s2": [
+            0.3,
+            0.9,
+            -1.1
+          ],
+          "s3": [
+            -0.6,
+            1.4,
+            0.2
+          ]
+        }
+      },
+      {
+        "id": 7,
+        "x": 0,
+        "y": 320,
+        "v": {
+          "name": "box vertical",
+          "chart": "boxVertical",
+          "a": 1,
+          "b": 2,
+          "c": 3,
+          "s1": [
+            1,
+            2,
+            2.5,
+            3,
+            4,
+            9
+          ],
+          "s2": [
+            0.5,
+            1.5,
+            2,
+            2.2,
+            3.1
+          ],
+          "s3": [
+            2,
+            2.5,
+            3,
+            3.5,
+            4,
+            4.5
+          ]
+        }
+      },
+      {
+        "id": 8,
+        "x": 160,
+        "y": 320,
+        "v": {
+          "name": "box horizontal",
+          "chart": "boxHorizontal",
+          "a": 1,
+          "b": 2,
+          "c": 3,
+          "s1": [
+            1,
+            2,
+            2.5,
+            3,
+            4
+          ],
+          "s2": [
+            0.5,
+            1.5,
+            2,
+            2.2,
+            3.1
+          ],
+          "s3": [
+            2,
+            2.5,
+            3,
+            3.5,
+            4,
+            4.5
+          ]
+        }
+      },
+      {
+        "id": 9,
+        "x": 320,
+        "y": 320,
+        "v": {
+          "name": "heat map",
+          "chart": "heatMap",
+          "a": 1,
+          "b": 2,
+          "c": 3,
+          "s1": [
+            -2,
+            -1,
+            0,
+            1,
+            2
+          ],
+          "s2": [
+            1.5,
+            0.5,
+            -0.5,
+            -1.5,
+            0
+          ],
+          "s3": [
+            0,
+            2,
+            -2,
+            1,
+            -1
+          ]
+        }
+      },
+      {
+        "id": 10,
+        "x": 0,
+        "y": 480,
+        "v": {
+          "name": "line",
+          "chart": "line",
+          "a": 1,
+          "b": 2,
+          "c": 3,
+          "s1": [
+            1.2,
+            -0.4,
+            0.8,
+            2.1,
+            1.5
+          ],
+          "s2": [
+            0.3,
+            0.9,
+            -1.1,
+            0.5,
+            1.8
+          ],
+          "s3": [
+            -0.6,
+            1.4,
+            0.2,
+            -0.9,
+            0.4
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "edges": [
+      {
+        "id": 101,
+        "s": 1,
+        "t": 2
+      },
+      {
+        "id": 102,
+        "s": 2,
+        "t": 3
+      },
+      {
+        "id": 103,
+        "s": 4,
+        "t": 5
+      },
+      {
+        "id": 104,
+        "s": 5,
+        "t": 6
+      },
+      {
+        "id": 105,
+        "s": 7,
+        "t": 8
+      },
+      {
+        "id": 106,
+        "s": 8,
+        "t": 9
+      },
+      {
+        "id": 107,
+        "s": 1,
+        "t": 4
+      },
+      {
+        "id": 108,
+        "s": 4,
+        "t": 7
+      },
+      {
+        "id": 109,
+        "s": 7,
+        "t": 10
+      }
+    ]
+  },
+  {
+    "visualProperties": [
+      {
+        "default": {
+          "network": {
+            "NETWORK_BACKGROUND_COLOR": "#FFFFFF"
+          },
+          "node": {
+            "NODE_WIDTH": 80,
+            "NODE_HEIGHT": 80,
+            "NODE_SHAPE": "rectangle",
+            "NODE_BACKGROUND_COLOR": "#F4F4F4",
+            "NODE_BORDER_COLOR": "#888888",
+            "NODE_BORDER_WIDTH": 1,
+            "NODE_LABEL_POSITION": {
+              "HORIZONTAL_ALIGN": "center",
+              "VERTICAL_ALIGN": "top",
+              "HORIZONTAL_ANCHOR": "center",
+              "VERTICAL_ANCHOR": "bottom",
+              "MARGIN_X": 0,
+              "MARGIN_Y": 0,
+              "JUSTIFICATION": "center"
+            }
+          },
+          "edge": {
+            "EDGE_LINE_COLOR": "#BBBBBB",
+            "EDGE_WIDTH": 1
+          }
+        },
+        "nodeMapping": {
+          "NODE_LABEL": {
+            "type": "PASSTHROUGH",
+            "definition": {
+              "attribute": "name",
+              "type": "string"
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "DISCRETE",
+            "definition": {
+              "attribute": "chart",
+              "type": "string",
+              "map": [
+                {
+                  "v": "pie",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.PieChart",
+                    "properties": {
+                      "cy_colors": [
+                        "#1B9E77",
+                        "#D95F02",
+                        "#7570B3"
+                      ],
+                      "cy_dataColumns": [
+                        "a",
+                        "b",
+                        "c"
+                      ],
+                      "cy_startAngle": 0
+                    }
+                  }
+                },
+                {
+                  "v": "ring",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.RingChart",
+                    "properties": {
+                      "cy_colors": [
+                        "#E7298A",
+                        "#66A61E",
+                        "#E6AB02"
+                      ],
+                      "cy_dataColumns": [
+                        "a",
+                        "b",
+                        "c"
+                      ],
+                      "cy_holeSize": 0.5,
+                      "cy_startAngle": 90
+                    }
+                  }
+                },
+                {
+                  "v": "barGrouped",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.BarChart",
+                    "properties": {
+                      "cy_type": "GROUPED",
+                      "cy_colors": [
+                        "#1B9E77",
+                        "#D95F02",
+                        "#7570B3"
+                      ],
+                      "cy_dataColumns": [
+                        "s1",
+                        "s2",
+                        "s3"
+                      ],
+                      "cy_showRangeZeroBaseline": true,
+                      "cy_showDomainAxis": true,
+                      "cy_showRangeAxis": true
+                    }
+                  }
+                },
+                {
+                  "v": "barStacked",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.BarChart",
+                    "properties": {
+                      "cy_type": "STACKED",
+                      "cy_colors": [
+                        "#1B9E77",
+                        "#D95F02",
+                        "#7570B3"
+                      ],
+                      "cy_dataColumns": [
+                        "s1",
+                        "s2",
+                        "s3"
+                      ],
+                      "cy_showRangeZeroBaseline": true
+                    }
+                  }
+                },
+                {
+                  "v": "heatStrips",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.BarChart",
+                    "properties": {
+                      "cy_type": "HEAT_STRIPS",
+                      "cy_colors": [
+                        "#B2182B",
+                        "#F7F7F7",
+                        "#2166AC"
+                      ],
+                      "cy_dataColumns": [
+                        "a",
+                        "b",
+                        "c"
+                      ],
+                      "cy_range": [
+                        -2,
+                        2
+                      ]
+                    }
+                  }
+                },
+                {
+                  "v": "upDown",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.BarChart",
+                    "properties": {
+                      "cy_type": "UP_DOWN",
+                      "cy_colors": [
+                        "#1A9850",
+                        "#D73027"
+                      ],
+                      "cy_dataColumns": [
+                        "a",
+                        "b",
+                        "c"
+                      ],
+                      "cy_showRangeZeroBaseline": true
+                    }
+                  }
+                },
+                {
+                  "v": "boxVertical",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.BoxChart",
+                    "properties": {
+                      "cy_colors": [
+                        "#1B9E77",
+                        "#D95F02",
+                        "#7570B3"
+                      ],
+                      "cy_dataColumns": [
+                        "s1",
+                        "s2",
+                        "s3"
+                      ],
+                      "cy_orientation": "VERTICAL",
+                      "cy_showRangeAxis": true,
+                      "cy_globalRange": false
+                    }
+                  }
+                },
+                {
+                  "v": "boxHorizontal",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.BoxChart",
+                    "properties": {
+                      "cy_colors": [
+                        "#1B9E77",
+                        "#D95F02",
+                        "#7570B3"
+                      ],
+                      "cy_dataColumns": [
+                        "s1",
+                        "s2",
+                        "s3"
+                      ],
+                      "cy_orientation": "HORIZONTAL",
+                      "cy_showRangeAxis": true,
+                      "cy_globalRange": false
+                    }
+                  }
+                },
+                {
+                  "v": "heatMap",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.HeatMapChart",
+                    "properties": {
+                      "cy_colors": [
+                        "#B2182B",
+                        "#F7F7F7",
+                        "#2166AC",
+                        "#808080"
+                      ],
+                      "cy_dataColumns": [
+                        "s1",
+                        "s2",
+                        "s3"
+                      ],
+                      "cy_range": [
+                        -2,
+                        2
+                      ]
+                    }
+                  }
+                },
+                {
+                  "v": "line",
+                  "vp": {
+                    "type": "chart",
+                    "name": "org.cytoscape.LineChart",
+                    "properties": {
+                      "cy_colors": [
+                        "#1B9E77",
+                        "#D95F02",
+                        "#7570B3"
+                      ],
+                      "cy_dataColumns": [
+                        "s1",
+                        "s2",
+                        "s3"
+                      ],
+                      "cy_lineWidth": 2,
+                      "cy_range": [
+                        -1.2,
+                        2.2
+                      ],
+                      "cy_showDomainAxis": true,
+                      "cy_showRangeAxis": true,
+                      "cy_showRangeZeroBaseline": true
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

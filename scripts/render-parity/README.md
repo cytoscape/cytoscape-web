@@ -67,4 +67,72 @@ fractions (0–1) of the normalized canvas:
 | 1    | Unreadable input or bad options |
 | 2    | Wrong number of files           |
 
+## Fixtures
+
+`test/fixtures/render-parity/manifest.json` lists 17 starter fixtures. Each
+entry has `id`, `group`, repo-relative `file`, `source` and `background` (the
+fixture's default `NETWORK_BACKGROUND_COLOR`).
+
+| Group        | Count | Files                                                                  |
+| ------------ | ----- | ---------------------------------------------------------------------- |
+| `style`      | 6     | Copies of `cx2/tools/viewer/demos/*.cx2`                               |
+| `synthetic`  | 3     | `node-shapes-borders`, `edge-arrows-curves-bends`, `zorder-background` |
+| `annotation` | 8     | `test/fixtures/annotations/*.valid.cx2`                                |
+
+`build-fixtures.mjs` writes the synthetic grids and the manifest:
+
+```bash
+node scripts/render-parity/build-fixtures.mjs                    # grids + manifest
+node scripts/render-parity/build-fixtures.mjs --demos ../cx2/tools/viewer/demos
+```
+
+`--demos` also refreshes the 6 style copies. It adds the `metaData` aspect
+`validateCX2()` requires and inlines `demos/square.png` as a data URI, so no
+renderer fetches a file. Unverified: Desktop's support for `data:` image URLs.
+
+The synthetic grids use explicit defaults and bypasses only. Fixed coordinates
+on a 50 or 100 px pitch, no labels, so fonts do not enter the diff.
+
+## `capture-desktop.mjs`
+
+Captures Cytoscape Desktop reference PNGs. Needs Desktop 3.10.x with CyREST
+on `localhost:1234` (`CYREST_URL` overrides).
+
+```bash
+node scripts/render-parity/capture-desktop.mjs [--only id,id] [--height 600] \
+  [--out test/fixtures/render-parity/baselines/desktop] [--keep]
+```
+
+Per fixture:
+
+1. `POST /v1/networks?format=cx2`
+2. `GET /v1/apply/fit/{suid}`
+3. `GET /v1/networks/{suid}/views/{viewSuid}.png?h=<height>`
+4. `DELETE /v1/networks/{suid}`, unless `--keep`
+
+Writes `<id>.png` and `baselines.json`: CyREST version, OS, export height, and
+per fixture the PNG size and the fixture's SHA-256. An `--only` run replaces
+those fixtures' records and keeps the rest. Exit 1 when any fixture fails.
+
+## `capture-web.mjs`
+
+Captures Cytoscape Web PNGs in headless Chromium.
+
+```bash
+node scripts/render-parity/capture-web.mjs [--only id,id] \
+  [--out test-results/render-parity/web] [--url http://localhost:5502] [--no-build]
+```
+
+Without `--url` it runs `npm run build` (skip with `--no-build`) and serves
+`dist/` with `vite preview` on port 5502. Port 5500 is never used. Per
+fixture, a fresh browser context (manifest `viewport`, `deviceScaleFactor: 1`):
+
+1. Loads the CX2 with `CyWebApi.network.createNetworkFromCx2`
+2. Fits with `CyWebApi.viewport.fit`
+3. Exports through Data > Export > Network to Image, PNG, with "Transparent
+   background" cleared, so the image carries the fixture background
+
+Writes `<id>.png` and `web-captures.json` (Chromium version, OS, viewport).
+`test/playwright/render-parity-capture.spec.ts` runs the same steps.
+
 Tests: `npx vitest run scripts/render-parity`.

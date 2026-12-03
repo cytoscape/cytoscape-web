@@ -1,0 +1,143 @@
+// @vitest-environment node
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+import { validateCX2 } from '../../src/models/CxModel/impl/validator'
+import { encodePng, createImage } from './diff-png.mjs'
+import { findNetworkSuid, mergeById, pngSize } from './capture-desktop.mjs'
+import { parseWebArgs } from './capture-web.mjs'
+import {
+  fixtureBackground,
+  loadManifest,
+  MANIFEST_PATH,
+  REPO_ROOT,
+} from './fixtures.mjs'
+import { syntheticFixtures } from './build-fixtures.mjs'
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+
+const manifest = loadManifest()
+const readJson = (file: string): any =>
+  JSON.parse(readFileSync(join(REPO_ROOT, file), 'utf8'))
+
+describe('render-parity manifest', () => {
+  it('lists the 17 starter fixtures with unique ids', () => {
+    const ids = manifest.fixtures.map((f: any) => f.id)
+    expect(ids).toHaveLength(17)
+    expect(new Set(ids).size).toBe(17)
+  })
+
+  it('includes every annotation fixture and 9 render-parity fixtures', () => {
+    const files = manifest.fixtures.map((f: any) => f.file)
+    const annotations = files.filter((f: string) =>
+      f.startsWith('test/fixtures/annotations/'),
+    )
+    const own = files.filter((f: string) =>
+      f.startsWith('test/fixtures/render-parity/'),
+    )
+    expect(annotations).toHaveLength(8)
+    expect(own).toHaveLength(9)
+  })
+
+  it('names files that exist', () => {
+    for (const { file } of manifest.fixtures) {
+      expect(existsSync(join(REPO_ROOT, file)), file).toBe(true)
+    }
+  })
+
+  it('carries no private ids or NDEx references', () => {
+    const text = readFileSync(MANIFEST_PATH, 'utf8')
+    expect(text).not.toMatch(UUID)
+    expect(text).not.toMatch(/ndexbio|\/Users\//i)
+  })
+
+  it('declares each fixture background as the fixture does', () => {
+    for (const entry of manifest.fixtures) {
+      expect(entry.background, entry.id).toBe(
+        fixtureBackground(readJson(entry.file)),
+      )
+    }
+  })
+})
+
+describe('render-parity fixtures', () => {
+  it.each(manifest.fixtures.map((f: any) => [f.id, f.file]))(
+    '%s passes validateCX2',
+    (_id, file) => {
+      const result = validateCX2(readJson(file as string))
+      expect(result.errorMessage).toBeUndefined()
+      expect(result.isValid).toBe(true)
+    },
+  )
+
+  it('starter fixtures carry no private ids and no relative image URLs', () => {
+    for (const { file } of manifest.fixtures) {
+      if (!file.startsWith('test/fixtures/render-parity/')) continue
+      const text = readFileSync(join(REPO_ROOT, file), 'utf8')
+      expect(text, file).not.toMatch(UUID)
+      expect(text, file).not.toMatch(/ndexbio|"demos\//i)
+    }
+  })
+
+  it('commits the synthetic grids exactly as the builder writes them', () => {
+    const synthetic = syntheticFixtures()
+    expect(Object.keys(synthetic).sort()).toEqual([
+      'edge-arrows-curves-bends',
+      'node-shapes-borders',
+      'zorder-background',
+    ])
+    for (const [id, cx2] of Object.entries(synthetic)) {
+      const entry = manifest.fixtures.find((f: any) => f.id === id)
+      expect(entry, id).toBeDefined()
+      expect(readJson(entry.file)).toEqual(cx2)
+    }
+  })
+})
+
+describe('capture-desktop helpers', () => {
+  it('finds the network SUID in each CyREST response shape', () => {
+    expect(findNetworkSuid(52)).toBe(52)
+    expect(findNetworkSuid({ networkSUID: 52 })).toBe(52)
+    expect(findNetworkSuid({ networkSUID: [52] })).toBe(52)
+    expect(findNetworkSuid([{ networkSUID: [52, 60] }])).toBe(52)
+    expect(findNetworkSuid({ data: { networkSUID: 52 } })).toBe(52)
+    expect(findNetworkSuid({ errors: ['boom'] })).toBeUndefined()
+  })
+
+  it('keeps other fixtures when a run captures only some', () => {
+    const merged = mergeById(
+      [
+        { id: 'b', width: 1 },
+        { id: 'a', width: 1 },
+      ],
+      [{ id: 'b', width: 2 }],
+    )
+    expect(merged).toEqual([
+      { id: 'a', width: 1 },
+      { id: 'b', width: 2 },
+    ])
+  })
+
+  it('reads a PNG size from its header', () => {
+    const png = encodePng(createImage(7, 3, [0, 0, 0, 255]))
+    expect(pngSize(png)).toEqual({ width: 7, height: 3 })
+    expect(() => pngSize(Buffer.from('not a png'))).toThrow()
+  })
+})
+
+describe('capture-web arguments', () => {
+  it('defaults to a build on port 5502 at scale 1', () => {
+    const opts = parseWebArgs([])
+    expect(opts.url).toBe('http://localhost:5502')
+    expect(opts.startServer).toBe(true)
+    expect(opts.build).toBe(true)
+    expect(opts.out).toBe(resolve(REPO_ROOT, 'test-results/render-parity/web'))
+  })
+
+  it('reuses a running server and filters fixtures', () => {
+    const opts = parseWebArgs(['--url', 'http://localhost:9', '--only', 'a,b'])
+    expect(opts.startServer).toBe(false)
+    expect(opts.only).toEqual(['a', 'b'])
+  })
+})
