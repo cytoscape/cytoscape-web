@@ -1,4 +1,4 @@
-import { CircularProgress, Typography } from '@mui/material'
+import { CircularProgress, LinearProgress, Typography } from '@mui/material'
 import Box from '@mui/material/Box'
 import { alpha, Theme } from '@mui/material/styles'
 import Cytoscape, {
@@ -78,6 +78,13 @@ import {
   isEdgeCreationTarget,
   resolveEdgeCreationTap,
 } from './edgeCreationMode'
+import {
+  FRAMED_LOAD_MIN_ELEMENTS,
+  type FramedLoad,
+  fitToNodePositions,
+  type LoadProgress,
+  startFramedLoad,
+} from './framedLoad'
 import { ContextMenuState, NetworkContextMenu } from './NetworkContextMenu'
 import { listenForNodeDrags } from './nodeDragUndo'
 import { applyNodeGraphics, resetNodeGraphics } from './nodeGraphicsApply'
@@ -177,6 +184,21 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // The network the instance shows, set when renderNetwork completes. Until it
   // names the current network, there is nothing on screen to update in place.
   const renderedRef = useRef<RenderedNetwork | null>(null)
+
+  // A large network's elements still being added across frames (Q-35), and
+  // the network they belong to. renderedRef is set when the last one is in.
+  const loadRef = useRef<{
+    readonly cy: Core
+    readonly networkId: IdType
+    load: FramedLoad | null
+  } | null>(null)
+  const [loadProgress, setLoadProgress] = useState<LoadProgress | null>(null)
+
+  // Stops a framed load, so its later frames add nothing.
+  const cancelFramedLoad = (): void => {
+    loadRef.current?.load?.cancel()
+    loadRef.current = null
+  }
 
   // What the elements on screen were last styled from, so onStyleModelUpdate
   // skips inputs renderNetwork already applied in the same commit.
@@ -484,6 +506,65 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * its current topology version. Style, table and visual editor changes never need it:
    * onStyleModelUpdate applies them to the elements on screen (#861).
    */
+  /**
+   * The end of renderNetwork for a large network (Q-35): adds the nodes, then
+   * the edges, across animation frames, with a progress bar. renderNetwork
+   * has already set the stylesheet, the listeners and the viewport.
+   *
+   * Once the last node is in, it applies node images and, when renderNetwork
+   * fitted the node coordinates and the camera has not moved since, fits the
+   * nodes with their sizes and labels. No edge is measured for a fit.
+   *
+   * The network is on screen (renderedRef) only when the last edge is in.
+   * Until then the in-place updates skip it, so catchUpAfterLoad applies the
+   * topology, style, annotation and selection changes made during the load.
+   */
+  const startFramedRender = (
+    nodes: Parameters<typeof startFramedLoad>[1],
+    edges: Parameters<typeof startFramedLoad>[2],
+    refitNodes: boolean,
+    inputs: StyleInputs,
+  ): void => {
+    const entry: {
+      readonly cy: Core
+      readonly networkId: IdType
+      load: FramedLoad | null
+    } = { cy, networkId: id, load: null }
+    loadRef.current = entry
+    const fittedTo = { zoom: cy.zoom(), pan: cy.pan() }
+    const isCurrent = (): boolean => loadRef.current === entry
+
+    entry.load = startFramedLoad(cy, nodes, edges, {
+      onNodesAdded: () => {
+        if (!isCurrent()) return
+        resetNodeGraphics(cy)
+        applyNodeGraphics(cy, nodeGraphicsRef.current)
+        const pan = cy.pan()
+        if (
+          refitNodes &&
+          cy.zoom() === fittedTo.zoom &&
+          pan.x === fittedTo.pan.x &&
+          pan.y === fittedTo.pan.y
+        ) {
+          cy.fit()
+        }
+      },
+      onFrame: (progress) => {
+        if (isCurrent() && progress.added < progress.total) {
+          setLoadProgress(progress)
+        }
+      },
+      onDone: () => {
+        if (!isCurrent()) return
+        loadRef.current = null
+        setLoadProgress(null)
+        renderedRef.current = { cy, networkId: id, topologyVersion }
+        appliedStyleInputsRef.current = inputs
+        catchUpRef.current()
+      },
+    })
+  }
+
   const renderNetwork = (forceFit: boolean = true): void => {
     // Early exit if Cytoscape instance is not ready or the network is already on screen
     if (
@@ -492,7 +573,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       // `cy` state can hold an instance the mount effect's cleanup already
       // destroyed (React StrictMode re-runs effects before setCy lands).
       cy.destroyed() ||
-      isNetworkOnScreen(renderedRef.current, cy, id, topologyVersion)
+      isNetworkOnScreen(renderedRef.current, cy, id, topologyVersion) ||
+      // Being added in frames: the load applies what changed meanwhile when
+      // it ends (catchUpAfterLoad)
+      (loadRef.current?.cy === cy && loadRef.current?.networkId === id)
     ) {
       return
     }
@@ -514,6 +598,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     // Nothing is on screen until this render completes.
     renderedRef.current = null
     appliedStyleInputsRef.current = null
+    // The outgoing network's load adds nothing more
+    cancelFramedLoad()
+    setLoadProgress(null)
 
     // Save the outgoing network's camera before the instance shows another one.
     flushPendingViewportSave()
@@ -565,8 +652,13 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     // element once, from the new stylesheet
     cy.style(stylesheet as any)
     appliedStylesheetRef.current = JSON.stringify(stylesheet)
-    cy.add(nodes)
-    cy.add(edges)
+    // A large network is added after the viewport is set, across frames
+    // (Q-35): one add of every element, then cy.fit, blocks for seconds.
+    const framed = nodes.length + edges.length > FRAMED_LOAD_MIN_ELEMENTS
+    if (!framed) {
+      cy.add(nodes)
+      cy.add(edges)
+    }
 
     // The view row does not store computed values, so a view loaded from
     // IndexedDB has none until this point. Readers outside this renderer
@@ -972,8 +1064,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     cy.endBatch()
 
     // Must follow endBatch(): node.width()/height() feed the SVG size wrapper
-    // and only report correct values once the elements are styled.
-    applyNodeGraphics(cy, nodeGraphicsRef.current)
+    // and only report correct values once the elements are styled. A framed
+    // load applies them once its last node is in.
+    if (!framed) {
+      applyNodeGraphics(cy, nodeGraphicsRef.current)
+    }
 
     // Both the restore and the fit compute with cy's cached canvas size, which
     // can be stale here: a network switch that opens or closes the right panel
@@ -1000,11 +1095,25 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         })
       }
     } else if (forceFit) {
-      cy.fit()
+      if (framed) {
+        // No element is drawn yet: fit the node coordinates
+        fitToNodePositions(cy, nodes)
+      } else {
+        cy.fit()
+      }
     }
 
     // Update the visual style in the application state
     setVisualStyle(id, vs)
+
+    if (framed) {
+      startFramedRender(nodes, edges, !savedViewport && forceFit, {
+        visualStyle: vs,
+        table,
+        visualEditorProperties,
+      })
+      return
+    }
 
     // The network is on screen, styled from these inputs. From here on,
     // onStyleModelUpdate applies changes in place. This used to be a 1000 ms
@@ -1164,76 +1273,112 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * Note: `networkView` must NOT be a dependency — this effect writes it via
    * setComputedView with a new object each run, so adding it would loop forever.
    */
+  const applyStyleInputs = (): void => {
+    if (
+      network === undefined ||
+      cy === null ||
+      cy.destroyed() ||
+      table === undefined ||
+      vs === undefined ||
+      !isShowing(renderedRef.current, cy, id)
+    ) {
+      return
+    }
+    const inputs: StyleInputs = {
+      visualStyle: vs,
+      table,
+      visualEditorProperties,
+    }
+    if (isSameStyleInputs(appliedStyleInputsRef.current, inputs)) {
+      return
+    }
+    appliedStyleInputsRef.current = inputs
+
+    const data: NetworkViewSources = {
+      network,
+      networkView,
+      nodeTable: table.nodeTable,
+      edgeTable: table.edgeTable,
+      visualStyle: vs,
+      visualEditorProperties,
+      onChartsHidden: chartLimitWarner(
+        id,
+        chartLimitWarnedRef.current,
+        addMessage,
+      ),
+    }
+    const updatedNetworkView: NetworkView = VisualStyleFn.applyVisualStyle(data)
+    // Built from the current style: which visual properties it maps decides
+    // the stylesheet's selectors, and which values its base rules hold
+    const { nodes, edges, stylesheet } = createCyElements(
+      network.edges,
+      updatedNetworkView,
+      vs,
+      visualEditorProperties,
+    )
+
+    // A one-cell edit usually leaves the stylesheet as it was. Setting it
+    // again would restyle all elements, not only those whose data changed.
+    const stylesheetJson = JSON.stringify(stylesheet)
+    const stylesheetChanged = stylesheetJson !== appliedStylesheetRef.current
+    cy.startBatch()
+    if (stylesheetChanged) {
+      cy.style(stylesheet as any)
+      appliedStylesheetRef.current = stylesheetJson
+    }
+    applyCyElementData(cy, nodes)
+    applyCyElementData(cy, edges)
+    cy.endBatch()
+
+    // A new stylesheet or a data write can change node sizes, so re-run the
+    // apply to resize any SVG images. It skips nodes whose box is unchanged.
+    applyNodeGraphics(cy, nodeGraphicsRef.current)
+
+    // Keep the computed values in the store. The view row is not rewritten:
+    // it does not store them.
+    setComputedView(id, updatedNetworkView)
+  }
+
   useEffect(
     function onStyleModelUpdate() {
-      if (
-        network === undefined ||
-        cy === null ||
-        cy.destroyed() ||
-        table === undefined ||
-        vs === undefined ||
-        !isShowing(renderedRef.current, cy, id)
-      ) {
-        return
-      }
-      const inputs: StyleInputs = {
-        visualStyle: vs,
-        table,
-        visualEditorProperties,
-      }
-      if (isSameStyleInputs(appliedStyleInputsRef.current, inputs)) {
-        return
-      }
-      appliedStyleInputsRef.current = inputs
-
-      const data: NetworkViewSources = {
-        network,
-        networkView,
-        nodeTable: table.nodeTable,
-        edgeTable: table.edgeTable,
-        visualStyle: vs,
-        visualEditorProperties,
-        onChartsHidden: chartLimitWarner(
-          id,
-          chartLimitWarnedRef.current,
-          addMessage,
-        ),
-      }
-      const updatedNetworkView: NetworkView =
-        VisualStyleFn.applyVisualStyle(data)
-      // Built from the current style: which visual properties it maps decides
-      // the stylesheet's selectors, and which values its base rules hold
-      const { nodes, edges, stylesheet } = createCyElements(
-        network.edges,
-        updatedNetworkView,
-        vs,
-        visualEditorProperties,
-      )
-
-      // A one-cell edit usually leaves the stylesheet as it was. Setting it
-      // again would restyle all elements, not only those whose data changed.
-      const stylesheetJson = JSON.stringify(stylesheet)
-      const stylesheetChanged = stylesheetJson !== appliedStylesheetRef.current
-      cy.startBatch()
-      if (stylesheetChanged) {
-        cy.style(stylesheet as any)
-        appliedStylesheetRef.current = stylesheetJson
-      }
-      applyCyElementData(cy, nodes)
-      applyCyElementData(cy, edges)
-      cy.endBatch()
-
-      // A new stylesheet or a data write can change node sizes, so re-run the
-      // apply to resize any SVG images. It skips nodes whose box is unchanged.
-      applyNodeGraphics(cy, nodeGraphicsRef.current)
-
-      // Keep the computed values in the store. The view row is not rewritten:
-      // it does not store them.
-      setComputedView(id, updatedNetworkView)
+      applyStyleInputs()
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- style/table triggers only; networkView is written here (loop)
     [vs, table, visualEditorProperties],
   )
+
+  /**
+   * Applies what changed while a framed load was adding the elements (Q-35).
+   * The in-place updates skip a network that is not on screen yet, so a
+   * topology, style, annotation or selection change made during the load
+   * reaches the canvas here. Each step is a no-op when nothing changed.
+   */
+  const catchUpAfterLoad = (): void => {
+    if (cy === null || cy.destroyed()) return
+    updateTopology()
+    applyStyleInputs()
+    paintAnnotations()
+    const view = getViewModel(id)
+    if (view === undefined) return
+    // onNodePositionAndNodeDeletion skipped the load: a layout run meanwhile
+    // moved nodes the load then added where the render first placed them
+    cy.startBatch()
+    cy.nodes().forEach((cyNode: NodeSingular) => {
+      const nodeView = view.nodeViews[cyNode.id()]
+      if (nodeView === undefined) return
+      const { x, y } = cyNode.position()
+      if (x !== nodeView.x || y !== nodeView.y) {
+        cyNode.position({ x: nodeView.x, y: nodeView.y })
+      }
+    })
+    cy.endBatch()
+    syncCySelection(cy, view.selectedNodes, view.selectedEdges)
+  }
+  // Effect-event pattern: a load ends frames after the render that started it
+  const catchUpRef = useRef(catchUpAfterLoad)
+  useEffect(() => {
+    catchUpRef.current = catchUpAfterLoad
+  })
 
   /**
    * Effect: Paints app-supplied node images as they arrive.
@@ -1272,6 +1417,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       // mount effect's cleanup) has no renderer: cy.fit() below would throw,
       // and an error thrown in an effect takes down the whole renderer subtree.
       if (viewModel === undefined || cy === null || cy.destroyed()) {
+        return
+      }
+      // Mid-load the node count differs from the view's, and a cy.fit on the
+      // drawn elements is what the framed load avoids (Q-35)
+      if (loadRef.current !== null) {
         return
       }
 
@@ -1408,6 +1558,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       setCy(cy)
 
       return () => {
+        cancelFramedLoad()
         flushPendingViewportSave()
         unregisterDebugTool()
         annotationLayersRef.current?.dispose()
@@ -1420,6 +1571,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
     return () => {
       // Reset the guard so a StrictMode remount recreates the instance.
+      cancelFramedLoad()
       flushPendingViewportSave()
       annotationLayersRef.current?.dispose()
       annotationLayersRef.current = null
@@ -1803,6 +1955,15 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         id="cy-container"
         ref={cyContainer}
       />
+      {loadProgress !== null && (
+        <LinearProgress
+          data-testid="cyjs-load-progress"
+          aria-label="Loading network elements"
+          variant="determinate"
+          value={(100 * loadProgress.added) / loadProgress.total}
+          sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2 }}
+        />
+      )}
       {edgeCreationMode.active && (
         <Box
           data-testid="edge-creation-hint"

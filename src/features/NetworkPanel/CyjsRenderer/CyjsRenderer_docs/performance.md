@@ -215,3 +215,33 @@ With the data change alone (stylesheet still set on every edit), `mouse` measure
   The effect still runs `applyVisualStyle` and `createCyElements` over every element and persists the whole view model.
   Suspected: that work holds most of the remaining 15 s. Not profiled per edit.
 - `move` and `delete` do not run this path; their change is run-to-run spread.
+
+## Framed load, fit from node coordinates (Q-35, headless)
+
+- Above 20,000 nodes and edges, `renderNetwork` adds no element itself (`framedLoad.ts`).
+  It fits the node coordinates, then adds every node, then the edges, in `cy.add` steps of 250.
+  A frame spends at least 12 ms and adds at least half the elements already drawn.
+  12 ms is a floor, not a ceiling: late frames run for seconds on `mouse`.
+  c2w measured 12 ms frames with no growth share at 146.2 s for the whole load, against 20.7 s with it (`docs/spec/renderer.md`, "Load, measured").
+- The first `cy.fit()` runs once the last node is in, before any edge. Before, it ran on every element.
+- Both scenarios load framed: `sars2` has 25,269 elements.
+
+Medians of 3 runs, `loop bench --runs 3 --headless --only sars2,mouse`, 2026-12-03, at `3d65f27c` on `next-perf`.
+Percentages compare with "Baseline with `mouse` and edits".
+
+| Scenario | visible      | done          | settled | blocked | p95   | max   | longest      |
+| -------- | ------------ | ------------- | ------- | ------- | ----- | ----- | ------------ |
+| sars2    | 2,872 (−27%) | 4,981 (+6%)   | 5,369   | 4,096   | 184   | 750   | 747 (−67%)   |
+| mouse    | 7,275 (−42%) | 19,792 (+22%) | 21,288  | 20,069  | 1,141 | 4,025 | 4,017 (−55%) |
+
+| Scenario | style  | cell   | move  | delete | add   |
+| -------- | ------ | ------ | ----- | ------ | ----- |
+| sars2    | 2,513  | 3,167  | 511   | 3,462  | 1,563 |
+| mouse    | 13,350 | 16,346 | 2,821 | 17,529 | 8,994 |
+
+- Every node is on screen 1.1 s sooner on `sars2` and 5.3 s sooner on `mouse`.
+- The longest `mouse` task falls from 8.9 s to 4.0 s; `sars2`'s from 2.3 s to 0.75 s.
+- `done` rises 3.6 s on `mouse`: Cytoscape.js redraws every element after each frame that adds some.
+  c2w measured the same trade (`docs/spec/renderer.md`, "Load, measured").
+- `p95` rises because the load now spans many long frames instead of one task. A frame still runs past 50 ms.
+- The edits are not compared: the baseline predates Q-34, which changed `delete` and `add`.

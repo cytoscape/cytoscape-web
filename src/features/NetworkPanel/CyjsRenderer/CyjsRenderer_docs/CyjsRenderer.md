@@ -131,10 +131,13 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
 6. **Add elements**
    - Install the stylesheet, then add the nodes and edges with one `cy.add` each, inside the batch
    - `endBatch` styles each element once, from the new stylesheet
+   - A network with more than `FRAMED_LOAD_MIN_ELEMENTS` (20,000) nodes and edges adds none
+     here. It loads in frames after step 10; see "Framed load" below
 
 7. **Viewport handling**
    - Restore saved viewport from `RendererStore` when available
    - Otherwise, perform a fit on first render (`forceFit`), but avoid subsequent fits when the user has moved nodes
+   - A framed load fits the node coordinates instead (`fitToNodePositions`): no element is drawn yet
    - Listen for zoom/pan events and update global viewport state
 
 8. **Interaction event handlers**
@@ -176,6 +179,35 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
 10. **Record what is on screen**
     - Set `renderedRef` and `appliedStyleInputsRef`. From here on, style, table and visual editor
       changes are applied in place by `onStyleModelUpdate`.
+    - A framed load sets them when its last edge is in.
+
+#### Framed load
+
+One `cy.add` of every element of a large network, then `cy.fit()`, blocks the main thread until
+Cytoscape.js has styled, measured and drawn all of them. On the mouse network (18,630 nodes,
+98,465 edges) c2w measured 9.2 s for the first `cy.fit` alone. Above `FRAMED_LOAD_MIN_ELEMENTS`,
+`renderNetwork` hands the elements to `startFramedRender`, which runs `startFramedLoad`
+(`framedLoad.ts`):
+
+- A step is one `cy.add` of at most `LOAD_STEP` (250) elements in its own `cy.batch`. Steps add
+  every node, then every edge.
+- A frame runs steps until it has spent `FRAME_BUDGET_MS` (12) and added `LOAD_GROWTH` (0.5)
+  times the elements already drawn. Cytoscape.js redraws every element after each frame that adds
+  some, so frames of a fixed size would cost a number of full draws that grows with the network.
+- The first frame runs inside `renderNetwork`; each later one in `requestAnimationFrame`, which
+  does not run in a hidden tab.
+- A `LinearProgress` bar (`cyjs-load-progress`) shows the share added.
+- After the last node: node graphics are applied, and when `renderNetwork` fitted the node
+  coordinates and the camera has not moved since, `cy.fit()` refits the nodes with their sizes
+  and labels. No edge is measured for a fit.
+- A new `renderNetwork` for another network or instance, or unmount, cancels the load. A
+  `renderNetwork` for the network being loaded returns early instead of restarting it.
+
+Until the last edge is in, `renderedRef` does not name the network, so `onStyleModelUpdate`,
+`onTopologyChange` and `onAnnotationSourcesChange` skip it, and `onNodePositionAndNodeDeletion`
+returns early. `catchUpAfterLoad` then runs `updateTopology`, `applyStyleInputs` and
+`paintAnnotations`, and syncs the store's node positions and selection; each is a no-op when
+nothing changed.
 
 #### When a full render runs
 
