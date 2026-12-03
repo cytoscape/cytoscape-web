@@ -25,7 +25,11 @@ import {
   ValueTypeName,
 } from '../../../../models/TableModel'
 import { MessageSeverity } from '../../../../models/MessageModel'
-import { ColumnTypeConflictError } from '../../../../models/TableModel/impl/columnNames'
+import {
+  ColumnTypeConflictError,
+  columnNameIsTaken,
+} from '../../../../models/TableModel/impl/columnNames'
+import { addColumnsToTableDisplayConfiguration } from '../../../../models/UiModel/impl/uiImpl'
 import { BaseMenuItemProps } from '../../../ToolBar/BaseMenuItemProps'
 import { ColumnAppendState } from '../../model/ColumnAppendState'
 import { ColumnAppendType } from '../../model/ColumnAppendType'
@@ -74,6 +78,14 @@ export function TableColumnAppendForm(props: BaseMenuItemProps) {
   )
   const setNetworkModified = useWorkspaceStore(
     (state) => state.setNetworkModified,
+  )
+  const tableDisplayConfiguration = useUiStateStore(
+    (state) =>
+      state.ui.visualStyleOptions?.[currentNetworkId]?.visualEditorProperties
+        ?.tableDisplayConfiguration,
+  )
+  const setTableDisplayConfiguration = useUiStateStore(
+    (state) => state.setTableDisplayConfiguration,
   )
   const table = useTableStore((state) => state.tables[currentNetworkId])
   const setTable = useTableStore((state) => state.setTable)
@@ -206,6 +218,19 @@ export function TableColumnAppendForm(props: BaseMenuItemProps) {
         return
       }
       setTable(currentNetworkId, tableToAppend, nextTable)
+      // The Table Browser lists only configured columns: add the joined ones
+      if (tableDisplayConfiguration !== undefined) {
+        setTableDisplayConfiguration(
+          currentNetworkId,
+          addColumnsToTableDisplayConfiguration(
+            tableDisplayConfiguration,
+            tableToAppend === 'node' ? 'nodeTable' : 'edgeTable',
+            nextTable.columns
+              .filter((c) => !columnNameIsTaken(table.columns, c.name))
+              .map((c) => c.name),
+          ),
+        )
+      }
     }
     setNetworkModified(currentNetworkId, true)
     setLoading(false)

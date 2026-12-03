@@ -11,6 +11,7 @@ import { PanelState } from '../PanelState'
 import { TableUIState } from '../TableUi'
 import { Ui } from '../Ui'
 import {
+  addColumnsToTableDisplayConfiguration,
   deleteNetworkUiState,
   deserializeColumnUIKey,
   enablePopup,
@@ -480,6 +481,54 @@ describe('UiImpl', () => {
       const options = result.visualStyleOptions[networkId]
       expect(options.visualEditorProperties.nodeSizeLocked).toBe(true)
       expect(options.visualEditorProperties.arrowColorMatchesEdge).toBe(true)
+    })
+  })
+
+  describe('addColumnsToTableDisplayConfiguration', () => {
+    const config: TableDisplayConfiguration = {
+      nodeTable: {
+        columnConfiguration: [{ attributeName: 'name', visible: true }],
+        sortColumn: 'name',
+      },
+      edgeTable: { columnConfiguration: [] },
+    }
+
+    it('adds the columns to the end of one table, shown', () => {
+      const result = addColumnsToTableDisplayConfiguration(
+        config,
+        'nodeTable',
+        ['score', 'tags'],
+      )
+
+      expect(result.nodeTable).toEqual({
+        columnConfiguration: [
+          { attributeName: 'name', visible: true },
+          { attributeName: 'score', visible: true },
+          { attributeName: 'tags', visible: true },
+        ],
+        sortColumn: 'name',
+      })
+      expect(result.edgeTable).toBe(config.edgeTable)
+      expect(config.nodeTable.columnConfiguration).toHaveLength(1)
+    })
+
+    it('keeps the entry of a column already listed', () => {
+      const hidden: TableDisplayConfiguration = {
+        ...config,
+        nodeTable: {
+          columnConfiguration: [{ attributeName: 'name', visible: false }],
+        },
+      }
+
+      const result = addColumnsToTableDisplayConfiguration(
+        hidden,
+        'nodeTable',
+        ['name'],
+      )
+
+      expect(result.nodeTable.columnConfiguration).toEqual([
+        { attributeName: 'name', visible: false },
+      ])
     })
   })
 

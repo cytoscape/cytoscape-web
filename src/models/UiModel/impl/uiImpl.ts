@@ -1,4 +1,5 @@
 import { IdType } from '../../IdType'
+import { AttributeName } from '../../TableModel'
 import { TableType } from '../../StoreModel/TableStoreModel'
 import {
   TableDisplayConfiguration,
@@ -255,6 +256,34 @@ export const setTableDisplayConfiguration = (
   return {
     ...ui,
     visualStyleOptions: nextVisualStyleOptions,
+  }
+}
+
+/**
+ * Add columns to the end of one table's column configuration, shown. The
+ * Table Browser lists only the configured columns, so a column missing here
+ * is hidden. A column already listed keeps its entry.
+ */
+export const addColumnsToTableDisplayConfiguration = (
+  config: TableDisplayConfiguration,
+  table: keyof TableDisplayConfiguration,
+  columnNames: AttributeName[],
+): TableDisplayConfiguration => {
+  const columnConfiguration = config[table]?.columnConfiguration
+  // Without a list the Table Browser shows every column already
+  if (columnConfiguration === undefined) return config
+  const listed = new Set(columnConfiguration.map((c) => c.attributeName))
+  return {
+    ...config,
+    [table]: {
+      ...config[table],
+      columnConfiguration: [
+        ...columnConfiguration,
+        ...columnNames
+          .filter((name) => !listed.has(name))
+          .map((attributeName) => ({ attributeName, visible: true })),
+      ],
+    },
   }
 }
 
