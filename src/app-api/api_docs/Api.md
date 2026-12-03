@@ -1174,6 +1174,44 @@ type before being written.
 | `APP9`                                                 | `vpName` is not a known visual property                                                |
 | `VP1`/`VP2`/`VP3`/`VP4`/`VP5`/`VP6`/`VP7`/`VP9`/`VP10` | `vpValue` invalid for the property's value type (see [ErrorCodes.md](./ErrorCodes.md)) |
 
+##### Custom graphics values
+
+The nine slots `nodeImageChart1..9` take a `CustomGraphics` object:
+`{ type, name, properties }`. A malformed value returns `VP9`.
+
+| Kind            | `type`             | `name`                                                                        | Checked `properties`                                                                   |
+| --------------- | ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Pie, ring chart | `chart`            | `org.cytoscape.PieChart`, `org.cytoscape.RingChart`                           | `cy_dataColumns`, `cy_values`, `cy_colors`, `cy_range`                                 |
+| Bar chart       | `chart`            | `org.cytoscape.BarChart`                                                      | The chart properties, plus `cy_type`: `GROUPED`, `STACKED`, `HEAT_STRIPS` or `UP_DOWN` |
+| Box, heat map   | `chart`            | `org.cytoscape.BoxChart`, `org.cytoscape.HeatMapChart`                        | The chart properties                                                                   |
+| Line chart      | `chart`            | `org.cytoscape.LineChart`                                                     | The chart properties                                                                   |
+| Linear gradient | `chart`            | `org.cytoscape.LinearGradient`                                                | `cy_gradientFractions`, `cy_gradientColors`                                            |
+| Radial gradient | `chart`            | `org.cytoscape.RadialGradient`                                                | `cy_gradientFractions`, `cy_gradientColors`, `cy_center` (`{ x, y }`)                  |
+| Raster image    | `image`            | `org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics`             | `url` (string, required)                                                               |
+| SVG image       | `image`            | `org.cytoscape.ding.customgraphics.image.SVGCustomGraphics`                   | `url` (string, required)                                                               |
+| None            | `none`             | `none`                                                                        | None                                                                                   |
+| Any other class | `chart` or `image` | Any other non-empty string, such as a class a Cytoscape Desktop app registers | None. The value is stored and exported unchanged.                                      |
+
+Chart and gradient properties are optional, as Cytoscape Desktop omits a
+property at its default. A property that is present must have its declared
+shape: `cy_dataColumns` is a string array, `cy_values` and
+`cy_gradientFractions` are finite-number arrays, `cy_colors` and
+`cy_gradientColors` are string arrays, and `cy_range` is a `[min, max]` pair.
+Properties not listed above are not checked.
+
+`nodeImageChartPosition1..9` take a `CustomGraphicsPosition` object. A
+malformed value returns `VP10`.
+
+```typescript
+{
+  ENTITY_ANCHOR: 'NE', // point on the node: C, N, S, E, W, NE, NW, SE or SW
+  GRAPHICS_ANCHOR: 'SW', // point on the graphic, same nine values
+  JUSTIFICATION: 'center', // 'left' | 'center' | 'right'
+  MARGIN_X: 0, // finite number
+  MARGIN_Y: 0, // finite number
+}
+```
+
 #### `setDefaults(networkId, defaults): ApiResult`
 
 Sets several visual-property defaults in one call, where `defaults` is a

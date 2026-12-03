@@ -195,6 +195,8 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
       'src/features/Vizmapper/**',
       'src/models/VisualStyleModel/**',
       'src/models/CxModel/impl/converters/visualStyleSetConverter.ts',
+      // The page states the chart node limit and its warning.
+      'src/features/NetworkPanel/CyjsRenderer/chartLimitWarning.ts',
     ],
     load: () => import('./content/styles.mdx'),
   },
