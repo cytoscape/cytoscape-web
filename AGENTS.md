@@ -195,6 +195,7 @@ flakier suite. See `test/playwright/README.md`.
   missing browser global (`window`, `document`, `localStorage`, or an import like
   `keycloak-js`/`dexie-observable` that needs one), remove the pragma.
 - Setup: `vitest-setup.ts` loads `fake-indexeddb/auto`, calls `enableMapSet()`, and sets a 1-second test timeout
+- Node 25 and later define a global `localStorage` that is `undefined` without `--localstorage-file`, and Vitest then keeps it instead of jsdom's. `vitest.config.ts` passes `execArgv: ['--no-experimental-webstorage']` so specs get jsdom's `localStorage` on every supported Node; `src/vitest-env.test.ts` fails if that breaks.
 - **Tests are co-located with source files**, not in a separate directory
 - Convention: `.test.ts` for utilities/hooks/APIs; `.spec.ts` for stores and feature modules
 - Store tests: `renderHook(() => useXxxStore())` + `act()` from `@testing-library/react`
