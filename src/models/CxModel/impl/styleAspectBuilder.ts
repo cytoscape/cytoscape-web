@@ -31,7 +31,11 @@ import {
   CXVisualPropertyValue,
   vpToCX,
 } from '../../VisualStyleModel/impl/cxVisualPropertyConverter'
-import { DEFAULT_CUSTOM_GRAPHICS } from '../../VisualStyleModel/impl/defaultVisualStyle'
+import {
+  DEFAULT_CUSTOM_GRAPHICS,
+  DEFAULT_CUSTOM_GRAPHICS_POSITION,
+  DEFAULT_CUSTOM_GRAPHICS_SIZE,
+} from '../../VisualStyleModel/impl/defaultVisualStyle'
 import {
   ContinuousMappingFunction,
   DiscreteMappingFunction,
@@ -176,93 +180,64 @@ export const buildVisualStyleAspects = (
   const allNodeVps = VisualStyleFn.nodeVisualProperties(vs)
 
   // Separate lists for different purposes
-  const customGraphicNodeVpsForDefaults = []
-  const customGraphicNodeVpsForMappings = []
-  const customGraphicNodeVpsForBypasses = []
+  const customGraphicNodeVpsForDefaults: VisualProperty<VisualPropertyValueType>[] =
+    []
+  const customGraphicNodeVpsForMappings: VisualProperty<VisualPropertyValueType>[] =
+    []
+  const customGraphicNodeVpsForBypasses: VisualProperty<VisualPropertyValueType>[] =
+    []
 
+  // A slot's Size and Position are exported on their own terms: a mapping or
+  // bypass on either survives export even when the graphic itself has none.
+  // Their defaults are written whenever anything in the slot is in use.
   for (let i = 1; i <= 9; i++) {
-    const customGraphicVpName = `nodeImageChart${i}` as NodeVisualPropertyName
     const customGraphicVp = customGraphicNodeVps.find(
-      (v) => v.name === customGraphicVpName,
+      (v) => v.name === `nodeImageChart${i}`,
+    )
+    const pairedVps = [
+      allNodeVps.find((v) => v.name === `nodeImageChartSize${i}`),
+      allNodeVps.find((v) => v.name === `nodeImageChartPosition${i}`),
+    ].filter(
+      (vp): vp is VisualProperty<VisualPropertyValueType> => vp !== undefined,
     )
 
-    if (customGraphicVp) {
-      const customGraphicSizeVpName =
-        `nodeImageChartSize${i}` as NodeVisualPropertyName
-      const customGraphicPositionVpName =
-        `nodeImageChartPosition${i}` as NodeVisualPropertyName
-      const customGraphicSizeVp = allNodeVps.find(
-        (v) => v.name === customGraphicSizeVpName,
-      )
-      const customGraphicPositionVp = allNodeVps.find(
-        (v) => v.name === customGraphicPositionVpName,
-      )
+    const graphicInUse =
+      customGraphicVp !== undefined &&
+      (!isEqual(customGraphicVp.defaultValue, DEFAULT_CUSTOM_GRAPHICS) ||
+        customGraphicVp.mapping !== undefined ||
+        customGraphicVp.bypassMap.size > 0)
+    const pairedInUse = pairedVps.some(
+      (vp) =>
+        vp.mapping !== undefined ||
+        vp.bypassMap.size > 0 ||
+        !isEqual(
+          vp.defaultValue,
+          vp.name.startsWith('nodeImageChartSize')
+            ? DEFAULT_CUSTOM_GRAPHICS_SIZE
+            : DEFAULT_CUSTOM_GRAPHICS_POSITION,
+        ),
+    )
 
-      // Check if this custom graphic has valid defaults (not DEFAULT_CUSTOM_GRAPHICS)
-      const hasValidDefault = !isEqual(
-        customGraphicVp.defaultValue,
-        DEFAULT_CUSTOM_GRAPHICS,
-      )
-
-      // Check if this custom graphic has valid mapping
-      const hasValidMapping = customGraphicVp.mapping !== undefined
-
-      // Check if this custom graphic has valid bypasses
-      const hasValidBypasses = customGraphicVp.bypassMap.size > 0
-
-      // Add to defaults list if it has valid defaults (not DEFAULT_CUSTOM_GRAPHICS)
-      if (hasValidDefault) {
-        if (customGraphicSizeVp !== undefined) {
-          customGraphicNodeVpsForDefaults.push(customGraphicSizeVp)
-        }
-        if (customGraphicPositionVp !== undefined) {
-          customGraphicNodeVpsForDefaults.push(customGraphicPositionVp)
-        }
+    if (customGraphicVp !== undefined) {
+      if (graphicInUse) {
         customGraphicNodeVpsForDefaults.push(customGraphicVp)
       }
-
-      // Add to mappings list if it has valid mappings
-      if (hasValidMapping) {
-        // Size and position should be included in defaults when custom graphic has mapping
-        if (customGraphicSizeVp !== undefined) {
-          // Only add to defaults if not already added
-          if (!customGraphicNodeVpsForDefaults.includes(customGraphicSizeVp)) {
-            customGraphicNodeVpsForDefaults.push(customGraphicSizeVp)
-          }
-        }
-        if (customGraphicPositionVp !== undefined) {
-          // Only add to defaults if not already added
-          if (
-            !customGraphicNodeVpsForDefaults.includes(customGraphicPositionVp)
-          ) {
-            customGraphicNodeVpsForDefaults.push(customGraphicPositionVp)
-          }
-        }
+      if (customGraphicVp.mapping !== undefined) {
         customGraphicNodeVpsForMappings.push(customGraphicVp)
       }
-
-      // Add to bypasses list if it has valid bypasses
-      if (hasValidBypasses) {
-        // Size and position should be included in defaults when custom graphic has bypass
-        if (customGraphicSizeVp !== undefined) {
-          // Only add to defaults if not already added
-          if (!customGraphicNodeVpsForDefaults.includes(customGraphicSizeVp)) {
-            customGraphicNodeVpsForDefaults.push(customGraphicSizeVp)
-          }
-          // Also add to bypasses list so they appear in bypasses export
-          customGraphicNodeVpsForBypasses.push(customGraphicSizeVp)
-        }
-        if (customGraphicPositionVp !== undefined) {
-          // Only add to defaults if not already added
-          if (
-            !customGraphicNodeVpsForDefaults.includes(customGraphicPositionVp)
-          ) {
-            customGraphicNodeVpsForDefaults.push(customGraphicPositionVp)
-          }
-          // Also add to bypasses list so they appear in bypasses export
-          customGraphicNodeVpsForBypasses.push(customGraphicPositionVp)
-        }
+      if (customGraphicVp.bypassMap.size > 0) {
         customGraphicNodeVpsForBypasses.push(customGraphicVp)
+      }
+    }
+    for (const vp of pairedVps) {
+      if (graphicInUse || pairedInUse) {
+        customGraphicNodeVpsForDefaults.push(vp)
+      }
+      if (vp.mapping !== undefined) {
+        customGraphicNodeVpsForMappings.push(vp)
+      }
+      if (vp.bypassMap.size > 0) {
+        customGraphicNodeVpsForBypasses.push(vp)
       }
     }
   }

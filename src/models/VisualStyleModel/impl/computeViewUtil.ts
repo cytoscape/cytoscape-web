@@ -343,54 +343,38 @@ const computeView = (
       (vp) => vp.name === NodeVisualPropertyName.NodeWidth,
     )
 
+    // Bypass, then mapping, then the slot default. A node whose mapped cell is
+    // missing takes the default, as every other visual property does.
+    let value: CustomGraphicsType | undefined =
+      firstValidCustomGraphicVp.defaultValue
     const bypass = bypassMap.get(id)
-    let customGraphicPropertyPairs: [string, VisualPropertyValueType][] = []
     if (bypass !== undefined) {
-      // compute pairs from bypass
-      customGraphicPropertyPairs = computeCustomGraphicsProperties(
-        id,
-        bypass as CustomGraphicsType,
-        row,
-        widthvp as VisualProperty<VisualPropertyValueType>,
-        heightvp as VisualProperty<VisualPropertyValueType>,
-        mappers,
-      )
+      value = bypass
     } else if (mapping !== undefined) {
       const mapper: Mapper | undefined = mappers.get(name)
+      const attributeValueAssigned: ValueType | undefined =
+        row[mapping.attribute]
       if (mapper === undefined) {
         logUi.warn(
           `[${computeView.name}]: Mapping is defined, but Mapper for ${name} is not found`,
         )
-      } else {
-        const attrName: string = mapping.attribute
-        const attributeValueAssigned: ValueType | undefined = row[attrName]
-        if (attributeValueAssigned !== undefined) {
-          const computedValue: VisualPropertyValueType = mapper(
-            attributeValueAssigned,
-          )
-          customGraphicPropertyPairs = computeCustomGraphicsProperties(
+        value = undefined
+      } else if (attributeValueAssigned !== undefined) {
+        value = mapper(attributeValueAssigned) as CustomGraphicsType
+      }
+    }
+
+    const customGraphicPropertyPairs: [string, VisualPropertyValueType][] =
+      value === undefined
+        ? []
+        : computeCustomGraphicsProperties(
             id,
-            computedValue as CustomGraphicsType,
+            value,
             row,
             widthvp as VisualProperty<VisualPropertyValueType>,
             heightvp as VisualProperty<VisualPropertyValueType>,
             mappers,
           )
-        }
-      }
-    } else {
-      // compute pairs with default value
-      const defaultValue =
-        firstValidCustomGraphicVp.defaultValue as CustomGraphicsType
-      customGraphicPropertyPairs = computeCustomGraphicsProperties(
-        id,
-        defaultValue as CustomGraphicsType,
-        row,
-        widthvp as VisualProperty<VisualPropertyValueType>,
-        heightvp as VisualProperty<VisualPropertyValueType>,
-        mappers,
-      )
-    }
 
     customGraphicPropertyPairs.forEach(([computedName, computedValue]) => {
       pairs.set(computedName as VisualPropertyName, computedValue)

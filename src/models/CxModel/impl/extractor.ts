@@ -1,5 +1,7 @@
 import { OpaqueAspects } from '../../OpaqueAspectModel/OpaqueAspects'
 import {
+  customGraphicsSizeSync,
+  DEFAULT_CUSTOM_GRAPHICS_SIZE_SYNC,
   VisualEditorProperties,
   VisualStyleOptions,
 } from '../../VisualStyleModel/VisualStyleOptions'
@@ -196,6 +198,7 @@ const getVisualEditorProperties = (cx2: Cx2): VisualStyleOptions => {
       visualEditorProperties: {
         nodeSizeLocked: false,
         arrowColorMatchesEdge: false,
+        nodeCustomGraphicsSizeSync: DEFAULT_CUSTOM_GRAPHICS_SIZE_SYNC,
         tableDisplayConfiguration: {
           nodeTable: {
             columnConfiguration: nodeColumnConfiguration,
@@ -255,6 +258,7 @@ const getVisualEditorProperties = (cx2: Cx2): VisualStyleOptions => {
     visualEditorProperties: {
       nodeSizeLocked: properties?.nodeSizeLocked ?? false,
       arrowColorMatchesEdge: properties.arrowColorMatchesEdge ?? false,
+      nodeCustomGraphicsSizeSync: customGraphicsSizeSync(properties),
       tableDisplayConfiguration,
     },
   }

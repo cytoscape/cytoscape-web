@@ -1,0 +1,140 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+
+import { Column } from '../../../TableModel'
+import {
+  CustomGraphicsNameType,
+  CustomGraphicsType,
+} from '../../VisualPropertyValue/CustomGraphicsType'
+import {
+  chartColumns,
+  chartSeries,
+  CHART_KINDS,
+  customGraphicsKind,
+} from './customGraphicsData'
+
+const columns: Column[] = [
+  { name: 'expr', type: 'list_of_double' },
+  { name: 'counts', type: 'list_of_long' },
+  { name: 'a', type: 'double' },
+  { name: 'b', type: 'integer' },
+  { name: 'label', type: 'string' },
+]
+
+const graphic = (name: string, type = 'chart'): CustomGraphicsType =>
+  ({ type, name, properties: {} }) as CustomGraphicsType
+
+describe('customGraphicsKind', () => {
+  it('names every Desktop custom graphics class', () => {
+    expect(customGraphicsKind(graphic(CustomGraphicsNameType.PieChart))).toBe(
+      'pie',
+    )
+    expect(customGraphicsKind(graphic(CustomGraphicsNameType.RingChart))).toBe(
+      'ring',
+    )
+    expect(customGraphicsKind(graphic(CustomGraphicsNameType.BarChart))).toBe(
+      'bar',
+    )
+    expect(customGraphicsKind(graphic(CustomGraphicsNameType.BoxChart))).toBe(
+      'box',
+    )
+    expect(
+      customGraphicsKind(graphic(CustomGraphicsNameType.HeatMapChart)),
+    ).toBe('heatMap')
+    expect(customGraphicsKind(graphic(CustomGraphicsNameType.LineChart))).toBe(
+      'line',
+    )
+    expect(
+      customGraphicsKind(graphic(CustomGraphicsNameType.LinearGradient)),
+    ).toBe('linearGradient')
+    expect(
+      customGraphicsKind(graphic(CustomGraphicsNameType.RadialGradient)),
+    ).toBe('radialGradient')
+    expect(
+      customGraphicsKind(graphic(CustomGraphicsNameType.Image, 'image')),
+    ).toBe('image')
+    expect(
+      customGraphicsKind(graphic(CustomGraphicsNameType.SVGImage, 'image')),
+    ).toBe('image')
+    expect(
+      customGraphicsKind(graphic(CustomGraphicsNameType.None, 'none')),
+    ).toBe('none')
+    expect(
+      customGraphicsKind(graphic('org.cytoscape.cg.model.NullCustomGraphics')),
+    ).toBe('none')
+  })
+
+  it('keeps an unlisted class as unknown, or image when typed image', () => {
+    expect(customGraphicsKind(graphic('org.example.Sparkline'))).toBe('unknown')
+    expect(customGraphicsKind(graphic('org.example.Icon', 'image'))).toBe(
+      'image',
+    )
+  })
+
+  it('lists the six chart kinds', () => {
+    expect([...CHART_KINDS].sort()).toEqual(
+      ['bar', 'box', 'heatMap', 'line', 'pie', 'ring'].sort(),
+    )
+  })
+})
+
+describe('chartSeries', () => {
+  it('makes one series per list column', () => {
+    const series = chartSeries(
+      { cy_dataColumns: ['expr', 'counts'] },
+      columns,
+      { expr: [1.5, -2, 3], counts: [4, 5] },
+    )
+    expect(series).toEqual([
+      [1.5, -2, 3],
+      [4, 5],
+    ])
+  })
+
+  it('gives an empty series for a missing list cell', () => {
+    expect(chartSeries({ cy_dataColumns: ['expr'] }, columns, {})).toEqual([[]])
+  })
+
+  it('groups scalar columns into one series with NaN for absent cells', () => {
+    const series = chartSeries(
+      { cy_dataColumns: ['expr', 'a', 'b'] },
+      columns,
+      { expr: [7], a: 2 },
+    )
+    expect(series).toHaveLength(2)
+    expect(series[0]).toEqual([7])
+    expect(series[1][0]).toBe(2)
+    expect(series[1][1]).toBeNaN()
+  })
+
+  it('places the scalar series where its first column stands', () => {
+    expect(
+      chartSeries({ cy_dataColumns: ['a', 'expr', 'b'] }, columns, {
+        a: 1,
+        b: 3,
+        expr: [9, 8],
+      }),
+    ).toEqual([
+      [1, 3],
+      [9, 8],
+    ])
+  })
+
+  it('skips missing and non-numeric columns', () => {
+    expect(
+      chartSeries({ cy_dataColumns: ['nope', 'label', 'a'] }, columns, {
+        a: 5,
+        label: 'x',
+      }),
+    ).toEqual([[5]])
+  })
+
+  it('uses a non-empty cy_values as the only series', () => {
+    const properties = { cy_values: [3, 4], cy_dataColumns: ['a'] }
+    expect(chartSeries(properties, columns, { a: 1 })).toEqual([[3, 4]])
+    expect(chartColumns(properties)).toEqual([])
+    expect(chartColumns({ cy_values: [], cy_dataColumns: ['a'] })).toEqual([
+      'a',
+    ])
+  })
+})

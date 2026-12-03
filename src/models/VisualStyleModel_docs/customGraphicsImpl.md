@@ -159,13 +159,12 @@ Image graphics are currently not implemented. When an Image type is encountered:
 
 ### Visual Property Filtering
 
-**Decision**: Custom graphics visual properties are identified by the `nodeImageChart` prefix and sorted alphabetically.
+**Decision**: `getCustomGraphicNodeVps` returns only the nine slots (`nodeImageChart1..9`, matched by `isCustomGraphicSlotVpName`), in slot order. `getNonCustomGraphicVps` leaves out the slots and their paired `nodeImageChartSize<n>` and `nodeImageChartPosition<n>`.
 
 **Rationale**:
 
-- Simple prefix matching is reliable and performant
-- Sorting ensures consistent ordering when multiple custom graphics exist
-- Keeps the selection logic straightforward
+- A prefix match on `nodeImageChart` also caught Size and Position, so `getFirstValidCustomGraphicVp` could pick `nodeImageChartSize1` when it had a passthrough mapping.
+- Size and Position are numbers and position records, not `CustomGraphicsType` values.
 
 ### Bypass and Mapping Priority
 
@@ -178,7 +177,7 @@ Image graphics are currently not implemented. When an Image type is encountered:
 - Defaults are the fallback
 - This priority matches standard visual property behavior
 
-**Current Limitation**: Only default values and bypasses are fully validated for custom graphics. Mapping support may be added in the future.
+The slot value follows the same order in `computeView` (`computeViewUtil.ts`). A node whose passthrough cell is missing takes the slot default value.
 
 ### Angle Format Conversion
 
@@ -244,19 +243,62 @@ Custom graphics integrate with the standard visual property system:
 - Bypass values override defaults per element
 - Size properties are managed separately but follow the same patterns
 
+## Model Types
+
+`CustomGraphicsType.ts` names every Cytoscape Desktop class in `CustomGraphicsNameType`:
+
+| Name                               | Kind                                                              |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `org.cytoscape.PieChart`           | `pie`                                                             |
+| `org.cytoscape.RingChart`          | `ring`                                                            |
+| `org.cytoscape.BarChart`           | `bar` (`cy_type`: `GROUPED`, `STACKED`, `HEAT_STRIPS`, `UP_DOWN`) |
+| `org.cytoscape.BoxChart`           | `box`                                                             |
+| `org.cytoscape.HeatMapChart`       | `heatMap`                                                         |
+| `org.cytoscape.LineChart`          | `line`                                                            |
+| `org.cytoscape.LinearGradient`     | `linearGradient`                                                  |
+| `org.cytoscape.RadialGradient`     | `radialGradient`                                                  |
+| `...bitmap.URLImageCustomGraphics` | `image`                                                           |
+| `...image.SVGCustomGraphics`       | `image`                                                           |
+| `none`                             | `none`                                                            |
+
+- An unlisted `name` is kept as an `UnknownCustomGraphicsName` and re-exported unchanged.
+- `AnchorType` has all nine Desktop anchors: `C`, `N`, `S`, `E`, `W`, `NE`, `NW`, `SE`, `SW`.
+- `VisualEditorProperties.nodeCustomGraphicsSizeSync` is Desktop's "Lock Size to Node". Absent means `true`; read it through `customGraphicsSizeSync()`. CX2 import and export carry it in `visualEditorProperties`.
+
+The renderer still draws only Pie, Ring and Image, in one slot. The other kinds round-trip through CX2 but do not render yet.
+
+## Chart Data
+
+`impl/customGraphics/customGraphicsData.ts` is ported from `cx2/src/style/customGraphics.ts`:
+
+- `customGraphicsKind(value)` classifies a value by `name`. An unlisted name typed `image` is an image; any other is `unknown`.
+- `chartSeries(properties, columns, row)` builds a chart's series as Desktop's `AbstractChart.getDataFromColumns` does:
+  - A non-empty `cy_values` is the only series.
+  - Each list column is one series of its numbers.
+  - Scalar number columns form one series, placed where the first of them stands. An absent cell is `NaN`.
+  - Missing columns and columns of other types are skipped.
+
+## CX2 Export of Size and Position
+
+`buildVisualStyleAspects` (`styleAspectBuilder.ts`) exports each slot's Size and Position on their own terms:
+
+- A mapping on `nodeImageChartSize<n>` or `nodeImageChartPosition<n>` is exported even when the slot graphic has no mapping.
+- A Size or Position bypass is exported even when the slot graphic has no bypass on that node.
+- Size and Position defaults are written when the slot graphic, Size or Position is in use (non-default value, mapping or bypass).
+
+Import binds `VPCustomGraphicsSizeConverter` to `NODE_CUSTOMGRAPHICS_SIZE_1..9`. It parses Cytoscape Web's `"50.0"` strings and falls back to `DEFAULT_CUSTOM_GRAPHICS_SIZE` for a missing or unparseable size.
+
 ## Future Enhancements
 
-1. **Image Properties**: The `computeImageProperties` function is currently a stub. Future implementation should handle image URL, size, and positioning.
+1. **Rendering**: Bar, Box, HeatMap, Line and gradient rendering, all nine slots, and Size/Position placement are tracked in the custom graphics design (`.agents/designs/custom-graphics/design.md`).
 
-2. **Mapping Support**: Currently only default values and bypasses are fully validated. Mapping functions for custom graphics could be added to enable data-driven chart configurations.
-
-3. **Additional Chart Types**: Support for other chart types (bar charts, line charts, etc.) could be added following the same computation pattern.
-
-4. **Dynamic Slice Limits**: The 16-slice limit could be made configurable or removed with dynamic property generation.
+2. **Dynamic Slice Limits**: The 16-slice limit could be made configurable or removed with dynamic property generation.
 
 ## Related Files
 
 - **Type Definitions**: `src/models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType.ts`
+- **Chart Data**: `src/models/VisualStyleModel/impl/customGraphics/customGraphicsData.ts`
+- **CX2 Export**: `src/models/CxModel/impl/styleAspectBuilder.ts`
 - **Cytoscape.js Conversion**: `src/models/VisualStyleModel/impl/cyJsVisualPropertyConverter.ts`
 - **Rendering**: `src/features/NetworkPanel/CyjsRenderer/cyjsRenderUtil.ts`
 - **UI Components**: `src/features/Vizmapper/VisualPropertyRender/CustomGraphics/`

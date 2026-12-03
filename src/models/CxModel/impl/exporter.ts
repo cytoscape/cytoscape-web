@@ -21,6 +21,7 @@ import {
   buildCyWebVisualStylesAspect,
   CY_WEB_VISUAL_STYLES_ASPECT_TAG,
 } from './converters/visualStyleSetConverter'
+import { customGraphicsSizeSync } from '../../VisualStyleModel/VisualStyleOptions'
 import { buildVisualStyleAspects } from './styleAspectBuilder'
 
 /**
@@ -168,6 +169,9 @@ export const exportCyNetworkToCx2 = (
       properties: {
         nodeSizeLocked: nodeSizeLocked ?? false,
         arrowColorMatchesEdge: arrowColorMatchesEdge ?? false,
+        nodeCustomGraphicsSizeSync: customGraphicsSizeSync(
+          visualStyleOptions?.visualEditorProperties,
+        ),
         tableDisplayConfiguration: tableDisplayConfiguration ?? {
           nodeTable: {
             columnConfiguration: [],

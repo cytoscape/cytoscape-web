@@ -37,14 +37,25 @@ import {
 import { SpecialPropertyName } from './CyjsProperties/CyjsStyleModels/directMappingSelector'
 import { normalizeImageSource, wrapSvgDataUriForSize } from './imageSourceImpl'
 
+const CUSTOM_GRAPHIC_SLOT_VP_NAME = /^nodeImageChart[1-9]$/
+
+/**
+ * Whether `vpName` is a custom graphics slot (`nodeImageChart1..9`), as
+ * opposed to its paired `nodeImageChartSize<n>` or `nodeImageChartPosition<n>`.
+ */
+export const isCustomGraphicSlotVpName = (vpName: string): boolean =>
+  CUSTOM_GRAPHIC_SLOT_VP_NAME.test(vpName)
+
+/** The nine custom graphics slots, in slot order. Size and Position are left out. */
 export const getCustomGraphicNodeVps = (
   vps: VisualProperty<VisualPropertyValueType>[],
 ) => {
   return vps
-    .filter((vp) => vp.name.startsWith('nodeImageChart'))
+    .filter((vp) => isCustomGraphicSlotVpName(vp.name))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** Every property except the slots and their paired Size and Position. */
 export const getNonCustomGraphicVps = (
   vps: VisualProperty<VisualPropertyValueType>[],
 ) => {

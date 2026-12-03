@@ -1,0 +1,173 @@
+/**
+ * Classification and chart data for custom graphics values.
+ *
+ * Ported from `cx2/src/style/customGraphics.ts`, adapted to Cytoscape Web's
+ * table model (a row is a `Record<AttributeName, ValueType>`, a column type is
+ * a `ValueTypeName`). Field names and defaults follow Cytoscape Desktop's
+ * `org.cytoscape.cg.internal` package.
+ */
+import { AttributeName, Column, ValueType } from '../../../TableModel'
+import {
+  CustomGraphicsNameType,
+  CustomGraphicsType,
+  CustomGraphicsTypeType,
+} from '../../VisualPropertyValue/CustomGraphicsType'
+
+/** What a custom graphics value draws, read from its `name`. */
+export type CustomGraphicsKind =
+  | 'none'
+  | 'pie'
+  | 'ring'
+  | 'bar'
+  | 'box'
+  | 'heatMap'
+  | 'line'
+  | 'linearGradient'
+  | 'radialGradient'
+  | 'image'
+  | 'unknown'
+
+const KIND_BY_NAME: Readonly<Record<string, CustomGraphicsKind>> = {
+  [CustomGraphicsNameType.None]: 'none',
+  'org.cytoscape.cg.model.NullCustomGraphics': 'none',
+  [CustomGraphicsNameType.PieChart]: 'pie',
+  [CustomGraphicsNameType.RingChart]: 'ring',
+  [CustomGraphicsNameType.BarChart]: 'bar',
+  [CustomGraphicsNameType.BoxChart]: 'box',
+  [CustomGraphicsNameType.HeatMapChart]: 'heatMap',
+  [CustomGraphicsNameType.LineChart]: 'line',
+  [CustomGraphicsNameType.LinearGradient]: 'linearGradient',
+  [CustomGraphicsNameType.RadialGradient]: 'radialGradient',
+  [CustomGraphicsNameType.Image]: 'image',
+  [CustomGraphicsNameType.SVGImage]: 'image',
+}
+
+/**
+ * The kind of `value`. An unlisted name with `type` `image` is an image.
+ * Any other unlisted name is `unknown`.
+ */
+export const customGraphicsKind = (
+  value: CustomGraphicsType,
+): CustomGraphicsKind =>
+  (Object.hasOwn(KIND_BY_NAME, value.name)
+    ? KIND_BY_NAME[value.name]
+    : undefined) ??
+  (value.type === CustomGraphicsTypeType.Image ? 'image' : 'unknown')
+
+/** The chart kinds. Each reads `cy_values` or `cy_dataColumns`. */
+export const CHART_KINDS: ReadonlySet<CustomGraphicsKind> = new Set([
+  'pie',
+  'ring',
+  'bar',
+  'box',
+  'heatMap',
+  'line',
+])
+
+type Properties = Readonly<Record<string, unknown>>
+
+/** A finite number property, or `undefined`. */
+export const numberProperty = (
+  properties: Properties,
+  key: string,
+): number | undefined => {
+  const value = properties[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+/** A string property, or `undefined`. */
+export const stringProperty = (
+  properties: Properties,
+  key: string,
+): string | undefined => {
+  const value = properties[key]
+  return typeof value === 'string' ? value : undefined
+}
+
+/** The string entries of a list property. Other entries are left out. */
+export const stringsProperty = (
+  properties: Properties,
+  key: string,
+): string[] => {
+  const value = properties[key]
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : []
+}
+
+/** The finite number entries of a list property. Other entries are left out. */
+export const numbersProperty = (
+  properties: Properties,
+  key: string,
+): number[] => {
+  const value = properties[key]
+  return Array.isArray(value)
+    ? value.filter(
+        (item): item is number =>
+          typeof item === 'number' && Number.isFinite(item),
+      )
+    : []
+}
+
+/**
+ * The columns a chart reads its values from. Empty when `cy_values` states
+ * the values.
+ */
+export const chartColumns = (properties: Properties): string[] =>
+  numbersProperty(properties, 'cy_values').length > 0
+    ? []
+    : stringsProperty(properties, 'cy_dataColumns')
+
+const SCALAR_NUMBER_TYPES: ReadonlySet<string> = new Set([
+  'double',
+  'integer',
+  'long',
+])
+
+/**
+ * A chart's data series for one row, as Desktop's
+ * `AbstractChart.getDataFromColumns` builds them:
+ *
+ * - A non-empty `cy_values` is the only series.
+ * - Each list column of `cy_dataColumns` is one series of its numbers.
+ * - The scalar number columns together are one series, placed where the first
+ *   of them stands. An absent cell is `NaN`.
+ * - A missing column, and a column of another type, are skipped.
+ */
+export const chartSeries = (
+  properties: Properties,
+  columns: readonly Column[],
+  row: Readonly<Record<AttributeName, ValueType>>,
+): number[][] => {
+  const values = numbersProperty(properties, 'cy_values')
+  if (values.length > 0) {
+    return [values]
+  }
+  const typeByName = new Map(columns.map((c) => [c.name, c.type]))
+  const series: number[][] = []
+  let scalars: number[] | undefined
+  for (const name of stringsProperty(properties, 'cy_dataColumns')) {
+    const type = typeByName.get(name)
+    if (type === undefined) {
+      continue
+    }
+    const cell: unknown = row[name]
+    if (type.startsWith('list_of_')) {
+      series.push(
+        Array.isArray(cell)
+          ? cell.filter((item): item is number => typeof item === 'number')
+          : [],
+      )
+      continue
+    }
+    if (!SCALAR_NUMBER_TYPES.has(type)) {
+      continue
+    }
+    if (scalars === undefined) {
+      scalars = []
+      series.push(scalars)
+    }
+    scalars.push(typeof cell === 'number' ? cell : Number.NaN)
+  }
+  return series
+}

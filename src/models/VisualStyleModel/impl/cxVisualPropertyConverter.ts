@@ -392,11 +392,14 @@ export const VPCustomGraphicsSizeConverter = (
 ): CXVisualPropertyConverter<number> => {
   return {
     cxVPName,
+    // Cytoscape Web exports sizes as strings ("50.0", see vpToCX); Desktop
+    // writes numbers. A missing or unparseable size takes the default.
     valueConverter: (cxVPValue?: CXVisualPropertyValue): number => {
-      if (cxVPValue == null) return DEFAULT_CUSTOM_GRAPHICS_SIZE
-      return typeof cxVPValue === 'string'
-        ? parseFloat(cxVPValue)
-        : (cxVPValue as number)
+      const size =
+        typeof cxVPValue === 'string' ? parseFloat(cxVPValue) : cxVPValue
+      return typeof size === 'number' && Number.isFinite(size)
+        ? size
+        : DEFAULT_CUSTOM_GRAPHICS_SIZE
     },
   }
 }
@@ -489,15 +492,33 @@ export const cxVisualPropertyConverter: Record<
   nodeImageChartPosition9: VPCustomGraphicsPositionConverter(
     'NODE_CUSTOMGRAPHICS_POSITION_9',
   ),
-  nodeImageChartSize1: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_1'),
-  nodeImageChartSize2: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_2'),
-  nodeImageChartSize3: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_3'),
-  nodeImageChartSize4: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_4'),
-  nodeImageChartSize5: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_5'),
-  nodeImageChartSize6: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_6'),
-  nodeImageChartSize7: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_7'),
-  nodeImageChartSize8: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_8'),
-  nodeImageChartSize9: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_9'),
+  nodeImageChartSize1: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_1',
+  ),
+  nodeImageChartSize2: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_2',
+  ),
+  nodeImageChartSize3: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_3',
+  ),
+  nodeImageChartSize4: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_4',
+  ),
+  nodeImageChartSize5: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_5',
+  ),
+  nodeImageChartSize6: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_6',
+  ),
+  nodeImageChartSize7: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_7',
+  ),
+  nodeImageChartSize8: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_8',
+  ),
+  nodeImageChartSize9: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_9',
+  ),
 
   edgeLineType: VPEdgeLineTypeConverter('EDGE_LINE_STYLE'),
   edgeLineColor: VPColorConverter('EDGE_LINE_COLOR'),
