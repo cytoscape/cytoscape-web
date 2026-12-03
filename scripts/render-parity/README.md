@@ -135,4 +135,101 @@ fixture, a fresh browser context (manifest `viewport`, `deviceScaleFactor: 1`):
 Writes `<id>.png` and `web-captures.json` (Chromium version, OS, viewport).
 `test/playwright/render-parity-capture.spec.ts` runs the same steps.
 
+A fresh context is a first run, so the capture seeds `cyweb.onboarding` in
+`localStorage`. Without it the welcome dialog covers the menu bar.
+
+## Desktop baselines
+
+`test/fixtures/render-parity/baselines/desktop/` holds 17 PNGs from Cytoscape
+Desktop 3.10.5 (919x600) and `baselines.json`. Each record carries the
+fixture's SHA-256 at capture time. A fixture edit makes its baseline stale and
+fails `check-parity.test.ts`.
+
+Refresh after a new Desktop capture into another directory:
+
+```bash
+node scripts/render-parity/check-parity.mjs --import-baselines <dir>
+```
+
+The import fails when a record names a missing PNG, a stale fixture hash, a
+wrong PNG size, or a private path.
+
+### Baselines that do not show the fixture
+
+11 of the 17 baselines are not a like-for-like view. Their scores measure the
+capture, not the renderers. `thresholds.json` marks each with `baselineDefect`.
+
+| Fixtures                                                            | Defect                                                    |
+| ------------------------------------------------------------------- | --------------------------------------------------------- |
+| 6 `annotations-*`                                                   | Desktop fit frames the node only; annotations are cropped |
+| `annotations-arrows-to-node-and-point`, `annotations-nested-groups` | Blank image                                               |
+| `bypasses`, `placement-fitted`                                      | Desktop's default style, not the fixture's                |
+| `charts`                                                            | Cropped: 6 of 10 nodes in view                            |
+
+On these fixtures the Desktop-relative limits say nothing about parity until
+Desktop is recaptured, and they can pass a Web render that lost content: a
+blank Web image passed the `charts` limits. `minWebInkRatio` covers that case
+on every fixture. Not investigated: why `capture-desktop.mjs` produced these
+views.
+
+Like-for-like today: `mappings`, `images-gradients`, `placement`,
+`node-shapes-borders`, `edge-arrows-curves-bends`, `zorder-background`.
+
+## `check-parity.mjs`
+
+Checks Web renders against the committed Desktop baselines. Needs no Cytoscape
+Desktop.
+
+```bash
+node scripts/render-parity/check-parity.mjs [--only id,id] [--web <dir>] \
+  [--url http://localhost:5502] [--no-build] \
+  [--out test-results/render-parity/diff] [--update]
+```
+
+1. Validates `baselines.json` against the manifest.
+2. Runs `capture-web.mjs` (`--url`, `--no-build` and `--only` pass through).
+   `--web <dir>` skips the capture and reads `<id>.png` from that directory.
+3. Diffs each Web PNG against `<id>.png` with `diffImages`. Desktop is image A.
+   Both sides use the manifest `background`.
+4. Computes `webInkRatio`: the share of the Web PNG's pixels more than 24
+   from the background in some channel. It does not use the baseline.
+5. Compares `ssim`, `pixelDiffRatio`, `inkIoU` and `webInkRatio` with the
+   fixture's limits.
+6. Writes `summary.json`, `side-by-side.png` and `diff.png` per fixture to
+   `--out`.
+
+Exit 1 when a fixture is outside a limit or has no Web PNG.
+
+### `thresholds.json`
+
+`test/fixtures/render-parity/thresholds.json` records, per fixture:
+
+| Field            | Meaning                                                                |
+| ---------------- | ---------------------------------------------------------------------- |
+| `measured`       | `ssim`, `pixelDiffRatio`, `inkIoU`, `webInkRatio` from the last update |
+| `limits`         | `minSsim`, `maxPixelDiffRatio`, `minInkIoU`, `minWebInkRatio`          |
+| `baselineDefect` | Optional. Why the baseline is not a like-for-like view                 |
+
+`limits` is `measured` loosened by the file's `margins`, clamped to 0–1:
+
+| Margin           | Value | Applied as                              |
+| ---------------- | ----- | --------------------------------------- |
+| `ssim`           | 0.04  | `measured - margin`                     |
+| `pixelDiffRatio` | 0.02  | `measured + margin`                     |
+| `inkIoU`         | 0.06  | `measured - margin`                     |
+| `webInkRatio`    | 0.2   | `measured * (1 - margin)`: 20% less ink |
+
+`--update` rewrites `measured` and
+`limits` from the current run and keeps `margins` and `baselineDefect`. With
+`--only` it updates those fixtures and keeps the rest.
+
+The measurements come from headless Chromium on macOS. Two consecutive
+captures there score identically. Untested: the same limits on Linux CI, where
+label fonts differ. If CI fails on a fresh checkout, widen `margins` or
+re-measure there with `--update`.
+
+`test/playwright/render-parity.spec.ts` runs the same check per fixture in
+Chromium at the manifest viewport. On failure it attaches the Web PNG, the
+side-by-side, the heatmap and the summary. Firefox and WebKit skip it.
+
 Tests: `npx vitest run scripts/render-parity`.

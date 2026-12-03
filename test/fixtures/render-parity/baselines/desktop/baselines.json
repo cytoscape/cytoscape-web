@@ -1,0 +1,151 @@
+{
+  "capturedAt": "2026-12-03T16:54:41.578Z",
+  "cyrest": {
+    "apiVersion": "v1",
+    "cytoscapeVersion": "3.10.5"
+  },
+  "os": {
+    "platform": "darwin",
+    "release": "27.2.0",
+    "arch": "arm64"
+  },
+  "exportHeight": 600,
+  "fixtures": [
+    {
+      "id": "annotations-arrows-groups-parent",
+      "file": "test/fixtures/annotations/arrows-groups-parent.valid.cx2",
+      "fixtureSha256": "edf037361b02ae5223ad4c7d2dea1d027a7639476bed644d65d8f1d7312ee234",
+      "png": "annotations-arrows-groups-parent.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "annotations-arrows-to-annotations",
+      "file": "test/fixtures/annotations/arrows-to-annotations.valid.cx2",
+      "fixtureSha256": "db608e5598accfb871d6dbe013db38514930bd45cbb1867c21eb91945d9becc4",
+      "png": "annotations-arrows-to-annotations.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "annotations-arrows-to-node-and-point",
+      "file": "test/fixtures/annotations/arrows-to-node-and-point.valid.cx2",
+      "fixtureSha256": "437d813e87f35e53f4cd34a71f9c17f77234346071c51ee0d86a8adc089d6140",
+      "png": "annotations-arrows-to-node-and-point.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "annotations-custom-shape-background",
+      "file": "test/fixtures/annotations/custom-shape-background.valid.cx2",
+      "fixtureSha256": "4004da9703fad62967dc20721cc6413fe17783052ed907a460a665b4fdd59f2e",
+      "png": "annotations-custom-shape-background.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "annotations-desktop-rotation-image-group",
+      "file": "test/fixtures/annotations/desktop-rotation-image-group.valid.cx2",
+      "fixtureSha256": "4e6b177f8a9500d60098406c524bcd3c46e4c8aae8f0f69c1a15c2d5d2c33a27",
+      "png": "annotations-desktop-rotation-image-group.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "annotations-groups-gradient-both-canvases",
+      "file": "test/fixtures/annotations/groups-gradient-both-canvases.valid.cx2",
+      "fixtureSha256": "467ad623b85699341e0d81120008256db3d5436db44999e7718cb630962224da",
+      "png": "annotations-groups-gradient-both-canvases.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "annotations-image-file-url",
+      "file": "test/fixtures/annotations/image-file-url.valid.cx2",
+      "fixtureSha256": "6f196d98d21dabea73ea2bc3df0673b218449511018d78ba6f8f782e4c3b7a62",
+      "png": "annotations-image-file-url.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "annotations-nested-groups",
+      "file": "test/fixtures/annotations/nested-groups.valid.cx2",
+      "fixtureSha256": "bd8124c5d215c7875a675d8aba47362458745bca45c0811ab2dd7d9ae3bb8a19",
+      "png": "annotations-nested-groups.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "bypasses",
+      "file": "test/fixtures/render-parity/bypasses.valid.cx2",
+      "fixtureSha256": "7a9e2d6e43c6499e310a64275657ee56eb69d5cb2e7dc8d13fa6cae3cb256cdf",
+      "png": "bypasses.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "charts",
+      "file": "test/fixtures/render-parity/charts.valid.cx2",
+      "fixtureSha256": "7bd51e356c3786e1787870ceb688f96f9c075c3298f73ad348a2574bb3675afe",
+      "png": "charts.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "edge-arrows-curves-bends",
+      "file": "test/fixtures/render-parity/edge-arrows-curves-bends.valid.cx2",
+      "fixtureSha256": "4619de2173284e36a6abb39c7d4cc802a18dcc59df1bb0974079ec7570831706",
+      "png": "edge-arrows-curves-bends.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "images-gradients",
+      "file": "test/fixtures/render-parity/images-gradients.valid.cx2",
+      "fixtureSha256": "b203e243d2ed0cfc329276352e4b5aafce9908d66e6761f8fad5f957b3896678",
+      "png": "images-gradients.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "mappings",
+      "file": "test/fixtures/render-parity/mappings.valid.cx2",
+      "fixtureSha256": "e0615e72c489d118cff28bf03bf6a96b5fe153ee94e88d0bb3c738094e7f0bae",
+      "png": "mappings.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "node-shapes-borders",
+      "file": "test/fixtures/render-parity/node-shapes-borders.valid.cx2",
+      "fixtureSha256": "d06cc6d8d7308d62d00caa2882236779c58124953a54fe14bf3a58a4bf7195df",
+      "png": "node-shapes-borders.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "placement",
+      "file": "test/fixtures/render-parity/placement.valid.cx2",
+      "fixtureSha256": "1f90b2ee0d4ea5411437807e9578dc34ad173a291a7dbc1d002dbee1b3abf614",
+      "png": "placement.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "placement-fitted",
+      "file": "test/fixtures/render-parity/placement-fitted.valid.cx2",
+      "fixtureSha256": "453688c20cb5cdff2e83052438d336ea101cbc790e3ddcd76fa6e1d1c4b0a639",
+      "png": "placement-fitted.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "zorder-background",
+      "file": "test/fixtures/render-parity/zorder-background.valid.cx2",
+      "fixtureSha256": "eadf48102a5078a18ae27f7b38a290959968367f4437fc38231deb892fe934a3",
+      "png": "zorder-background.png",
+      "width": 919,
+      "height": 600
+    }
+  ]
+}

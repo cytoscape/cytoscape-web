@@ -89,6 +89,20 @@ async function startPreview(url) {
 /** Loads `cxData` into a fresh app page and returns its network id. */
 export async function loadFixture(page, url, cxData) {
   await page.addInitScript(() => {
+    // A fresh context is a first run: without this the welcome dialog covers
+    // the menu bar and the export click times out.
+    try {
+      window.localStorage.setItem(
+        'cyweb.onboarding',
+        JSON.stringify({
+          hasSeenWelcome: true,
+          completedTours: [],
+          dismissedHints: [],
+        }),
+      )
+    } catch {
+      // Storage unavailable: the dialog shows and the export step reports it.
+    }
     window.__cywebReady = false
     window.addEventListener('cywebapi:ready', () => {
       window.__cywebReady = true
