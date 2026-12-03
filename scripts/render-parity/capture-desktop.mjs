@@ -2,13 +2,18 @@
 // Captures Cytoscape Desktop reference PNGs for the render-parity fixtures.
 //
 //   node scripts/render-parity/capture-desktop.mjs [--only id,id] [--height 600]
+//        [--pad-scale 0.72] [--settle-ms 250]
 //        [--out test/fixtures/render-parity/baselines/desktop] [--keep]
 //
 // Requires Cytoscape Desktop 3.10.x with CyREST on localhost:1234 (override
-// with CYREST_URL). For each manifest fixture: POST the CX2, fit the view,
-// GET /v1/networks/{suid}/views/{viewSuid}.png?h=<height>, then delete the
-// network unless --keep. Writes <id>.png and baselines.json (Desktop version,
-// OS, image sizes, fixture hashes) to --out.
+// with CYREST_URL). For each manifest fixture: snapshot styles, load CX2 via
+// `network/load file`, set the view current, run `view/fit content` (frames
+// both nodes and annotations), zoom out slightly (`--pad-scale`) so
+// overhanging graphics and badges are not clipped, run `view/update`, and poll
+// `views/{viewSuid}.png?h=<height>` until two consecutive PNGs are identical.
+// Deletes the network and any styles created during import unless --keep.
+// Writes <id>.png and baselines.json (Desktop version, OS, image sizes,
+// fixture hashes) to --out.
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -26,7 +31,12 @@ import {
 
 const BASE = process.env.CYREST_URL ?? 'http://127.0.0.1:1234'
 const DEFAULT_OUT = 'test/fixtures/render-parity/baselines/desktop'
+const DEFAULT_PAD_SCALE = 0.72
+const DEFAULT_SETTLE_MS = 250
+const MAX_STABLE_READS = 8
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+const defaultSleep = (ms) =>
+  ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve()
 
 /**
  * The first network SUID in a CyREST import response. Desktop answers a CX2
@@ -44,6 +54,7 @@ export function findNetworkSuid(body) {
   }
   if (body !== null && typeof body === 'object') {
     if ('networkSUID' in body) return findNetworkSuid(body.networkSUID)
+    if ('networks' in body) return findNetworkSuid(body.networks)
     if ('data' in body) return findNetworkSuid(body.data)
   }
   return undefined
@@ -58,50 +69,129 @@ export function pngSize(bytes) {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) }
 }
 
-async function request(method, path, body) {
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-    body,
-  })
-  if (!res.ok) {
-    throw new Error(`${method} ${path}: HTTP ${res.status} ${await res.text()}`)
+function makeClient(fetchImpl = fetch) {
+  async function request(method, path, body) {
+    const payload =
+      body === undefined
+        ? undefined
+        : typeof body === 'string'
+          ? body
+          : JSON.stringify(body)
+    const res = await fetchImpl(`${BASE}${path}`, {
+      method,
+      headers:
+        payload === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: payload,
+    })
+    if (!res.ok) {
+      throw new Error(
+        `${method} ${path}: HTTP ${res.status} ${await res.text()}`,
+      )
+    }
+    return res
   }
-  return res
+  const getJson = async (path) => (await request('GET', path)).json()
+  return { request, getJson }
 }
 
-const getJson = async (path) => (await request('GET', path)).json()
-
-async function importCx2(text, title) {
-  const params = new URLSearchParams({
-    format: 'cx2',
-    title,
-    collection: title,
+/**
+ * Captures one Desktop reference PNG via CyREST. Uses synchronous CyREST
+ * commands (`network/load file`, `view/set current`, `view/fit content`,
+ * `view/update`), optional zoom-out padding, and stable-PNG polling so the
+ * Swing EDT has finished styling and fitting before export.
+ */
+export async function captureFixture(
+  entry,
+  {
+    height = 600,
+    out,
+    keep = false,
+    padScale = DEFAULT_PAD_SCALE,
+    settleMs = DEFAULT_SETTLE_MS,
+    maxAttempts = MAX_STABLE_READS,
+  },
+  { fetch: fetchImpl = fetch, sleep = defaultSleep } = {},
+) {
+  const { request, getJson } = makeClient(fetchImpl)
+  const text = readFileSync(entry.path, 'utf8')
+  const stylesBefore = new Set(await getJson('/v1/styles'))
+  const loadRes = await request('POST', '/v1/commands/network/load%20file', {
+    file: entry.path,
   })
-  const res = await request('POST', `/v1/networks?${params}`, text)
-  const body = await res.json()
-  const suid = findNetworkSuid(body)
+  const loadBody = await loadRes.json()
+  const suid = findNetworkSuid(loadBody)
   if (suid === undefined) {
     throw new Error(
-      `No network SUID in import response ${JSON.stringify(body)}`,
+      `No network SUID in load response ${JSON.stringify(loadBody)}`,
     )
   }
-  return suid
-}
-
-async function captureFixture(entry, { height, out, keep }) {
-  const text = readFileSync(entry.path, 'utf8')
-  const suid = await importCx2(text, `render-parity ${entry.id}`)
   try {
-    const views = await getJson(`/v1/networks/${suid}/views`)
-    const viewSuid = Array.isArray(views) ? views[0] : undefined
+    let viewSuid = loadBody?.data?.views?.[0]
+    if (viewSuid === undefined) {
+      const views = await getJson(`/v1/networks/${suid}/views`)
+      viewSuid = Array.isArray(views) ? views[0] : undefined
+    }
     if (viewSuid === undefined) throw new Error(`Network ${suid} has no view`)
-    await request('GET', `/v1/apply/fit/${suid}`)
-    const res = await request(
-      'GET',
-      `/v1/networks/${suid}/views/${viewSuid}.png?h=${height}`,
-    )
-    const png = Buffer.from(await res.arrayBuffer())
+
+    const viewArg = { view: `SUID:${viewSuid}` }
+    await request('POST', '/v1/commands/view/set%20current', viewArg)
+    await request('POST', '/v1/commands/view/update', viewArg)
+    await sleep(settleMs)
+    await request('POST', '/v1/commands/view/fit%20content', viewArg)
+
+    const readNetVps = () =>
+      getJson(`/v1/networks/${suid}/views/${viewSuid}/network`)
+    const vpValue = (vps, name) =>
+      Array.isArray(vps)
+        ? vps.find((vp) => vp.visualProperty === name)?.value
+        : undefined
+
+    let netVps = await readNetVps()
+    if (
+      vpValue(netVps, 'NETWORK_CENTER_X_LOCATION') === 0 &&
+      vpValue(netVps, 'NETWORK_CENTER_Y_LOCATION') === 0
+    ) {
+      await sleep(settleMs)
+      await request('POST', '/v1/commands/view/fit%20content', viewArg)
+      netVps = await readNetVps()
+    }
+
+    if (padScale > 0 && padScale < 1) {
+      const scale = vpValue(netVps, 'NETWORK_SCALE_FACTOR')
+      if (typeof scale === 'number' && Number.isFinite(scale) && scale > 0) {
+        await request('PUT', `/v1/networks/${suid}/views/${viewSuid}/network`, [
+          {
+            visualProperty: 'NETWORK_SCALE_FACTOR',
+            value: scale * padScale,
+          },
+        ])
+      }
+    }
+
+    await request('POST', '/v1/commands/view/update', viewArg)
+
+    let prev = null
+    let png = null
+    let settled = false
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      await sleep(settleMs)
+      const res = await request(
+        'GET',
+        `/v1/networks/${suid}/views/${viewSuid}.png?h=${height}`,
+      )
+      png = Buffer.from(await res.arrayBuffer())
+      if (prev !== null && png.equals(prev)) {
+        settled = true
+        break
+      }
+      prev = png
+    }
+    if (!settled) {
+      throw new Error(
+        `${entry.id}: Desktop PNG did not stabilize after ${maxAttempts} reads`,
+      )
+    }
+
     const size = pngSize(png)
     writeFileSync(join(out, `${entry.id}.png`), png)
     return {
@@ -112,7 +202,17 @@ async function captureFixture(entry, { height, out, keep }) {
       ...size,
     }
   } finally {
-    if (!keep) await request('DELETE', `/v1/networks/${suid}`)
+    if (!keep) {
+      await request('DELETE', `/v1/networks/${suid}`)
+      const stylesAfter = await getJson('/v1/styles')
+      if (Array.isArray(stylesAfter)) {
+        for (const name of stylesAfter) {
+          if (!stylesBefore.has(name)) {
+            await request('DELETE', `/v1/styles/${encodeURIComponent(name)}`)
+          }
+        }
+      }
+    }
   }
 }
 
@@ -132,6 +232,8 @@ export function parseDesktopArgs(argv) {
     options: {
       only: { type: 'string' },
       height: { type: 'string', default: '600' },
+      'pad-scale': { type: 'string', default: String(DEFAULT_PAD_SCALE) },
+      'settle-ms': { type: 'string', default: String(DEFAULT_SETTLE_MS) },
       out: { type: 'string', default: DEFAULT_OUT },
       keep: { type: 'boolean', default: false },
     },
@@ -140,9 +242,21 @@ export function parseDesktopArgs(argv) {
   if (!Number.isInteger(height) || height <= 0) {
     throw new Error(`--height must be a positive integer, got ${values.height}`)
   }
+  const padScale = Number(values['pad-scale'])
+  if (!Number.isFinite(padScale) || padScale <= 0 || padScale > 1) {
+    throw new Error(`--pad-scale must be in (0, 1], got ${values['pad-scale']}`)
+  }
+  const settleMs = Number(values['settle-ms'])
+  if (!Number.isFinite(settleMs) || settleMs < 0) {
+    throw new Error(
+      `--settle-ms must be a non-negative number, got ${values['settle-ms']}`,
+    )
+  }
   return {
     only: splitIds(values.only),
     height,
+    padScale,
+    settleMs,
     out: resolve(REPO_ROOT, values.out),
     keep: values.keep,
   }
@@ -150,6 +264,7 @@ export function parseDesktopArgs(argv) {
 
 export async function main(argv) {
   const opts = parseDesktopArgs(argv)
+  const { getJson } = makeClient()
   let version
   try {
     version = await getJson('/v1/version')

@@ -18,251 +18,240 @@
   },
   "fixtures": {
     "annotations-arrows-groups-parent": {
-      "baselineDefect": "Desktop fit frames the node only: most annotations fall outside the exported view.",
       "measured": {
-        "ssim": 0.8357,
-        "pixelDiffRatio": 0.0566,
-        "inkIoU": 0.0157,
+        "ssim": 0.9546,
+        "pixelDiffRatio": 0.0061,
+        "inkIoU": 0.6012,
         "webInkRatio": 0.02748
       },
       "limits": {
-        "minSsim": 0.7957,
-        "maxPixelDiffRatio": 0.0766,
-        "minInkIoU": 0,
+        "minSsim": 0.9146,
+        "maxPixelDiffRatio": 0.0261,
+        "minInkIoU": 0.5412,
         "minWebInkRatio": 0.02198
       }
     },
     "annotations-arrows-to-annotations": {
-      "baselineDefect": "Desktop fit frames the node only: the baseline shows one node and no annotation.",
       "measured": {
-        "ssim": 0.8389,
-        "pixelDiffRatio": 0.6685,
-        "inkIoU": 0.0322,
+        "ssim": 0.8897,
+        "pixelDiffRatio": 0.0365,
+        "inkIoU": 0.2701,
         "webInkRatio": 0.0343
       },
       "limits": {
-        "minSsim": 0.7989,
-        "maxPixelDiffRatio": 0.6885,
-        "minInkIoU": 0,
+        "minSsim": 0.8497,
+        "maxPixelDiffRatio": 0.0565,
+        "minInkIoU": 0.2101,
         "minWebInkRatio": 0.02744
       }
     },
     "annotations-arrows-to-node-and-point": {
-      "baselineDefect": "The baseline is blank: no node or annotation is in the exported view.",
       "measured": {
-        "ssim": 0.9475,
-        "pixelDiffRatio": 0.0204,
-        "inkIoU": 0,
+        "ssim": 0.9138,
+        "pixelDiffRatio": 0.028,
+        "inkIoU": 0.326,
         "webInkRatio": 0.0292
       },
       "limits": {
-        "minSsim": 0.9075,
-        "maxPixelDiffRatio": 0.0404,
-        "minInkIoU": 0,
+        "minSsim": 0.8738,
+        "maxPixelDiffRatio": 0.048,
+        "minInkIoU": 0.266,
         "minWebInkRatio": 0.02336
       }
     },
     "annotations-custom-shape-background": {
-      "baselineDefect": "Desktop fit frames the node only: the baseline shows one node and no annotation.",
       "measured": {
-        "ssim": 0.9147,
-        "pixelDiffRatio": 0.4663,
-        "inkIoU": 0,
+        "ssim": 0.9649,
+        "pixelDiffRatio": 0.0064,
+        "inkIoU": 0.8036,
         "webInkRatio": 0.03572
       },
       "limits": {
-        "minSsim": 0.8747,
-        "maxPixelDiffRatio": 0.4863,
-        "minInkIoU": 0,
+        "minSsim": 0.9249,
+        "maxPixelDiffRatio": 0.0264,
+        "minInkIoU": 0.7436,
         "minWebInkRatio": 0.02858
       }
     },
     "annotations-desktop-rotation-image-group": {
-      "baselineDefect": "Desktop fit frames the node only: the baseline shows one node and no annotation.",
       "measured": {
-        "ssim": 0.4734,
-        "pixelDiffRatio": 0.3987,
-        "inkIoU": 0.0973,
+        "ssim": 0.949,
+        "pixelDiffRatio": 0.0589,
+        "inkIoU": 0.6573,
         "webInkRatio": 0.11038
       },
       "limits": {
-        "minSsim": 0.4334,
-        "maxPixelDiffRatio": 0.4187,
-        "minInkIoU": 0.0373,
+        "minSsim": 0.909,
+        "maxPixelDiffRatio": 0.0789,
+        "minInkIoU": 0.5973,
         "minWebInkRatio": 0.0883
       }
     },
     "annotations-groups-gradient-both-canvases": {
-      "baselineDefect": "Desktop fit frames the node only: the baseline shows one node and no annotation.",
       "measured": {
-        "ssim": 0.9045,
-        "pixelDiffRatio": 0.4908,
-        "inkIoU": 0.0001,
+        "ssim": 0.9855,
+        "pixelDiffRatio": 0.0007,
+        "inkIoU": 0.8162,
         "webInkRatio": 0.02103
       },
       "limits": {
-        "minSsim": 0.8645,
-        "maxPixelDiffRatio": 0.5108,
-        "minInkIoU": 0,
+        "minSsim": 0.9455,
+        "maxPixelDiffRatio": 0.0207,
+        "minInkIoU": 0.7562,
         "minWebInkRatio": 0.01682
       }
     },
     "annotations-image-file-url": {
-      "baselineDefect": "Desktop fit frames the node only: the baseline shows one node and no annotation.",
       "measured": {
-        "ssim": 0.7773,
-        "pixelDiffRatio": 0.6295,
-        "inkIoU": 0.0537,
+        "ssim": 0.8933,
+        "pixelDiffRatio": 0.0098,
+        "inkIoU": 0.4963,
         "webInkRatio": 0.04694
       },
       "limits": {
-        "minSsim": 0.7373,
-        "maxPixelDiffRatio": 0.6495,
-        "minInkIoU": 0,
+        "minSsim": 0.8533,
+        "maxPixelDiffRatio": 0.0298,
+        "minInkIoU": 0.4363,
         "minWebInkRatio": 0.03755
       }
     },
     "annotations-nested-groups": {
-      "baselineDefect": "The baseline is blank: no node or annotation is in the exported view.",
       "measured": {
-        "ssim": 0.9786,
-        "pixelDiffRatio": 0.0084,
-        "inkIoU": 0,
+        "ssim": 0.979,
+        "pixelDiffRatio": 0.0027,
+        "inkIoU": 0.7347,
         "webInkRatio": 0.0222
       },
       "limits": {
-        "minSsim": 0.9386,
-        "maxPixelDiffRatio": 0.0284,
-        "minInkIoU": 0,
+        "minSsim": 0.939,
+        "maxPixelDiffRatio": 0.0227,
+        "minInkIoU": 0.6747,
         "minWebInkRatio": 0.01776
       }
     },
     "bypasses": {
-      "baselineDefect": "The baseline shows Desktop's default style (red ellipses, no labels), not the fixture's style.",
       "measured": {
-        "ssim": 0.6966,
-        "pixelDiffRatio": 0.2179,
-        "inkIoU": 0.4515,
+        "ssim": 0.9171,
+        "pixelDiffRatio": 0.0201,
+        "inkIoU": 0.8728,
         "webInkRatio": 0.19859
       },
       "limits": {
-        "minSsim": 0.6566,
-        "maxPixelDiffRatio": 0.2379,
-        "minInkIoU": 0.3915,
+        "minSsim": 0.8771,
+        "maxPixelDiffRatio": 0.0401,
+        "minInkIoU": 0.8128,
         "minWebInkRatio": 0.15887
       }
     },
     "charts": {
-      "baselineDefect": "The baseline is cropped: 6 of the 10 nodes are in view.",
       "measured": {
-        "ssim": 0.6742,
-        "pixelDiffRatio": 0.195,
-        "inkIoU": 0.0517,
+        "ssim": 0.8303,
+        "pixelDiffRatio": 0.0521,
+        "inkIoU": 0.6237,
         "webInkRatio": 0.15365
       },
       "limits": {
-        "minSsim": 0.6342,
-        "maxPixelDiffRatio": 0.215,
-        "minInkIoU": 0,
+        "minSsim": 0.7903,
+        "maxPixelDiffRatio": 0.0721,
+        "minInkIoU": 0.5637,
         "minWebInkRatio": 0.12292
       }
     },
     "edge-arrows-curves-bends": {
       "measured": {
-        "ssim": 0.9436,
-        "pixelDiffRatio": 0.0093,
-        "inkIoU": 0.6031,
+        "ssim": 0.9398,
+        "pixelDiffRatio": 0.0124,
+        "inkIoU": 0.6115,
         "webInkRatio": 0.04278
       },
       "limits": {
-        "minSsim": 0.9036,
-        "maxPixelDiffRatio": 0.0293,
-        "minInkIoU": 0.5431,
+        "minSsim": 0.8998,
+        "maxPixelDiffRatio": 0.0324,
+        "minInkIoU": 0.5515,
         "minWebInkRatio": 0.03422
       }
     },
     "images-gradients": {
       "measured": {
-        "ssim": 0.731,
-        "pixelDiffRatio": 0.1763,
-        "inkIoU": 0.701,
+        "ssim": 0.7329,
+        "pixelDiffRatio": 0.1838,
+        "inkIoU": 0.7193,
         "webInkRatio": 0.25165
       },
       "limits": {
-        "minSsim": 0.691,
-        "maxPixelDiffRatio": 0.1963,
-        "minInkIoU": 0.641,
+        "minSsim": 0.6929,
+        "maxPixelDiffRatio": 0.2038,
+        "minInkIoU": 0.6593,
         "minWebInkRatio": 0.20132
       }
     },
     "mappings": {
       "measured": {
-        "ssim": 0.7636,
-        "pixelDiffRatio": 0.0905,
-        "inkIoU": 0.6574,
+        "ssim": 0.9088,
+        "pixelDiffRatio": 0.02,
+        "inkIoU": 0.852,
         "webInkRatio": 0.19598
       },
       "limits": {
-        "minSsim": 0.7236,
-        "maxPixelDiffRatio": 0.1105,
-        "minInkIoU": 0.5974,
+        "minSsim": 0.8688,
+        "maxPixelDiffRatio": 0.04,
+        "minInkIoU": 0.792,
         "minWebInkRatio": 0.15678
       }
     },
     "node-shapes-borders": {
       "measured": {
-        "ssim": 0.7831,
-        "pixelDiffRatio": 0.0697,
-        "inkIoU": 0.759,
+        "ssim": 0.7762,
+        "pixelDiffRatio": 0.0787,
+        "inkIoU": 0.7458,
         "webInkRatio": 0.25074
       },
       "limits": {
-        "minSsim": 0.7431,
-        "maxPixelDiffRatio": 0.0897,
-        "minInkIoU": 0.699,
+        "minSsim": 0.7362,
+        "maxPixelDiffRatio": 0.0987,
+        "minInkIoU": 0.6858,
         "minWebInkRatio": 0.20059
       }
     },
     "placement": {
       "measured": {
-        "ssim": 0.837,
-        "pixelDiffRatio": 0.1231,
-        "inkIoU": 0.4565,
+        "ssim": 0.8309,
+        "pixelDiffRatio": 0.1228,
+        "inkIoU": 0.4721,
         "webInkRatio": 0.13263
       },
       "limits": {
-        "minSsim": 0.797,
-        "maxPixelDiffRatio": 0.1431,
-        "minInkIoU": 0.3965,
+        "minSsim": 0.7909,
+        "maxPixelDiffRatio": 0.1428,
+        "minInkIoU": 0.4121,
         "minWebInkRatio": 0.1061
       }
     },
     "placement-fitted": {
-      "baselineDefect": "The baseline shows Desktop's default style (red ellipses, no custom graphics) and crops the bottom row.",
       "measured": {
-        "ssim": 0.7167,
-        "pixelDiffRatio": 0.1796,
-        "inkIoU": 0.1099,
+        "ssim": 0.8368,
+        "pixelDiffRatio": 0.105,
+        "inkIoU": 0.6077,
         "webInkRatio": 0.13263
       },
       "limits": {
-        "minSsim": 0.6767,
-        "maxPixelDiffRatio": 0.1996,
-        "minInkIoU": 0.0499,
+        "minSsim": 0.7968,
+        "maxPixelDiffRatio": 0.125,
+        "minInkIoU": 0.5477,
         "minWebInkRatio": 0.1061
       }
     },
     "zorder-background": {
       "measured": {
-        "ssim": 0.9673,
-        "pixelDiffRatio": 0.0177,
-        "inkIoU": 0.9569,
+        "ssim": 0.9611,
+        "pixelDiffRatio": 0.0153,
+        "inkIoU": 0.9522,
         "webInkRatio": 0.3008
       },
       "limits": {
-        "minSsim": 0.9273,
-        "maxPixelDiffRatio": 0.0377,
-        "minInkIoU": 0.8969,
+        "minSsim": 0.9211,
+        "maxPixelDiffRatio": 0.0353,
+        "minInkIoU": 0.8922,
         "minWebInkRatio": 0.24064
       }
     }

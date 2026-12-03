@@ -100,15 +100,18 @@ on `localhost:1234` (`CYREST_URL` overrides).
 
 ```bash
 node scripts/render-parity/capture-desktop.mjs [--only id,id] [--height 600] \
+  [--pad-scale 0.72] [--settle-ms 250] \
   [--out test/fixtures/render-parity/baselines/desktop] [--keep]
 ```
 
 Per fixture:
 
-1. `POST /v1/networks?format=cx2`
-2. `GET /v1/apply/fit/{suid}`
-3. `GET /v1/networks/{suid}/views/{viewSuid}.png?h=<height>`
-4. `DELETE /v1/networks/{suid}`, unless `--keep`
+1. Snapshot `GET /v1/styles` so newly imported styles can be cleaned up
+2. `POST /v1/commands/network/load%20file` (synchronous CyREST command; applies style, mappings, bypasses and annotations reliably)
+3. `POST /v1/commands/view/set%20current`, `POST /v1/commands/view/update`, wait `--settle-ms`, then `POST /v1/commands/view/fit%20content` (frames both nodes and annotations; retries `view/fit content` once if Desktop still reports center `(0, 0)`)
+4. Scale `NETWORK_SCALE_FACTOR` by `--pad-scale` (default `0.72`) via `PUT /v1/networks/{suid}/views/{viewSuid}/network`, then `POST /v1/commands/view/update`, so overhanging custom graphics and annotations have margin
+5. Poll `GET /v1/networks/{suid}/views/{viewSuid}.png?h=<height>` every `--settle-ms` until two consecutive PNGs are byte-identical
+6. `DELETE /v1/networks/{suid}` and delete any styles created during import, unless `--keep`
 
 Writes `<id>.png` and `baselines.json`: CyREST version, OS, export height, and
 per fixture the PNG size and the fixture's SHA-256. An `--only` run replaces
@@ -154,26 +157,7 @@ node scripts/render-parity/check-parity.mjs --import-baselines <dir>
 The import fails when a record names a missing PNG, a stale fixture hash, a
 wrong PNG size, or a private path.
 
-### Baselines that do not show the fixture
-
-11 of the 17 baselines are not a like-for-like view. Their scores measure the
-capture, not the renderers. `thresholds.json` marks each with `baselineDefect`.
-
-| Fixtures                                                            | Defect                                                    |
-| ------------------------------------------------------------------- | --------------------------------------------------------- |
-| 6 `annotations-*`                                                   | Desktop fit frames the node only; annotations are cropped |
-| `annotations-arrows-to-node-and-point`, `annotations-nested-groups` | Blank image                                               |
-| `bypasses`, `placement-fitted`                                      | Desktop's default style, not the fixture's                |
-| `charts`                                                            | Cropped: 6 of 10 nodes in view                            |
-
-On these fixtures the Desktop-relative limits say nothing about parity until
-Desktop is recaptured, and they can pass a Web render that lost content: a
-blank Web image passed the `charts` limits. `minWebInkRatio` covers that case
-on every fixture. Not investigated: why `capture-desktop.mjs` produced these
-views.
-
-Like-for-like today: `mappings`, `images-gradients`, `placement`,
-`node-shapes-borders`, `edge-arrows-curves-bends`, `zorder-background`.
+All 17 baselines are like-for-like Desktop `3.10.5` captures (`capture-desktop.mjs` uses `network/load file`, `view/fit content`, `pad-scale 0.72`, and stable-PNG polling). If a future fixture has a known Desktop capture defect, `thresholds.json` supports an optional `baselineDefect` note on that entry.
 
 ## `check-parity.mjs`
 
