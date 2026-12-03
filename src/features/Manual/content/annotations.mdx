@@ -1,0 +1,118 @@
+# Annotations
+
+Annotations are text, shapes, images and arrows drawn on the network view
+that are not part of the network: a title, a box around a group of nodes,
+a note pointing at one node. They are the annotations of Cytoscape Desktop.
+A network annotated in Desktop shows its annotations in Cytoscape Web, and
+annotations made in Cytoscape Web open in Desktop.
+
+<Screenshot id="annotations-view" />
+
+## Viewing Annotations
+
+Annotations load with the network, from a file or from NDEx. Each one sits
+on one of two layers:
+
+| Layer | Drawn |
+| --- | --- |
+| Foreground | Over the nodes and edges. |
+| Background | Under the nodes and edges. |
+
+Annotations move and zoom with the network. Image exports draw them too:
+**Data → Export → Network to Image...** puts them in PNG, SVG and PDF files.
+Saving the network, to a CX2 file or to NDEx, keeps them.
+
+## The Annotations Tab
+
+The **ANNOTATIONS** tab of the side panel lists the annotations of the
+current network.
+
+<Screenshot id="annotation-panel" />
+
+The tab has a list for each layer, **Foreground Layer** and **Background
+Layer**. The front-most annotation is at the top of each list. A group
+lists its members under it.
+
+- Click a row to select that annotation. Shift- or Ctrl/⌘-click adds a row
+  to the selection or removes it. Selecting a row turns on Annotate mode,
+  so the network view shows the selection.
+- Double-click a row, or press Space or F2, to rename it. Enter saves the
+  name; Esc cancels.
+- The arrows beside a layer's title bring the selection on that layer
+  forward or send it backward one step.
+
+The buttons below the lists act on the selection:
+
+| Button | What it does |
+| --- | --- |
+| **Select All** / **Select None** | Selects every annotation, or none. |
+| **Group** | Groups two or more selected annotations. A click on any member in the network view selects the whole group. |
+| **Ungroup** | Splits each selected group back into its members. |
+| **Remove** | Removes the selection. Removing a group removes its members. |
+| **Push to Background** / **Pull to Foreground** | Moves the selection to the other layer. |
+
+## Editing Annotations
+
+Clicks on the network view select nodes and edges. To edit annotations,
+turn on Annotate mode with <UiIcon name="annotate" label="Edit annotations button" />
+in the toolbar at the bottom right of the network view. Click it again to
+turn Annotate mode off.
+
+With Annotate mode on:
+
+- Click an annotation to select it. Shift- or Ctrl/⌘-click adds an
+  annotation to the selection. Shift-drag over empty canvas selects every
+  annotation inside the rectangle.
+- Drag a selected annotation to move it.
+- Drag a corner or side handle to resize it. Resizing a text annotation
+  changes its font size.
+- Hold Ctrl (⌘ on a Mac) and drag a handle to rotate it.
+- Press Delete or Backspace to remove the selection.
+- Double-click an annotation to open its properties panel. There you change
+  its text, font, colors, border, size and rotation.
+
+Nodes and edges stay selectable in Annotate mode. A node drawn over a
+background annotation is picked before the annotation under it.
+
+Right-click a selected annotation for more commands:
+
+| Command | What it does |
+| --- | --- |
+| **Bring Annotations to Front** / **Send Annotations to Back** | Moves the selection to the front or back of its layer. |
+| **Bring Annotations Forward** / **Send Annotations Backward** | Moves the selection one step. |
+| **Pull Annotations to Foreground Layer** / **Push Annotations to Background Layer** | Moves the selection to the other layer. |
+| **Modify Annotation...** | Opens the properties panel. One annotation must be selected. |
+| **Add Arrow Annotation...** | Starts an arrow from the selected annotation. |
+| **Remove Selected Annotations** | Removes the selection. |
+
+Every change to an annotation is one step of **Edit → Undo**.
+
+## Add an Annotation
+
+<Steps sequence="add-annotation">
+
+1. Click <UiIcon name="add-annotation" label="Add annotation button" /> in
+   the toolbar at the bottom right of the network view and choose a type.
+2. The prompt at the top left of the view says what to click next. Click
+   the canvas where the annotation goes. Esc or a right-click cancels.
+3. The new annotation is selected, Annotate mode turns on and its
+   properties panel opens. Each change there is one step of **Edit →
+   Undo**. Close the panel with its **×** button.
+
+</Steps>
+
+Right-click empty canvas to add an annotation at that point instead: choose
+**Add Text Annotation**, **Add Shape Annotation** or another type.
+
+Each type is placed in its own way:
+
+| Type | How it is placed |
+| --- | --- |
+| Text | Its top-left corner goes where you click. |
+| Bounded Text | Text in a box; its top-left corner goes where you click. |
+| Shape | A rectangle, ellipse or other shape; its top-left corner goes where you click. |
+| Image | Asks for the image's web address (`https://…`) or a `data:` URL, then centres the image where you click. |
+| Arrow | Takes two clicks: first the annotation it starts from, then where it ends. The end attaches to an annotation, else a node, else the point you clicked. |
+
+A new annotation takes the style you last gave an annotation of its type.
+Until then it takes the Cytoscape Desktop defaults.

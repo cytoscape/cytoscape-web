@@ -82,7 +82,7 @@ const runStep = async (page: Page, step: ScreenshotStep): Promise<void> => {
     return
   }
   if ('click' in step) {
-    await locate(page, step.click).click()
+    await locate(page, step.click).click({ position: step.position })
     return
   }
   if ('hover' in step) {

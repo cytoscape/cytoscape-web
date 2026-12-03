@@ -239,13 +239,14 @@ Sequences:
 | `node-images` | Styles › Images | 4 |
 | `general-style` | Styles › Copy a General Style to Two Networks | 8 |
 | `embed-network` | Sharing and Embedding Networks › Using the Embed Dialog | 5 |
+| `add-annotation` | Annotations › Add an Annotation | 3 |
 
 Recipe steps (`ScreenshotStep`):
 
 | Step | Does |
 | --- | --- |
 | `importNetwork` | Data → Import → Network from File..., upload a repo file, wait for its name and the renderer |
-| `click`, `hover`, `waitFor` | Act on a target: `testid`, `role` + `name`, `text`, `label` (exact `aria-label`), or `selector` (a Playwright selector, for elements with neither, such as a Style panel row's boxes). Role targets include elements an open popover hides from assistive technology. |
+| `click`, `hover`, `waitFor` | Act on a target: `testid`, `role` + `name`, `text`, `label` (exact `aria-label`), or `selector` (a Playwright selector, for elements with neither, such as a Style panel row's boxes). Role targets include elements an open popover hides from assistive technology. `click` takes an optional `position` in pixels from the target's top-left corner: a point on the network canvas. |
 | `upload` | Set the file of the `<input type="file">` inside a target |
 | `press` | Press a key |
 | `fill` | Replace a field's text |
@@ -263,6 +264,9 @@ Fixtures written by a script keep the script beside them:
 `screenshots/fixtures/make-egfr-images.mjs` writes `egfr-images.cx2`, whose
 `image` column holds SVG icons as base64 `data:` URIs, so the `node-images`
 capture loads no image from another site.
+`make-annotated-pathway.mjs` writes `annotated-pathway.cx2`, a pathway with
+Desktop annotations in `__Annotations`. The view fits the nodes, not the
+annotations, so its shapes stay inside the nodes' box.
 
 | Task | How |
 | --- | --- |

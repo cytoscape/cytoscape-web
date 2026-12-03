@@ -212,6 +212,22 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
     load: () => import('./content/filters.mdx'),
   },
   {
+    slug: 'annotations',
+    title: 'Annotations',
+    group: 'Working with Networks',
+    sources: [
+      'src/features/AnnotationPanel/**',
+      'src/features/NetworkPanel/CyjsRenderer/annotations/**',
+      'src/features/NetworkPanel/CyjsRenderer/NetworkContextMenu.tsx',
+      'src/features/FloatingToolBar/AddAnnotationButton.tsx',
+      'src/features/FloatingToolBar/AnnotateButton.tsx',
+      'src/data/edit/annotationEdits.ts',
+      'src/data/hooks/stores/AnnotationStore.ts',
+      'src/models/AnnotationModel/**',
+    ],
+    load: () => import('./content/annotations.mdx'),
+  },
+  {
     slug: 'merge',
     title: 'Merging Networks',
     legacyName: 'Merge',

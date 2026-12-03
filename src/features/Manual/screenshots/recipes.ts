@@ -26,7 +26,14 @@ export type ScreenshotTarget =
 export type ScreenshotStep =
   /** Data → Import → Network from File..., then upload `file` (repo path). */
   | { readonly importNetwork: string; readonly expectText: string }
-  | { readonly click: ScreenshotTarget }
+  /**
+   * Click `click`; at `position`, in pixels from its top-left corner, when
+   * given (a point on the network canvas, which has no element to target).
+   */
+  | {
+      readonly click: ScreenshotTarget
+      readonly position?: { readonly x: number; readonly y: number }
+    }
   | { readonly hover: ScreenshotTarget }
   | { readonly waitFor: ScreenshotTarget }
   /** Set the file of the `<input type="file">` inside `target`. */
@@ -83,6 +90,20 @@ const GAL_NETWORK = 'src/assets/networks/gal-filtered-chart.cx2'
 const GAL_NAME = 'galFiltered chart_1'
 const U2OS_CELL_MAP =
   'src/features/Manual/screenshots/fixtures/u2os-cell-map.hcx.cx2'
+/** Written by fixtures/make-annotated-pathway.mjs. */
+const ANNOTATED_NETWORK =
+  'src/features/Manual/screenshots/fixtures/annotated-pathway.cx2'
+const ANNOTATED_NAME = 'Annotated MAPK pathway'
+/** The fixture's "Drug target" Bounded Text annotation. */
+const DRUG_TARGET_ROW = {
+  testid: 'annotation-row-b6f1c0de-5a4e-4c1b-9b7e-2f1d3c4a5b60',
+} as const
+/** The files that draw, edit and create annotations on the canvas. */
+const ANNOTATION_CANVAS_SOURCES = [
+  'src/features/NetworkPanel/CyjsRenderer/annotations/**',
+  'src/features/FloatingToolBar/AddAnnotationButton.tsx',
+  'src/features/FloatingToolBar/AnnotateButton.tsx',
+]
 
 /**
  * A Style panel row's boxes: 0 Default, 1 Mapping, 2 Bypass. Rows have no
@@ -223,6 +244,30 @@ export const SCREENSHOT_RECIPES: readonly ScreenshotRecipe[] = [
     },
     sources: [
       'src/features/Vizmapper/Forms/MappingForm/ContinuousMappingForm/ContinuousDiscreteMappingForm.tsx',
+    ],
+  },
+  {
+    id: 'annotations-view',
+    alt: 'A pathway with annotations: a title, a membrane and a nucleus drawn behind the nodes, and a note with an arrow to RAF1',
+    viewport: { width: 1280, height: 800 },
+    steps: [{ importNetwork: ANNOTATED_NETWORK, expectText: ANNOTATED_NAME }],
+    capture: { testid: 'cyjs-renderer' },
+    sources: ANNOTATION_CANVAS_SOURCES,
+  },
+  {
+    id: 'annotation-panel',
+    alt: 'The ANNOTATIONS tab listing the foreground and background layers, with the Drug target note selected in the tab and on the canvas',
+    viewport: { width: 1280, height: 800 },
+    steps: [
+      { importNetwork: ANNOTATED_NETWORK, expectText: ANNOTATED_NAME },
+      { click: { testid: 'network-browser-panel-annotations-tab' } },
+      { waitFor: { testid: 'annotation-panel' } },
+      { click: DRUG_TARGET_ROW },
+      { waitFor: { testid: 'annotation-edit-overlay' } },
+    ],
+    sources: [
+      'src/features/AnnotationPanel/**',
+      'src/features/NetworkPanel/CyjsRenderer/annotations/annotationEditor.ts',
     ],
   },
 ]
@@ -1056,6 +1101,47 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       'src/features/Embed/EmbedViewer.tsx',
       'src/features/Embed/EmbedToolbar.tsx',
     ],
+  },
+  {
+    id: 'add-annotation',
+    title: 'Add an Annotation',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'menu',
+        alt: 'The Add annotation menu open above the network toolbar: Text, Bounded Text, Shape, Image and Arrow',
+        step: 1,
+        steps: [
+          { importNetwork: ANNOTATED_NETWORK, expectText: ANNOTATED_NAME },
+          { click: { testid: 'add-annotation-button' } },
+          { waitFor: { testid: 'add-annotation-Shape' } },
+        ],
+        highlight: [{ testid: 'add-annotation-Shape' }],
+      },
+      {
+        id: 'place',
+        alt: 'The prompt over the canvas: New Shape, click the canvas to place it',
+        step: 2,
+        steps: [
+          { click: { testid: 'add-annotation-Shape' } },
+          { waitFor: { testid: 'annotation-create-hint' } },
+        ],
+        highlight: [{ testid: 'annotation-create-hint' }],
+      },
+      {
+        id: 'properties',
+        alt: 'The new shape selected on the canvas, with its properties panel open',
+        step: 3,
+        steps: [
+          // Empty canvas between the rows, left of the note: the properties
+          // panel opens at the top right and does not cover it.
+          { click: { testid: 'cyjs-renderer' }, position: { x: 230, y: 250 } },
+          { waitFor: { testid: 'annotation-properties' } },
+        ],
+        highlight: [{ testid: 'annotation-properties' }],
+      },
+    ],
+    sources: ANNOTATION_CANVAS_SOURCES,
   },
 ]
 

@@ -212,3 +212,24 @@ describe('DEMO_COPIES', () => {
     },
   )
 })
+
+describe('the Annotations page', () => {
+  // Viewing, editing and creating annotations each live in different files;
+  // a change to any of them asks for a review of the page.
+  it.each([
+    'src/features/AnnotationPanel/AnnotationPanel.tsx',
+    'src/features/NetworkPanel/CyjsRenderer/annotations/annotationEditor.ts',
+    'src/features/NetworkPanel/CyjsRenderer/annotations/AnnotationPropertiesPanel.tsx',
+    'src/features/FloatingToolBar/AddAnnotationButton.tsx',
+    'src/features/FloatingToolBar/AnnotateButton.tsx',
+    'src/data/edit/annotationEdits.ts',
+  ])('is flagged when %s changes', (file) => {
+    const findings = findManualDrift({
+      changedFiles: [file],
+      pages: MANUAL_PAGES,
+      reviewed: NONE,
+      demoCopies: [],
+    })
+    expect(findings.map((f) => f.slug)).toContain('annotations')
+  })
+})
