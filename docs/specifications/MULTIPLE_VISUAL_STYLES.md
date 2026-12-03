@@ -112,7 +112,11 @@ inactive styles.
 The style library lives in `useStyleLibraryStore`
 (`src/data/hooks/stores/StyleLibraryStore.ts`): write-through persistence per
 mutation, `hydrate()` loads once on first use (called when the library dialog
-opens).
+or the style picker opens). Concurrent `hydrate()` calls share one read. The read
+is **merged** into memory, not swapped in: the UI offers add / rename / delete
+before it finishes, and a write issued after the read started is not in its
+result. In-memory entries win, and ids deleted (or a library cleared) during the
+read are dropped from it.
 
 ### App API surface
 
