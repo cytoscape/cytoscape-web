@@ -1,3 +1,4 @@
+// @vitest-environment node
 // src/models/CxModel/impl/exporter.nodeGraphics.test.ts
 //
 // Guards the export contract for app-supplied node graphics: a render hook's

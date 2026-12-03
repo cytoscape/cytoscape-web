@@ -191,7 +191,7 @@ flakier suite. See `test/playwright/README.md`.
 
 - Environment: jsdom by default. **Test files that never touch the DOM must start
   with `// @vitest-environment node`** — jsdom setup costs ~1s per file, node is
-  near-free, and ~150 files already opt in. If a node-tagged file fails on a
+  near-free, and ~260 files already opt in. If a node-tagged file fails on a
   missing browser global (`window`, `document`, `localStorage`, or an import like
   `keycloak-js`/`dexie-observable` that needs one), remove the pragma.
 - Setup: `vitest-setup.ts` loads `fake-indexeddb/auto`, calls `enableMapSet()`, and sets a 1-second test timeout
