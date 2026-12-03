@@ -128,6 +128,8 @@ The TableDataLoader feature consists of two main workflows:
 4. **Join Execution**
    - Matches rows by key column values
    - Appends selected columns to matching rows
+   - Converts each value to its column's data type (the file gives text);
+     an empty cell writes no value
    - Handles multiple matches (appends to all)
    - Updates network table
 
