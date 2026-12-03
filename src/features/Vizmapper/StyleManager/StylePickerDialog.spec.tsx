@@ -145,6 +145,94 @@ describe('StylePickerDialog', () => {
     expect(handlers.onSwitch).not.toHaveBeenCalled()
   })
 
+  describe('workspace style tile menu', () => {
+    const TEMPLATE_ID = 'tpl-1'
+    const tileId = `style-picker-library-${TEMPLATE_ID}`
+
+    beforeEach(() => {
+      act(() => {
+        useStyleLibraryStore.setState({
+          templates: {
+            [TEMPLATE_ID]: {
+              id: TEMPLATE_ID,
+              name: 'Metallic',
+              visualStyle: createVisualStyle(),
+            },
+          },
+        })
+        useWorkspaceStore.getState().setNetworkModified(NETWORK_ID, false)
+      })
+    })
+
+    const chooseAction = (label: string): void => {
+      fireEvent.click(screen.getByTestId(`${tileId}-menu-button`))
+      fireEvent.click(screen.getByTestId(`${tileId}-action-${label}`))
+    }
+
+    const templateNames = (): string[] =>
+      Object.values(useStyleLibraryStore.getState().templates)
+        .map((t) => t.name)
+        .sort()
+
+    it('offers Rename, Duplicate and Delete', () => {
+      renderDialog()
+      fireEvent.click(screen.getByTestId(`${tileId}-menu-button`))
+
+      for (const label of ['Rename', 'Duplicate', 'Delete']) {
+        expect(screen.getByTestId(`${tileId}-action-${label}`)).toBeDefined()
+      }
+    })
+
+    it('renames the workspace style without touching the network', () => {
+      const handlers = renderDialog()
+      chooseAction('Rename')
+      fireEvent.change(screen.getByTestId('style-name-input'), {
+        target: { value: 'Brushed Steel' },
+      })
+      fireEvent.click(screen.getByTestId('style-name-confirm-button'))
+
+      expect(useStyleLibraryStore.getState().templates[TEMPLATE_ID].name).toBe(
+        'Brushed Steel',
+      )
+      // Opening the menu must not copy the style in as a side effect.
+      expect(handlers.onCopyIn).not.toHaveBeenCalled()
+      expect(handlers.onRename).not.toHaveBeenCalled()
+      expect(
+        useWorkspaceStore.getState().workspace.networkModified[NETWORK_ID],
+      ).toBe(false)
+    })
+
+    it('duplicates the workspace style under a de-duplicated name', () => {
+      const handlers = renderDialog()
+      chooseAction('Duplicate')
+
+      expect(templateNames()).toEqual(['Metallic', 'Metallic 2'])
+      expect(handlers.onDuplicate).not.toHaveBeenCalled()
+      expect(handlers.onCopyIn).not.toHaveBeenCalled()
+    })
+
+    it('deletes the workspace style only after confirmation', () => {
+      const handlers = renderDialog()
+      chooseAction('Delete')
+
+      // Nothing is gone until the user confirms.
+      expect(templateNames()).toEqual(['Metallic'])
+      fireEvent.click(screen.getByTestId('style-library-delete-confirm-button'))
+
+      expect(templateNames()).toEqual([])
+      expect(screen.queryByTestId(tileId)).toBeNull()
+      expect(handlers.onDelete).not.toHaveBeenCalled()
+    })
+
+    it('keeps the workspace style when delete is cancelled', () => {
+      renderDialog()
+      chooseAction('Delete')
+      fireEvent.click(screen.getByTestId('style-library-delete-cancel-button'))
+
+      expect(templateNames()).toEqual(['Metallic'])
+    })
+  })
+
   describe('general styles', () => {
     it('always offers the shipped catalogue', () => {
       // The point of the section: on a fresh workspace the only other option is
