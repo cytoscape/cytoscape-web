@@ -259,12 +259,21 @@ A drag is one undo entry, however many nodes it moves (#870).
 
 When the visual style, the tables or the visual editor properties change, the
 renderer re-applies the style to `getViewModel(id)` (the network's first view)
-and writes the result back with `ViewModelStore.add`. `add` replaces a view only
-when its `viewId` matches and appends one otherwise, so `updateNetworkView`
-(`src/models/VisualStyleModel/impl/computeViewUtil.ts`) carries the input view's
-`viewId` and `type` through. That keeps a network at one node-link view, and
-gives that view the current computed `values` that readers of `getViewModel`
-(e.g. `useNodeGraphicsSync`) rely on.
+and writes the result back with `ViewModelStore.setComputedView`. It replaces a
+view only when its `viewId` matches and appends one otherwise, so
+`updateNetworkView` (`src/models/VisualStyleModel/impl/computeViewUtil.ts`)
+carries the input view's `viewId` and `type` through. That keeps a network at
+one node-link view, and gives that view the current computed `values` that
+readers of `getViewModel` (e.g. `useNodeGraphicsSync`) rely on. `renderNetwork`
+stores its computed view the same way.
+
+Per-element `values` are not persisted (Q-36). `serializeNetworkView` writes
+them as empty lists, so replacing a stored view through `setComputedView`
+skips the `cyNetworkViews` write. A view read back from IndexedDB arrives with
+empty values; `ViewModelStore.add` keeps the values the stored view already
+holds (`carryComputedValues`). The store freezes each element view and its
+`values` Map one level deep before Immer sees them, so Immer's deep freeze
+skips the about 20 entries per element.
 
 Before #859 the identity was dropped, and every style or table change appended
 a full copy of the view, persisted to `cyNetworkViews` with the rest. Databases

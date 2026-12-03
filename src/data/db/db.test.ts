@@ -147,7 +147,7 @@ const createNetworkView = (viewId: string, color: string): NetworkView => {
     selectedNodes: [],
     selectedEdges: [],
     values: new Map([
-      [NetworkVisualPropertyName.NetworkBackgroundColor, '#fff'],
+      [NetworkVisualPropertyName.NetworkBackgroundColor, color],
     ]),
   }
 }
@@ -434,8 +434,8 @@ describe('CyDB regressions', () => {
     const deserializedView = viewListWithDeserialization[0]
     expect(deserializedView.nodeViews.n1.values instanceof Map).toBe(true)
     expect(
-      deserializedView.nodeViews.n1.values.get(
-        NodeVisualPropertyName.NodeBackgroundColor,
+      deserializedView.values.get(
+        NetworkVisualPropertyName.NetworkBackgroundColor,
       ),
     ).toBe('#ff0000') // This works correctly after deserialization
   })
@@ -458,10 +458,10 @@ describe('CyDB regressions', () => {
     expect(storedView.viewId).toBeDefined()
     const nodeKey = Object.keys(storedView.nodeViews)[0]
     expect(storedView.nodeViews[nodeKey].values).toBeInstanceOf(Map)
+    // Per-element values are computed on render and not stored
+    expect(storedView.nodeViews[nodeKey].values.size).toBe(0)
     expect(
-      storedView.nodeViews[nodeKey].values.get(
-        NodeVisualPropertyName.NodeBackgroundColor,
-      ),
+      storedView.values.get(NetworkVisualPropertyName.NetworkBackgroundColor),
     ).toBe('#123456')
 
     const updatedView = createNetworkView(storedView.id, '#abcdef')
@@ -472,10 +472,9 @@ describe('CyDB regressions', () => {
     const updatedViews = await getNetworkViewsFromDb(networkId)
     expect(updatedViews).toHaveLength(1)
     const updatedViewStored = updatedViews![0]
-    const updatedNodeKey = Object.keys(updatedViewStored.nodeViews)[0]
     expect(
-      updatedViewStored.nodeViews[updatedNodeKey].values.get(
-        NodeVisualPropertyName.NodeBackgroundColor,
+      updatedViewStored.values.get(
+        NetworkVisualPropertyName.NetworkBackgroundColor,
       ),
     ).toBe('#abcdef')
   })

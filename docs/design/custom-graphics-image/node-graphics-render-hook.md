@@ -58,8 +58,9 @@ Five independent reasons a hook image cannot appear:
 2. The hook never writes `VisualStyleStore`, so custom-graphics aspects are
    byte-identical.
 3. The hook never writes `ViewModelStore`. Excluded even though the exporter
-   reads only x/y, because `NodeView.values` _is_ serialized to IndexedDB and
-   cross-tab diffed.
+   reads only x/y, because `NodeView.values` was serialized to IndexedDB and
+   cross-tab diffed when this was written. Since Q-36 per-element values are no
+   longer persisted.
 4. The image never enters `ele.data()`.
 5. The store has no persistence middleware, so nothing reaches Dexie.
 

@@ -25,6 +25,17 @@ export interface ViewModelAction {
    */
   add: (networkId: IdType, networkView: NetworkView) => void
 
+  /**
+   * Store a view whose per-element `values` were just computed by the renderer.
+   *
+   * Same as `add`, except that replacing a stored view does not rewrite its
+   * IndexedDB row: the row does not store computed values, so it is unchanged.
+   *
+   * @param networkId The ID of the network model
+   * @param networkView The view returned by `VisualStyleFn.applyVisualStyle`
+   */
+  setComputedView: (networkId: IdType, networkView: NetworkView) => void
+
   // TODO: Do we need a factory method to create a new view model?
   // create: (networkId: IdType) => NetworkView
 

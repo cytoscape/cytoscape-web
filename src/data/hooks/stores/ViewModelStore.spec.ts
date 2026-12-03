@@ -1394,4 +1394,75 @@ describe('useViewModelStore', () => {
       }
     })
   })
+
+  describe('computed per-element values (Q-36)', () => {
+    const withComputedValues = (view: NetworkView, label: string) => {
+      const font = { family: 'serif' }
+      ;(view.nodeViews.n1.values as Map<any, any>).set('nodeLabel', label)
+      ;(view.nodeViews.n1.values as Map<any, any>).set('nodeLabelFont', font)
+      ;(view.edgeViews.e1.values as Map<any, any>).set('edgeWidth', 3)
+      return font
+    }
+
+    it('freezes the values Map shallowly, so Immer skips its entries', () => {
+      const view = createTestNetworkView('frz')
+      const font = withComputedValues(view, 'A')
+
+      act(() => {
+        useViewModelStore.getState().add('frz', view)
+      })
+
+      const stored = useViewModelStore.getState().viewModels.frz[0]
+      expect(Object.isFrozen(stored.nodeViews.n1)).toBe(true)
+      expect(Object.isFrozen(stored.nodeViews.n1.values)).toBe(true)
+      expect(Object.isFrozen(stored.edgeViews.e1.values)).toBe(true)
+      // Immer's deep freeze stops at a frozen object: the entries inside the
+      // computed values are left alone
+      expect(Object.isFrozen(font)).toBe(false)
+      expect(stored.nodeViews.n1.values.get('nodeLabel' as any)).toBe('A')
+    })
+
+    it('keeps computed values when a DB-sourced view (no values) replaces it', () => {
+      const view = createTestNetworkView('carry', 'carry-view')
+      withComputedValues(view, 'B')
+      act(() => {
+        useViewModelStore.getState().add('carry', view)
+      })
+
+      // What a cross-tab hydration delivers: positions moved, values not stored
+      const fromDb = createTestNetworkView('carry', 'carry-view')
+      ;(fromDb.nodeViews.n1 as any).x = 42
+      act(() => {
+        useViewModelStore.getState().add('carry', fromDb)
+      })
+
+      const stored = useViewModelStore.getState().viewModels.carry[0]
+      expect(stored.nodeViews.n1.x).toBe(42)
+      expect(stored.nodeViews.n1.values.get('nodeLabel' as any)).toBe('B')
+      expect(stored.edgeViews.e1.values.get('edgeWidth' as any)).toBe(3)
+    })
+
+    it('setComputedView replaces the view without writing the view row', async () => {
+      const { putNetworkViewsToDb } = await import('../../db')
+      const view = createTestNetworkView('cmp', 'cmp-view')
+      act(() => {
+        useViewModelStore.getState().add('cmp', view)
+      })
+      flushPendingWrites()
+      vi.mocked(putNetworkViewsToDb).mockClear()
+
+      const computed = createTestNetworkView('cmp', 'cmp-view')
+      withComputedValues(computed, 'C')
+      act(() => {
+        useViewModelStore.getState().setComputedView('cmp', computed)
+      })
+      flushPendingWrites()
+
+      const stored = useViewModelStore.getState().viewModels.cmp
+      expect(stored).toHaveLength(1)
+      expect(stored[0].nodeViews.n1.values.get('nodeLabel' as any)).toBe('C')
+      // Values are not persisted, so the row would be unchanged: no write
+      expect(putNetworkViewsToDb).not.toHaveBeenCalled()
+    })
+  })
 })

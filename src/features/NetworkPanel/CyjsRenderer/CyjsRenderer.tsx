@@ -329,7 +329,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   }, [activeNetworkId])
 
   // View model store actions and selectors
-  const setViewModel = useViewModelStore((state) => state.add)
+  const setComputedView = useViewModelStore((state) => state.setComputedView)
   const getViewModel: (id: IdType) => NetworkView | undefined =
     useViewModelStore((state) => state.getViewModel)
   const exclusiveSelect = useViewModelStore((state) => state.exclusiveSelect)
@@ -561,6 +561,13 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     cy.style(stylesheet as any)
     cy.add(nodes)
     cy.add(edges)
+
+    // The view row does not store computed values, so a view loaded from
+    // IndexedDB has none until this point. Readers outside this renderer
+    // (node-graphics requests) take node size from the store.
+    if (networkView !== undefined) {
+      setComputedView(id, updatedNetworkView)
+    }
 
     // --- Event Listeners ---
 
@@ -1053,7 +1060,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * skips inputs that were already applied (they reach it in that same commit).
    *
    * Note: `networkView` must NOT be a dependency — this effect writes it via
-   * setViewModel with a new object each run, so adding it would loop forever.
+   * setComputedView with a new object each run, so adding it would loop forever.
    */
   useEffect(
     function onStyleModelUpdate() {
@@ -1111,8 +1118,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       // reset node sizes, so re-run the apply to resize any SVG images.
       applyNodeGraphics(cy, nodeGraphicsRef.current)
 
-      // Store the key-value pair in the local IndexedDB
-      setViewModel(id, updatedNetworkView)
+      // Keep the computed values in the store. The view row is not rewritten:
+      // it does not store them.
+      setComputedView(id, updatedNetworkView)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- style/table triggers only; networkView is written here (loop)
     [vs, table, visualEditorProperties],

@@ -16,7 +16,7 @@ The database uses Dexie (IndexedDB wrapper) with the following object stores
 - **`cyNetworks`**: Network topology (nodes and edges)
 - **`cyTables`**: Node and edge attribute tables
 - **`cyVisualStyles`**: Visual style definitions
-- **`cyNetworkViews`**: Network view configurations (camera, selection, decorators)
+- **`cyNetworkViews`**: Network view configurations (camera, selection, decorators). Node positions are stored; per-element computed `values` are written as empty lists and recomputed on render. Older rows that still hold them load unchanged.
 - **`uiState`**: UI panel visibility and layout state
 - **`filters`**: Filter configurations
 - **`opaqueAspects`**: Non-core aspects attached to networks

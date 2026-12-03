@@ -58,12 +58,17 @@ export const listEntriesToMap = (list: Array<[any, any]>): Map<any, any> => {
   return m
 }
 /**
- * Converts a `NetworkView` object into a serialized format by replacing all `Map` properties
- * with arrays of entries. This is necessary for storing the object in IndexedDB, as `Map` objects
- * are not supported in Safari's IndexedDB implementation.
+ * Converts a `NetworkView` object into its IndexedDB row.
+ *
+ * Per-element `values` are written as empty lists. They are computed from the
+ * visual style and the tables on every render, so storing them only made each
+ * node move or cell edit serialize about 20 entries per element. Rows written
+ * before this change still carry them; `deserializeNetworkView` reads both.
+ * The network-level `values` Map is kept and converted to an array of entries,
+ * because Safari's IndexedDB cannot structured-clone a `Map`.
  *
  * @param networkView - The `NetworkView` object to serialize.
- * @returns A serialized `NetworkView` object with `Map` properties replaced by arrays of entries.
+ * @returns The row: element values empty, network values as entries.
  */
 export const serializeNetworkView = (
   networkView: NetworkView,
@@ -73,19 +78,13 @@ export const serializeNetworkView = (
     nodeViews: Object.fromEntries(
       Object.entries(networkView.nodeViews).map(([k, nv]) => [
         k,
-        {
-          ...nv,
-          values: maptoListEntries(nv.values),
-        },
+        { ...nv, values: [] },
       ]),
     ),
     edgeViews: Object.fromEntries(
       Object.entries(networkView.edgeViews).map(([k, ev]) => [
         k,
-        {
-          ...ev,
-          values: maptoListEntries(ev.values),
-        },
+        { ...ev, values: [] },
       ]),
     ),
     values: maptoListEntries(networkView.values),
