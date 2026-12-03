@@ -1,13 +1,12 @@
 import 'dexie-observable'
 
-import Dexie, { IndexableType, Table as DxTable } from 'dexie'
+import Dexie, { DexieOptions, IndexableType, Table as DxTable } from 'dexie'
 
 import { logDb, registerDebugTool } from '../../debug'
-import { currentDbScope, dbNameFor } from './dbScope'
+import { currentDbScope, dbNameFor, isInMemoryScope } from './dbScope'
+import { loadInMemoryBackend } from './inMemoryBackend'
 import { getTabId } from '@/data/tabState/tabId'
 import { APP_DATA_GLOBAL_SCOPE, AppDataRow } from '@/models/AppDataModel'
-import { CyApp } from '../../models/AppModel/CyApp'
-import { ServiceApp } from '../../models/AppModel/ServiceApp'
 import { CyNetwork } from '../../models/CyNetworkModel'
 import { FilterConfig } from '../../models/FilterModel/FilterConfig'
 import type {
@@ -45,13 +44,11 @@ import { decodeRichValues, encodeRichValues } from './serialization/richValues'
 import {
   validateAppDataRow,
   validateAppliedWorkspaceFilterRow,
-  validateCyApp,
   validateNetwork,
   validateNetworkSummary,
   validateNetworkView,
   validateOpaqueAspectsDb,
   validateSerializedFilterConfig,
-  validateServiceApp,
   validateStoredUiState,
   validateTable,
   validateUndoRedoStackDb,
@@ -74,9 +71,15 @@ import {
   serializeWorkspaceFilter,
   WorkspaceFilterRow,
 } from './serialization/workspaceFilter'
-// `cyweb-db` for the editor, `cyweb-manual-db` for the in-app manual. Fixed
-// for the life of the document: see dbScope.ts.
+// `cyweb-db` for the editor, `cyweb-manual-db` for the in-app manual,
+// `cyweb-embed-db` for the embed. Fixed for the life of the document: see
+// dbScope.ts.
 export const DB_NAME: string = dbNameFor(currentDbScope())
+
+// Whether the database is held in memory (the embed scope). Its backend loads
+// asynchronously, so the instance is created in initializeDb instead of at
+// module load.
+const IN_MEMORY: boolean = isInMemoryScope(currentDbScope())
 
 // Current version of the DB (integer only).
 // If older version is found, the migration
@@ -95,7 +98,11 @@ export const DB_NAME: string = dbNameFor(currentDbScope())
 // was already on disk in local databases: Dexie 3 does not create a store added
 // to a version a database already has, it only warns "Schema was extended
 // without increasing the number passed to db.version()".
-export const currentVersion: number = 14
+// v15 drops `apps`, `serviceApps` and `appSettings`, and removes the workspace
+// rows' `installedApps` field (#1026). Installed apps live in the profile
+// database (`profileDb.ts`); `openDatabaseForStartup` moves them there from an
+// older database before opening it at v15 (`moveAppsToProfileDb.ts`).
+export const currentVersion: number = 15
 
 /**
  * Predefined object store names.
@@ -113,18 +120,11 @@ export const ObjectStoreNames = {
   CyNetworkViews: 'cyNetworkViews',
   UiState: 'uiState',
   Filters: 'filters',
-  Apps: 'apps',
-
-  // From v3
-  ServiceApps: 'serviceApps',
 
   // From V4
   OpaqueAspects: 'opaqueAspects',
 
   UndoStacks: 'undoStacks',
-
-  // From v9
-  AppSettings: 'appSettings',
 
   // From v10: workspace-level visual style template library
   StyleLibrary: 'cyStyleLibrary',
@@ -162,15 +162,16 @@ const Keys = {
   [ObjectStoreNames.UiState]: 'id',
   timestamp: null, // explicit drop from v9 -> v10
   [ObjectStoreNames.Filters]: 'id',
-  [ObjectStoreNames.Apps]: 'id',
-
-  [ObjectStoreNames.ServiceApps]: 'url',
+  // Explicit drops at v15 (#1026): installed apps moved to the profile
+  // database. `apps` held legacy app records, `serviceApps` service apps and
+  // `appSettings` the App Manager's manifest source.
+  apps: null,
+  serviceApps: null,
+  appSettings: null,
 
   [ObjectStoreNames.OpaqueAspects]: 'id',
 
   [ObjectStoreNames.UndoStacks]: 'id',
-
-  [ObjectStoreNames.AppSettings]: 'key',
 
   [ObjectStoreNames.StyleLibrary]: 'id',
 
@@ -186,6 +187,21 @@ const Keys = {
   // Rows are keyed by network id (subnetworks: `<networkId>_<nodeId>`)
   [ObjectStoreNames.AppliedWorkspaceFilters]: 'id',
 } as const
+
+/**
+ * The last schema that had the app tables (#1026). Boot opens the database
+ * at it, instead of the current one, for a session whose copy of installed
+ * apps to the profile database failed: the v15 upgrade would drop what was
+ * not copied. See {@link keepAppTablesThisSession}.
+ */
+export const APP_TABLES_LAST_VERSION = 14
+
+const KeysWithAppTables = {
+  ...Keys,
+  apps: 'id',
+  serviceApps: 'url',
+  appSettings: 'key',
+}
 
 /**
  * Tag every transaction with the id of the tab that opened it.
@@ -243,18 +259,10 @@ class CyDB extends Dexie {
   [ObjectStoreNames.CyNetworkViews]!: DxTable<any>;
   [ObjectStoreNames.UiState]!: DxTable<any>;
   [ObjectStoreNames.Filters]!: DxTable<any>;
-  [ObjectStoreNames.Apps]!: DxTable<CyApp>;
-
-  // From v3
-  [ObjectStoreNames.ServiceApps]!: DxTable<ServiceApp>;
-
   // From v4
   [ObjectStoreNames.OpaqueAspects]!: DxTable<any>;
 
   [ObjectStoreNames.UndoStacks]!: DxTable<any>;
-
-  // From v9
-  [ObjectStoreNames.AppSettings]!: DxTable<any>;
 
   // From v10
   [ObjectStoreNames.StyleLibrary]!: DxTable<any>;
@@ -271,9 +279,29 @@ class CyDB extends Dexie {
     AppliedWorkspaceFilter & { id: IdType }
   >
 
-  constructor(dbName: string) {
-    super(dbName)
-    this.version(currentVersion).stores(Keys)
+  /**
+   * @param keepAppTables open at {@link APP_TABLES_LAST_VERSION}, keeping
+   *   the app tables, instead of upgrading to the current version
+   */
+  constructor(dbName: string, options?: DexieOptions, keepAppTables = false) {
+    super(dbName, options)
+    if (keepAppTables) {
+      this.version(APP_TABLES_LAST_VERSION).stores(KeysWithAppTables)
+    } else {
+      this.version(currentVersion)
+        .stores(Keys)
+        // v15 (#1026): the workspace row no longer carries installed apps.
+        // They were copied to the profile database before this open
+        // (startupOpen).
+        .upgrade(async (tx) => {
+          await tx
+            .table(ObjectStoreNames.Workspace)
+            .toCollection()
+            .modify((row: Record<string, unknown>) => {
+              delete row.installedApps
+            })
+        })
+    }
 
     stampTransactionSource(this)
 
@@ -310,16 +338,59 @@ const observeValidation = <T>(
   return value
 }
 
-// Initialize the DB
+// Memoized in-memory backend options for embed scope; empty for on-disk scopes.
+let inMemoryOptionsPromise: Promise<DexieOptions> | undefined
+
+/**
+ * Options for any Dexie instance opened on DB_NAME (see startupOpen.ts).
+ * Always awaits the in-memory backend in embed scope so no caller can open
+ * DB_NAME against the browser's real IndexedDB before initializeDb() runs.
+ */
+export const getDexieOptions = async (): Promise<DexieOptions> => {
+  if (!IN_MEMORY) {
+    return {}
+  }
+  if (inMemoryOptionsPromise === undefined) {
+    inMemoryOptionsPromise = loadInMemoryBackend()
+  }
+  return inMemoryOptionsPromise
+}
+
+// Initialize the DB. In memory, initializeDb creates it once the backend has
+// loaded; nothing reads the database before that phase.
 let db: CyDB
-try {
-  db = new CyDB(DB_NAME)
-} catch (err) {
-  logDb.error('[initializeDb] Failed to create Dixie instance', err)
-  throw err
+if (!IN_MEMORY) {
+  try {
+    db = new CyDB(DB_NAME)
+  } catch (err) {
+    logDb.error('[initializeDb] Failed to create Dixie instance', err)
+    throw err
+  }
+}
+
+let keepAppTables = false
+
+/**
+ * Open the database at {@link APP_TABLES_LAST_VERSION} this session, keeping
+ * the app tables, instead of upgrading it (#1026). Boot calls this before
+ * `initializeDb`, with `true` when copying the installed apps to the profile
+ * database failed, so the next start can try again. Nothing else reads the
+ * app tables, so the session works the same at that version.
+ */
+export const keepAppTablesThisSession = async (
+  keep: boolean,
+): Promise<void> => {
+  if (keep === keepAppTables) return
+  keepAppTables = keep
+  if (db !== undefined && !db.isOpen()) {
+    db = new CyDB(DB_NAME, await getDexieOptions(), keepAppTables)
+  }
 }
 
 export const initializeDb = async (): Promise<void> => {
+  if (db === undefined) {
+    db = new CyDB(DB_NAME, await getDexieOptions(), keepAppTables)
+  }
   await db.open()
   logDb.info('[initializeDb] IndexedDB is opened')
 
@@ -446,7 +517,10 @@ const deleteDatabaseBounded = async (
 ): Promise<'deleted' | 'blocked'> => {
   // `addons: []` keeps dexie-observable off the throwaway deleter instance;
   // this is what Dexie's own static `delete()` does.
-  const deleter = new Dexie(DB_NAME, { addons: [] })
+  const deleter = new Dexie(DB_NAME, {
+    ...(await getDexieOptions()),
+    addons: [],
+  })
   const onBlocked = (): void => {
     logDb.warn(
       `[DeleteDB] ${DB_NAME} delete is blocked: another connection still has ` +
@@ -487,7 +561,9 @@ const deleteDatabaseBounded = async (
 /** Point the module-level `db` at a fresh, open instance. */
 const reopenDb = async (): Promise<boolean> => {
   try {
-    db = new CyDB(DB_NAME)
+    // At v14 while the app tables are being kept: a failed delete leaves
+    // them in place, and reopening at v15 would drop them.
+    db = new CyDB(DB_NAME, await getDexieOptions(), keepAppTables)
     await db.open()
     logDb.info(`[DeleteDB] ${DB_NAME} is opened and ready to use`)
     return true
@@ -541,6 +617,8 @@ export const deleteDb = async (
   }
 
   logDb.info(`[DeleteDB]  ${DB_NAME} is deleted`)
+  // A deleted database has no app tables left to keep.
+  keepAppTables = false
   return (await reopenDb()) ? 'deleted' : 'reopen-failed'
 }
 /**
@@ -1734,133 +1812,6 @@ export const deleteNetworkAppliedWorkspaceFiltersFromDb = async (
 export const clearAppliedWorkspaceFiltersFromDb = async (): Promise<void> => {
   await db.transaction('rw', db.appliedWorkspaceFilters, async () => {
     await db.appliedWorkspaceFilters.clear()
-  })
-}
-
-/**
- * Store CyApps metadata to DB
- */
-export const putAppToDb = async (app: CyApp): Promise<void> => {
-  try {
-    // Convert Immer proxy to plain object before saving to IndexedDB
-    // This prevents "Cannot perform 'Object.prototype.toString' on a proxy that has been revoked" errors
-    const plainApp = toPlainObject(app)
-    await db.transaction('rw', db.apps, async () => {
-      await db.apps.put(plainApp)
-    })
-  } catch (e) {
-    logDb.error('[putAppToDb] error:', e, app)
-    throw e
-  }
-}
-
-export const getAppFromDb = async (
-  appId: string,
-): Promise<CyApp | undefined> => {
-  const app = await db.apps.get({ id: appId })
-  return observeValidation(`app ${appId}`, app, validateCyApp)
-}
-
-export const getAllAppsFromDb = async (): Promise<CyApp[]> => {
-  try {
-    const appList: CyApp[] = await db.apps.toArray()
-    return appList
-  } catch (err) {
-    logDb.warn(
-      '[getAllAppsFromDb] Failed to open DB or fetch data',
-      err,
-      db.apps,
-    )
-    return []
-  }
-}
-
-export const deleteAppFromDb = async (appId: string): Promise<void> => {
-  await db.transaction('rw', db.apps, async () => {
-    await db.apps.delete(appId)
-  })
-}
-
-// App Settings (key-value store for app-related settings)
-
-export const putAppSettingToDb = async (
-  key: string,
-  value: any,
-): Promise<void> => {
-  try {
-    await db.transaction('rw', db.appSettings, async () => {
-      await db.appSettings.put({ key, value })
-    })
-  } catch (e) {
-    logDb.error('[putAppSettingToDb] error:', e, key)
-    throw e
-  }
-}
-
-export const getAppSettingFromDb = async (key: string): Promise<any> => {
-  try {
-    const entry = await db.appSettings.get({ key })
-    return entry?.value
-  } catch (e) {
-    logDb.warn(
-      '[getAppSettingFromDb] Failed to read setting, returning undefined:',
-      key,
-      e,
-    )
-    return undefined
-  }
-}
-
-export const deleteAppSettingFromDb = async (key: string): Promise<void> => {
-  await db.transaction('rw', db.appSettings, async () => {
-    await db.appSettings.delete(key)
-  })
-}
-
-/**
- * Store Service App URL to DB
- */
-export const putServiceAppToDb = async (
-  serviceApp: ServiceApp,
-): Promise<void> => {
-  try {
-    // Convert Immer proxy to plain object before saving to IndexedDB
-    const plainServiceApp = toPlainObject(serviceApp)
-    await db.transaction('rw', db.serviceApps, async () => {
-      await db.serviceApps.put(plainServiceApp)
-    })
-  } catch (e) {
-    logDb.error('[putServiceAppToDb] error:', e, serviceApp)
-    throw e
-  }
-}
-
-export const getAllServiceAppsFromDb = async (): Promise<ServiceApp[]> => {
-  try {
-    // Fetch all entries as an array
-    const serviceList: ServiceApp[] = await db.serviceApps.toArray()
-    serviceList.forEach((serviceApp) =>
-      observeValidation(
-        `service app ${serviceApp?.url}`,
-        serviceApp,
-        validateServiceApp,
-      ),
-    )
-    return serviceList
-  } catch (err) {
-    logDb.warn(
-      '[getAllServiceAppsFromDb] Failed to open DB or fetch data',
-      err,
-      db.serviceApps,
-    )
-    return []
-  }
-}
-
-export const deleteServiceAppFromDb = async (url: string): Promise<void> => {
-  // Check the db has the object store or not
-  await db.transaction('rw', db.serviceApps, async () => {
-    await db.serviceApps.delete(url)
   })
 }
 

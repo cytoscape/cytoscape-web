@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { AppCatalogEntry } from '../../AppModel/AppCatalogEntry'
 import { AppStatus } from '../../AppModel/AppStatus'
 import { CyApp } from '../../AppModel/CyApp'
+import {
+  InstalledClientApp,
+  InstalledServiceApp,
+} from '../../AppModel/InstalledApp'
 import { ServiceApp } from '../../AppModel/ServiceApp'
 import { ServiceAppTask } from '../../AppModel/ServiceAppTask'
 import { ServiceStatus } from '../../AppModel/ServiceStatus'
@@ -22,6 +26,9 @@ import {
   setLoadFailed,
   setStatus,
   updateInputColumn,
+  putInstalledClientApp,
+  removeInstalledClientApp,
+  setInstalledApps,
   updateServiceParameter,
 } from './appStoreImpl'
 
@@ -29,6 +36,8 @@ const createDefaultState = (): AppState => {
   return {
     apps: {},
     serviceApps: {},
+    installedClientApps: {},
+    installedAppsReadOnly: false,
     currentTask: undefined,
     catalog: {},
     catalogSources: {},
@@ -69,24 +78,11 @@ describe('AppStoreImpl', () => {
       const app1 = createTestApp('app-1')
       const app2 = createTestApp('app-2')
       const apps = [app1, app2]
-      const serviceApps: ServiceApp[] = []
 
-      const result = restore(state, apps, serviceApps)
+      const result = restore(state, apps)
 
       expect(result.apps['app-1']).toEqual(app1)
       expect(result.apps['app-2']).toEqual(app2)
-      expect(result).not.toBe(state) // Immutability check
-    })
-
-    it('should restore service apps', () => {
-      const state = createDefaultState()
-      const serviceApp = createTestServiceApp('https://example.com/service')
-
-      const result = restore(state, [], [serviceApp])
-
-      expect(result.serviceApps['https://example.com/service']).toEqual(
-        serviceApp,
-      )
       expect(result).not.toBe(state) // Immutability check
     })
 
@@ -98,9 +94,93 @@ describe('AppStoreImpl', () => {
         components: [{ id: 'Panel', type: 'panel' }],
       }
 
-      const result = restore(state, [legacy as any], [])
+      const result = restore(state, [legacy as any])
 
       expect(result.apps['app-1']).toEqual(createTestApp('app-1'))
+    })
+  })
+
+  describe('installed app records', () => {
+    const clientRecord = (id: string): InstalledClientApp => ({
+      type: 'client',
+      id,
+      entry: {
+        id,
+        url: `https://apps.example.org/${id}/remoteEntry.js`,
+        author: 'Test',
+      },
+      status: AppStatus.Active,
+      source: 'appstore',
+      installedAt: '2026-12-01T00:00:00.000Z',
+    })
+
+    it('splits records into client records by id and service apps by URL', () => {
+      const { url: _url, ...metadata } = createTestServiceApp(
+        'https://example.com/service',
+      )
+      const service: InstalledServiceApp = {
+        type: 'service',
+        id: 'https://example.com/service',
+        metadata,
+        source: 'appstore',
+        installedAt: '2026-12-01T00:00:00.000Z',
+      }
+
+      const result = setInstalledApps(createDefaultState(), [
+        clientRecord('a'),
+        service,
+      ])
+
+      expect(result.installedClientApps).toEqual({ a: clientRecord('a') })
+      expect(result.serviceApps).toEqual({
+        'https://example.com/service': createTestServiceApp(
+          'https://example.com/service',
+        ),
+      })
+    })
+
+    it('replaces what the session held before', () => {
+      const state = putInstalledClientApp(
+        createDefaultState(),
+        clientRecord('old'),
+      )
+
+      const result = setInstalledApps(state, [clientRecord('new')])
+
+      expect(Object.keys(result.installedClientApps)).toEqual(['new'])
+      expect(result.serviceApps).toEqual({})
+    })
+
+    // Review on #1029: app ids are any JS identifier.
+    it('keeps an app id like __proto__ or constructor an ordinary key', () => {
+      const result = setInstalledApps(createDefaultState(), [
+        clientRecord('__proto__'),
+        clientRecord('constructor'),
+      ])
+
+      expect(Object.getPrototypeOf(result.installedClientApps)).toBe(
+        Object.prototype,
+      )
+      expect(Object.keys(result.installedClientApps).sort()).toEqual([
+        '__proto__',
+        'constructor',
+      ])
+      expect(
+        Object.getOwnPropertyDescriptor(result.installedClientApps, '__proto__')
+          ?.value,
+      ).toEqual(clientRecord('__proto__'))
+    })
+
+    it('adds, replaces and removes one client record', () => {
+      let state = putInstalledClientApp(createDefaultState(), clientRecord('a'))
+      state = putInstalledClientApp(state, {
+        ...clientRecord('a'),
+        status: AppStatus.Inactive,
+      })
+      expect(state.installedClientApps.a.status).toBe(AppStatus.Inactive)
+
+      state = removeInstalledClientApp(state, 'a')
+      expect(state.installedClientApps).toEqual({})
     })
   })
 

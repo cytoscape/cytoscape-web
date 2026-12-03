@@ -8,8 +8,8 @@ import {
 } from './fixtures'
 
 // Core apps: every entry in the deployment's own apps.json starts on, and
-// stays off once the user turns it off in the current workspace. A core app
-// that cannot start says so in a toast.
+// stays off once the user turns it off in this browser. A core app that cannot
+// start says so in a toast.
 //
 // The e2e build ships the repository's apps.json, which is empty, so each test
 // plays the deployment: it answers the host's request for its default catalog
@@ -71,47 +71,51 @@ const openAppManager = async (page: Page): Promise<void> => {
   )
 }
 
-/** The workspace status record IndexedDB holds for `appId`, if any. */
-const storedAppStatus = async (
+/**
+ * The installed-app record this browser holds under `[type, id]`, read from
+ * the profile database (#1026), or null when there is none.
+ */
+const storedInstalledApp = async (
   page: Page,
-  appId: string,
-): Promise<string | null> =>
+  type: 'client' | 'service',
+  id: string,
+): Promise<Record<string, unknown> | null> =>
   await page.evaluate(
-    async (id: string) =>
-      await new Promise<string | null>((resolve) => {
-        const open = indexedDB.open('cyweb-db')
+    async ([recordType, recordId]: [string, string]) =>
+      await new Promise<Record<string, unknown> | null>((resolve) => {
+        const open = indexedDB.open('cyweb-profile-db')
         open.onerror = () => resolve(null)
         open.onsuccess = () => {
           const db = open.result
-          const done = (value: string | null): void => {
+          const done = (value: Record<string, unknown> | null): void => {
             db.close()
             resolve(value)
           }
-          let request: IDBRequest<
-            Array<{
-              installedApps?: Array<{ entry: { id: string }; status: string }>
-            }>
-          >
+          let request: IDBRequest<Record<string, unknown> | undefined>
           try {
             request = db
-              .transaction('workspace', 'readonly')
-              .objectStore('workspace')
-              .getAll()
+              .transaction('installedApps', 'readonly')
+              .objectStore('installedApps')
+              .get([recordType, recordId])
           } catch {
             done(null)
             return
           }
           request.onerror = () => done(null)
-          request.onsuccess = () => {
-            const record = request.result
-              .flatMap((ws) => ws.installedApps ?? [])
-              .find((app) => app.entry.id === id)
-            done(record?.status ?? null)
-          }
+          request.onsuccess = () => done(request.result ?? null)
         }
       }),
-    appId,
+    [type, id] as [string, string],
   )
+
+/** The on/off state this browser records for client app `appId`, if any. */
+const storedAppStatus = async (
+  page: Page,
+  appId: string,
+): Promise<string | null> => {
+  const record = await storedInstalledApp(page, 'client', appId)
+  return typeof record?.status === 'string' ? record.status : null
+}
 
 test.describe('core apps from the deployment catalog', () => {
   test('a core app is on when Cytoscape Web starts', async ({ page }) => {
@@ -147,7 +151,7 @@ test.describe('core apps from the deployment catalog', () => {
     await page.locator(`[data-testid="app-toggle-${APP_ID}"]`).click()
     await expect(marker).toBeHidden()
 
-    // 3. The workspace records the choice before the page goes away
+    // 3. The browser records the choice before the page goes away
     await expect
       .poll(async () => await storedAppStatus(page, APP_ID), {
         timeout: 15_000,
@@ -163,6 +167,77 @@ test.describe('core apps from the deployment catalog', () => {
     await expect(toggle).toBeVisible({ timeout: 15_000 })
     await expect(toggle.locator('input')).not.toBeChecked()
     await expect(marker).toHaveCount(0)
+  })
+
+  // #1026: installs and on/off states are kept per browser, in the profile
+  // database, for client and service apps alike.
+  test('a service app the user installed and a core app turned off both persist after a reload', async ({
+    page,
+  }) => {
+    const serviceUrl = 'http://localhost:4191/e2e-service/v1'
+    const serviceName = 'E2E Persisted Service'
+    await page.route(serviceUrl, async (route) => {
+      await route.fulfill({
+        json: {
+          name: serviceName,
+          version: '1.0.0',
+          description: 'A service app the e2e test installs',
+          author: null,
+          citation: null,
+          cyWebActions: ['addNetworks'],
+          cyWebMenuItem: { root: 'Apps', path: [{ name: serviceName }] },
+          parameters: [],
+        },
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    })
+
+    // 1. The deployment's apps.json lists the app, and it starts on
+    await serveFixtureAsCoreApp(page)
+    await gotoAndWaitReady(page)
+    const marker = page.locator('[data-testid="remote-app-marker"]')
+    await expect(marker).toBeVisible({ timeout: 15_000 })
+
+    // 2. Turn the core app off in App Manager
+    await openAppManager(page)
+    await page.locator(`[data-testid="app-toggle-${APP_ID}"]`).click()
+    await expect(marker).toBeHidden()
+
+    // 3. Install the service app from its URL
+    await page.getByTestId('install-from-url-input').fill(serviceUrl)
+    await page.getByTestId('install-from-url-button').click()
+    await expect(page.getByText(serviceName).first()).toBeVisible({
+      timeout: 15_000,
+    })
+
+    // 4. The browser records both before the page goes away
+    await expect
+      .poll(async () => await storedAppStatus(page, APP_ID), {
+        timeout: 15_000,
+      })
+      .toBe('inactive')
+    await expect
+      .poll(
+        async () =>
+          (await storedInstalledApp(page, 'service', serviceUrl))?.source ??
+          null,
+        { timeout: 15_000 },
+      )
+      .toBe('appstore')
+
+    // 5. Reload
+    await gotoAndWaitReady(page)
+
+    // 6. The core app is still off, and the service app is still installed
+    await openAppManager(page)
+    const toggle = page.locator(`[data-testid="app-toggle-${APP_ID}"]`)
+    await expect(toggle).toBeVisible({ timeout: 15_000 })
+    await expect(toggle.locator('input')).not.toBeChecked()
+    await expect(marker).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Service Apps' }).click()
+    await expect(page.getByText(serviceName).first()).toBeVisible({
+      timeout: 15_000,
+    })
   })
 
   test('a core app that cannot start is reported to the user', async ({
@@ -593,5 +668,134 @@ test.describe('when a core app cannot run', () => {
     await expect(
       page.locator(`[data-testid="app-failure-${APP_ID}"]`),
     ).toHaveCount(0)
+  })
+})
+
+// #1026: a browser that last ran a build before cyweb-db v15 had its apps in
+// cyweb-db. Boot moves them to the profile database before the upgrade drops
+// the tables that held them.
+test.describe('installed apps from an older version', () => {
+  test('a v14 database keeps its service app, its app on/off state and its catalog source after the upgrade', async ({
+    page,
+  }) => {
+    const serviceUrl = 'http://localhost:4191/e2e-service/v14'
+    const serviceName = 'E2E Service From v14'
+
+    // 1. Lay down cyweb-db as a v14 build left it, from a page of the same
+    //    origin that does not run the app (Dexie stores version × 10).
+    await page.goto('/silent-check-sso.html')
+    await page.evaluate(
+      async ({ url, name, appId, entryUrl }) => {
+        await new Promise<void>((resolve, reject) => {
+          const del = indexedDB.deleteDatabase('cyweb-db')
+          del.onsuccess = () => resolve()
+          del.onerror = () => reject(del.error)
+        })
+        await new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('cyweb-db', 140)
+          open.onupgradeneeded = () => {
+            const db = open.result
+            db.createObjectStore('workspace', { keyPath: 'id' }).put({
+              id: 'ws-v14',
+              name: 'Untitled Workspace',
+              networkIds: [],
+              networkModified: {},
+              currentNetworkId: '',
+              isRemote: false,
+              creationTime: new Date(),
+              localModificationTime: new Date(),
+              installedApps: [
+                {
+                  entry: { id: appId, url: entryUrl, author: 'Test' },
+                  status: 'inactive',
+                  source: 'appstore',
+                  installedAt: '2026-11-01T00:00:00.000Z',
+                },
+              ],
+            })
+            db.createObjectStore('serviceApps', { keyPath: 'url' }).put({
+              url,
+              name,
+              version: '1.0.0',
+              author: null,
+              citation: null,
+              cyWebActions: ['addNetworks'],
+              cyWebMenuItem: { root: 'Apps', path: [{ name }] },
+              parameters: [],
+            })
+            db.createObjectStore('appSettings', { keyPath: 'key' }).put({
+              key: 'manifestSource',
+              value: { type: 'inline', content: '[]' },
+            })
+            db.createObjectStore('apps', { keyPath: 'id' })
+          }
+          open.onsuccess = () => {
+            open.result.close()
+            resolve()
+          }
+          open.onerror = () => reject(open.error)
+        })
+      },
+      {
+        url: serviceUrl,
+        name: serviceName,
+        appId: APP_ID,
+        entryUrl: 'http://localhost:4191/remoteEntry.js',
+      },
+    )
+
+    // 2. Open Cytoscape Web, which upgrades the database
+    await gotoAndWaitReady(page)
+
+    // 3. The apps are in the profile database, as they were
+    await expect
+      .poll(async () => await storedAppStatus(page, APP_ID), {
+        timeout: 15_000,
+      })
+      .toBe('inactive')
+    expect(
+      (await storedInstalledApp(page, 'service', serviceUrl))?.source,
+    ).toBe('appstore')
+
+    const manifestSource = await page.evaluate(
+      async () =>
+        await new Promise<unknown>((resolve) => {
+          const open = indexedDB.open('cyweb-profile-db')
+          open.onsuccess = () => {
+            const request = open.result
+              .transaction('settings', 'readonly')
+              .objectStore('settings')
+              .get('manifestSource')
+            request.onsuccess = () => {
+              open.result.close()
+              resolve(request.result?.value)
+            }
+          }
+        }),
+    )
+    expect(manifestSource).toEqual({ type: 'inline', content: '[]' })
+
+    // 4. cyweb-db no longer has the tables that held them
+    const stores = await page.evaluate(
+      async () =>
+        await new Promise<string[]>((resolve) => {
+          const open = indexedDB.open('cyweb-db')
+          open.onsuccess = () => {
+            const names = [...open.result.objectStoreNames]
+            open.result.close()
+            resolve(names)
+          }
+        }),
+    )
+    expect(stores).not.toContain('serviceApps')
+    expect(stores).not.toContain('appSettings')
+    expect(stores).not.toContain('apps')
+
+    // 5. App Manager lists the service app
+    await openAppManager(page)
+    await page.getByRole('tab', { name: 'Service Apps' }).click()
+    await expect(page.getByText(serviceName).first()).toBeVisible({
+      timeout: 15_000,
+    })
   })
 })

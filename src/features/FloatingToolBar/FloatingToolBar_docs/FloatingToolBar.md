@@ -2,7 +2,7 @@
 
 ## Overview
 
-The FloatingToolBar is a UI component that provides quick access to common network operations. It appears as a floating toolbar positioned at the bottom-right of the network viewport, containing buttons for layout application, viewport fitting, opening networks in Cytoscape Desktop, and sharing networks.
+The FloatingToolBar is a UI component that provides quick access to common network operations. It appears as a floating toolbar positioned at the bottom-right of the network viewport, containing buttons for layout application, viewport fitting, opening networks in Cytoscape Desktop, sharing networks, and generating embed code.
 
 ## Architecture
 
@@ -20,6 +20,7 @@ FloatingToolBar/
 ├── FitButton.tsx                # Button to fit network to viewport
 ├── OpenInCytoscapeButton.tsx    # Button to open network in Cytoscape Desktop
 ├── ShareNetworkButton.tsx       # Button to share network via URL
+├── EmbedNetworkButton.tsx       # Button to open the embed code generator dialog
 └── index.tsx                    # Public exports
 ```
 
@@ -32,6 +33,8 @@ The main container component that renders all toolbar buttons.
 **Behavior:**
 
 - Automatically disables `ApplyLayoutButton` when `rendererId === 'circlePacking'` (circle packing renderer doesn't support layouts)
+- Reads `ReadOnlyContext`: in read-only mode (embed), renders `FitButton` only and offsets upward (`bottom: 52px`, `right: 12px`) to sit above the embed link-out pill
+- Renders `EmbedNetworkButton` only when `showEmbed` is explicitly enabled by the parent (`NetworkTab` opts in; subnetwork panels and manual live demos omit it), targeting `targetNetworkId ?? viewNetworkId`
 - Passes props down to child button components
 - Passes `viewNetworkId` (falling back to `targetNetworkId`) to `FitButton` only. `NetworkTab` sets `viewNetworkId` to its own network so the fit button acts on its view, while the share and open-in-Cytoscape buttons keep their fallback to the active view
 - Renders with absolute positioning at bottom-right of viewport
@@ -111,6 +114,15 @@ Button that copies a shareable URL to the clipboard.
 - **From Main Network Panel**: When viewing a subnetwork tab, automatically detects and includes the subnetwork view in the URL via `activeNetworkView` from UI state
 - **From Subnetwork Viewer**: Uses `targetNetworkId` prop to explicitly specify the subnetwork being viewed
 - Both contexts produce identical URLs with the same `activeNetworkView` parameter, ensuring consistent sharing behavior
+
+### EmbedNetworkButton
+
+Button that opens `EmbedNetworkDialog` (`src/features/Embed/EmbedNetworkDialog.tsx`) to generate a copyable `<iframe>` snippet or direct `/embed/<uuid>` URL with a live preview.
+
+**Behavior:**
+
+- Enabled only for networks saved to NDEx (`summary.isNdex === true`); disabled with a tooltip for local networks
+- Rendered on the primary network view only (omitted in `SubNetworkPanel` and in read-only embed mode)
 
 ## Integration Points
 

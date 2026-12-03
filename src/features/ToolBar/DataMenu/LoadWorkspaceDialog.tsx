@@ -28,7 +28,6 @@ import {
   deleteNdexWorkspace,
   fetchMyNdexWorkspaces,
 } from '../../../data/external-api/ndex'
-import { useAppStore } from '../../../data/hooks/stores/AppStore'
 import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
 import { useMessageStore } from '../../../data/hooks/stores/MessageStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
@@ -48,12 +47,9 @@ export const LoadWorkspaceDialog: React.FC<{
   )
   const currentWorkspaceId = useWorkspaceStore((state) => state.workspace.id)
   const setWorkspaceIsRemote = useWorkspaceStore((state) => state.setIsRemote)
-  const { ndexBaseUrl, appInstallAllowedOrigins, allowsLocalhostAppsOn } =
-    useContext(AppConfigContext)
+  const { ndexBaseUrl } = useContext(AppConfigContext)
   const getToken = useCredentialStore((state) => state.getToken)
   const addMessage = useMessageStore((state) => state.addMessage)
-  const apps = useAppStore((state) => state.apps)
-  const serviceApps = useAppStore((state) => state.serviceApps)
   const loadWorkspace = useLoadWorkspace()
 
   const [openDialog, setOpenDialog] = useState(false)
@@ -124,13 +120,7 @@ export const LoadWorkspaceDialog: React.FC<{
     )
     if (selectedWorkspace) {
       try {
-        await loadWorkspace(
-          selectedWorkspace,
-          apps,
-          serviceApps,
-          appInstallAllowedOrigins,
-          allowsLocalhostAppsOn,
-        )
+        await loadWorkspace(selectedWorkspace)
         handleClose()
         // Reload the page to apply changes
         window.location.reload()

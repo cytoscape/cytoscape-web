@@ -30,8 +30,6 @@ export const WorkspaceNamingDialog = ({
   getToken,
 }: WorkspaceNamingDialogProps) => {
   const {
-    apps,
-    serviceApps,
     networks,
     visualStyles,
     summaries,
@@ -79,8 +77,6 @@ export const WorkspaceNamingDialog = ({
         true,
         workspaceName,
         workspaceId,
-        apps,
-        serviceApps,
         workspaceIdToBeOverwritten,
       )
     } catch (e) {
@@ -136,8 +132,6 @@ export const WorkspaceNamingDialog = ({
           false,
           workspaceName,
           workspaceId,
-          apps,
-          serviceApps,
         )
       }
     } catch (e) {

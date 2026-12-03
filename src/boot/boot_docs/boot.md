@@ -39,6 +39,7 @@ index.html
                  ├─ startAuthentication()  ← not awaited; overlaps the DB open
                  │    └─ releaseTokenGate()  ← on SSO settle, any time later  [auth-settled]
                  ├─ phase DATABASE   openDatabaseForStartup()   ← the gate; fatal
+                 │    └─ moveAppsBeforeUpgrade()  ← apps of a pre-v15 cyweb-db → profile DB (#1026)
                  ├─ root.render(<AppBootstrap/>)                [react-render]
                  └─ runOnIdle(analytics)  ← gtag deferred off the boot path
                       └─ <App/>  (prefetched chunk)
@@ -54,6 +55,22 @@ index.html
                                      └─ phase ROUTE       restore URL state, navigate, strip params
                                           └─ <WorkspaceEditor/>          [workspace-editor-mounted]
                                                                           → publishBootReport()
+```
+
+The embed (`/embed/*`, `currentDbScope() === 'embed'`) takes a shorter path.
+`bootstrap.tsx` skips the host descriptor, `window.CyWebApi`, the tab manager,
+the SSO check (`signedOutResolution()` instead) and analytics. `AppBootstrap`
+skips the Cytoscape Desktop poller, and `App` skips the onboarding tour and the
+cookie banner. DATABASE opens an in-memory database. The route renders
+`EmbedRoute`, never `AppShell`:
+
+```text
+<EmbedRoute/>
+  └─ runEmbedBoot()     NDEx summary (with ?accesskey=), size check,
+  │                     one-network workspace
+  └─ useLoadNetworkIntoStores()   the editor's own network loader
+  └─ applyEmbedSelection()        URL selection, Cell View focus
+  └─ <EmbedViewer/>     toolbar, NetworkPanel, Sub Network Viewer
 ```
 
 ## Why it is shaped this way

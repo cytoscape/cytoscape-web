@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { logDb } from '../../debug'
+import { InstalledApp } from '../../models/AppModel/InstalledApp'
+import { RootMenu } from '../../models/AppModel/RootMenu'
 import { DB_NAME, deleteDb, getDb, initializeDb } from './index'
 import {
   closeProfileDb,
   deleteProfileDb,
   getProfileSetting,
+  MANIFEST_SOURCE_SETTING,
   PROFILE_DB_NAME,
+  putInstalledApps,
   putProfileSetting,
+  readInstalledApps,
 } from './profileDb'
 
 /**
@@ -106,6 +111,50 @@ describe('deleteDb and the profile database', () => {
       request.onerror = () => reject(request.error)
     })
 
-    expect(stores).toEqual(['settings'])
+    expect(stores).toEqual(['installedApps', 'settings'])
+  })
+
+  // #1026: Load Workspace calls deleteDb(). It must not uninstall anything.
+  it('leaves installed client and service apps and the catalog source in place', async () => {
+    await initializeDb()
+    const apps: InstalledApp[] = [
+      {
+        type: 'client' as const,
+        id: 'hello',
+        entry: {
+          id: 'hello',
+          url: 'https://apps.cytoscape.org/web/hello/1.0.0/remoteEntry.js',
+          author: 'Test',
+        },
+        status: 'inactive' as const,
+        source: 'appstore' as const,
+        installedAt: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        type: 'service' as const,
+        id: 'https://service.example.org/v1',
+        metadata: {
+          name: 'Service',
+          version: '1.0.0',
+          cyWebActions: [],
+          cyWebMenuItem: { root: RootMenu.Apps, path: [] },
+          author: null,
+          citation: null,
+          parameters: [],
+        },
+        source: 'appstore' as const,
+        installedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ]
+    const source = { type: 'url', url: 'https://apps.example.org/apps.json' }
+    await putInstalledApps(apps)
+    await putProfileSetting(MANIFEST_SOURCE_SETTING, source)
+
+    expect(await deleteDb()).toBe('deleted')
+
+    expect(
+      (await readInstalledApps()).sort((a, b) => a.type.localeCompare(b.type)),
+    ).toEqual(apps)
+    expect(await getProfileSetting(MANIFEST_SOURCE_SETTING)).toEqual(source)
   })
 })

@@ -60,6 +60,21 @@ The Vizmapper is organized around visual properties, which are grouped into thre
 - **StyleManager/StyleLibraryDialog.tsx**: Workspace-level style library browser,
   titled "Workspace Styles" in the UI (#704);
   applying a template copies it into the network's style set (copy-on-assign)
+- **StyleManager/StylePickerDialog.tsx**: The Styles dialog, a grid of style
+  tiles in four sections (This Network, Other Networks, Workspace Styles,
+  General Styles)
+  - This Network and Workspace Styles tiles have a ⋮ menu with Rename,
+    Duplicate and Delete; Other Networks and General Styles tiles have none
+    (another network's style; a built-in style)
+  - On a Workspace Styles tile these change only the browser-local saved
+    style: networks already using a copy are unaffected, nothing is recorded
+    for undo, and no network is marked modified. Delete asks for confirmation
+    because it cannot be undone. Duplicate numbers the name ("X" → "X 2")
+  - The Styles dialog stays open under the Rename / Delete dialogs and shows
+    the result; only Close, switching style or copying a style in closes it
+- **StyleManager/WorkspaceStyleDialogs.tsx**: Rename prompt and delete
+  confirmation for a workspace style, shared by `StyleLibraryDialog` and the
+  Workspace Styles tile menu in `StylePickerDialog`
 - See `docs/specifications/MULTIPLE_VISUAL_STYLES.md` for the full model,
   IndexedDB, and CX2/NDEx persistence design
 

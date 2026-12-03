@@ -37,6 +37,13 @@ counter-example to the contract above.
 | `intents`   | `steps/runInstallIntents.ts`                                    | no      | —                      |
 | `route`     | `steps/runAppShellBoot.ts`                                      | no      | —                      |
 
+The embed route (`/embed/*`) does not mount `AppShell`, so the last six
+phases never run there. `runtime` skips the tab manager, `auth` is not
+started (the frame stays signed out), analytics never loads, and
+`database` opens an in-memory database. The embed then runs
+`steps/runEmbedBoot.ts`: the NDEx summary, the size check, and a workspace
+holding only that network (`EMBED_MODE_SPECIFICATION.md`).
+
 Adding a stage means adding a row and a `runPhase` call — not following `auth`'s
 example, which exists only because it is never awaited. Do not add bare `await`s
 to the boot path: that is how the pre-existing pipeline became untimed and
@@ -124,6 +131,14 @@ harmless even when `database` aborts into the error shell. Therefore:
   logged out for the whole session.
 - No watchdog on `localhost`/`127.0.0.1`: a developer pointing at a local
   Keycloak should see it hang rather than have it silently downgrade.
+- The SSO check runs on every deployed host and, locally, only on the dev
+  server at exactly `http://localhost:5500` — the one local origin the NDEx
+  Keycloak accepts as a redirect. Without it a login lasts only until the
+  next reload. `127.0.0.1`, other ports (including a dev server started with
+  an explicit `--port`, which `strictPort` does not prevent), and a production
+  build served locally (`vite preview`, used by e2e) skip it: keycloak-js puts
+  no timeout on the silent-check iframe, so a rejected redirect there would
+  keep the token gate shut with no watchdog to open it.
 
 ### 2.5 Only boot-critical work runs before render
 

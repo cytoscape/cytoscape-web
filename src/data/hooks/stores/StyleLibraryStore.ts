@@ -32,6 +32,20 @@ import {
  */
 const STORE_LABEL = 'StyleLibraryStore'
 
+/**
+ * Deletions made while hydrate()'s DB read is in flight. Additions and renames
+ * need no record: they are already in `templates`, which wins over the read.
+ * Changes made BEFORE the read starts need none either — their writes are
+ * queued ahead of it, so the read already sees them.
+ */
+interface PendingRead {
+  promise: Promise<void>
+  deletedIds: Set<IdType>
+  cleared: boolean
+}
+
+let pendingRead: PendingRead | undefined
+
 export const useStyleLibraryStore = create(
   immer<StyleLibraryStore>((set, get) => ({
     templates: {},
@@ -41,22 +55,53 @@ export const useStyleLibraryStore = create(
       if (get().initialized) {
         return
       }
-      try {
-        const templates: StyleTemplate[] = await getAllStyleTemplatesFromDb()
-        set((state) => {
-          // A concurrent hydrate may have won the race; last write is fine
-          // because both read the same table.
-          state.templates = Object.fromEntries(
-            templates.map((template) => [template.id, template]),
-          )
-          state.initialized = true
-          return state
-        })
-      } catch (e) {
-        logStore.error(
-          `[${STORE_LABEL}]: Failed to hydrate style library: ${e}`,
-        )
+      // One read at a time: a second caller waits on the first rather than
+      // issuing its own read and racing it.
+      if (pendingRead !== undefined) {
+        return pendingRead.promise
       }
+      const read: PendingRead = {
+        promise: Promise.resolve(),
+        deletedIds: new Set(),
+        cleared: false,
+      }
+      // Registered before the read starts: if it fails synchronously, the
+      // `finally` below must find and clear THIS record, not run first and
+      // leave it set forever.
+      pendingRead = read
+      read.promise = (async () => {
+        try {
+          const stored: StyleTemplate[] = await getAllStyleTemplatesFromDb()
+          set((state) => {
+            // MERGE, never replace: the UI offers add / rename / delete while
+            // the read is pending, and the read cannot contain those changes.
+            // Replacing dropped them from memory until the next reload.
+            // In-memory entries win, so a mid-read add or rename survives.
+            //
+            // Object.fromEntries, not `obj[id] = …`: it defines own properties,
+            // so a stored id of "__proto__" stays a key instead of replacing
+            // the object's prototype.
+            const kept = read.cleared
+              ? []
+              : stored.filter((template) => !read.deletedIds.has(template.id))
+            state.templates = Object.fromEntries([
+              ...kept.map((template) => [template.id, template] as const),
+              ...Object.entries(state.templates),
+            ])
+            state.initialized = true
+            return state
+          })
+        } catch (e) {
+          logStore.error(
+            `[${STORE_LABEL}]: Failed to hydrate style library: ${e}`,
+          )
+        } finally {
+          if (pendingRead === read) {
+            pendingRead = undefined
+          }
+        }
+      })()
+      return read.promise
     },
 
     addTemplate: (name: string, visualStyle: VisualStyle): IdType => {
@@ -119,6 +164,7 @@ export const useStyleLibraryStore = create(
     },
 
     deleteTemplate: (id: IdType) => {
+      pendingRead?.deletedIds.add(id)
       set((state) => {
         delete state.templates[id]
         return state
@@ -131,6 +177,9 @@ export const useStyleLibraryStore = create(
     },
 
     deleteAllTemplates: () => {
+      if (pendingRead !== undefined) {
+        pendingRead.cleared = true
+      }
       set((state) => {
         state.templates = {}
         return state

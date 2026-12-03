@@ -29,6 +29,8 @@ export interface ApplicationState {
     buildDate?: string // Build timestamp (ISO string)
   }
   database: DatabaseSnapshot['data'] // IndexedDB state
+  // Installed apps from the browser-level profile database (#1026)
+  profile?: DatabaseSnapshot['profile']
   stores: {
     // Zustand store states
     workspace?: any
@@ -290,6 +292,7 @@ export const exportApplicationState = async (): Promise<string> => {
     const appState: ApplicationState = {
       metadata: dbSnapshot.metadata,
       database: encodedDbData,
+      ...(dbSnapshot.profile !== undefined && { profile: dbSnapshot.profile }),
       stores,
       summary: {
         networkCount,

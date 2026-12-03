@@ -4,7 +4,6 @@ import {
   Button,
   DialogActions,
   DialogContent,
-  DialogContentText,
   DialogTitle,
   IconButton,
   List,
@@ -19,7 +18,7 @@ import { CyDialog } from '@/components/CyDialog'
 import { useStyleLibraryStore } from '@/data/hooks/stores/StyleLibraryStore'
 import { IdType } from '@/models/IdType'
 import { StyleTemplate } from '@/models/VisualStyleModel'
-import { StyleNameDialog } from './StyleNameDialog'
+import { WorkspaceStyleDialogs } from './WorkspaceStyleDialogs'
 
 interface StyleLibraryDialogProps {
   open: boolean
@@ -40,8 +39,6 @@ export const StyleLibraryDialog = (
 
   const templates = useStyleLibraryStore((state) => state.templates)
   const hydrate = useStyleLibraryStore((state) => state.hydrate)
-  const renameTemplate = useStyleLibraryStore((state) => state.renameTemplate)
-  const deleteTemplate = useStyleLibraryStore((state) => state.deleteTemplate)
 
   const [renameTargetId, setRenameTargetId] = useState<IdType | undefined>()
   const [deleteTargetId, setDeleteTargetId] = useState<IdType | undefined>()
@@ -53,10 +50,6 @@ export const StyleLibraryDialog = (
   }, [open, hydrate])
 
   const templateList = Object.values(templates)
-  const renameTarget =
-    renameTargetId !== undefined ? templates[renameTargetId] : undefined
-  const deleteTarget =
-    deleteTargetId !== undefined ? templates[deleteTargetId] : undefined
 
   return (
     <>
@@ -127,57 +120,12 @@ export const StyleLibraryDialog = (
           </Button>
         </DialogActions>
       </CyDialog>
-      <StyleNameDialog
-        open={renameTarget !== undefined}
-        title="Rename Workspace Style"
-        confirmLabel="Rename"
-        initialName={renameTarget?.name ?? ''}
-        onConfirm={(name) => {
-          if (renameTargetId !== undefined) {
-            renameTemplate(renameTargetId, name)
-          }
-        }}
-        onClose={() => setRenameTargetId(undefined)}
+      <WorkspaceStyleDialogs
+        renameTargetId={renameTargetId}
+        deleteTargetId={deleteTargetId}
+        onRenameClose={() => setRenameTargetId(undefined)}
+        onDeleteClose={() => setDeleteTargetId(undefined)}
       />
-      {/*
-        Confirmation-gated like network style deletion in StyleManager.tsx. A
-        library template is workspace-level and there is no undo for it, so a
-        misplaced click on a hover-revealed icon destroyed it outright.
-      */}
-      <CyDialog
-        open={deleteTarget !== undefined}
-        data-testid="style-library-delete-dialog"
-      >
-        <DialogTitle>Delete Workspace Style</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            Delete the workspace style &ldquo;{deleteTarget?.name}&rdquo;? This
-            cannot be undone. Networks already using a copy of it are not
-            affected.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button
-            onClick={() => setDeleteTargetId(undefined)}
-            data-testid="style-library-delete-cancel-button"
-          >
-            Cancel
-          </Button>
-          <Button
-            color="error"
-            variant="contained"
-            onClick={() => {
-              if (deleteTargetId !== undefined) {
-                deleteTemplate(deleteTargetId)
-              }
-              setDeleteTargetId(undefined)
-            }}
-            data-testid="style-library-delete-confirm-button"
-          >
-            Delete
-          </Button>
-        </DialogActions>
-      </CyDialog>
     </>
   )
 }
