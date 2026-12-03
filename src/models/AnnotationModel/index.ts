@@ -17,6 +17,7 @@ export type {
 export { AnnotationReadCode, AnnotationWriteCode } from './AnnotationDiagnostic'
 export * from './impl/create'
 export * from './impl/crud'
+export { groupParents, memberUuidsOf } from './impl/groups'
 export { parseAnnotation, readAnnotations } from './impl/parse'
 export { ANNOTATIONS_KEY, CLASS_NAMES, classify } from './impl/schema'
 export { serializeAnnotations } from './impl/serialize'

@@ -30,6 +30,12 @@ export interface RightPanelAppTab {
 export const LLM_QUERY_TAB_INDEX = 3
 
 /**
+ * Position of the ANNOTATIONS tab in the left pane. It is last in the strip
+ * and keeps this index whether or not LLM QUERY is shown.
+ */
+export const ANNOTATIONS_TAB_INDEX = 4
+
+/**
  * The left pane's tabs, in strip order. `hasLlmQueryTab` is the caller's
  * call (the tab exists only for a hierarchy network) — models do not know
  * what a hierarchy is.
@@ -47,6 +53,11 @@ export const listLeftPanelTabs = (hasLlmQueryTab: boolean): PanelTab[] => {
       index: LLM_QUERY_TAB_INDEX,
     })
   }
+  tabs.push({
+    panel: Panel.LEFT,
+    tabId: LeftPanelTabId.ANNOTATIONS,
+    index: ANNOTATIONS_TAB_INDEX,
+  })
   return tabs
 }
 

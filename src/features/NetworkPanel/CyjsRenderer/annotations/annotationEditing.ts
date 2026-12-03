@@ -8,6 +8,7 @@ import {
   type Annotation,
   AnnotationType,
   type AnnotationUpdate,
+  groupParents,
   paintOrder,
 } from '../../../../models/AnnotationModel'
 import type { Box } from './annotationPainter'
@@ -57,32 +58,8 @@ const num = (a: Annotation, field: string, fallback: number): number => {
     : n
 }
 
-/**
- * The group holding each annotation, keyed by lower-cased uuid. A member names
- * its group by `parent`, or the group lists it in `memberUUIDs`; either counts.
- */
-const parentsOf = (list: readonly Annotation[]): Map<string, Annotation> => {
-  const byUuid = indexByUuid(list)
-  const parents = new Map<string, Annotation>()
-  for (const a of list) {
-    if (a.type === AnnotationType.Group) {
-      String(a.fields['memberUUIDs'] ?? '')
-        .split(',')
-        .map((m) => key(m.trim()))
-        .filter((m) => m !== '' && !parents.has(m))
-        .forEach((m) => parents.set(m, a))
-    }
-  }
-  for (const a of list) {
-    const parentId = a.fields['parent']
-    const parent =
-      parentId === undefined ? undefined : byUuid.get(key(String(parentId)))
-    if (parent !== undefined) {
-      parents.set(key(a.uuid), parent)
-    }
-  }
-  return parents
-}
+/** The group holding each annotation, keyed by lower-cased uuid. */
+const parentsOf = groupParents
 
 /** The outermost group holding `a`, or `a` itself. */
 const topLevelOf = (

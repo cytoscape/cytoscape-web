@@ -28,9 +28,12 @@ import {
   applyAnnotationUpdates,
   createAnnotation,
   deleteSelectedAnnotations,
+  groupSelectedAnnotations,
   modifyAnnotation,
   moveSelectedToCanvas,
+  renameAnnotation,
   reorderSelectedAnnotations,
+  ungroupSelectedAnnotations,
 } from './annotationEdits'
 
 vi.mock('../db', async (importOriginal) => {
@@ -383,5 +386,184 @@ describe('annotation create (Q-18)', () => {
       modifyAnnotation(NET, uuid as string, { fillColor: undefined })
     })
     expect(list()[0].fields['fillColor']).toBeUndefined()
+  })
+})
+
+// Annotation panel commands: group, ungroup, rename. Desktop
+// `GroupAnnotationsTask.java:118-163`, `UngroupAnnotationsTask.java:113-137`.
+describe('annotation panel edits', () => {
+  beforeEach(() => {
+    act(() => {
+      useUndoStore.getState().deleteAllStacks()
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+      useAnnotationStore.getState().setSelected(NET, [])
+      useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
+      useWorkspaceStore.getState().setCurrentNetworkId(NET)
+      useUiStateStore.getState().setActiveNetworkView('')
+    })
+  })
+
+  const byUuid = (uuid: string) =>
+    list().find((a) => a.uuid.toLowerCase() === uuid.toLowerCase())
+
+  it('groups two selected annotations as one entry and selects the group', () => {
+    seed([shape(), second])
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_A, UUID_B])
+    })
+    let done = false
+    act(() => {
+      done = groupSelectedAnnotations(NET)
+    })
+    expect(done).toBe(true)
+    const groups = list().filter((a) => a.type === 'Group')
+    expect(groups).toHaveLength(1)
+    const g = groups[0]
+    expect(String(g.fields['memberUUIDs']).split(',').sort()).toEqual(
+      [UUID_A, UUID_B].sort(),
+    )
+    expect(g.fields['name']).toBe('Group 1')
+    expect(byUuid(UUID_A)?.fields['parent']).toBe(g.uuid)
+    expect(byUuid(UUID_B)?.fields['parent']).toBe(g.uuid)
+    expect(useAnnotationStore.getState().selected[NET]).toEqual([g.uuid])
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0].description).toBe('Group Annotations')
+
+    const { result } = renderHook(() => useUndoStack())
+    act(() => {
+      result.current.undoLastEdit()
+    })
+    expect(list().filter((a) => a.type === 'Group')).toHaveLength(0)
+    expect(byUuid(UUID_A)?.fields['parent']).toBeUndefined()
+  })
+
+  it('does not group one annotation, or two with different parents', () => {
+    seed([shape({ parent: UUID_C }), second, group])
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_A])
+    })
+    expect(groupSelectedAnnotations(NET)).toBe(false)
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_A, UUID_C])
+    })
+    expect(groupSelectedAnnotations(NET)).toBe(false)
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
+  })
+
+  it('a nested group takes the old parent and replaces its members there', () => {
+    const outer = '11111111-2222-4333-8444-555555555555'
+    seed([
+      shape({ parent: outer }),
+      shape({ uuid: UUID_B, name: 'B', z: '1', parent: outer }),
+      shape({ uuid: UUID_C, name: 'C', z: '2', parent: outer }),
+      pipe({
+        type: `${CLASS}.GroupAnnotation`,
+        uuid: outer,
+        canvas: 'foreground',
+        name: 'Group 1',
+        x: '0',
+        y: '0',
+        z: '3',
+        memberUUIDs: `${UUID_A},${UUID_B},${UUID_C}`,
+      }),
+    ])
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_A, UUID_B])
+      groupSelectedAnnotations(NET)
+    })
+    const inner = useAnnotationStore.getState().selected[NET][0]
+    expect(byUuid(inner)?.fields['parent']).toBe(outer)
+    expect(byUuid(inner)?.fields['name']).toBe('Group 2')
+    expect(String(byUuid(outer)?.fields['memberUUIDs']).split(',')).toEqual([
+      UUID_C,
+      inner,
+    ])
+  })
+
+  it('ungroups a selected group: members return to its parent, selected', () => {
+    seed([shape({ parent: UUID_C }), second, group])
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_C])
+    })
+    let done = false
+    act(() => {
+      done = ungroupSelectedAnnotations(NET)
+    })
+    expect(done).toBe(true)
+    expect(byUuid(UUID_C)).toBeUndefined()
+    expect(list()).toHaveLength(2)
+    expect(byUuid(UUID_A)?.fields['parent']).toBeUndefined()
+    expect(
+      [...(useAnnotationStore.getState().selected[NET] ?? [])].sort(),
+    ).toEqual([UUID_A, UUID_B].sort())
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0].description).toBe('Ungroup Annotations')
+  })
+
+  it('ungrouping a group and its nested group selects each member once', () => {
+    seed([shape(), second, shape({ uuid: UUID_C, name: 'C', z: '2' })])
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_A, UUID_B])
+      groupSelectedAnnotations(NET)
+    })
+    const inner = useAnnotationStore.getState().selected[NET][0]
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [inner, UUID_C])
+      groupSelectedAnnotations(NET)
+    })
+    const outer = useAnnotationStore.getState().selected[NET][0]
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [inner, outer])
+      ungroupSelectedAnnotations(NET)
+    })
+    const selected = useAnnotationStore.getState().selected[NET]
+    expect([...selected].sort()).toEqual([UUID_A, UUID_B, UUID_C].sort())
+  })
+
+  it('reorder scoped to one canvas leaves the other canvas alone', () => {
+    const UUID_D = 'd0000000-0000-4000-8000-00000000000d'
+    seed([
+      shape({ z: '0' }),
+      shape({ uuid: UUID_B, name: 'F2', z: '1' }),
+      shape({ uuid: UUID_C, name: 'B1', canvas: 'background', z: '0' }),
+      shape({ uuid: UUID_D, name: 'B2', canvas: 'background', z: '1' }),
+    ])
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_D])
+    })
+    let done = true
+    act(() => {
+      done = reorderSelectedAnnotations(NET, 'forward', 'foreground')
+    })
+    expect(done).toBe(false)
+    expect(byUuid(UUID_D)?.fields['z']).toBe(1)
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_B, UUID_D])
+      reorderSelectedAnnotations(NET, 'forward', 'foreground')
+    })
+    expect(byUuid(UUID_B)?.fields['z']).toBe(0)
+    expect(byUuid(UUID_D)?.fields['z']).toBe(1)
+  })
+
+  it('ungroup with no group selected does nothing', () => {
+    seed([shape(), second])
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_A])
+    })
+    expect(ungroupSelectedAnnotations(NET)).toBe(false)
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
+  })
+
+  it('rename writes the name as one entry; a blank name is ignored', () => {
+    seed([shape()])
+    act(() => {
+      renameAnnotation(NET, UUID_A, '  Box  ')
+    })
+    expect(byUuid(UUID_A)?.fields['name']).toBe('Box')
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0].description).toBe('Rename Annotation')
+    expect(renameAnnotation(NET, UUID_A, '   ')).toBe(false)
+    expect(stack().undoStack).toHaveLength(1)
   })
 })

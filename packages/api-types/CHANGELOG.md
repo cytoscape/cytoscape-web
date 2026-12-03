@@ -17,6 +17,9 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   unknown network, `APP10` for an unknown column (exact name) and `APP9` for
   arguments of the wrong type. Also on `forNetwork(...).table`. New method on
   `TableApi`.
+- **`'annotations'` left-pane tab id** (`LeftPanelTabId.ANNOTATIONS`).
+  `panel.open('left', 'annotations')` selects the new ANNOTATIONS tab, which
+  lists a network's annotations by layer. Always present; additive.
 - **Annotation API** (`CyWebApi.annotation`, `cyweb/AnnotationApi`,
   `forNetwork().annotation`). Reads and edits the `__Annotations` network
   attribute Cytoscape Desktop writes: `getAnnotation`, `listAnnotations`,

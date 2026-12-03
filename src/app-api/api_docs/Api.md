@@ -542,8 +542,8 @@ in `v` order wins, and visual style mappings, named styles, table display
 configuration and hierarchy filter widgets follow the kept column. An attribute
 named `id` still imports as a column.
 
-| Error Code | Condition                        |
-| ---------- | -------------------------------- |
+| Error Code | Condition                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------- |
 | `APP8`     | CX2 structural validation failed, or a value would be written to a merged column of another declared type |
 
 #### `deleteNetwork(networkId, options?): ApiResult`
@@ -760,14 +760,14 @@ call does not change the order of the other columns (#1039).
 Column names are compared ignoring case, as in Cytoscape Desktop: `NAME`
 duplicates `name`.
 
-| Error Code  | Condition                                                                 |
-| ----------- | ------------------------------------------------------------------------- |
-| `APP1`      | `networkId` does not exist                                                |
+| Error Code  | Condition                                                                      |
+| ----------- | ------------------------------------------------------------------------------ |
+| `APP1`      | `networkId` does not exist                                                     |
 | `FK1`/`FK2` | `columnName` is `"id"` in any letter case (`FK1` node table, `FK2` edge table) |
-| `A8`        | `columnName` is `"s"`/`"t"` on an edge table                              |
-| `AC6`       | A column of this name, ignoring case, already exists on this table       |
-| `A6`        | `defaultValue` is `null` or `undefined`                     |
-| `A1`        | `defaultValue` does not match the declared `dataType`       |
+| `A8`        | `columnName` is `"s"`/`"t"` on an edge table                                   |
+| `AC6`       | A column of this name, ignoring case, already exists on this table             |
+| `A6`        | `defaultValue` is `null` or `undefined`                                        |
+| `A1`        | `defaultValue` does not match the declared `dataType`                          |
 
 #### `deleteColumn(networkId, tableType, columnName): ApiResult`
 
@@ -791,13 +791,13 @@ in `removedColumns`, the new name in `addedColumns`, and any affected rows.
 Names are compared ignoring case. Changing only the case of a column's own name
 (`foo` to `Foo`) is allowed, except to a variant of `id`, which is rejected.
 
-| Error Code  | Condition                                                                 |
-| ----------- | ------------------------------------------------------------------------- |
-| `APP1`      | `networkId` does not exist                                                |
+| Error Code  | Condition                                                                   |
+| ----------- | --------------------------------------------------------------------------- |
+| `APP1`      | `networkId` does not exist                                                  |
 | `FK1`/`FK2` | `newName` is `"id"` in any letter case (`FK1` node table, `FK2` edge table) |
-| `A8`        | `newName` is `"s"`/`"t"` on an edge table                                 |
-| `APP10`     | `currentName` does not exist in the table                                 |
-| `AC6`       | Another column of this name, ignoring case, already exists                |
+| `A8`        | `newName` is `"s"`/`"t"` on an edge table                                   |
+| `APP10`     | `currentName` does not exist in the table                                   |
+| `AC6`       | Another column of this name, ignoring case, already exists                  |
 
 #### `setValue(networkId, tableType, elementId, column, value): ApiResult`
 
@@ -962,13 +962,13 @@ if (result.success) {
 }
 ```
 
-| Error Code  | Condition                                             |
-| ----------- | ----------------------------------------------------- |
-| `APP1`      | Table record for `networkId` not found                |
-| `APP9`      | TSV has < 2 lines or key column missing               |
+| Error Code  | Condition                                                                |
+| ----------- | ------------------------------------------------------------------------ |
+| `APP1`      | Table record for `networkId` not found                                   |
+| `APP9`      | TSV has < 2 lines or key column missing                                  |
 | `FK1`/`FK2` | A new column is named `"id"` in any letter case (`FK1` node, `FK2` edge) |
-| `A8`        | A new column is named `"s"`/`"t"` on an edge table    |
-| `A1`        | A value would be written to a merged column of another declared type |
+| `A8`        | A new column is named `"s"`/`"t"` on an edge table                       |
+| `A1`        | A value would be written to a merged column of another declared type     |
 
 #### `scrollToColumn(networkId, tableType, columnName): ApiResult`
 
@@ -1474,13 +1474,13 @@ Never throws across the API boundary: if the layout engine throws synchronously
 `LayoutStore.isRunning` is reset to `false` rather than leaving the rejection to
 escape.
 
-| Error Code | Condition                                |
-| ---------- | ---------------------------------------- |
-| `APP1`     | `networkId` does not exist               |
-| `APP4`     | No engine registered for `algorithmName` |
+| Error Code | Condition                                        |
+| ---------- | ------------------------------------------------ |
+| `APP1`     | `networkId` does not exist                       |
+| `APP4`     | No engine registered for `algorithmName`         |
 | `APP16`    | Another layout is running (without `waitIfBusy`) |
-| `APP9`     | `waitIfBusy` is not a boolean            |
-| `APP3`     | The layout engine or its callback threw  |
+| `APP9`     | `waitIfBusy` is not a boolean                    |
+| `APP3`     | The layout engine or its callback threw          |
 
 #### `getAvailableLayouts(): ApiResult<{ layouts: LayoutAlgorithmInfo[] }>`
 
@@ -1641,7 +1641,7 @@ interface OpenPanelResult {
 
 | Pane       | Holds                                        | Tab ids                                                                                                                                                            |
 | ---------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `'left'`   | Workspace / Style / Filter (network browser) | `'workspace'`, `'style'`, `'filter'`, `'llm-query'` (only while the current network is a hierarchy)                                                                |
+| `'left'`   | Workspace / Style / Filter (network browser) | `'workspace'`, `'style'`, `'filter'`, `'llm-query'` (only while the current network is a hierarchy), `'annotations'`                                               |
 | `'right'`  | Side panel — `'right-panel'` app tabs        | `'sub-network-viewer'` (only while the current network is a hierarchy), plus the `id` each app tab was registered with (`registerPanel` or a resource declaration) |
 | `'bottom'` | Table browser                                | `'nodes'`, `'edges'`, `'network'`                                                                                                                                  |
 
@@ -2317,7 +2317,8 @@ apis.resource.registerMenuItem({
   id: 'my-panel',
   label: 'My Panel', // a noun; it never changes
   isChecked: () => panelShown,
-  tooltip: () => (panelShown ? 'Hide the My Panel panel' : 'Show the My Panel panel'),
+  tooltip: () =>
+    panelShown ? 'Hide the My Panel panel' : 'Show the My Panel panel',
   onClick: (apis) => {
     panelShown = !panelShown
     // ...show or hide the panel...
@@ -2328,8 +2329,8 @@ apis.resource.registerMenuItem({
 A one-shot action keeps a verb label and no `isChecked`, even when it shows
 something.
 
-| Error Code | Condition                                                                                                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Error Code | Condition                                                                                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP9`     | `id` or `label` empty, `onClick`/`isEnabled`/`isChecked` not a function, `isChecked` combined with `icon`, `tooltip` neither a string nor a function, `icon` not a valid URI, or a `component` |
 
 **Migrating a component-based menu item.** Replace `component` (and

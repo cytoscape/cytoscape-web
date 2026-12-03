@@ -387,6 +387,9 @@ Gestures, following Desktop (`.agents/designs/annotations/desktop-audit.md` §2.
   measures every annotation the way it is drawn.
 - Undo restores the whole list and clears the selection, as Desktop does.
 - Double-click on an annotation opens its properties editor.
+- The ANNOTATIONS tab of the left pane lists the same annotations by layer and shares the
+  selection. Group, ungroup and rename live there. See
+  `src/features/AnnotationPanel/AnnotationPanel_docs/AnnotationPanel.md`.
 
 ## Annotation creation
 

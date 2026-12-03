@@ -1,0 +1,45 @@
+# AnnotationPanel
+
+The ANNOTATIONS tab of the left pane (`NetworkBrowserPanel`, index `ANNOTATIONS_TAB_INDEX` = 4,
+App API tab id `'annotations'`). It lists the current network's annotations and runs the
+structural commands on them. Behaviour follows Desktop's annotation panel
+(`.agents/designs/annotations/desktop-audit.md` §2.6, §2.7, §2.12).
+
+## Files
+
+| File                                        | Role                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------- |
+| `AnnotationPanel.tsx`                       | The two layer trees, rename input, action buttons.                              |
+| `annotationTree.ts`                         | Pure: builds one layer's tree from the annotation list.                         |
+| `src/data/edit/annotationEdits.ts`          | The commands; each records one `SET_ANNOTATIONS` undo entry.                    |
+| `src/models/AnnotationModel/impl/groups.ts` | `groupParents`, `memberUuidsOf`: group membership by `parent` or `memberUUIDs`. |
+
+## Trees
+
+- Two trees: Foreground Layer, Background Layer.
+- Rows are front-most first. A row is a type icon and the `name` field (the type when unnamed).
+- A group nests its members. It sits among its siblings at its front-most member's position.
+- A group whose members span both layers appears under both, each listing that layer's members.
+- A group with no painted member is not listed. A `parent` link that closes a cycle is ignored.
+
+## Selection
+
+- The panel and the canvas share `AnnotationStore.selected`.
+- Click selects one row. Shift/Ctrl/⌘ + click toggles a row.
+- Selecting a row turns Annotate mode on, so the canvas shows the selection.
+
+## Actions
+
+| Control                                 | Effect                                                                                                                                 | Undo label           |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| ▲ / ▼ on a layer                        | Brings the selection on that layer forward / sends it backward one step. Disabled with nothing selected on that layer.                 | Reorder Annotations  |
+| Select All / Select None                | Selects every top-level row / clears the selection.                                                                                    | —                    |
+| Group                                   | Enabled for two or more selected sharing one parent. Adds a `Group <n>` holding them; it takes their parent and becomes the selection. | Group Annotations    |
+| Ungroup                                 | Each selected group's members move to the group's parent and become the selection; the group is removed.                               | Ungroup Annotations  |
+| Remove                                  | As Delete on the canvas: a group goes with its members.                                                                                | Remove Annotation(s) |
+| Push to Background / Pull to Foreground | Moves the selection to the front of the other layer.                                                                                   | Reorder Annotations  |
+| Double-click, Space or F2 on a row      | Renames that row in place. Enter or leaving the field commits; Esc cancels; a blank name is ignored.                                   | Rename Annotation    |
+
+- Desktop records no undo entry for a rename (unverified). cw5 records one so every panel
+  action is undoable.
+- Group writes `memberUUIDs` on the group and `parent` on each member, as Desktop does.

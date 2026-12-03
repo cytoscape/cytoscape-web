@@ -1,8 +1,8 @@
 # Workspace and Side Panel
 
 The side panel runs down the left side of the window. Its tabs are
-**WORKSPACE**, **STYLE** and **FILTER**, plus **LLM QUERY** for hierarchy
-networks.
+**WORKSPACE**, **STYLE**, **FILTER** and **ANNOTATIONS**, plus **LLM QUERY**
+for hierarchy networks.
 
 <Screenshot id="side-panel" />
 
@@ -116,6 +116,26 @@ and arrows, fixed or driven by column data. See [Styles](styles).
 The **FILTER** tab selects or shows only the nodes and edges that meet
 conditions you set, such as a column value or a minimum degree. See
 [Filters](filters).
+
+## Annotations
+
+The **ANNOTATIONS** tab lists the network's annotations in two trees,
+**Foreground Layer** and **Background Layer**. The top row of each tree is
+the annotation drawn in front. A group shows its members under it.
+
+- Click a row to select that annotation on the canvas. Shift-click or
+  Ctrl/⌘-click adds or removes a row. Selecting a row turns on Annotate mode.
+- Double-click a row, or press Space, to rename it. Enter keeps the name;
+  Esc cancels.
+- Each layer's ▲ and ▼ buttons move the selected annotations on that layer
+  one step forward or backward.
+- **Group** joins two or more selected annotations that sit in the same group
+  (or in none) into a group. **Ungroup**
+  splits a selected group back into its members.
+- **Remove** deletes the selection. **Push to Background** and **Pull to
+  Foreground** move it to the other layer.
+
+Each of these is one step for **Edit → Undo**.
 
 <a id="layout_tools" />
 

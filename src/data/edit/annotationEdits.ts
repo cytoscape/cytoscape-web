@@ -16,6 +16,8 @@ import {
   type CreatableAnnotationType,
   CREATABLE_TYPES,
   getAnnotation,
+  groupParents,
+  memberUuidsOf,
   type NewAnnotation,
   newAnnotationInput,
   paintOrder,
@@ -36,6 +38,10 @@ export const AnnotationEditLabel = {
   // Desktop's Appearance tab posts no undo step (desktop-audit §2.5); cw5
   // records each committed property change, so undo never skips one.
   Modify: 'Modify Annotation',
+  Group: 'Group Annotations',
+  Ungroup: 'Ungroup Annotations',
+  // Not in Desktop's list: its tree rename posts no undo edit (unverified).
+  Rename: 'Rename Annotation',
 } as const
 
 /** Desktop's create label, "Create <Type> Annotation". */
@@ -244,13 +250,21 @@ const paintRank = (list: readonly Annotation[]): Map<string, number> => {
  * The annotations an order command moves: the selection with each selected
  * group's members. A group paints nothing, so it is left out.
  */
-const paintedTargets = (networkId: IdType): Annotation[] => {
-  const list = useAnnotationStore.getState().get(networkId)
-  const targets = new Set(withGroupMembers(list, selectedOf(networkId)))
+export const paintedTargetsOf = (
+  list: readonly Annotation[],
+  selected: readonly Annotation[],
+): Annotation[] => {
+  const targets = new Set(withGroupMembers(list, selected))
   return list.filter(
     (a) => targets.has(a.uuid) && a.type !== AnnotationType.Group,
   )
 }
+
+const paintedTargets = (networkId: IdType): Annotation[] =>
+  paintedTargetsOf(
+    useAnnotationStore.getState().get(networkId),
+    selectedOf(networkId),
+  )
 
 export type ReorderKind = 'front' | 'back' | 'forward' | 'backward'
 
@@ -258,13 +272,17 @@ export type ReorderKind = 'front' | 'back' | 'forward' | 'backward'
  * Moves the selected annotations to the front or back of their canvas, or one
  * step, as one undo entry. A selected group moves its members. Each keeps its
  * order relative to the others; one step stops at the canvas edge, and one
- * stopped there stops the selected ones behind it.
+ * stopped there stops the selected ones behind it. With `canvas`, only the
+ * selected annotations on that canvas move (the panel's per-layer buttons).
  */
 export const reorderSelectedAnnotations = (
   networkId: IdType,
   kind: ReorderKind,
+  canvas?: AnnotationCanvas,
 ): boolean => {
-  const targets = paintedTargets(networkId)
+  const targets = paintedTargets(networkId).filter(
+    (a) => canvas === undefined || a.canvas === canvas,
+  )
   if (targets.length === 0) {
     return false
   }
@@ -331,6 +349,173 @@ export const moveSelectedToCanvas = (
         useAnnotationStore.getState().moveToCanvas(networkId, a.uuid, canvas),
       ),
     ),
+  )
+}
+
+const lower = (uuid: string): string => uuid.toLowerCase()
+
+/** `Group <n>` with the lowest `n` no annotation is named. */
+const nextGroupName = (list: readonly Annotation[]): string => {
+  const taken = new Set(list.map((a) => String(a.fields['name'] ?? '')))
+  let n = 1
+  while (taken.has(`Group ${n}`)) n += 1
+  return `Group ${n}`
+}
+
+const numberField = (a: Annotation, field: string): number | undefined => {
+  const value = a.fields[field]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+/** Whether `selected` can form a group: two or more sharing one parent. */
+export const canGroup = (
+  list: readonly Annotation[],
+  selected: readonly Annotation[],
+): boolean => {
+  if (selected.length < 2) {
+    return false
+  }
+  const parents = groupParents(list)
+  const parent = parents.get(lower(selected[0].uuid))
+  return selected.every((a) => parents.get(lower(a.uuid)) === parent)
+}
+
+/**
+ * Groups the selected annotations as one undo entry and selects the new
+ * group (Desktop `GroupAnnotationsTask.java:118-163`). Needs two or more
+ * selected sharing one parent; the new group takes that parent's place.
+ * Returns whether a group was made.
+ */
+export const groupSelectedAnnotations = (networkId: IdType): boolean => {
+  const selected = selectedOf(networkId)
+  const list = useAnnotationStore.getState().get(networkId)
+  if (!canGroup(list, selected)) {
+    return false
+  }
+  const parent = groupParents(list).get(lower(selected[0].uuid))
+  const defined = (n: number | undefined): n is number => n !== undefined
+  const xs = selected.map((a) => numberField(a, 'x')).filter(defined)
+  const ys = selected.map((a) => numberField(a, 'y')).filter(defined)
+  let groupUuid: string | undefined
+  const done = editAnnotations(networkId, AnnotationEditLabel.Group, () => {
+    const store = useAnnotationStore.getState()
+    const added = store.add(networkId, {
+      type: AnnotationType.Group,
+      canvas: selected[0].canvas,
+      fields: {
+        name: nextGroupName(list),
+        x: xs.length > 0 ? Math.min(...xs) : 0,
+        y: ys.length > 0 ? Math.min(...ys) : 0,
+        memberUUIDs: selected.map((a) => a.uuid).join(','),
+        ...(parent === undefined ? {} : { parent: parent.uuid }),
+      },
+    })
+    if (!succeeded(added) || added.value === undefined) {
+      return false
+    }
+    const uuid = added.value
+    groupUuid = uuid
+    const updates: AnnotationUpdate[] = selected.map((a) => ({
+      uuid: a.uuid,
+      patch: { fields: { parent: uuid } },
+    }))
+    if (parent !== undefined) {
+      const moved = new Set(selected.map((a) => lower(a.uuid)))
+      const kept = memberUuidsOf(parent).filter((m) => !moved.has(lower(m)))
+      updates.push({
+        uuid: parent.uuid,
+        patch: { fields: { memberUUIDs: [...kept, uuid].join(',') } },
+      })
+    }
+    return succeeded(store.updateMany(networkId, updates))
+  })
+  if (done && groupUuid !== undefined) {
+    useAnnotationStore.getState().setSelected(networkId, [groupUuid])
+  }
+  return done
+}
+
+/**
+ * Ungroups the selected groups as one undo entry: each group's members move
+ * to the group's parent, the group is removed, and the members become the
+ * selection (Desktop `UngroupAnnotationsTask.java:113-137`).
+ */
+export const ungroupSelectedAnnotations = (networkId: IdType): boolean => {
+  const groups = selectedOf(networkId).filter(
+    (a) => a.type === AnnotationType.Group,
+  )
+  if (groups.length === 0) {
+    return false
+  }
+  const freed: string[] = []
+  const done = editAnnotations(networkId, AnnotationEditLabel.Ungroup, () =>
+    groups.every((g) => {
+      const store = useAnnotationStore.getState()
+      const list = store.get(networkId)
+      const parents = groupParents(list)
+      const current = list.find((a) => lower(a.uuid) === lower(g.uuid))
+      if (current === undefined) {
+        return true
+      }
+      const members = list
+        .filter((a) => parents.get(lower(a.uuid)) === current)
+        .map((a) => a.uuid)
+      const parent = parents.get(lower(current.uuid))
+      const updates: AnnotationUpdate[] = members.map((m) => ({
+        uuid: m,
+        patch: { fields: { parent: parent?.uuid } },
+      }))
+      if (parent !== undefined) {
+        const siblings = memberUuidsOf(parent).flatMap((m) =>
+          lower(m) === lower(current.uuid) ? members : [m],
+        )
+        updates.push({
+          uuid: parent.uuid,
+          patch: { fields: { memberUUIDs: siblings.join(',') } },
+        })
+      }
+      freed.push(...members)
+      return (
+        succeeded(store.updateMany(networkId, updates)) &&
+        succeeded(store.deleteMany(networkId, [current.uuid]))
+      )
+    }),
+  )
+  if (done) {
+    const remaining = new Set(
+      useAnnotationStore
+        .getState()
+        .get(networkId)
+        .map((a) => lower(a.uuid)),
+    )
+    // A nested group's members are freed twice: once from it, once from the
+    // selected group they moved into.
+    const seen = new Set<string>()
+    useAnnotationStore.getState().setSelected(
+      networkId,
+      freed.filter((uuid) => {
+        const key = lower(uuid)
+        if (!remaining.has(key) || seen.has(key)) return false
+        seen.add(key)
+        return true
+      }),
+    )
+  }
+  return done
+}
+
+/** Renames an annotation as one undo entry. A blank name changes nothing. */
+export const renameAnnotation = (
+  networkId: IdType,
+  uuid: string,
+  name: string,
+): boolean => {
+  const trimmed = name.trim()
+  return (
+    trimmed !== '' &&
+    applyAnnotationUpdates(networkId, AnnotationEditLabel.Rename, [
+      { uuid, patch: { fields: { name: trimmed } } },
+    ])
   )
 }
 
