@@ -4,7 +4,9 @@ import type {
   AnnotationInput,
   AnnotationPatch,
   AnnotationResult,
+  AnnotationStyle,
   AnnotationUpdate,
+  CreatableAnnotationType,
 } from '../AnnotationModel'
 import type { IdType } from '../IdType'
 
@@ -26,6 +28,26 @@ export interface AnnotationState {
   readonly editing: boolean
   /** Selected annotation uuids per network. Not persisted. */
   readonly selected: Record<IdType, readonly string[]>
+  /**
+   * Create mode (Q-18): the next canvas click places an annotation of this
+   * type. An arrow's `source` is set once its first click lands on an
+   * annotation. `undefined` when no create is pending.
+   */
+  readonly creating: AnnotationCreateMode | undefined
+  /**
+   * The style each type was last created or edited with; a new annotation
+   * inherits it, as in Desktop (`AddAnnotationTask.java:96-101`). Not
+   * persisted: Desktop keeps it for the session.
+   */
+  readonly lastStyles: Partial<Record<CreatableAnnotationType, AnnotationStyle>>
+  /** Whether the properties editor shows for the selected annotation. */
+  readonly propertiesOpen: boolean
+}
+
+export interface AnnotationCreateMode {
+  readonly type: CreatableAnnotationType
+  /** An arrow's source annotation, once chosen. */
+  readonly source?: string
 }
 
 /**
@@ -96,6 +118,10 @@ export interface AnnotationActions {
   ) => AnnotationResult<void>
   setEditing: (editing: boolean) => void
   setSelected: (networkId: IdType, uuids: readonly string[]) => void
+  /** Enters create mode, or cancels it with `undefined`. */
+  setCreating: (mode: AnnotationCreateMode | undefined) => void
+  setLastStyle: (type: CreatableAnnotationType, style: AnnotationStyle) => void
+  setPropertiesOpen: (open: boolean) => void
   /** Drops a network's annotations from memory; the summary is untouched. */
   remove: (networkId: IdType) => void
 }

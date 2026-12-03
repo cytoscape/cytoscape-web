@@ -128,6 +128,9 @@ export const useAnnotationStore = create(
       detached: {},
       editing: false,
       selected: {},
+      creating: undefined,
+      lastStyles: {},
+      propertiesOpen: false,
 
       get(networkId) {
         const state = get()
@@ -214,7 +217,26 @@ export const useAnnotationStore = create(
           state.editing = editing
           if (!editing) {
             state.selected = {}
+            state.propertiesOpen = false
           }
+        })
+      },
+
+      setCreating(mode) {
+        set((state) => {
+          state.creating = mode === undefined ? undefined : { ...mode }
+        })
+      },
+
+      setLastStyle(type, style) {
+        set((state) => {
+          state.lastStyles[type] = { ...style }
+        })
+      },
+
+      setPropertiesOpen(open) {
+        set((state) => {
+          state.propertiesOpen = open
         })
       },
 

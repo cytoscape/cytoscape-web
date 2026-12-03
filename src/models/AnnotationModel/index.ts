@@ -15,6 +15,7 @@ export type {
   AnnotationResult,
 } from './AnnotationDiagnostic'
 export { AnnotationReadCode, AnnotationWriteCode } from './AnnotationDiagnostic'
+export * from './impl/create'
 export * from './impl/crud'
 export { parseAnnotation, readAnnotations } from './impl/parse'
 export { ANNOTATIONS_KEY, CLASS_NAMES, classify } from './impl/schema'

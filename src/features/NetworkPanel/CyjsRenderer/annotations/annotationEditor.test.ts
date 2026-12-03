@@ -109,6 +109,7 @@ describe('annotation editor pointer handling', () => {
       networkId: () => NET,
       readOnly: () => false,
       onContextMenu,
+      onRequestImage: () => undefined,
     })
   })
 

@@ -13,16 +13,20 @@ import type { Core } from 'cytoscape'
 import {
   AnnotationEditLabel,
   applyAnnotationUpdates,
+  createAnnotation,
 } from '../../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../../data/hooks/stores/AnnotationStore'
 import {
   type Annotation,
   type AnnotationUpdate,
+  type ArrowEnd,
   updateAnnotations,
 } from '../../../../models/AnnotationModel'
 import type { IdType } from '../../../../models/IdType'
+import type { AnnotationCreateMode } from '../../../../models/StoreModel/AnnotationStoreModel'
 import {
   angleAt,
+  arrowAnchorAt,
   type Boxes,
   type Handle,
   HANDLE_SIZE,
@@ -56,6 +60,8 @@ export interface AnnotationEditorOptions {
   readonly readOnly: () => boolean
   /** Opens the annotation context menu at a viewport position. */
   readonly onContextMenu: (anchor: { top: number; left: number }) => void
+  /** Asks for an image URL to place, centred on a network point. */
+  readonly onRequestImage: (point: Point) => void
 }
 
 export interface AnnotationEditor {
@@ -82,6 +88,7 @@ export const createAnnotationEditor = ({
   networkId,
   readOnly,
   onContextMenu,
+  onRequestImage,
 }: AnnotationEditorOptions): AnnotationEditor => {
   const container = cy.container()
   if (container === null) {
@@ -158,8 +165,169 @@ export const createAnnotationEditor = ({
     return el
   }
 
+  // --- Create mode (Q-18) ---------------------------------------------------
+
+  const creating = (): AnnotationCreateMode | undefined =>
+    readOnly() ? undefined : useAnnotationStore.getState().creating
+  const setCreating = (mode: AnnotationCreateMode | undefined): void =>
+    useAnnotationStore.getState().setCreating(mode)
+
+  /** The pointer, in network units, while an arrow waits for its target. */
+  let pointer: Point | undefined
+  /** A right press that cancelled a create swallows its `contextmenu`. */
+  let swallowMenu = false
+
+  const centre = (b: Box): Point => ({
+    x: b.x + b.width / 2,
+    y: b.y + b.height / 2,
+  })
+
+  /** The centre of the node under `p`, or `undefined`. */
+  const nodeCentreAt = (p: Point): Point | undefined => {
+    const renderer = (cy as any).renderer?.()
+    if (typeof renderer?.findNearestElement === 'function') {
+      const el = renderer.findNearestElement(p.x, p.y, true, false)
+      if (el != null && typeof el.isNode === 'function' && el.isNode()) {
+        return { ...el.position() }
+      }
+      return undefined
+    }
+    const nodes = cy.nodes().filter((n) => {
+      const b = n.boundingBox()
+      return p.x >= b.x1 && p.x <= b.x2 && p.y >= b.y1 && p.y <= b.y2
+    })
+    const top = nodes[nodes.length - 1]
+    return top === undefined ? undefined : { ...top.position() }
+  }
+
+  /**
+   * Where an arrow ends for a click at `p`: an annotation under it, else a
+   * node, else the point (Desktop `InputHandlerGlassPane.java:1467-1494`).
+   */
+  const arrowEndAt = (p: Point, source: string): ArrowEnd => {
+    const hit = arrowAnchorAt(layers.annotations(), layers.boxes(), p, source)
+    if (hit !== undefined) return { kind: 'annotation', uuid: hit }
+    const node = nodeCentreAt(p)
+    if (node !== undefined) return { kind: 'node', ...node }
+    return { kind: 'point', ...p }
+  }
+
+  const endPoint = (end: ArrowEnd): Point | undefined => {
+    if (end.kind !== 'annotation') return { x: end.x, y: end.y }
+    const box = layers.boxes().get(end.uuid.toLowerCase())
+    return box === undefined ? undefined : centre(box)
+  }
+
+  /** Shows the store's list, now holding the new annotation. */
+  const refresh = (): void => {
+    layers.setAnnotations(useAnnotationStore.getState().get(networkId()))
+    layers.redraw()
+  }
+
+  const drawArrowPreview = (): void => {
+    const mode = creating()
+    if (mode?.type !== 'Arrow' || mode.source === undefined) return
+    const box = layers.boxes().get(mode.source.toLowerCase())
+    if (box === undefined) return
+    rect(toScreen(box), {
+      fill: 'none',
+      stroke: SELECTION_COLOR,
+      'stroke-dasharray': '4 3',
+      'data-arrow-source': mode.source,
+    })
+    if (pointer === undefined) return
+    const from = toScreen({ ...centre(box), width: 0, height: 0 })
+    const to = toScreen({ ...pointer, width: 0, height: 0 })
+    const line = document.createElementNS(SVG_NS, 'line')
+    line.setAttribute('x1', String(from.x))
+    line.setAttribute('y1', String(from.y))
+    line.setAttribute('x2', String(to.x))
+    line.setAttribute('y2', String(to.y))
+    line.setAttribute('stroke', SELECTION_COLOR)
+    line.setAttribute('data-arrow-preview', 'true')
+    svg.appendChild(line)
+  }
+
+  /**
+   * A press while a create is pending. Every press is taken: a left click
+   * places the annotation, a right click cancels (Desktop
+   * `AnnotationMediator.java:251-268`).
+   */
+  const onCreatePress = (
+    event: MouseEvent,
+    mode: AnnotationCreateMode,
+  ): void => {
+    stop(event)
+    if (event.button === 2) {
+      swallowMenu = true
+      setCreating(undefined)
+      return
+    }
+    if (event.button !== 0) return
+    const p = toModel(event)
+    const id = networkId()
+    switch (mode.type) {
+      case 'Shape':
+      case 'Text':
+      case 'BoundedText':
+        setCreating(undefined)
+        createAnnotation(id, { type: mode.type, x: p.x, y: p.y })
+        refresh()
+        return
+      case 'Image':
+        setCreating(undefined)
+        onRequestImage(p)
+        return
+      case 'Arrow': {
+        if (mode.source === undefined) {
+          // The first click must land on an annotation; elsewhere it does
+          // nothing (Desktop `AddAnnotationTask.java:88-90`).
+          const source = arrowAnchorAt(layers.annotations(), layers.boxes(), p)
+          if (source !== undefined) {
+            pointer = p
+            setCreating({ type: 'Arrow', source })
+          }
+          return
+        }
+        const target = arrowEndAt(p, mode.source)
+        const from = layers.boxes().get(mode.source.toLowerCase())
+        const to = endPoint(target) ?? p
+        const start = from === undefined ? to : centre(from)
+        setCreating(undefined)
+        createAnnotation(id, {
+          type: 'Arrow',
+          source: mode.source,
+          target,
+          x: Math.min(start.x, to.x),
+          y: Math.min(start.y, to.y),
+        })
+        refresh()
+        return
+      }
+    }
+  }
+
+  const onPointerMove = (event: MouseEvent): void => {
+    const mode = creating()
+    if (mode?.type !== 'Arrow' || mode.source === undefined) return
+    pointer = toModel(event)
+    drawOverlay()
+  }
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || creating() === undefined) return
+    event.stopPropagation()
+    setCreating(undefined)
+  }
+
+  /** Crosshair while a create is pending, as Desktop. */
+  const updateCursor = (): void => {
+    container.style.cursor = creating() === undefined ? '' : 'crosshair'
+  }
+
   const drawOverlay = (): void => {
     while (svg.firstChild !== null) svg.removeChild(svg.firstChild)
+    drawArrowPreview()
     if (!active()) {
       svg.removeAttribute('data-selected')
       return
@@ -333,6 +501,12 @@ export const createAnnotationEditor = ({
     // A right press released outside the container leaves no `contextmenu`
     // here; each press starts afresh.
     menuPending = false
+    swallowMenu = false
+    const mode = creating()
+    if (mode !== undefined && state === undefined) {
+      onCreatePress(event, mode)
+      return
+    }
     if (!active() || state !== undefined) return
     // The canvas takes the keyboard (Delete) even though the press is
     // swallowed: a toolbar button keeps focus otherwise.
@@ -400,9 +574,29 @@ export const createAnnotationEditor = ({
     if (selected.length > 0) select([])
   }
 
+  /** Double-click opens the properties editor (Desktop: Appearance tab). */
+  const onDoubleClick = (event: MouseEvent): void => {
+    if (!active() || creating() !== undefined) return
+    const hit = hitTest(
+      layers.annotations(),
+      layers.boxes(),
+      toModel(event),
+      elementAt,
+    )
+    if (hit === undefined) return
+    stop(event)
+    select([hit])
+    useAnnotationStore.getState().setPropertiesOpen(true)
+  }
+
   const onContextMenuEvent = (event: MouseEvent): void => {
     const pending = menuPending
     menuPending = false
+    if (swallowMenu) {
+      swallowMenu = false
+      stop(event)
+      return
+    }
     if (!pending || !active()) return
     stop(event)
     onContextMenu({ top: event.clientY, left: event.clientX })
@@ -410,15 +604,24 @@ export const createAnnotationEditor = ({
 
   container.addEventListener('mousedown', onMouseDown, true)
   container.addEventListener('contextmenu', onContextMenuEvent, true)
+  container.addEventListener('mousemove', onPointerMove)
+  container.addEventListener('dblclick', onDoubleClick, true)
+  window.addEventListener('keydown', onKeyDown, true)
   layers.setAfterPaint(drawOverlay)
   const unsubscribe = useAnnotationStore.subscribe((next, prev) => {
+    if (next.creating !== prev.creating) {
+      if (next.creating?.source === undefined) pointer = undefined
+      updateCursor()
+    }
     if (
       next.editing !== prev.editing ||
+      next.creating !== prev.creating ||
       next.selected[networkId()] !== prev.selected[networkId()]
     ) {
       drawOverlay()
     }
   })
+  updateCursor()
   drawOverlay()
 
   return {
@@ -428,6 +631,10 @@ export const createAnnotationEditor = ({
       layers.setAfterPaint(undefined)
       container.removeEventListener('mousedown', onMouseDown, true)
       container.removeEventListener('contextmenu', onContextMenuEvent, true)
+      container.removeEventListener('mousemove', onPointerMove)
+      container.removeEventListener('dblclick', onDoubleClick, true)
+      window.removeEventListener('keydown', onKeyDown, true)
+      container.style.cursor = ''
       svg.remove()
     },
   }

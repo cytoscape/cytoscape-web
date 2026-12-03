@@ -5,6 +5,8 @@ import {
   moveSelectedToCanvas,
   reorderSelectedAnnotations,
 } from '../../../../data/edit/annotationEdits'
+import { useAnnotationStore } from '../../../../data/hooks/stores/AnnotationStore'
+import { AnnotationType } from '../../../../models/AnnotationModel'
 import type { IdType } from '../../../../models/IdType'
 
 interface AnnotationContextMenuProps {
@@ -24,6 +26,19 @@ export const AnnotationContextMenu = ({
   networkId,
   onClose,
 }: AnnotationContextMenuProps): JSX.Element => {
+  const selected = useAnnotationStore((s) => s.selected[networkId])
+  const list = useAnnotationStore((s) => s.annotations[networkId])
+  // The one selected annotation, when exactly one is.
+  const single =
+    selected?.length === 1
+      ? list?.find((a) => a.uuid.toLowerCase() === selected[0].toLowerCase())
+      : undefined
+  // Desktop starts an arrow from any annotation but an arrow or a group.
+  const canStartArrow =
+    single !== undefined &&
+    single.type !== AnnotationType.Arrow &&
+    single.type !== AnnotationType.Group &&
+    single.type !== AnnotationType.Unknown
   const run = (action: () => unknown) => (): void => {
     action()
     onClose()
@@ -73,6 +88,27 @@ export const AnnotationContextMenu = ({
         onClick={run(() => moveSelectedToCanvas(networkId, 'background'))}
       >
         Push Annotations to Background Layer
+      </MenuItem>
+      <Divider />
+      <MenuItem
+        data-testid="annotation-menu-modify"
+        disabled={single === undefined}
+        onClick={run(() =>
+          useAnnotationStore.getState().setPropertiesOpen(true),
+        )}
+      >
+        Modify Annotation...
+      </MenuItem>
+      <MenuItem
+        data-testid="annotation-menu-add-arrow"
+        disabled={!canStartArrow}
+        onClick={run(() =>
+          useAnnotationStore
+            .getState()
+            .setCreating({ type: 'Arrow', source: single?.uuid }),
+        )}
+      >
+        Add Arrow Annotation...
       </MenuItem>
       <Divider />
       <MenuItem

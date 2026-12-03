@@ -354,27 +354,27 @@ Annotate mode edits existing annotations on the canvas. The `AnnotateButton` in 
 toolbar sets `AnnotationStore.editing`; off, clicks reach nodes and edges as before. Turning it
 off clears the annotation selection (`AnnotationStore.selected`, per network, not persisted).
 
-| File | Role |
-| --- | --- |
-| `annotations/annotationEditor.ts` | Mouse handling and the SVG overlay (`data-testid="annotation-edit-overlay"`, `data-selected` lists the selected uuids). |
-| `annotations/annotationEditing.ts` | Pure geometry: hit test, rubber band, handles, move/resize/rotate field updates. |
-| `annotations/useAnnotationEditor.ts` | Attaches the editor once per Cytoscape instance; holds the context menu anchor. |
-| `annotations/AnnotationContextMenu.tsx` | Right-click menu: z-order, layer, remove. |
-| `src/data/edit/annotationEdits.ts` | The commands; each records one `SET_ANNOTATIONS` undo entry. |
+| File                                    | Role                                                                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `annotations/annotationEditor.ts`       | Mouse handling and the SVG overlay (`data-testid="annotation-edit-overlay"`, `data-selected` lists the selected uuids). |
+| `annotations/annotationEditing.ts`      | Pure geometry: hit test, rubber band, handles, move/resize/rotate field updates.                                        |
+| `annotations/useAnnotationEditor.ts`    | Attaches the editor once per Cytoscape instance; holds the context menu anchor and the image dialog point.              |
+| `annotations/AnnotationContextMenu.tsx` | Right-click menu: z-order, layer, modify, add arrow, remove.                                                            |
+| `src/data/edit/annotationEdits.ts`      | The commands; each records one `SET_ANNOTATIONS` undo entry.                                                            |
 
 Gestures, following Desktop (`.agents/designs/annotations/desktop-audit.md` §2.3–2.10):
 
-| Gesture | Effect | Undo label |
-| --- | --- | --- |
-| Click | Selects the front-most annotation under the pointer, raised to its top-level group (by `parent` or the group's `memberUUIDs`). Foreground annotations, then nodes and edges, then background annotations. A click without a drag on one of several selected selects it alone. | — |
-| Shift/Ctrl/⌘ + click | Toggles it in the selection. | — |
-| Shift/Ctrl/⌘ + drag on empty canvas | Rubber band: adds top-level annotations whose box lies fully inside. | — |
-| Drag a selected annotation | Moves the selection; a group's members move once. Arrows are recomputed, not moved. | Move Annotation(s) |
-| Drag a handle | Scales the selection from its union box. Shift on a corner keeps the aspect. Text scales `fontSize` by the width factor (int). | Resize Annotation |
-| Ctrl/⌘ + drag a handle | Rotates the selection about the union centre. | Rotate Annotation |
-| Delete / Backspace | Removes the selection, a group with its members, and arrows from or to them. A rejected write keeps the selection, and the key deletes no nodes. | Remove Annotation(s) |
-| Context menu: front, forward, backward, back | Reorders within the canvas; a selected group reorders its members. The selection keeps its relative order; one step stops at the canvas edge. | Reorder Annotations |
-| Context menu: foreground / background layer | Moves the selection to the front of the other canvas, in the order it painted. | Reorder Annotations |
+| Gesture                                      | Effect                                                                                                                                                                                                                                                                        | Undo label           |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Click                                        | Selects the front-most annotation under the pointer, raised to its top-level group (by `parent` or the group's `memberUUIDs`). Foreground annotations, then nodes and edges, then background annotations. A click without a drag on one of several selected selects it alone. | —                    |
+| Shift/Ctrl/⌘ + click                         | Toggles it in the selection.                                                                                                                                                                                                                                                  | —                    |
+| Shift/Ctrl/⌘ + drag on empty canvas          | Rubber band: adds top-level annotations whose box lies fully inside.                                                                                                                                                                                                          | —                    |
+| Drag a selected annotation                   | Moves the selection; a group's members move once. Arrows are recomputed, not moved.                                                                                                                                                                                           | Move Annotation(s)   |
+| Drag a handle                                | Scales the selection from its union box. Shift on a corner keeps the aspect. Text scales `fontSize` by the width factor (int).                                                                                                                                                | Resize Annotation    |
+| Ctrl/⌘ + drag a handle                       | Rotates the selection about the union centre.                                                                                                                                                                                                                                 | Rotate Annotation    |
+| Delete / Backspace                           | Removes the selection, a group with its members, and arrows from or to them. A rejected write keeps the selection, and the key deletes no nodes.                                                                                                                              | Remove Annotation(s) |
+| Context menu: front, forward, backward, back | Reorders within the canvas; a selected group reorders its members. The selection keeps its relative order; one step stops at the canvas edge.                                                                                                                                 | Reorder Annotations  |
+| Context menu: foreground / background layer  | Moves the selection to the front of the other canvas, in the order it painted.                                                                                                                                                                                                | Reorder Annotations  |
 
 - The editor listens on the Cytoscape container in the capture phase. A press on an annotation or
   a handle stops there, so Cytoscape starts no node drag, pan or box select. Other presses pass
@@ -386,6 +386,51 @@ Gestures, following Desktop (`.agents/designs/annotations/desktop-audit.md` §2.
 - Hit testing and handles use the unrotated box, as Desktop does. `annotationBoxes` in the painter
   measures every annotation the way it is drawn.
 - Undo restores the whole list and clears the selection, as Desktop does.
+- Double-click on an annotation opens its properties editor.
+
+## Annotation creation
+
+New annotations come from two places (desktop-audit §2.2):
+
+- Toolbar: `AddAnnotationButton` (`data-testid="add-annotation-button"`) lists Text, Bounded
+  Text, Shape, Image and Arrow. Picking one sets `AnnotationStore.creating`. A second press on
+  the button cancels.
+- Network context menu on empty canvas: "Add <Type> Annotation" items
+  (`data-testid="context-add-annotation-<Type>"`) create at the right-clicked point. The
+  annotation context menu adds "Add Arrow Annotation..." from the one selected annotation and
+  "Modify Annotation...".
+
+While a create is pending the cursor is a crosshair and `AnnotationCreateHint` shows the prompt
+(`data-testid="annotation-create-hint"`). The editor takes every press, whether or not Annotate
+mode is on.
+
+| Type                      | Placement                                                                                                                                                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shape, Text, Bounded Text | One click; the click is the top-left corner.                                                                                                                                                                                       |
+| Image                     | One click, then `AnnotationImageDialog` asks for an `http(s)` or `data:` URL. A URL holding `\|` or `=` is refused. The image is centred on the click at its natural pixel size; a failed load gets 100 × 100 and the placeholder. |
+| Arrow                     | First click on an annotation (not an arrow or group; elsewhere it does nothing). The overlay draws a line to the pointer. Second click ends on an annotation, else a node centre (`targetNode`), else a point (`targetPoint`).     |
+
+- Esc or a right click cancels, and a half-built arrow is dropped. Switching networks cancels.
+- A create is one undo entry, "Create <Type> Annotation" (`createAnnotation` in
+  `src/data/edit/annotationEdits.ts`). Then Annotate mode turns on, the new annotation is
+  selected, and the properties editor opens.
+- A new annotation takes its type's last-used style (`AnnotationStore.lastStyles`), else
+  Desktop's editor defaults (`DEFAULT_STYLES` in `src/models/AnnotationModel/impl/create.ts`).
+- `AnnotationPropertiesPanel` (`data-testid="annotation-properties"`) edits the one selected
+  annotation: name, text, font, style, size, colours, fill, opacities, border, size, arrow heads
+  and rotation. A text box writes on blur or Enter, a colour when its picker closes. Each write
+  is one "Modify Annotation" undo entry and becomes the type's last-used style. Desktop's
+  Appearance tab records no undo step; cw5 records each so undo never skips one.
+- The panel has `role="dialog"`: `NetworkTab` swallows clicks inside an inactive renderer
+  except in menus and dialogs.
+
+| File                                                   | Role                                             |
+| ------------------------------------------------------ | ------------------------------------------------ |
+| `annotations/AnnotationCreateHint.tsx`                 | Prompt while a create is pending.                |
+| `annotations/AnnotationImageDialog.tsx`                | Image URL dialog, URL checks, natural-size load. |
+| `annotations/AnnotationPropertiesPanel.tsx`            | Properties editor of the selected annotation.    |
+| `NetworkContextMenu.tsx`                               | "Add <Type> Annotation" items on empty canvas.   |
+| `src/features/FloatingToolBar/AddAnnotationButton.tsx` | Toolbar menu of the five types.                  |
 
 ## Design Decisions
 

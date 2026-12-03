@@ -8,11 +8,19 @@ import { logStore } from '../../debug'
 import {
   type Annotation,
   type AnnotationCanvas,
+  type AnnotationInputValue,
   type AnnotationResult,
+  ANNOTATION_TYPE_LABELS,
   AnnotationType,
   type AnnotationUpdate,
+  type CreatableAnnotationType,
+  CREATABLE_TYPES,
+  getAnnotation,
+  type NewAnnotation,
+  newAnnotationInput,
   paintOrder,
   serializeAnnotations,
+  styleOf,
 } from '../../models/AnnotationModel'
 import type { IdType } from '../../models/IdType'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
@@ -25,10 +33,21 @@ export const AnnotationEditLabel = {
   Rotate: 'Rotate Annotation',
   Reorder: 'Reorder Annotations',
   Remove: 'Remove Annotation(s)',
+  // Desktop's Appearance tab posts no undo step (desktop-audit §2.5); cw5
+  // records each committed property change, so undo never skips one.
+  Modify: 'Modify Annotation',
 } as const
 
+/** Desktop's create label, "Create <Type> Annotation". */
+export type CreateAnnotationLabel = `Create ${string} Annotation`
+
 export type AnnotationEditLabel =
-  (typeof AnnotationEditLabel)[keyof typeof AnnotationEditLabel]
+  | (typeof AnnotationEditLabel)[keyof typeof AnnotationEditLabel]
+  | CreateAnnotationLabel
+
+export const createAnnotationLabel = (
+  type: CreatableAnnotationType,
+): CreateAnnotationLabel => `Create ${ANNOTATION_TYPE_LABELS[type]} Annotation`
 
 const sameStrings = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((s, i) => s === b[i])
@@ -85,6 +104,78 @@ export const applyAnnotationUpdates = (
   editAnnotations(networkId, label, () =>
     succeeded(useAnnotationStore.getState().updateMany(networkId, updates)),
   )
+
+/** Keeps `annotation`'s style for the next one of its type. */
+const rememberStyle = (annotation: Annotation | undefined): void => {
+  const type = annotation?.type
+  if (
+    annotation !== undefined &&
+    (CREATABLE_TYPES as readonly string[]).includes(type as string)
+  ) {
+    useAnnotationStore
+      .getState()
+      .setLastStyle(type as CreatableAnnotationType, styleOf(annotation))
+  }
+}
+
+/**
+ * Creates one annotation as one undo entry, "Create <Type> Annotation". It
+ * takes the type's last-used style under any style `spec` gives. Then, as
+ * in Desktop (`AddAnnotationTask.java:123-133`), Annotate mode turns on, the
+ * new annotation is the selection, and the properties editor opens. Returns
+ * its uuid, or `undefined` when the write was rejected.
+ */
+export const createAnnotation = (
+  networkId: IdType,
+  spec: NewAnnotation,
+): string | undefined => {
+  const style = {
+    ...useAnnotationStore.getState().lastStyles[spec.type],
+    ...spec.style,
+  }
+  let uuid: string | undefined
+  const done = editAnnotations(
+    networkId,
+    createAnnotationLabel(spec.type),
+    () => {
+      const store = useAnnotationStore.getState()
+      const input = newAnnotationInput(store.get(networkId), { ...spec, style })
+      const result = store.add(networkId, input)
+      uuid = result.value
+      return succeeded(result)
+    },
+  )
+  if (!done || uuid === undefined) {
+    return undefined
+  }
+  const store = useAnnotationStore.getState()
+  rememberStyle(getAnnotation(store.get(networkId), uuid))
+  store.setEditing(true)
+  store.setSelected(networkId, [uuid])
+  store.setPropertiesOpen(true)
+  return uuid
+}
+
+/**
+ * Writes one annotation's changed properties as one undo entry, "Modify
+ * Annotation", and keeps its style for the next one of its type. A value of
+ * `undefined` removes the field (no fill).
+ */
+export const modifyAnnotation = (
+  networkId: IdType,
+  uuid: string,
+  fields: Readonly<Record<string, AnnotationInputValue | undefined>>,
+): boolean => {
+  const done = applyAnnotationUpdates(networkId, AnnotationEditLabel.Modify, [
+    { uuid, patch: { fields } },
+  ])
+  if (done) {
+    rememberStyle(
+      getAnnotation(useAnnotationStore.getState().get(networkId), uuid),
+    )
+  }
+  return done
+}
 
 /** The selected uuids that still name an annotation of the network. */
 const selectedOf = (networkId: IdType): Annotation[] => {

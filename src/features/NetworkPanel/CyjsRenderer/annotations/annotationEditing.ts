@@ -144,6 +144,39 @@ export const hitTest = (
   return undefined
 }
 
+/**
+ * The front-most annotation an arrow can start or end on at `p`: foreground
+ * before background, not raised to its group. Groups, arrows and unknown
+ * types are passed over (Desktop `AddAnnotationTask.java:88-90`), and so is
+ * `exclude` (the arrow's own source).
+ */
+export const arrowAnchorAt = (
+  list: readonly Annotation[],
+  boxes: Boxes,
+  p: Point,
+  exclude?: string,
+): string | undefined => {
+  for (const canvas of ['foreground', 'background'] as const) {
+    const order = paintOrder(list, canvas).reverse()
+    for (const index of order) {
+      const a = list[index]
+      if (
+        a.type === AnnotationType.Group ||
+        a.type === AnnotationType.Arrow ||
+        a.type === AnnotationType.Unknown ||
+        (exclude !== undefined && key(a.uuid) === key(exclude))
+      ) {
+        continue
+      }
+      const box = boxes.get(key(a.uuid))
+      if (box !== undefined && contains(box, p)) {
+        return a.uuid
+      }
+    }
+  }
+  return undefined
+}
+
 /** What a left press at `p` acts on, in priority order. */
 export type PressTarget =
   | { readonly kind: 'handle'; readonly handle: Handle; readonly union: Box }

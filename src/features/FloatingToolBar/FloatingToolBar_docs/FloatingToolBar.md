@@ -16,6 +16,7 @@ The FloatingToolBar follows a **component composition pattern** where:
 ```
 FloatingToolBar/
 ├── FloatingToolBar.tsx          # Main container component
+├── AddAnnotationButton.tsx      # Menu that starts creating an annotation
 ├── AnnotateButton.tsx           # Annotate mode toggle (edit annotations on the canvas)
 ├── ApplyLayoutButton.tsx        # Button to apply layout algorithms
 ├── FitButton.tsx                # Button to fit network to viewport
@@ -53,6 +54,15 @@ Toggles Annotate mode (`AnnotationStore.editing`, `data-testid="annotate-button"
 packing renderer. On, canvas clicks select, move, resize and rotate annotations;
 off, they reach nodes and edges, and the annotation selection is cleared. The
 gestures are listed in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation editing").
+
+### AddAnnotationButton
+
+Menu of the annotation types a user creates (`data-testid="add-annotation-button"`,
+items `add-annotation-<Type>`): Text, Bounded Text, Shape, Image, Arrow, in Desktop's
+toolbar order. Picking one sets `AnnotationStore.creating`; the next canvas click
+places it (an arrow takes two). While a create is pending the button is pressed
+(`aria-pressed`) and a second press cancels. Hidden where `AnnotateButton` is. The
+flow is in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation creation").
 
 ### ApplyLayoutButton
 

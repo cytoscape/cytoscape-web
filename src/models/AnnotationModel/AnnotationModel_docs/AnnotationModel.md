@@ -14,14 +14,15 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 
 ## Files
 
-| File | Contents |
-| --- | --- |
-| `Annotation.ts` | `Annotation`, `AnnotationInput`, `AnnotationPatch`, `AnnotationType` |
-| `AnnotationDiagnostic.ts` | Read codes (cx2 `AS4`, `AF*`, `AW3`, `AW15`), write codes, `AnnotationResult` |
-| `impl/schema.ts` | Class names, required fields, numeric fields, write order |
-| `impl/parse.ts` | `readAnnotations`: typed list plus diagnostics. Ported from cx2 `checkAnnotations.ts` |
-| `impl/serialize.ts` | `buildAnnotation` (canonical order), `serializeAnnotations` |
-| `impl/crud.ts` | `get`, `list`, `add`, `update`, `delete` (one or a batch), reorder, canvas moves |
+| File                      | Contents                                                                                                                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Annotation.ts`           | `Annotation`, `AnnotationInput`, `AnnotationPatch`, `AnnotationType`                                                                                                   |
+| `AnnotationDiagnostic.ts` | Read codes (cx2 `AS4`, `AF*`, `AW3`, `AW15`), write codes, `AnnotationResult`                                                                                          |
+| `impl/schema.ts`          | Class names, required fields, numeric fields, write order                                                                                                              |
+| `impl/parse.ts`           | `readAnnotations`: typed list plus diagnostics. Ported from cx2 `checkAnnotations.ts`                                                                                  |
+| `impl/serialize.ts`       | `buildAnnotation` (canonical order), `serializeAnnotations`                                                                                                            |
+| `impl/crud.ts`            | `get`, `list`, `add`, `update`, `delete` (one or a batch), reorder, canvas moves                                                                                       |
+| `impl/create.ts`          | New annotations: `newAnnotationInput` (defaults, inherited style, placement, `<Type> N` names, one arrow target key), `styleOf`, `DEFAULT_STYLES`, ARGB ↔ hex colours |
 
 ## Types
 
@@ -53,6 +54,19 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 - Removing `z` is rejected (`MISSING_REQUIRED_FIELD`). A `z` that is not an integer, as number or text, is rejected (`FIELD_TYPE_MISMATCH`).
 - A delete removes every arrow whose `sourceAnnotation` or `targetAnnotation` names a deleted annotation, transitively. `value.cascaded` lists them.
 - A delete removes the uuid from group `memberUUIDs`. Deleting a group keeps its members (cx2 AW13 is deferred).
+
+## New annotations
+
+`newAnnotationInput` builds what the toolbar and the canvas context menu create (desktop-audit §2.2).
+
+- Types: Text, BoundedText, Shape, Image, Arrow. Group has no create path; grouping makes one.
+- Fields: the type's `DEFAULT_STYLES`, then the style passed (style keys only, `STYLE_KEYS`), then placement. Position, size, name, text, URL and arrow ends are never taken from a style.
+- Shape, Text and Bounded Text sit with their top-left at the point; an Image is centred on it.
+- Names: `<Type> N`, one past the highest N in use. Text types are named by their first line.
+- Arrows: a new one has an open head at the target and none at the source, sizes 1, as Desktop. Exactly one of `targetAnnotation`, `targetNode` (`x,y` of the node centre), `targetPoint` is written.
+- `fontSize` is rounded to an int: Desktop saves it as one.
+- Numbers are written as JavaScript prints them (`100`, not `100.0`); Desktop parses both.
+- `create.test.ts` exports every created type to CX2, validates it, imports it, and checks the `__Annotations` strings are byte-identical.
 
 ## Z-order
 

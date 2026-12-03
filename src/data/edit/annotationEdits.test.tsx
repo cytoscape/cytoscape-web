@@ -26,7 +26,9 @@ import { useUndoStack } from '../hooks/useUndoStack'
 import {
   AnnotationEditLabel,
   applyAnnotationUpdates,
+  createAnnotation,
   deleteSelectedAnnotations,
+  modifyAnnotation,
   moveSelectedToCanvas,
   reorderSelectedAnnotations,
 } from './annotationEdits'
@@ -276,5 +278,110 @@ describe('annotation canvas edits', () => {
     })
     expect(handled).toBe(true)
     expect(useAnnotationStore.getState().selected[NET]).toEqual([UUID_A])
+  })
+})
+
+describe('annotation create (Q-18)', () => {
+  beforeEach(() => {
+    act(() => {
+      useUndoStore.getState().deleteAllStacks()
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+      useAnnotationStore.getState().setEditing(false)
+      useAnnotationStore.setState({ lastStyles: {}, creating: undefined })
+      useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
+      useWorkspaceStore.getState().setCurrentNetworkId(NET)
+      useUiStateStore.getState().setActiveNetworkView('')
+    })
+  })
+
+  it('a create is one undo entry with Desktop label, selected, with the editor open', () => {
+    seed([shape()])
+    const before = summaryValue()
+    let uuid: string | undefined
+    act(() => {
+      uuid = createAnnotation(NET, { type: 'BoundedText', x: 5, y: 6 })
+    })
+    expect(uuid).toBeDefined()
+    expect(list()).toHaveLength(2)
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0]).toMatchObject({
+      undoCommand: UndoCommandType.SET_ANNOTATIONS,
+      description: 'Create Bounded Text Annotation',
+    })
+    const state = useAnnotationStore.getState()
+    expect(state.editing).toBe(true)
+    expect(state.selected[NET]).toEqual([uuid])
+    expect(state.propertiesOpen).toBe(true)
+
+    const { result } = renderHook(() => useUndoStack())
+    act(() => {
+      result.current.undoLastEdit()
+    })
+    expect(summaryValue()).toEqual(before)
+  })
+
+  it('a network with no annotations gets a declared __Annotations list', () => {
+    seed([])
+    act(() => {
+      createAnnotation(NET, { type: 'Shape', x: 0, y: 0 })
+    })
+    const property = useNetworkSummaryStore
+      .getState()
+      .summaries[
+        NET
+      ].properties.find((p) => p.predicateString === '__Annotations')
+    expect(property?.dataType).toBe(ValueTypeName.ListString)
+    expect(property?.value).toHaveLength(1)
+  })
+
+  it('a new annotation inherits the style its type was last edited with', () => {
+    seed([])
+    let first: string | undefined
+    act(() => {
+      first = createAnnotation(NET, { type: 'Shape', x: 0, y: 0 })
+    })
+    act(() => {
+      modifyAnnotation(NET, first as string, {
+        shapeType: 'ELLIPSE',
+        fillColor: -65536,
+      })
+    })
+    expect(stack().undoStack.at(-1)?.description).toBe('Modify Annotation')
+    let second: string | undefined
+    act(() => {
+      second = createAnnotation(NET, { type: 'Shape', x: 200, y: 0 })
+    })
+    const created = list().find((a) => a.uuid === second)
+    expect(created?.fields).toMatchObject({
+      shapeType: 'ELLIPSE',
+      fillColor: -65536,
+      x: 200,
+    })
+    // Another type keeps its own defaults.
+    let text: string | undefined
+    act(() => {
+      text = createAnnotation(NET, { type: 'Text', x: 0, y: 0 })
+    })
+    expect(list().find((a) => a.uuid === text)?.fields['fillColor']).toBe(
+      undefined,
+    )
+  })
+
+  it('removing the fill deletes the field', () => {
+    seed([])
+    let uuid: string | undefined
+    act(() => {
+      uuid = createAnnotation(NET, {
+        type: 'Shape',
+        x: 0,
+        y: 0,
+        style: { fillColor: -65536 },
+      })
+    })
+    act(() => {
+      modifyAnnotation(NET, uuid as string, { fillColor: undefined })
+    })
+    expect(list()[0].fields['fillColor']).toBeUndefined()
   })
 })

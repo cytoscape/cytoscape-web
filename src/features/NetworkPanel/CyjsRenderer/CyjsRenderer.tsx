@@ -18,6 +18,7 @@ import {
   useState,
 } from 'react'
 
+import { createAnnotation } from '../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
 import { useLayoutStore } from '../../../data/hooks/stores/LayoutStore'
 import { useNetworkStore } from '../../../data/hooks/stores/NetworkStore'
@@ -35,6 +36,7 @@ import { logUi, registerDebugTool } from '../../../debug'
 import { useReadOnly } from '../../../ReadOnlyContext'
 import { isHCX } from '../../../features/HierarchyViewer/utils/hierarchyUtil'
 import { DisplayMode } from '../../../models/FilterModel/DisplayMode'
+import type { CreatableAnnotationType } from '../../../models/AnnotationModel'
 import { IdType } from '../../../models/IdType'
 import { Network } from '../../../models/NetworkModel'
 import type { ViewPort } from '../../../models/RendererModel/ViewPort'
@@ -51,11 +53,18 @@ import type {
   PaperSize,
 } from '../../ToolBar/DataMenu/ExportNetworkToImage/PdfExportForm'
 import { AnnotationContextMenu } from './annotations/AnnotationContextMenu'
+import { AnnotationCreateHint } from './annotations/AnnotationCreateHint'
+import { arrowAnchorAt } from './annotations/annotationEditing'
 import { exportWithAnnotations } from './annotations/annotationExport'
+import {
+  AnnotationImageDialog,
+  insertImageAnnotation,
+} from './annotations/AnnotationImageDialog'
 import {
   type AnnotationLayers,
   createAnnotationLayers,
 } from './annotations/annotationLayers'
+import { AnnotationPropertiesPanel } from './annotations/AnnotationPropertiesPanel'
 import { useAnnotationEditor } from './annotations/useAnnotationEditor'
 import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
@@ -1515,6 +1524,33 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     createNode(id, position, { attributes: {} })
   }
 
+  /**
+   * Context menu "Add <Type> Annotation": Shape, Text and Bounded Text land
+   * at the right-clicked point; Image asks for its URL first; Arrow starts
+   * from the annotation under the point, or waits for a click on one.
+   */
+  const handleCreateAnnotationFromContext = (
+    type: CreatableAnnotationType,
+    [x, y]: [number, number],
+  ): void => {
+    if (type === 'Image') {
+      annotationEditor.requestImage({ x, y })
+      return
+    }
+    if (type === 'Arrow') {
+      const layers = annotationLayersRef.current
+      const source =
+        layers === null
+          ? undefined
+          : arrowAnchorAt(layers.annotations(), layers.boxes(), { x, y })
+      useAnnotationStore
+        .getState()
+        .setCreating(source === undefined ? { type } : { type, source })
+      return
+    }
+    createAnnotation(id, { type, x, y })
+  }
+
   const handleCreateEdgeFromNode = (sourceNodeId: IdType): void => {
     logUi.info('[CyjsRenderer] handleCreateEdgeFromNode called', {
       sourceNodeId,
@@ -1658,6 +1694,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         onClose={handleContextMenuClose}
         onCreateNode={handleCreateNodeFromContext}
         onCreateEdgeFromNode={handleCreateEdgeFromNode}
+        onCreateAnnotation={handleCreateAnnotationFromContext}
         isHierarchy={summary ? isHCX(summary) : false}
       />
       <AnnotationContextMenu
@@ -1665,6 +1702,23 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         networkId={id}
         onClose={annotationEditor.closeMenu}
       />
+      {!readOnly && (
+        <>
+          <AnnotationCreateHint background={canvasOverlayBackground} />
+          <AnnotationPropertiesPanel networkId={id} />
+          <AnnotationImageDialog
+            open={annotationEditor.imagePoint !== undefined}
+            onCancel={annotationEditor.closeImage}
+            onInsert={(url) => {
+              const point = annotationEditor.imagePoint
+              annotationEditor.closeImage()
+              if (point !== undefined) {
+                void insertImageAnnotation(id, point, url)
+              }
+            }}
+          />
+        </>
+      )}
     </>
   )
 }

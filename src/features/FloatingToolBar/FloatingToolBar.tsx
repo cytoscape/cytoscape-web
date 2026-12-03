@@ -1,6 +1,7 @@
 import { Box } from '@mui/material'
 
 import { useReadOnly } from '../../ReadOnlyContext'
+import { AddAnnotationButton } from './AddAnnotationButton'
 import { AnnotateButton } from './AnnotateButton'
 import { ApplyLayoutButton } from './ApplyLayoutButton'
 import { EmbedNetworkButton } from './EmbedNetworkButton'
@@ -66,6 +67,7 @@ export const FloatingToolBar = ({
           rendererId={rendererId}
         />
       )}
+      {!readOnly && !isCirclePackingRenderer && <AddAnnotationButton />}
       {!readOnly && !isCirclePackingRenderer && <AnnotateButton />}
       <FitButton
         rendererId={rendererId}

@@ -401,4 +401,148 @@ test.describe('Annotation canvas lifecycle', () => {
       .toBe(2)
     await expect.poll(annotationX, { timeout: 30000 }).toBe(movedX)
   })
+
+  test('creates Shape, Arrow and Image annotations from the toolbar and context menu, and keeps them through export and re-import', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120000)
+
+    await gotoAndWaitReady(page)
+    await importNetworkFile(page, PLAIN_CX2)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(1)
+    await waitForRenderedNetwork(page)
+
+    /** Types and raw strings of the current network's annotations. */
+    const annotations = (): Promise<{ type: string; raw: string }[]> =>
+      page.evaluate(() => {
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const current = api.workspace.getCurrentNetworkId()
+        if (!current.success) return []
+        const listed = api.annotation.listAnnotations(current.data.networkId)
+        return listed.success
+          ? listed.data.map((a: any) => ({ type: a.type, raw: a.raw }))
+          : []
+      })
+    const types = async (): Promise<string[]> =>
+      (await annotations()).map((a) => a.type)
+
+    const box = await page
+      .locator('#cy-container')
+      .boundingBox({ timeout: 10000 })
+    if (box === null) throw new Error('no renderer on screen')
+
+    /** Picks a type from the toolbar menu and waits for the menu to close. */
+    const pick = async (type: string): Promise<void> => {
+      await page.locator('[data-testid="add-annotation-button"]').click()
+      await page.locator(`[data-testid="add-annotation-${type}"]`).click()
+      await expect(
+        page.locator('[data-testid="add-annotation-menu"]'),
+      ).toBeHidden()
+      await expect(
+        page.locator('[data-testid="annotation-create-hint"]'),
+      ).toBeVisible()
+    }
+    // Empty canvas left and right of the fitted network, mid-height.
+    const left = { x: box.x + 40, y: box.y + box.height * 0.45 }
+    // Bottom-left: clear of the properties panel (top right) and the toolbar.
+    const corner = { x: box.x + 40, y: box.y + box.height - 40 }
+
+    // Toolbar: Shape, placed by one click.
+    await pick('Shape')
+    await page.mouse.click(left.x, left.y)
+    await expect.poll(types, { timeout: 10000 }).toEqual(['Shape'])
+    const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
+    const shapeUuid = await overlay.getAttribute('data-selected')
+    const shapeBox = await overlay
+      .locator(`rect[data-annotation="${shapeUuid}"]`)
+      .boundingBox({ timeout: 10000 })
+    if (shapeBox === null) throw new Error('no selection outline')
+    await expect(
+      page.locator('[data-testid="annotation-create-hint"]'),
+    ).toBeHidden()
+    // The properties editor opens on the new annotation, in Annotate mode.
+    await expect(
+      page.locator('[data-testid="annotation-properties"]'),
+    ).toBeVisible()
+    await expect(
+      page.locator('[data-testid="annotate-button"]'),
+    ).toHaveAttribute('aria-pressed', 'true')
+    // Its fields work while the network tab is inactive (NetworkTab lets a
+    // role="dialog" through); a committed field writes at once.
+    await page.locator('[data-testid="annotation-prop-fill"]').click()
+    await expect(
+      page.locator('[data-testid="annotation-prop-fillColor"]'),
+    ).toBeVisible()
+    await expect
+      .poll(async () => (await annotations())[0].raw, { timeout: 5000 })
+      .toContain('fillColor=')
+    await page.locator('[data-testid="annotation-properties-close"]').click()
+    await expect(
+      page.locator('[data-testid="annotation-properties"]'),
+    ).toBeHidden()
+
+    // Esc cancels a pending create.
+    await pick('Text')
+    await page.keyboard.press('Escape')
+    await expect(
+      page.locator('[data-testid="annotation-create-hint"]'),
+    ).toBeHidden()
+    await page.mouse.click(corner.x, corner.y)
+    await expect.poll(types, { timeout: 2000 }).toEqual(['Shape'])
+
+    // Arrow: from the shape to a free point, two clicks.
+    await pick('Arrow')
+    await page.mouse.click(
+      shapeBox.x + shapeBox.width / 2,
+      shapeBox.y + shapeBox.height / 2,
+    )
+    await expect(
+      overlay.locator(`rect[data-arrow-source="${shapeUuid}"]`),
+    ).toBeAttached()
+    await page.mouse.click(corner.x, corner.y)
+    await expect.poll(types, { timeout: 10000 }).toEqual(['Shape', 'Arrow'])
+    const arrow = (await annotations())[1].raw
+    expect(arrow).toContain(`sourceAnnotation=${shapeUuid}`)
+    expect(arrow).toMatch(/targetPoint=|targetNode=/)
+
+    // Context menu on empty canvas: Image by URL. Leave Annotate mode so the
+    // right click reaches the network menu.
+    await page.locator('[data-testid="annotate-button"]').click()
+    await page.mouse.click(box.x + 40, box.y + box.height * 0.2, {
+      button: 'right',
+    })
+    await page.locator('[data-testid="context-add-annotation-Image"]').click()
+    await page
+      .locator('[data-testid="annotation-image-url"]')
+      .fill('https://localhost:1/missing.png')
+    await page.locator('[data-testid="annotation-image-insert"]').click()
+    await expect
+      .poll(types, { timeout: 15000 })
+      .toEqual(['Shape', 'Arrow', 'Image'])
+    const before = (await annotations()).map((a) => a.raw)
+
+    // Export, re-import: every created string comes back unchanged.
+    await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
+    await page.getByRole('menuitem', { name: 'Export' }).click()
+    const downloading = page.waitForEvent('download')
+    await page
+      .getByRole('menuitem', { name: 'Download Network File (.cx2)' })
+      .click()
+    const download = await downloading
+    const file = testInfo.outputPath('created-annotations.cx2')
+    await download.saveAs(file)
+    await page.keyboard.press('Escape')
+
+    await importNetworkFile(page, file)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(2)
+    await expect
+      .poll(async () => (await annotations()).map((a) => a.raw), {
+        timeout: 30000,
+      })
+      .toEqual(before)
+  })
 })

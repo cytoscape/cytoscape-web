@@ -1,0 +1,566 @@
+import Close from '@mui/icons-material/Close'
+import {
+  Box,
+  Checkbox,
+  FormControlLabel,
+  IconButton,
+  MenuItem,
+  Paper,
+  TextField,
+  Typography,
+} from '@mui/material'
+import { useEffect, useRef, useState } from 'react'
+
+import { modifyAnnotation } from '../../../../data/edit/annotationEdits'
+import { useAnnotationStore } from '../../../../data/hooks/stores/AnnotationStore'
+import {
+  type Annotation,
+  ANNOTATION_TYPE_LABELS,
+  type AnnotationInputValue,
+  type AnnotationValue,
+  colorToHex,
+  type CreatableAnnotationType,
+  CREATABLE_TYPES,
+  hexToColor,
+} from '../../../../models/AnnotationModel'
+import type { IdType } from '../../../../models/IdType'
+
+/** `data-testid` of the panel; e2e specs find its fields under it. */
+export const ANNOTATION_PROPERTIES_TESTID = 'annotation-properties'
+
+type Fields = Readonly<Record<string, AnnotationInputValue | undefined>>
+
+/** Desktop's shape names (desktop-audit §3.1). `CUSTOM` is kept, not offered. */
+const SHAPES: readonly [string, string][] = [
+  ['RECTANGLE', 'Rectangle'],
+  ['ROUNDEDRECTANGLE', 'Rounded Rectangle'],
+  ['ELLIPSE', 'Ellipse'],
+  ['TRIANGLE', 'Triangle'],
+  ['PENTAGON', 'Pentagon'],
+  ['STAR5', '5-Pointed Star'],
+  ['HEXAGON', 'Hexagon'],
+  ['STAR6', '6-Pointed Star'],
+  ['OCTAGON', 'Octagon'],
+  ['PARALLELOGRAM', 'Parallelogram'],
+  ['V', 'V'],
+  ['DIAMOND', 'Diamond'],
+]
+
+/** Arrow heads by ordinal (desktop-audit §3.2). */
+const HEADS: readonly [number, string][] = [
+  [5, 'No Arrow'],
+  [4, 'Open Arrow'],
+  [1, 'Closed Arrow'],
+  [2, 'Concave Arrow'],
+  [7, 'Triangular Head'],
+  [0, 'Circle'],
+  [3, 'Diamond'],
+  [6, 'X Arrow'],
+  [8, 'T-Shape'],
+]
+
+const FONT_STYLES: readonly [number, string][] = [
+  [0, 'Plain'],
+  [1, 'Bold'],
+  [2, 'Italic'],
+  [3, 'Bold and Italic'],
+]
+
+const FONTS = [
+  'Arial',
+  'Helvetica',
+  'Times New Roman',
+  'Courier New',
+  'Verdana',
+  'Georgia',
+  'SansSerif',
+  'Serif',
+  'Monospaced',
+]
+
+/** Why a text value cannot be stored, or `undefined`. */
+const storable = (value: string): string | undefined =>
+  /[|=]/.test(value) ? 'Desktop annotations cannot store | or =.' : undefined
+
+/** Desktop joins lines with the two characters `\n` (desktop-audit §1.2). */
+const toLines = (text: string): string => text.replace(/\\n/g, '\n')
+const fromLines = (text: string): string => text.replace(/\r?\n/g, '\\n')
+const firstLine = (text: string): string =>
+  text.split('\\n').find((line) => line.trim() !== '') ?? text
+
+const numberOf = (value: AnnotationValue | undefined, fallback: number) => {
+  const n = typeof value === 'number' ? value : Number(value)
+  return value === undefined || value === '' || !Number.isFinite(n)
+    ? fallback
+    : n
+}
+
+interface TextProps {
+  readonly label: string
+  readonly field: string
+  readonly value: string
+  readonly onCommit: (value: string) => void
+  readonly multiline?: boolean
+  readonly numeric?: boolean
+}
+
+/** A text box that writes on blur or Enter, one undo entry per write. */
+const CommitField = ({
+  label,
+  field,
+  value,
+  onCommit,
+  multiline = false,
+  numeric = false,
+}: TextProps): JSX.Element => {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const problem = numeric
+    ? Number.isFinite(Number(draft)) && draft.trim() !== ''
+      ? undefined
+      : 'Enter a number.'
+    : storable(draft)
+  const commit = (): void => {
+    if (draft === value) return
+    if (problem !== undefined) {
+      setDraft(value)
+      return
+    }
+    onCommit(draft)
+  }
+  return (
+    <TextField
+      label={label}
+      size="small"
+      fullWidth
+      margin="dense"
+      multiline={multiline}
+      minRows={multiline ? 2 : undefined}
+      value={draft}
+      error={problem !== undefined}
+      helperText={problem}
+      inputProps={{ 'data-testid': `annotation-prop-${field}` }}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && !multiline) commit()
+        if (event.key === 'Escape') setDraft(value)
+        event.stopPropagation()
+      }}
+    />
+  )
+}
+
+interface SelectProps {
+  readonly label: string
+  readonly field: string
+  readonly value: string | number
+  readonly options: readonly (readonly [string | number, string])[]
+  readonly onCommit: (value: string) => void
+}
+
+const SelectField = ({
+  label,
+  field,
+  value,
+  options,
+  onCommit,
+}: SelectProps): JSX.Element => {
+  const known = options.some(([v]) => String(v) === String(value))
+  return (
+    <TextField
+      select
+      label={label}
+      size="small"
+      fullWidth
+      margin="dense"
+      value={String(value)}
+      SelectProps={{
+        MenuProps: { disablePortal: true },
+        SelectDisplayProps: {
+          'data-testid': `annotation-prop-${field}`,
+        } as any,
+      }}
+      onChange={(event) => onCommit(event.target.value)}
+    >
+      {!known && <MenuItem value={String(value)}>{String(value)}</MenuItem>}
+      {options.map(([v, name]) => (
+        <MenuItem key={String(v)} value={String(v)}>
+          {name}
+        </MenuItem>
+      ))}
+    </TextField>
+  )
+}
+
+interface ColorProps {
+  readonly label: string
+  readonly field: string
+  readonly value: AnnotationValue | undefined
+  readonly fallback: string
+  readonly onCommit: (argb: number) => void
+}
+
+/**
+ * A colour well. It writes on the native `change` event, fired once when
+ * the picker closes, not on every `input` while dragging. The alpha already
+ * in the value is kept.
+ */
+const ColorField = ({
+  label,
+  field,
+  value,
+  fallback,
+  onCommit,
+}: ColorProps): JSX.Element => {
+  const ref = useRef<HTMLInputElement>(null)
+  const current = colorToHex(value) ?? { hex: fallback, alpha: 255 }
+  const commitRef = useRef(onCommit)
+  commitRef.current = onCommit
+  const alphaRef = useRef(current.alpha)
+  alphaRef.current = current.alpha
+  useEffect(() => {
+    const input = ref.current
+    if (input === null) return
+    const onChange = (): void =>
+      commitRef.current(hexToColor(input.value, alphaRef.current))
+    input.addEventListener('change', onChange)
+    return () => input.removeEventListener('change', onChange)
+  }, [])
+  // The input stays mounted, so its listener survives; an outside change
+  // (undo, another field) updates the shown colour in place.
+  useEffect(() => {
+    if (ref.current !== null) ref.current.value = current.hex
+  }, [current.hex])
+  return (
+    <Box
+      component="label"
+      sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 0.5 }}
+    >
+      <input
+        ref={ref}
+        type="color"
+        data-testid={`annotation-prop-${field}`}
+        defaultValue={current.hex}
+        style={{ width: 32, height: 24, padding: 0, border: 'none' }}
+      />
+      <Typography variant="body2">{label}</Typography>
+    </Box>
+  )
+}
+
+const isCreatable = (type: string): type is CreatableAnnotationType =>
+  (CREATABLE_TYPES as readonly string[]).includes(type)
+
+interface PanelProps {
+  readonly networkId: IdType
+}
+
+/**
+ * Properties of the one selected annotation (Desktop's Appearance tab,
+ * desktop-audit §2.5). It opens after a create and on double-click, in
+ * Annotate mode. Each committed field is one "Modify Annotation" undo entry
+ * and becomes the style the next annotation of the type inherits.
+ */
+export const AnnotationPropertiesPanel = ({
+  networkId,
+}: PanelProps): JSX.Element | null => {
+  const open = useAnnotationStore((s) => s.propertiesOpen && s.editing)
+  const selected = useAnnotationStore((s) => s.selected[networkId])
+  const list = useAnnotationStore((s) => s.annotations[networkId])
+  const setOpen = useAnnotationStore((s) => s.setPropertiesOpen)
+  if (!open || selected === undefined || selected.length !== 1) {
+    return null
+  }
+  const annotation = list?.find(
+    (a) => a.uuid.toLowerCase() === selected[0].toLowerCase(),
+  )
+  if (annotation === undefined || !isCreatable(annotation.type)) {
+    return null
+  }
+  return (
+    <Paper
+      data-testid={ANNOTATION_PROPERTIES_TESTID}
+      data-annotation={annotation.uuid}
+      // A non-modal dialog. The role also lets its clicks through NetworkTab,
+      // which swallows clicks inside an inactive renderer.
+      role="dialog"
+      aria-label={`${ANNOTATION_TYPE_LABELS[annotation.type]} annotation properties`}
+      elevation={4}
+      onMouseDown={(event) => event.stopPropagation()}
+      sx={{
+        position: 'absolute',
+        top: 8,
+        right: 8,
+        width: 260,
+        maxHeight: 'calc(100% - 16px)',
+        overflowY: 'auto',
+        zIndex: 2,
+        p: 1.5,
+      }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+        <Typography variant="subtitle2" sx={{ flexGrow: 1 }}>
+          {ANNOTATION_TYPE_LABELS[annotation.type]} Annotation
+        </Typography>
+        <IconButton
+          size="small"
+          aria-label="Close annotation properties"
+          data-testid="annotation-properties-close"
+          onClick={() => setOpen(false)}
+        >
+          <Close fontSize="small" />
+        </IconButton>
+      </Box>
+      <Fields
+        key={annotation.uuid}
+        annotation={annotation}
+        type={annotation.type}
+        commit={(fields) =>
+          modifyAnnotation(networkId, annotation.uuid, fields)
+        }
+      />
+    </Paper>
+  )
+}
+
+interface FieldsProps {
+  readonly annotation: Annotation
+  readonly type: CreatableAnnotationType
+  readonly commit: (fields: Fields) => void
+}
+
+const Fields = ({ annotation, type, commit }: FieldsProps): JSX.Element => {
+  const f = annotation.fields
+  const text = (key: string): string =>
+    f[key] === undefined ? '' : String(f[key])
+  const num = (key: string, fallback: number): number =>
+    numberOf(f[key], fallback)
+  const hasText = type === 'Text' || type === 'BoundedText'
+  const hasShape = type === 'Shape' || type === 'BoundedText'
+  const hasBox = hasShape || type === 'Image'
+  const hasBorder = hasShape || type === 'Image'
+
+  const commitText = (value: string): void => {
+    const next = fromLines(value)
+    const before = text('text')
+    // A name that follows the text keeps following it (Desktop
+    // `TextAnnotationImpl.java:128-136`).
+    const follows = text('name') === firstLine(before) || text('name') === ''
+    commit(follows ? { text: next, name: firstLine(next) } : { text: next })
+  }
+
+  return (
+    <>
+      <CommitField
+        label="Name"
+        field="name"
+        value={text('name')}
+        onCommit={(name) => commit({ name })}
+      />
+      {hasText && (
+        <>
+          <CommitField
+            label="Text"
+            field="text"
+            multiline
+            value={toLines(text('text'))}
+            onCommit={commitText}
+          />
+          <SelectField
+            label="Font"
+            field="fontFamily"
+            value={text('fontFamily') || 'Arial'}
+            options={FONTS.map((font) => [font, font] as const)}
+            onCommit={(fontFamily) => commit({ fontFamily })}
+          />
+          <SelectField
+            label="Style"
+            field="fontStyle"
+            value={num('fontStyle', 0)}
+            options={FONT_STYLES}
+            onCommit={(v) => commit({ fontStyle: Number(v) })}
+          />
+          <CommitField
+            label="Size"
+            field="fontSize"
+            numeric
+            value={String(num('fontSize', 12))}
+            onCommit={(v) =>
+              commit({ fontSize: Math.max(1, Math.round(Number(v))) })
+            }
+          />
+          <ColorField
+            label="Text color"
+            field="color"
+            value={f['color']}
+            fallback="#000000"
+            onCommit={(color) => commit({ color })}
+          />
+        </>
+      )}
+      {hasShape && (
+        <>
+          <SelectField
+            label="Shape"
+            field="shapeType"
+            value={text('shapeType') || 'RECTANGLE'}
+            options={SHAPES}
+            onCommit={(shapeType) => commit({ shapeType })}
+          />
+          <FormControlLabel
+            label="Fill"
+            control={
+              <Checkbox
+                size="small"
+                checked={f['fillColor'] !== undefined}
+                inputProps={
+                  { 'data-testid': 'annotation-prop-fill' } as Record<
+                    string,
+                    string
+                  >
+                }
+                onChange={(event) =>
+                  commit({
+                    fillColor: event.target.checked
+                      ? hexToColor('#c0c0c0')
+                      : undefined,
+                  })
+                }
+              />
+            }
+          />
+          {f['fillColor'] !== undefined && (
+            <>
+              <ColorField
+                label="Fill color"
+                field="fillColor"
+                value={f['fillColor']}
+                fallback="#c0c0c0"
+                onCommit={(fillColor) => commit({ fillColor })}
+              />
+              <CommitField
+                label="Fill opacity (0-100)"
+                field="fillOpacity"
+                numeric
+                value={String(num('fillOpacity', 100))}
+                onCommit={(v) =>
+                  commit({
+                    fillOpacity: Math.min(100, Math.max(0, Number(v))),
+                  })
+                }
+              />
+            </>
+          )}
+        </>
+      )}
+      {type === 'Image' && (
+        <CommitField
+          label="Opacity (0-100)"
+          field="opacity"
+          numeric
+          value={String(Math.round(num('opacity', 1) * 100))}
+          onCommit={(v) =>
+            commit({ opacity: Math.min(100, Math.max(0, Number(v))) / 100 })
+          }
+        />
+      )}
+      {hasBorder && (
+        <>
+          <ColorField
+            label="Border color"
+            field="edgeColor"
+            value={f['edgeColor']}
+            fallback="#000000"
+            onCommit={(edgeColor) => commit({ edgeColor })}
+          />
+          <CommitField
+            label="Border width"
+            field="edgeThickness"
+            numeric
+            value={String(num('edgeThickness', 1))}
+            onCommit={(v) => commit({ edgeThickness: Math.max(0, Number(v)) })}
+          />
+          <CommitField
+            label="Border opacity (0-100)"
+            field="edgeOpacity"
+            numeric
+            value={String(num('edgeOpacity', 100))}
+            onCommit={(v) =>
+              commit({ edgeOpacity: Math.min(100, Math.max(0, Number(v))) })
+            }
+          />
+        </>
+      )}
+      {hasBox && (
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <CommitField
+            label="Width"
+            field="width"
+            numeric
+            value={String(num('width', 100))}
+            onCommit={(v) => commit({ width: Math.max(1, Number(v)) })}
+          />
+          <CommitField
+            label="Height"
+            field="height"
+            numeric
+            value={String(num('height', 100))}
+            onCommit={(v) => commit({ height: Math.max(1, Number(v)) })}
+          />
+        </Box>
+      )}
+      {type === 'Arrow' && (
+        <>
+          <ColorField
+            label="Line color"
+            field="lineColor"
+            value={f['lineColor']}
+            fallback="#000000"
+            onCommit={(lineColor) => commit({ lineColor })}
+          />
+          <CommitField
+            label="Line width"
+            field="lineThickness"
+            numeric
+            value={String(num('lineThickness', 1))}
+            onCommit={(v) => commit({ lineThickness: Math.max(0, Number(v)) })}
+          />
+          {(['source', 'target'] as const).map((end) => (
+            <Box key={end} sx={{ display: 'flex', gap: 1 }}>
+              <SelectField
+                label={end === 'source' ? 'Source head' : 'Target head'}
+                field={`${end}Type`}
+                value={num(`${end}Type`, 5)}
+                options={HEADS}
+                onCommit={(v) => commit({ [`${end}Type`]: Number(v) })}
+              />
+              <CommitField
+                label="Size"
+                field={`${end}Size`}
+                numeric
+                value={String(num(`${end}Size`, 1))}
+                onCommit={(v) =>
+                  commit({ [`${end}Size`]: Math.max(0, Number(v)) })
+                }
+              />
+            </Box>
+          ))}
+        </>
+      )}
+      {type !== 'Arrow' && (
+        <CommitField
+          label="Rotation (degrees)"
+          field="rotation"
+          numeric
+          value={String(num('rotation', 0))}
+          onCommit={(v) => {
+            // Desktop normalises to [-180, 180] (desktop-audit §1.3).
+            const r = ((((Number(v) + 180) % 360) + 360) % 360) - 180
+            commit({ rotation: r })
+          }}
+        />
+      )}
+    </>
+  )
+}
