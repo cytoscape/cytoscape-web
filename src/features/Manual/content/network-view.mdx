@@ -32,15 +32,17 @@ Cell View for hierarchies.
 
 The network view draws the current network. Click a node or edge to select
 it; Shift-drag to select several at once. Scroll to zoom and drag the
-background to pan.
+background to pan. Click an annotation to select it, then drag it to move
+it or drag its handles to resize or rotate it; a click on a node, an edge
+or empty canvas goes back to nodes and edges. See
+[Annotations](annotations#editing-annotations).
 
 Six buttons at the bottom right of the network view act on the network:
 
 | Button | What it does |
 | --- | --- |
 | <UiIcon name="apply-layout" label="Apply default layout button" /> Apply default layout | Runs the default layout. Change the default in **Layout → Settings...**. It is inactive while a layout runs, since one layout runs at a time. |
-| <UiIcon name="add-annotation" label="Add annotation button" /> Add annotation | Choose Text, Bounded Text, Shape, Image or Arrow, then click the canvas to place it. An image asks for its web address. An arrow takes two clicks: first on the annotation it starts from, then on another annotation, a node, or empty canvas. Esc or a right-click cancels. The new annotation takes the style you last gave that type, and its properties panel opens; each change there is one step of **Edit → Undo**. Right-click empty canvas for the same **Add ... Annotation** items. See [Annotations](annotations#add-an-annotation). |
-| <UiIcon name="annotate" label="Edit annotations button" /> Edit annotations | Turns Annotate mode on or off. On, clicking an annotation selects it: drag to move it, drag a corner or side handle to resize it, or hold Ctrl (⌘ on a Mac) and drag a handle to rotate it. Shift- or Ctrl/⌘-click adds to the selection; Shift-drag on empty canvas selects every annotation inside the rectangle. Double-click an annotation to open its properties. Delete removes the selection; right-click for front/back order and the foreground or background layer. Each change is one step of **Edit → Undo**. See [Annotations](annotations#editing-annotations). |
+| <UiIcon name="add-annotation" label="Add annotation button" /> Add annotation | Choose Text, Bounded Text, Shape, Image or Arrow, then click the canvas to place it. A Shape or Bounded Text can be dragged out to its size instead. A Text or Bounded Text opens a text box to type in; Enter keeps the text. An image asks for its web address. An arrow takes two clicks: first on the text, shape or image it starts from, then on another annotation, a node, or empty canvas. Esc or a right-click cancels. The new annotation takes the style you last gave that type, and its properties panel opens; each change there is one step of **Edit → Undo**. Right-click empty canvas for the same **Add ... Annotation** items. See [Annotations](annotations#add-an-annotation). |
 | <UiIcon name="fit" label="Fit button" /> Fit network to the window | Zooms so the whole network fits in the view. |
 | <UiIcon name="open-in-cytoscape" label="Open in Cytoscape button" /> Open in Cytoscape | Sends the network to the Cytoscape desktop application. It needs Cytoscape Desktop running on your computer (default port: 1234), and it does not work in Safari. The first time, Cytoscape Web explains the browser's permission prompt for reaching your computer. |
 | <UiIcon name="share" label="Share button" /> Share | Copies a link to the network, including the current view and selection, to your clipboard. It works only for networks saved to NDEx; save a local network to NDEx first. See [Sharing a Network Link](sharing-and-embedding#sharing-a-network-link). |

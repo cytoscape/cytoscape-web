@@ -157,7 +157,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const [cy, setCy] = useState<any>(null)
   const cyContainer = useRef<HTMLDivElement | null>(null)
 
-  // Annotate mode: select, move, resize, rotate annotations on the canvas.
+  // Select, move, resize, rotate and create annotations on the canvas.
   const annotationEditor = useAnnotationEditor(
     cy,
     annotationLayersRef,
@@ -1724,7 +1724,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       />
       {!readOnly && (
         <>
-          <AnnotationCreateHint background={canvasOverlayBackground} />
+          <AnnotationCreateHint
+            networkId={id}
+            background={canvasOverlayBackground}
+          />
           <AnnotationPropertiesPanel networkId={id} />
           <AnnotationImageDialog
             open={annotationEditor.imagePoint !== undefined}

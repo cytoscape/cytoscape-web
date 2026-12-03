@@ -1,12 +1,16 @@
-// Canvas editing of annotations while Annotate mode is on (annotation design
-// decisions 6 and 7). The canvas layers keep drawing; this module adds an SVG
-// overlay for selection outlines and handles, and does its own hit testing.
+// Canvas editing of annotations (annotation design decision 6). The canvas
+// layers keep drawing; this module adds an SVG overlay for selection outlines
+// and handles, an inline text box, and does its own hit testing. There is no
+// Annotate mode (decision 7, reversed in Q-19): the editor is always on
+// outside a read-only view.
 //
-// It listens on the Cytoscape container in the capture phase, so a press on an
-// annotation or a handle never reaches Cytoscape (no node drag, pan or box
-// select starts under it). Presses elsewhere pass through: a drag on empty
-// canvas still pans, a click on a node still selects it. A node or edge drawn
-// over a background annotation takes the press, as in Desktop.
+// It listens on the Cytoscape container in the capture phase, so a press on a
+// foreground annotation, a selected annotation or a handle never reaches
+// Cytoscape (no node drag, pan or box select starts under it). Presses
+// elsewhere pass through and clear the annotation selection: a drag on empty
+// canvas still pans, a click on a node still selects it. An unselected
+// background annotation lets the press through too, so a drag over a large
+// background box pans; a click on it without a drag selects it.
 
 import type { Core } from 'cytoscape'
 
@@ -14,12 +18,18 @@ import {
   AnnotationEditLabel,
   applyAnnotationUpdates,
   createAnnotation,
+  setAnnotationText,
 } from '../../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../../data/hooks/stores/AnnotationStore'
 import {
   type Annotation,
+  AnnotationType,
   type AnnotationUpdate,
   type ArrowEnd,
+  DEFAULT_SIZE,
+  DEFAULT_STYLES,
+  DEFAULT_TEXT,
+  getAnnotation,
   updateAnnotations,
 } from '../../../../models/AnnotationModel'
 import type { IdType } from '../../../../models/IdType'
@@ -28,6 +38,7 @@ import {
   angleAt,
   arrowAnchorAt,
   type Boxes,
+  canRotate,
   type Handle,
   HANDLE_SIZE,
   handlePoints,
@@ -39,17 +50,36 @@ import {
   pressTarget,
   resizedBox,
   resizeUpdates,
+  ROTATE_HANDLE_OFFSET,
+  ROTATE_HANDLE_RADIUS,
   rotateUpdates,
   unionBox,
 } from './annotationEditing'
 import type { AnnotationLayers } from './annotationLayers'
-import type { Box } from './annotationPainter'
+import { type Box, textLines } from './annotationPainter'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const SELECTION_COLOR = '#1976d2'
+const INVALID_COLOR = '#d32f2f'
 
 /** `data-testid` of the overlay; e2e specs read the selection from it. */
 export const ANNOTATION_OVERLAY_TESTID = 'annotation-edit-overlay'
+
+/** `data-testid` of the inline text box of a Text or Bounded Text. */
+export const ANNOTATION_TEXT_EDITOR_TESTID = 'annotation-text-editor'
+
+/**
+ * Pointer travel, in screen pixels, under which a press and release are a
+ * click: a create keeps its default size, a background annotation is selected.
+ */
+const CLICK_SLOP = 4
+
+/** Desktop joins lines with the two characters `\n` (desktop-audit §1.2). */
+const fromLines = (text: string): string => text.replace(/\r?\n/g, '\\n')
+const toLines = (text: string): string => textLines(text).join('\n')
+
+const sameUuid = (a: string, b: string): boolean =>
+  a.toLowerCase() === b.toLowerCase()
 
 export interface AnnotationEditorOptions {
   readonly cy: Core
@@ -82,6 +112,27 @@ interface DragState {
   updates: AnnotationUpdate[]
 }
 
+type TextType = 'Text' | 'BoundedText'
+
+/** What the inline text box writes when it commits. */
+type TextTarget =
+  | {
+      kind: 'new'
+      type: TextType
+      x: number
+      y: number
+      width?: number
+      height?: number
+    }
+  | { kind: 'existing'; type: TextType; uuid: string }
+
+interface TextEdit {
+  el: HTMLTextAreaElement
+  target: TextTarget
+  /** Font size in network units; the box scales it by the zoom. */
+  fontSize: number
+}
+
 export const createAnnotationEditor = ({
   cy,
   layers,
@@ -109,8 +160,7 @@ export const createAnnotationEditor = ({
   })
   container.appendChild(svg)
 
-  const active = (): boolean =>
-    useAnnotationStore.getState().editing && !readOnly()
+  const active = (): boolean => !readOnly()
   const selection = (): readonly string[] =>
     useAnnotationStore.getState().selected[networkId()] ?? []
   const select = (uuids: readonly string[]): void =>
@@ -174,6 +224,14 @@ export const createAnnotationEditor = ({
 
   /** The pointer, in network units, while an arrow waits for its target. */
   let pointer: Point | undefined
+  /** The annotation under the pointer an arrow create can start or end on. */
+  let hover: string | undefined
+  /** The box a Shape or Bounded Text create is dragging out. */
+  let draw:
+    | { type: 'Shape' | 'BoundedText'; start: Point; end: Point }
+    | undefined
+  /** The open inline text box. */
+  let textEdit: TextEdit | undefined
   /** A right press that cancelled a create swallows its `contextmenu`. */
   let swallowMenu = false
 
@@ -224,9 +282,253 @@ export const createAnnotationEditor = ({
     layers.redraw()
   }
 
+  // --- Inline text box (Q-19) -----------------------------------------------
+
+  /** Puts the text box over its annotation at the current pan and zoom. */
+  const placeTextEditor = (): void => {
+    if (textEdit === undefined) return
+    const { el, target, fontSize } = textEdit
+    const zoom = cy.zoom()
+    const model: Box | undefined =
+      target.kind === 'existing'
+        ? layers.boxes().get(target.uuid.toLowerCase())
+        : {
+            x: target.x,
+            y: target.y,
+            width:
+              target.type === 'BoundedText'
+                ? (target.width ?? DEFAULT_SIZE.BoundedText.width)
+                : 0,
+            height:
+              target.type === 'BoundedText'
+                ? (target.height ?? DEFAULT_SIZE.BoundedText.height)
+                : 0,
+          }
+    if (model === undefined) return
+    const box = toScreen(model)
+    const lines = el.value.split('\n')
+    const longest = Math.max(...lines.map((line) => line.length))
+    el.style.left = `${box.x}px`
+    el.style.top = `${box.y}px`
+    el.style.fontSize = `${Math.max(8, fontSize * zoom)}px`
+    if (target.type === 'BoundedText') {
+      el.style.width = `${Math.max(60, box.width)}px`
+      el.style.height = `${Math.max(24, box.height)}px`
+    } else {
+      // A Text annotation has no box: the text box grows with what is typed.
+      el.style.width = `${Math.max(6, longest + 2)}ch`
+      el.rows = lines.length
+    }
+  }
+
+  const closeTextEditor = (): void => {
+    const edit = textEdit
+    // Cleared first: removing a focused element can fire `blur`.
+    textEdit = undefined
+    edit?.el.remove()
+  }
+
+  /**
+   * Writes the text box: a new annotation is created with its text as one
+   * "Create <Type> Annotation" undo entry, an existing one changes as one
+   * "Modify Annotation". Blank text cancels. Text holding `|` or `=` cannot
+   * be stored (design decision 3); the box stays open and says so.
+   */
+  const commitTextEditor = (): void => {
+    const edit = textEdit
+    if (edit === undefined) return
+    const value = fromLines(edit.el.value)
+    if (value.trim() === '') {
+      closeTextEditor()
+      return
+    }
+    if (/[|=]/.test(value)) {
+      edit.el.setAttribute('aria-invalid', 'true')
+      edit.el.title = 'Desktop annotations cannot store | or =.'
+      edit.el.style.borderColor = INVALID_COLOR
+      return
+    }
+    closeTextEditor()
+    const id = networkId()
+    const { target } = edit
+    if (target.kind === 'new') {
+      createAnnotation(id, {
+        type: target.type,
+        x: target.x,
+        y: target.y,
+        width: target.width,
+        height: target.height,
+        text: value,
+      })
+    } else {
+      setAnnotationText(id, target.uuid, value)
+    }
+    refresh()
+  }
+
+  const openTextEditor = (
+    target: TextTarget,
+    text: string,
+    style: { fontSize: number; fontFamily: string },
+  ): void => {
+    closeTextEditor()
+    const el = document.createElement('textarea')
+    el.setAttribute('data-testid', ANNOTATION_TEXT_EDITOR_TESTID)
+    el.setAttribute('aria-label', 'Annotation text')
+    el.value = text
+    el.spellcheck = false
+    Object.assign(el.style, {
+      position: 'absolute',
+      zIndex: '4',
+      margin: '0',
+      padding: '0 2px',
+      boxSizing: 'content-box',
+      border: `1px solid ${SELECTION_COLOR}`,
+      outline: 'none',
+      background: '#fff',
+      color: '#000',
+      resize: 'none',
+      overflow: 'hidden',
+      whiteSpace: 'pre',
+      lineHeight: '1.2',
+      fontFamily: style.fontFamily,
+      textAlign: target.type === 'BoundedText' ? 'center' : 'left',
+    })
+    // Enter commits, Shift+Enter adds a line, Esc cancels. No key leaves the
+    // box, so Delete, Ctrl+A and Ctrl+Z stay text edits.
+    el.addEventListener('keydown', (event) => {
+      event.stopPropagation()
+      if (event.isComposing) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeTextEditor()
+      } else if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault()
+        commitTextEditor()
+      }
+    })
+    el.addEventListener('input', () => {
+      el.removeAttribute('aria-invalid')
+      el.title = ''
+      el.style.borderColor = SELECTION_COLOR
+      placeTextEditor()
+    })
+    el.addEventListener('blur', () => {
+      if (textEdit?.el === el) commitTextEditor()
+    })
+    // Presses inside the box are text edits, not canvas gestures.
+    for (const type of ['mousedown', 'dblclick', 'wheel', 'touchstart']) {
+      el.addEventListener(type, (event) => event.stopPropagation())
+    }
+    container.appendChild(el)
+    textEdit = { el, target, fontSize: style.fontSize }
+    placeTextEditor()
+    el.focus()
+    el.select()
+  }
+
+  const inTextEditor = (event: Event): boolean =>
+    textEdit !== undefined && event.target === textEdit.el
+
+  /** Opens the text box for a new Text or Bounded Text. */
+  const editNewText = (target: TextTarget & { kind: 'new' }): void => {
+    const style = {
+      ...DEFAULT_STYLES[target.type],
+      ...useAnnotationStore.getState().lastStyles[target.type],
+    }
+    openTextEditor(target, DEFAULT_TEXT, {
+      fontSize: Number(style['fontSize']) || 14,
+      fontFamily: String(style['fontFamily'] ?? 'Arial'),
+    })
+  }
+
+  /** Opens the text box on an existing Text or Bounded Text. */
+  const editExistingText = (a: Annotation): void => {
+    const zoom = Number(a.fields['zoom']) || 1
+    openTextEditor(
+      { kind: 'existing', type: a.type as TextType, uuid: a.uuid },
+      toLines(String(a.fields['text'] ?? '')),
+      {
+        fontSize: (Number(a.fields['fontSize']) || 12) / zoom,
+        fontFamily: String(a.fields['fontFamily'] ?? 'Arial'),
+      },
+    )
+  }
+
+  // --- Drag-to-size create (Q-19) -------------------------------------------
+
+  const drawnBox = (start: Point, end: Point): Box => ({
+    x: Math.min(start.x, end.x),
+    y: Math.min(start.y, end.y),
+    width: Math.abs(end.x - start.x),
+    height: Math.abs(end.y - start.y),
+  })
+
+  const onDrawMove = (event: MouseEvent): void => {
+    if (draw === undefined) return
+    draw.end = toModel(event)
+    drawOverlay()
+  }
+
+  const endDraw = (): typeof draw => {
+    window.removeEventListener('mousemove', onDrawMove, true)
+    window.removeEventListener('mouseup', onDrawUp, true)
+    const ended = draw
+    draw = undefined
+    return ended
+  }
+
+  /**
+   * Places the Shape or Bounded Text: at the dragged box, or at the default
+   * size when the pointer stayed within `CLICK_SLOP` on either axis.
+   */
+  const onDrawUp = (event: MouseEvent): void => {
+    if (draw !== undefined) draw.end = toModel(event)
+    const ended = endDraw()
+    if (ended === undefined) return
+    const box = drawnBox(ended.start, ended.end)
+    const zoom = cy.zoom()
+    const dragged =
+      box.width * zoom >= CLICK_SLOP && box.height * zoom >= CLICK_SLOP
+    const placement = dragged
+      ? box
+      : {
+          x: ended.start.x,
+          y: ended.start.y,
+          width: undefined,
+          height: undefined,
+        }
+    setCreating(undefined)
+    if (ended.type === 'Shape') {
+      createAnnotation(networkId(), { type: 'Shape', ...placement })
+      refresh()
+    } else {
+      editNewText({ kind: 'new', type: 'BoundedText', ...placement })
+    }
+    drawOverlay()
+  }
+
   const drawArrowPreview = (): void => {
     const mode = creating()
-    if (mode?.type !== 'Arrow' || mode.source === undefined) return
+    if (draw !== undefined) {
+      rect(toScreen(drawnBox(draw.start, draw.end)), {
+        fill: 'rgba(25,118,210,0.1)',
+        stroke: SELECTION_COLOR,
+        'data-create-box': draw.type,
+      })
+    }
+    if (mode?.type !== 'Arrow') return
+    const candidate =
+      hover === undefined ? undefined : layers.boxes().get(hover.toLowerCase())
+    if (hover !== undefined && candidate !== undefined) {
+      rect(toScreen(candidate), {
+        fill: 'rgba(25,118,210,0.15)',
+        stroke: SELECTION_COLOR,
+        'stroke-width': '2',
+        'data-arrow-candidate': hover,
+      })
+    }
+    if (mode.source === undefined) return
     const box = layers.boxes().get(mode.source.toLowerCase())
     if (box === undefined) return
     rect(toScreen(box), {
@@ -251,7 +553,8 @@ export const createAnnotationEditor = ({
   /**
    * A press while a create is pending. Every press is taken: a left click
    * places the annotation, a right click cancels (Desktop
-   * `AnnotationMediator.java:251-268`).
+   * `AnnotationMediator.java:251-268`). A Text opens its text box at the
+   * press; a Shape or Bounded Text is placed on release, at the dragged size.
    */
   const onCreatePress = (
     event: MouseEvent,
@@ -267,12 +570,15 @@ export const createAnnotationEditor = ({
     const p = toModel(event)
     const id = networkId()
     switch (mode.type) {
-      case 'Shape':
       case 'Text':
-      case 'BoundedText':
         setCreating(undefined)
-        createAnnotation(id, { type: mode.type, x: p.x, y: p.y })
-        refresh()
+        editNewText({ kind: 'new', type: 'Text', x: p.x, y: p.y })
+        return
+      case 'Shape':
+      case 'BoundedText':
+        draw = { type: mode.type, start: p, end: p }
+        window.addEventListener('mousemove', onDrawMove, true)
+        window.addEventListener('mouseup', onDrawUp, true)
         return
       case 'Image':
         setCreating(undefined)
@@ -280,12 +586,16 @@ export const createAnnotationEditor = ({
         return
       case 'Arrow': {
         if (mode.source === undefined) {
-          // The first click must land on an annotation; elsewhere it does
-          // nothing (Desktop `AddAnnotationTask.java:88-90`).
+          // The first click must land on an annotation (Desktop
+          // `AddAnnotationTask.java:88-90`); elsewhere the hint says why
+          // nothing happened.
           const source = arrowAnchorAt(layers.annotations(), layers.boxes(), p)
           if (source !== undefined) {
             pointer = p
+            hover = undefined
             setCreating({ type: 'Arrow', source })
+          } else {
+            setCreating({ type: 'Arrow', missed: true })
           }
           return
         }
@@ -307,16 +617,30 @@ export const createAnnotationEditor = ({
     }
   }
 
+  /**
+   * While an arrow create is pending, tracks the annotation under the pointer
+   * that the arrow can start or end on, and the pointer for the preview line.
+   */
   const onPointerMove = (event: MouseEvent): void => {
     const mode = creating()
-    if (mode?.type !== 'Arrow' || mode.source === undefined) return
-    pointer = toModel(event)
+    if (mode?.type !== 'Arrow') return
+    const p = toModel(event)
+    const next = arrowAnchorAt(
+      layers.annotations(),
+      layers.boxes(),
+      p,
+      mode.source,
+    )
+    if (mode.source === undefined && next === hover) return
+    hover = next
+    if (mode.source !== undefined) pointer = p
     drawOverlay()
   }
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape' || creating() === undefined) return
     event.stopPropagation()
+    endDraw()
     setCreating(undefined)
   }
 
@@ -327,6 +651,7 @@ export const createAnnotationEditor = ({
 
   const drawOverlay = (): void => {
     while (svg.firstChild !== null) svg.removeChild(svg.firstChild)
+    placeTextEditor()
     drawArrowPreview()
     if (!active()) {
       svg.removeAttribute('data-selected')
@@ -349,6 +674,24 @@ export const createAnnotationEditor = ({
     const union = unionBox(boxes, selected)
     if (union !== undefined) {
       const points = handlePoints(toScreen(union))
+      if (canRotate(layers.annotations(), selected)) {
+        // The rotate handle: a circle on a stem above the top edge.
+        const stem = document.createElementNS(SVG_NS, 'line')
+        stem.setAttribute('x1', String(points.n.x))
+        stem.setAttribute('y1', String(points.n.y))
+        stem.setAttribute('x2', String(points.n.x))
+        stem.setAttribute('y2', String(points.n.y - ROTATE_HANDLE_OFFSET))
+        stem.setAttribute('stroke', SELECTION_COLOR)
+        svg.appendChild(stem)
+        const knob = document.createElementNS(SVG_NS, 'circle')
+        knob.setAttribute('cx', String(points.n.x))
+        knob.setAttribute('cy', String(points.n.y - ROTATE_HANDLE_OFFSET))
+        knob.setAttribute('r', String(ROTATE_HANDLE_RADIUS))
+        knob.setAttribute('fill', '#fff')
+        knob.setAttribute('stroke', SELECTION_COLOR)
+        knob.setAttribute('data-rotate-handle', 'true')
+        svg.appendChild(knob)
+      }
       for (const h of HANDLES) {
         rect(
           {
@@ -452,8 +795,22 @@ export const createAnnotationEditor = ({
         width: Math.abs(drag.end.x - drag.start.x),
         height: Math.abs(drag.end.y - drag.start.y),
       }
-      const inside = insideRect(ended.list, ended.boxes, band)
-      select([...new Set([...drag.base, ...inside])])
+      const zoom = cy.zoom()
+      const clicked =
+        band.width * zoom < CLICK_SLOP && band.height * zoom < CLICK_SLOP
+          ? hitTest(ended.list, ended.boxes, drag.start, elementAt)
+          : undefined
+      if (clicked !== undefined) {
+        // Shift/Ctrl/⌘ + click on a background annotation toggles it.
+        select(
+          drag.base.some((u) => sameUuid(u, clicked))
+            ? drag.base.filter((u) => !sameUuid(u, clicked))
+            : [...drag.base, clicked],
+        )
+      } else {
+        const inside = insideRect(ended.list, ended.boxes, band)
+        select([...new Set([...drag.base, ...inside])])
+      }
       drawOverlay()
       return
     }
@@ -497,17 +854,39 @@ export const createAnnotationEditor = ({
   // on the following `contextmenu` event.
   let menuPending = false
 
+  /**
+   * A press on an unselected background annotation goes to Cytoscape. When
+   * the release follows within `CLICK_SLOP`, it was a click: select the
+   * annotation. A longer drag was a pan.
+   */
+  let behind: { uuid: string; x: number; y: number } | undefined
+  const onBehindUp = (event: MouseEvent): void => {
+    window.removeEventListener('mouseup', onBehindUp, true)
+    const pressed = behind
+    behind = undefined
+    if (
+      pressed !== undefined &&
+      Math.abs(event.clientX - pressed.x) < CLICK_SLOP &&
+      Math.abs(event.clientY - pressed.y) < CLICK_SLOP
+    ) {
+      select([pressed.uuid])
+    }
+  }
+
   const onMouseDown = (event: MouseEvent): void => {
+    if (inTextEditor(event)) return
+    // A press outside the open text box commits it, then acts as usual.
+    commitTextEditor()
     // A right press released outside the container leaves no `contextmenu`
     // here; each press starts afresh.
     menuPending = false
     swallowMenu = false
     const mode = creating()
-    if (mode !== undefined && state === undefined) {
+    if (mode !== undefined && state === undefined && draw === undefined) {
       onCreatePress(event, mode)
       return
     }
-    if (!active() || state !== undefined) return
+    if (!active() || state !== undefined || draw !== undefined) return
     // The canvas takes the keyboard (Delete) even though the press is
     // swallowed: a toolbar button keeps focus otherwise.
     const focused = document.activeElement
@@ -521,7 +900,8 @@ export const createAnnotationEditor = ({
     const additive = event.shiftKey || event.metaKey || event.ctrlKey
 
     if (event.button === 2) {
-      const hit = hitTest(list, boxes, p, elementAt)
+      // Off a foreground or selected annotation, the network menu opens.
+      const hit = hitTest(list, boxes, p, elementAt, selected)
       menuPending = hit !== undefined
       if (hit === undefined) return
       if (!selected.some((u) => u.toLowerCase() === hit.toLowerCase())) {
@@ -532,7 +912,20 @@ export const createAnnotationEditor = ({
     }
     if (event.button !== 0) return
 
-    const target = pressTarget(list, boxes, selected, p, cy.zoom(), elementAt)
+    const target = pressTarget(
+      list,
+      boxes,
+      selected,
+      p,
+      cy.zoom(),
+      elementAt,
+      true,
+    )
+    if (target?.kind === 'rotate') {
+      stop(event)
+      begin({ kind: 'rotate', start: p, union: target.union }, selected)
+      return
+    }
     if (target?.kind === 'handle') {
       stop(event)
       const { handle, union } = target
@@ -566,30 +959,53 @@ export const createAnnotationEditor = ({
     }
 
     if (additive) {
-      stop(event)
+      // The rubber band adds annotations to the selection. The press is not
+      // stopped: Cytoscape's own box selection adds the nodes and edges in
+      // the same rectangle.
       begin({ kind: 'band', start: p, end: p, base: selected }, selected)
       return
     }
-    // Empty canvas: drop the annotation selection and let Cytoscape pan.
+    // A node, an edge or empty canvas: back to node selection. Drop the
+    // annotation selection and let Cytoscape take the press.
     if (selected.length > 0) select([])
+    const under = hitTest(list, boxes, p, elementAt)
+    if (under !== undefined) {
+      behind = { uuid: under, x: event.clientX, y: event.clientY }
+      window.addEventListener('mouseup', onBehindUp, true)
+    }
   }
 
-  /** Double-click opens the properties editor (Desktop: Appearance tab). */
+  /**
+   * Double-click on a Text or Bounded Text edits its text in place; on any
+   * other annotation it opens the properties editor (Desktop: Appearance tab).
+   */
   const onDoubleClick = (event: MouseEvent): void => {
+    if (inTextEditor(event)) return
     if (!active() || creating() !== undefined) return
+    const list = layers.annotations()
     const hit = hitTest(
-      layers.annotations(),
+      list,
       layers.boxes(),
       toModel(event),
       elementAt,
+      selection(),
     )
     if (hit === undefined) return
     stop(event)
     select([hit])
+    const annotation = getAnnotation(list, hit)
+    if (
+      annotation?.type === AnnotationType.Text ||
+      annotation?.type === AnnotationType.BoundedText
+    ) {
+      editExistingText(annotation)
+      return
+    }
     useAnnotationStore.getState().setPropertiesOpen(true)
   }
 
   const onContextMenuEvent = (event: MouseEvent): void => {
+    if (inTextEditor(event)) return
     const pending = menuPending
     menuPending = false
     if (swallowMenu) {
@@ -611,10 +1027,10 @@ export const createAnnotationEditor = ({
   const unsubscribe = useAnnotationStore.subscribe((next, prev) => {
     if (next.creating !== prev.creating) {
       if (next.creating?.source === undefined) pointer = undefined
+      if (next.creating?.type !== 'Arrow') hover = undefined
       updateCursor()
     }
     if (
-      next.editing !== prev.editing ||
       next.creating !== prev.creating ||
       next.selected[networkId()] !== prev.selected[networkId()]
     ) {
@@ -627,6 +1043,9 @@ export const createAnnotationEditor = ({
   return {
     dispose() {
       finish()
+      endDraw()
+      closeTextEditor()
+      window.removeEventListener('mouseup', onBehindUp, true)
       unsubscribe()
       layers.setAfterPaint(undefined)
       container.removeEventListener('mousedown', onMouseDown, true)

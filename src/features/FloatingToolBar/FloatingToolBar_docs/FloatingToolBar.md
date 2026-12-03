@@ -17,7 +17,6 @@ The FloatingToolBar follows a **component composition pattern** where:
 FloatingToolBar/
 ├── FloatingToolBar.tsx          # Main container component
 ├── AddAnnotationButton.tsx      # Menu that starts creating an annotation
-├── AnnotateButton.tsx           # Annotate mode toggle (edit annotations on the canvas)
 ├── ApplyLayoutButton.tsx        # Button to apply layout algorithms
 ├── FitButton.tsx                # Button to fit network to viewport
 ├── OpenInCytoscapeButton.tsx    # Button to open network in Cytoscape Desktop
@@ -47,22 +46,20 @@ The main container component that renders all toolbar buttons.
 - Semi-transparent background for visual separation
 - Border and border-radius for visual separation
 
-### AnnotateButton
-
-Toggles Annotate mode (`AnnotationStore.editing`, `data-testid="annotate-button"`,
-`aria-pressed` reflects the state). Hidden in read-only views and for the circle
-packing renderer. On, canvas clicks select, move, resize and rotate annotations;
-off, they reach nodes and edges, and the annotation selection is cleared. The
-gestures are listed in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation editing").
-
 ### AddAnnotationButton
 
 Menu of the annotation types a user creates (`data-testid="add-annotation-button"`,
 items `add-annotation-<Type>`): Text, Bounded Text, Shape, Image, Arrow, in Desktop's
 toolbar order. Picking one sets `AnnotationStore.creating`; the next canvas click
-places it (an arrow takes two). While a create is pending the button is pressed
-(`aria-pressed`) and a second press cancels. Hidden where `AnnotateButton` is. The
-flow is in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation creation").
+places it (an arrow takes two; a Shape or Bounded Text can be dragged to size).
+While a create is pending the button is pressed (`aria-pressed`) and a second press
+cancels. Hidden in read-only views and for the circle packing renderer. The flow is
+in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation creation").
+
+The toolbar has no Annotate toggle. Q-19 removed `AnnotateButton` and
+`AnnotationStore.editing`: a click on an annotation selects it, and a click on a
+node, an edge or empty canvas clears the annotation selection. The gestures are
+listed in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation editing").
 
 ### ApplyLayoutButton
 

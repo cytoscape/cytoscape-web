@@ -248,7 +248,7 @@ describe('the Annotations page', () => {
     'src/features/NetworkPanel/CyjsRenderer/annotations/annotationEditor.ts',
     'src/features/NetworkPanel/CyjsRenderer/annotations/AnnotationPropertiesPanel.tsx',
     'src/features/FloatingToolBar/AddAnnotationButton.tsx',
-    'src/features/FloatingToolBar/AnnotateButton.tsx',
+    'src/features/NetworkPanel/CyjsRenderer/annotations/AnnotationCreateHint.tsx',
     'src/data/edit/annotationEdits.ts',
   ])('is flagged when %s changes', (file) => {
     const findings = findManualDrift({

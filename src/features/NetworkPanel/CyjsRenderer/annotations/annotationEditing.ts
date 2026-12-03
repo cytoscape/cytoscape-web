@@ -90,14 +90,24 @@ export const contains = (b: Box, p: Point): boolean =>
  * `elementAt` reports a node, edge or label under the point. One there hides
  * the background annotations: Desktop ranks nodes and edges above them
  * (desktop-audit §2.3).
+ *
+ * With `backgroundAmong`, a background annotation is hit only when the uuid
+ * it selects is in that list. The editor passes the selection: a press on an
+ * unselected background annotation goes to Cytoscape, so a drag over a large
+ * background box still pans.
  */
 export const hitTest = (
   list: readonly Annotation[],
   boxes: Boxes,
   p: Point,
   elementAt: (p: Point) => boolean = () => false,
+  backgroundAmong?: readonly string[],
 ): string | undefined => {
   const parents = parentsOf(list)
+  const allowed =
+    backgroundAmong === undefined
+      ? undefined
+      : new Set(backgroundAmong.map(key))
   for (const canvas of ['foreground', 'background'] as const) {
     if (canvas === 'background' && elementAt(p)) {
       return undefined
@@ -113,8 +123,16 @@ export const hitTest = (
         continue
       }
       const box = boxes.get(key(a.uuid))
-      if (box !== undefined && contains(box, p)) {
-        return topLevelOf(parents, a).uuid
+      if (box === undefined || !contains(box, p)) {
+        continue
+      }
+      const { uuid } = topLevelOf(parents, a)
+      if (
+        canvas === 'foreground' ||
+        allowed === undefined ||
+        allowed.has(key(uuid))
+      ) {
+        return uuid
       }
     }
   }
@@ -156,15 +174,45 @@ export const arrowAnchorAt = (
 
 /** What a left press at `p` acts on, in priority order. */
 export type PressTarget =
+  | { readonly kind: 'rotate'; readonly union: Box }
   | { readonly kind: 'handle'; readonly handle: Handle; readonly union: Box }
   | { readonly kind: 'annotation'; readonly uuid: string }
   | undefined
 
+/** Gap between the selection's top edge and the rotate handle, screen pixels. */
+export const ROTATE_HANDLE_OFFSET = 24
+
+/** Radius of the rotate handle, screen pixels. */
+export const ROTATE_HANDLE_RADIUS = 6
+
 /**
- * The target of a left press: a handle of the selection, then an annotation
- * (`hitTest`). A handle is hit within its drawn square, `HANDLE_SIZE` screen
- * pixels at `zoom`. Inside a selected annotation, a press off the drawn
- * handles moves it, so a small Text box stays movable.
+ * Whether the selection gets a rotate handle: one annotation or group, not an
+ * arrow (an arrow is recomputed from its ends) or an unknown type.
+ */
+export const canRotate = (
+  list: readonly Annotation[],
+  selected: readonly string[],
+): boolean => {
+  if (selected.length !== 1) {
+    return false
+  }
+  const a = indexByUuid(list).get(key(selected[0]))
+  return a !== undefined && movable(a)
+}
+
+/** Centre of the rotate handle of the union box `b`, in the units of `b`. */
+export const rotateHandlePoint = (b: Box, zoom: number): Point => ({
+  x: b.x + b.width / 2,
+  y: b.y - ROTATE_HANDLE_OFFSET / zoom,
+})
+
+/**
+ * The target of a left press: the rotate handle of a single selection, a
+ * resize handle of the selection, then an annotation (`hitTest`). A handle is
+ * hit within its drawn shape, sized in screen pixels at `zoom`. Inside a
+ * selected annotation, a press off the drawn handles moves it, so a small
+ * Text box stays movable. `selectedBackgroundOnly` limits background hits to
+ * the selection (see `hitTest`).
  */
 export const pressTarget = (
   list: readonly Annotation[],
@@ -173,15 +221,29 @@ export const pressTarget = (
   p: Point,
   zoom: number,
   elementAt?: (p: Point) => boolean,
+  selectedBackgroundOnly = false,
 ): PressTarget => {
   const union = unionBox(boxes, selected)
   if (union !== undefined) {
+    if (canRotate(list, selected)) {
+      const at = rotateHandlePoint(union, zoom)
+      const reach = ROTATE_HANDLE_RADIUS / zoom
+      if (Math.abs(at.x - p.x) <= reach && Math.abs(at.y - p.y) <= reach) {
+        return { kind: 'rotate', union }
+      }
+    }
     const handle = handleAt(union, p, HANDLE_SIZE / 2 / zoom)
     if (handle !== undefined) {
       return { kind: 'handle', handle, union }
     }
   }
-  const uuid = hitTest(list, boxes, p, elementAt)
+  const uuid = hitTest(
+    list,
+    boxes,
+    p,
+    elementAt,
+    selectedBackgroundOnly ? selected : undefined,
+  )
   return uuid === undefined ? undefined : { kind: 'annotation', uuid }
 }
 

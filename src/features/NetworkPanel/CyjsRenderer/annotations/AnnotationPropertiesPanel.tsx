@@ -258,14 +258,14 @@ interface PanelProps {
 
 /**
  * Properties of the one selected annotation (Desktop's Appearance tab,
- * desktop-audit §2.5). It opens after a create and on double-click, in
- * Annotate mode. Each committed field is one "Modify Annotation" undo entry
+ * desktop-audit §2.5). It opens after a create, on double-click of a shape,
+ * image or arrow, and from "Modify Annotation...". Each committed field is one "Modify Annotation" undo entry
  * and becomes the style the next annotation of the type inherits.
  */
 export const AnnotationPropertiesPanel = ({
   networkId,
 }: PanelProps): JSX.Element | null => {
-  const open = useAnnotationStore((s) => s.propertiesOpen && s.editing)
+  const open = useAnnotationStore((s) => s.propertiesOpen)
   const selected = useAnnotationStore((s) => s.selected[networkId])
   const list = useAnnotationStore((s) => s.annotations[networkId])
   const setOpen = useAnnotationStore((s) => s.setPropertiesOpen)
@@ -345,7 +345,8 @@ const Fields = ({ annotation, type, commit }: FieldsProps): JSX.Element => {
     const next = fromLines(value)
     const before = text('text')
     // A name that follows the text keeps following it (Desktop
-    // `TextAnnotationImpl.java:128-136`).
+    // `TextAnnotationImpl.java:128-136`). `setAnnotationText` in
+    // `annotationEdits.ts` is the same rule for the canvas text box.
     const follows = text('name') === firstLine(before) || text('name') === ''
     commit(follows ? { text: next, name: firstLine(next) } : { text: next })
   }

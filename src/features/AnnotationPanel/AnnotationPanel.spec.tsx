@@ -65,7 +65,7 @@ describe('AnnotationPanel', () => {
       useUndoStore.getState().deleteAllStacks()
       useNetworkSummaryStore.getState().deleteAll()
       useAnnotationStore.getState().remove(NET)
-      useAnnotationStore.getState().setEditing(false)
+      useAnnotationStore.setState({ selected: {}, propertiesOpen: false })
       useWorkspaceStore.getState().setCurrentNetworkId(NET)
     })
   })
@@ -81,14 +81,13 @@ describe('AnnotationPanel', () => {
     expect([...rows].map((r) => r.textContent)).toEqual(['front', 'back'])
   })
 
-  it('selects rows, turns Annotate on, and groups the selection', () => {
+  it('selects rows and groups the selection', () => {
     seed([shape(), shape({ uuid: UUID_B, name: 'B', z: '1' })])
     render(<AnnotationPanel networkId={NET} />)
     fireEvent.click(screen.getByTestId(`annotation-row-${UUID_A}`))
     fireEvent.click(screen.getByTestId(`annotation-row-${UUID_B}`), {
       shiftKey: true,
     })
-    expect(useAnnotationStore.getState().editing).toBe(true)
     expect(useAnnotationStore.getState().selected[NET]).toEqual([
       UUID_A,
       UUID_B,

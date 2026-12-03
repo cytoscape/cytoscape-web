@@ -222,7 +222,6 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
       'src/features/NetworkPanel/CyjsRenderer/annotations/**',
       'src/features/NetworkPanel/CyjsRenderer/NetworkContextMenu.tsx',
       'src/features/FloatingToolBar/AddAnnotationButton.tsx',
-      'src/features/FloatingToolBar/AnnotateButton.tsx',
       'src/data/edit/annotationEdits.ts',
       'src/data/hooks/stores/AnnotationStore.ts',
       'src/models/AnnotationModel/**',

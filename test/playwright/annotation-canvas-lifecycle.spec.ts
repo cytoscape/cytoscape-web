@@ -270,7 +270,7 @@ test.describe('Annotation canvas lifecycle', () => {
       .toEqual([])
   })
 
-  test('moves an annotation in Annotate mode, undoes it, and keeps the move through export and re-import', async ({
+  test('selects an annotation by a click with no Annotate toggle, moves it, undoes it, and keeps the move through export and re-import', async ({
     page,
   }, testInfo) => {
     test.setTimeout(120000)
@@ -342,13 +342,22 @@ test.describe('Annotation canvas lifecycle', () => {
     if (placed === undefined) throw new Error('could not place the shape')
     await expect.poll(annotationX, { timeout: 10000 }).toBe(placed)
 
-    await page.locator('[data-testid="annotate-button"]').click()
+    // Q-19: no Annotate toggle. A click on the shape selects it (the shape
+    // spans 6%-31% of the view), and a click on empty canvas clears it.
+    await expect(page.locator('[data-testid="annotate-button"]')).toHaveCount(0)
+    const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
+    await page.mouse.click(
+      box.x + box.width * 0.185,
+      box.y + box.height * 0.185,
+    )
+    await expect(overlay).toHaveAttribute('data-selected', EDIT_UUID)
     await expect(
-      page.locator('[data-testid="annotate-button"]'),
-    ).toHaveAttribute('aria-pressed', 'true')
+      page.locator('[data-testid="annotation-selection-hint"]'),
+    ).toContainText('Shift- or Ctrl/⌘-drag')
+    await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.3)
+    await expect(overlay).toHaveAttribute('data-selected', '')
 
     // Shift-drag a rubber band over the whole view: it selects the shape.
-    const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
     await page.mouse.move(box.x + 20, box.y + 20)
     await page.keyboard.down('Shift')
     await page.mouse.down()
@@ -402,7 +411,7 @@ test.describe('Annotation canvas lifecycle', () => {
     await expect.poll(annotationX, { timeout: 30000 }).toBe(movedX)
   })
 
-  test('creates Shape, Arrow and Image annotations from the toolbar and context menu, and keeps them through export and re-import', async ({
+  test('creates Shape, Bounded Text, Arrow and Image annotations from the toolbar and context menu, edits text in place, and keeps them through export and re-import', async ({
     page,
   }, testInfo) => {
     test.setTimeout(120000)
@@ -462,13 +471,12 @@ test.describe('Annotation canvas lifecycle', () => {
     await expect(
       page.locator('[data-testid="annotation-create-hint"]'),
     ).toBeHidden()
-    // The properties editor opens on the new annotation, in Annotate mode.
+    // The properties editor opens on the new annotation; there is no
+    // Annotate toggle to turn on (Q-19).
     await expect(
       page.locator('[data-testid="annotation-properties"]'),
     ).toBeVisible()
-    await expect(
-      page.locator('[data-testid="annotate-button"]'),
-    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('[data-testid="annotate-button"]')).toHaveCount(0)
     // Its fields work while the network tab is inactive (NetworkTab lets a
     // role="dialog" through); a committed field writes at once.
     await page.locator('[data-testid="annotation-prop-fill"]').click()
@@ -492,24 +500,100 @@ test.describe('Annotation canvas lifecycle', () => {
     await page.mouse.click(corner.x, corner.y)
     await expect.poll(types, { timeout: 2000 }).toEqual(['Shape'])
 
-    // Arrow: from the shape to a free point, two clicks.
+    // Q-19: that click on empty canvas cleared the annotation selection; a
+    // click on the foreground shape selects it again, with no mode to enter.
+    await expect(overlay).toHaveAttribute('data-selected', '')
+    const shapeCentre = {
+      x: shapeBox.x + shapeBox.width / 2,
+      y: shapeBox.y + shapeBox.height / 2,
+    }
+    await page.mouse.click(shapeCentre.x, shapeCentre.y)
+    await expect(overlay).toHaveAttribute('data-selected', shapeUuid as string)
+    // One selected annotation shows the rotate handle.
+    await expect(overlay.locator('[data-rotate-handle]')).toBeAttached()
+
+    // Q-19: a Bounded Text drawn by a click-drag takes the dragged size, and
+    // its inline text box takes typing at once. Drawn below the shape.
+    const textEditor = page.locator('[data-testid="annotation-text-editor"]')
+    const drawFrom = { x: box.x + 40, y: box.y + box.height - 130 }
+    await pick('BoundedText')
+    await page.mouse.move(drawFrom.x, drawFrom.y)
+    await page.mouse.down()
+    await page.mouse.move(drawFrom.x + 80, drawFrom.y + 20, { steps: 4 })
+    await page.mouse.move(drawFrom.x + 180, drawFrom.y + 60, { steps: 4 })
+    await expect(overlay.locator('rect[data-create-box]')).toBeAttached()
+    await page.mouse.up()
+    await expect(textEditor).toBeFocused()
+    expect(await types()).toEqual(['Shape'])
+    await page.keyboard.type('Hello')
+    await page.keyboard.press('Enter')
+    await expect(textEditor).toHaveCount(0)
+    await expect
+      .poll(types, { timeout: 10000 })
+      .toEqual(['Shape', 'BoundedText'])
+    const boundedRaw = async (): Promise<string> => (await annotations())[1].raw
+    const drawn = await boundedRaw()
+    expect(drawn).toContain('text=Hello')
+    const drawnWidth = Number(/\|width=([^|]+)/.exec(drawn)?.[1])
+    const drawnHeight = Number(/\|height=([^|]+)/.exec(drawn)?.[1])
+    // 180 × 60 screen pixels at any zoom, not the 100 × 40 default.
+    expect(drawnWidth / drawnHeight).toBeCloseTo(3, 1)
+
+    // Double-click edits the text in place; Esc keeps the old text, Enter
+    // writes the new one as one undo entry.
+    const boundedUuid = await overlay.getAttribute('data-selected')
+    const boundedBox = await overlay
+      .locator(`rect[data-annotation="${boundedUuid}"]`)
+      .boundingBox({ timeout: 10000 })
+    if (boundedBox === null) throw new Error('no Bounded Text outline')
+    const boundedCentre = {
+      x: boundedBox.x + boundedBox.width / 2,
+      y: boundedBox.y + boundedBox.height / 2,
+    }
+    await page.locator('[data-testid="annotation-properties-close"]').click()
+    await page.mouse.dblclick(boundedCentre.x, boundedCentre.y)
+    await expect(textEditor).toBeFocused()
+    await expect(textEditor).toHaveValue('Hello')
+    await page.keyboard.type('Dropped')
+    await page.keyboard.press('Escape')
+    await expect(textEditor).toHaveCount(0)
+    expect(await boundedRaw()).toContain('text=Hello')
+    await page.mouse.dblclick(boundedCentre.x, boundedCentre.y)
+    await expect(textEditor).toBeFocused()
+    await page.keyboard.type('Bye')
+    await page.keyboard.press('Enter')
+    await expect.poll(boundedRaw, { timeout: 10000 }).toContain('text=Bye')
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(boundedRaw, { timeout: 10000 }).toContain('text=Hello')
+
+    // Arrow: a first click on empty canvas says why nothing happened; then
+    // from the shape to a free point, two clicks.
     await pick('Arrow')
-    await page.mouse.click(
-      shapeBox.x + shapeBox.width / 2,
-      shapeBox.y + shapeBox.height / 2,
-    )
+    await expect(
+      page.locator('[data-testid="annotation-create-hint"]'),
+    ).toContainText('Click a text, shape or image to start the arrow')
+    await page.mouse.click(corner.x, corner.y)
+    await expect(
+      page.locator('[data-testid="annotation-create-miss"]'),
+    ).toBeVisible()
+    await page.mouse.move(shapeCentre.x, shapeCentre.y)
+    await expect(
+      overlay.locator(`rect[data-arrow-candidate="${shapeUuid}"]`),
+    ).toBeAttached()
+    await page.mouse.click(shapeCentre.x, shapeCentre.y)
     await expect(
       overlay.locator(`rect[data-arrow-source="${shapeUuid}"]`),
     ).toBeAttached()
     await page.mouse.click(corner.x, corner.y)
-    await expect.poll(types, { timeout: 10000 }).toEqual(['Shape', 'Arrow'])
-    const arrow = (await annotations())[1].raw
+    await expect
+      .poll(types, { timeout: 10000 })
+      .toEqual(['Shape', 'BoundedText', 'Arrow'])
+    const arrow = (await annotations())[2].raw
     expect(arrow).toContain(`sourceAnnotation=${shapeUuid}`)
     expect(arrow).toMatch(/targetPoint=|targetNode=/)
 
-    // Context menu on empty canvas: Image by URL. Leave Annotate mode so the
-    // right click reaches the network menu.
-    await page.locator('[data-testid="annotate-button"]').click()
+    // Context menu on empty canvas: Image by URL. With no Annotate mode, a
+    // right click off every annotation reaches the network menu.
     await page.mouse.click(box.x + 40, box.y + box.height * 0.2, {
       button: 'right',
     })
@@ -520,7 +604,7 @@ test.describe('Annotation canvas lifecycle', () => {
     await page.locator('[data-testid="annotation-image-insert"]').click()
     await expect
       .poll(types, { timeout: 15000 })
-      .toEqual(['Shape', 'Arrow', 'Image'])
+      .toEqual(['Shape', 'BoundedText', 'Arrow', 'Image'])
     const before = (await annotations()).map((a) => a.raw)
 
     // Export, re-import: every created string comes back unchanged.

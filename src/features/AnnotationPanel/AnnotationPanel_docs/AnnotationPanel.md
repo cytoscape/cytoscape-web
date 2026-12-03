@@ -26,7 +26,8 @@ structural commands on them. Behaviour follows Desktop's annotation panel
 
 - The panel and the canvas share `AnnotationStore.selected`.
 - Click selects one row. Shift/Ctrl/⌘ + click toggles a row.
-- Selecting a row turns Annotate mode on, so the canvas shows the selection.
+- The canvas draws the selection at once; there is no Annotate mode to turn on.
+- A row is the way to select a background annotation that a node covers.
 
 ## Actions
 

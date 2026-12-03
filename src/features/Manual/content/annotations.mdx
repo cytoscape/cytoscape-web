@@ -34,8 +34,8 @@ Layer**. The front-most annotation is at the top of each list. A group
 lists its members under it.
 
 - Click a row to select that annotation. Shift- or Ctrl/⌘-click adds a row
-  to the selection or removes it. Selecting a row turns on Annotate mode,
-  so the network view shows the selection.
+  to the selection or removes it. The network view shows the same
+  selection.
 - Double-click a row, or press Space or F2, to rename it. Enter saves the
   name; Esc cancels.
 - The arrows beside a layer's title bring the selection on that layer
@@ -53,26 +53,37 @@ The buttons below the lists act on the selection:
 
 ## Editing Annotations
 
-Clicks on the network view select nodes and edges. To edit annotations,
-turn on Annotate mode with <UiIcon name="annotate" label="Edit annotations button" />
-in the toolbar at the bottom right of the network view. Click it again to
-turn Annotate mode off.
-
-With Annotate mode on:
+Annotations are edited in the network view. There is no mode to turn on:
 
 - Click an annotation to select it. Shift- or Ctrl/⌘-click adds an
-  annotation to the selection. Shift-drag over empty canvas selects every
-  annotation inside the rectangle.
+  annotation to the selection or removes it.
+- Hold Shift, or Ctrl (⌘ on a Mac), and drag over empty canvas to select
+  every annotation inside the rectangle. The nodes and edges inside it are
+  selected too.
+- Click a node, an edge or empty canvas to go back to selecting nodes and
+  edges. The annotations are deselected.
 - Drag a selected annotation to move it.
 - Drag a corner or side handle to resize it. Resizing a text annotation
   changes its font size.
-- Hold Ctrl (⌘ on a Mac) and drag a handle to rotate it.
+- Drag the round handle above a selected annotation to rotate it. Holding
+  Ctrl (⌘ on a Mac) and dragging a corner or side handle rotates too, and
+  works with several annotations selected.
 - Press Delete or Backspace to remove the selection.
-- Double-click an annotation to open its properties panel. There you change
-  its text, font, colors, border, size and rotation.
+- Double-click a Text or Bounded Text annotation to edit its text where it
+  is. Enter keeps the text, Shift+Enter starts a new line and Esc cancels.
+- Double-click a shape, image or arrow to open its properties panel. There
+  you change its font, colors, border, size and rotation. The panel closes
+  when you click a node, an edge or empty canvas, and a later single click
+  on an annotation only selects it.
 
-Nodes and edges stay selectable in Annotate mode. A node drawn over a
-background annotation is picked before the annotation under it.
+While an annotation is selected, a note at the top left of the view lists
+the move, rotate and rectangle gestures.
+
+An annotation on the foreground layer takes the click even over a node. An
+annotation on the background layer does not get in the way of the network:
+a node or edge drawn over it is picked first, and a drag that starts on it
+moves the view. Click it without dragging to select it, or select it in the
+**ANNOTATIONS** tab. Once selected, it moves and resizes like any other.
 
 Right-click a selected annotation for more commands:
 
@@ -81,7 +92,7 @@ Right-click a selected annotation for more commands:
 | **Bring Annotations to Front** / **Send Annotations to Back** | Moves the selection to the front or back of its layer. |
 | **Bring Annotations Forward** / **Send Annotations Backward** | Moves the selection one step. |
 | **Pull Annotations to Foreground Layer** / **Push Annotations to Background Layer** | Moves the selection to the other layer. |
-| **Modify Annotation...** | Opens the properties panel. One annotation must be selected. |
+| **Modify Annotation...** | Opens the properties panel, for a text annotation too. One annotation must be selected. |
 | **Add Arrow Annotation...** | Starts an arrow from the selected annotation. |
 | **Remove Selected Annotations** | Removes the selection. |
 
@@ -95,9 +106,9 @@ Every change to an annotation is one step of **Edit → Undo**.
    the toolbar at the bottom right of the network view and choose a type.
 2. The prompt at the top left of the view says what to click next. Click
    the canvas where the annotation goes. Esc or a right-click cancels.
-3. The new annotation is selected, Annotate mode turns on and its
-   properties panel opens. Each change there is one step of **Edit →
-   Undo**. Close the panel with its **×** button.
+3. The new annotation is selected and its properties panel opens. Each
+   change there is one step of **Edit → Undo**. Close the panel with its
+   **×** button.
 
 </Steps>
 
@@ -108,11 +119,21 @@ Each type is placed in its own way:
 
 | Type | How it is placed |
 | --- | --- |
-| Text | Its top-left corner goes where you click. |
-| Bounded Text | Text in a box; its top-left corner goes where you click. |
-| Shape | A rectangle, ellipse or other shape; its top-left corner goes where you click. |
+| Text | Its top-left corner goes where you click. A text box opens there: type the text and press Enter. |
+| Bounded Text | Text in a box. Click to place a box of the default size, or drag to draw the box. Then type the text and press Enter. |
+| Shape | A rectangle, ellipse or other shape. Click to place one of the default size, or drag to draw it. |
 | Image | Asks for the image's web address (`https://…`) or a `data:` URL, then centres the image where you click. |
 | Arrow | Takes two clicks: first the annotation it starts from, then where it ends. The end attaches to an annotation, else a node, else the point you clicked. |
+
+In the text box of a new Text or Bounded Text, Shift+Enter starts a new
+line, a click outside the box keeps the text, and Esc cancels the new
+annotation. The text and the annotation are one step of **Edit → Undo**.
+Text cannot hold `|` or `=`: Cytoscape Desktop cannot store them.
+
+An arrow starts on a text, shape or image annotation, not on a node, a
+group or another arrow. An annotation the arrow can start or end on is
+highlighted while the pointer is over it. If the first click lands
+anywhere else, the prompt says so and waits for another click.
 
 A new annotation takes the style you last gave an annotation of its type.
 Until then it takes the Cytoscape Desktop defaults.

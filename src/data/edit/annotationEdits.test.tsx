@@ -290,8 +290,12 @@ describe('annotation create (Q-18)', () => {
       useUndoStore.getState().deleteAllStacks()
       useNetworkSummaryStore.getState().deleteAll()
       useAnnotationStore.getState().remove(NET)
-      useAnnotationStore.getState().setEditing(false)
-      useAnnotationStore.setState({ lastStyles: {}, creating: undefined })
+      useAnnotationStore.setState({
+        lastStyles: {},
+        creating: undefined,
+        selected: {},
+        propertiesOpen: false,
+      })
       useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
       useWorkspaceStore.getState().setCurrentNetworkId(NET)
       useUiStateStore.getState().setActiveNetworkView('')
@@ -313,7 +317,6 @@ describe('annotation create (Q-18)', () => {
       description: 'Create Bounded Text Annotation',
     })
     const state = useAnnotationStore.getState()
-    expect(state.editing).toBe(true)
     expect(state.selected[NET]).toEqual([uuid])
     expect(state.propertiesOpen).toBe(true)
 

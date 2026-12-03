@@ -127,8 +127,8 @@ const rememberStyle = (annotation: Annotation | undefined): void => {
 /**
  * Creates one annotation as one undo entry, "Create <Type> Annotation". It
  * takes the type's last-used style under any style `spec` gives. Then, as
- * in Desktop (`AddAnnotationTask.java:123-133`), Annotate mode turns on, the
- * new annotation is the selection, and the properties editor opens. Returns
+ * in Desktop (`AddAnnotationTask.java:123-133`), the new annotation is the
+ * selection and the properties editor opens. Returns
  * its uuid, or `undefined` when the write was rejected.
  */
 export const createAnnotation = (
@@ -156,10 +156,41 @@ export const createAnnotation = (
   }
   const store = useAnnotationStore.getState()
   rememberStyle(getAnnotation(store.get(networkId), uuid))
-  store.setEditing(true)
   store.setSelected(networkId, [uuid])
   store.setPropertiesOpen(true)
   return uuid
+}
+
+/** Text types are named by their first non-blank line. */
+const firstLine = (text: string): string =>
+  text.split('\\n').find((line) => line.trim() !== '') ?? text
+
+/**
+ * Writes an annotation's text as one "Modify Annotation" undo entry. `text`
+ * joins lines with the two characters `\n`, as Desktop does. A name that
+ * follows the text keeps following it (Desktop
+ * `TextAnnotationImpl.java:128-136`).
+ */
+export const setAnnotationText = (
+  networkId: IdType,
+  uuid: string,
+  text: string,
+): boolean => {
+  const annotation = getAnnotation(
+    useAnnotationStore.getState().get(networkId),
+    uuid,
+  )
+  if (annotation === undefined) {
+    return false
+  }
+  const before = String(annotation.fields['text'] ?? '')
+  const name = String(annotation.fields['name'] ?? '')
+  const follows = name === firstLine(before) || name === ''
+  return modifyAnnotation(
+    networkId,
+    uuid,
+    follows ? { text, name: firstLine(text) } : { text },
+  )
 }
 
 /**

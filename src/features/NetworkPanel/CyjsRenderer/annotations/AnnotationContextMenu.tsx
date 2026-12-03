@@ -1,4 +1,5 @@
 import { Divider, Menu, MenuItem } from '@mui/material'
+import type { MouseEvent } from 'react'
 
 import {
   deleteSelectedAnnotations,
@@ -9,6 +10,10 @@ import { useAnnotationStore } from '../../../../data/hooks/stores/AnnotationStor
 import { AnnotationType } from '../../../../models/AnnotationModel'
 import type { IdType } from '../../../../models/IdType'
 
+const isBackdrop = (target: EventTarget): boolean =>
+  target instanceof HTMLElement &&
+  target.classList.contains('MuiModal-backdrop')
+
 interface AnnotationContextMenuProps {
   /** Viewport position to open at; `undefined` keeps the menu closed. */
   readonly anchor: { top: number; left: number } | undefined
@@ -17,7 +22,7 @@ interface AnnotationContextMenuProps {
 }
 
 /**
- * Right-click menu of the selected annotations in Annotate mode. Labels follow
+ * Right-click menu of the selected annotations. Labels follow
  * Desktop's Edit and canvas menus (desktop-audit §2.6, §2.9). Each item is one
  * undo entry.
  */
@@ -50,7 +55,20 @@ export const AnnotationContextMenu = ({
       onClose={onClose}
       anchorReference="anchorPosition"
       anchorPosition={anchor}
-      onContextMenu={(event) => event.preventDefault()}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        // A right-click outside the menu closes it, as a left-click does.
+        if (isBackdrop(event.target)) onClose()
+      }}
+      slotProps={{
+        root: {
+          // Close on mouse-down on the backdrop, as NetworkContextMenu does
+          // (CW-697): the backdrop's click never reaches the Menu here.
+          onMouseDown: (event: MouseEvent<HTMLDivElement>) => {
+            if (isBackdrop(event.target)) onClose()
+          },
+        },
+      }}
     >
       <MenuItem
         data-testid="annotation-menu-front"

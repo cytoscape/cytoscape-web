@@ -71,6 +71,50 @@ describe('AnnotationStore', () => {
     })
   })
 
+  describe('propertiesOpen', () => {
+    const open = (): boolean => useAnnotationStore.getState().propertiesOpen
+    const select = (uuids: string[]): void =>
+      act(() => {
+        useAnnotationStore.getState().setSelected(NET, uuids)
+      })
+    const openOn = (uuids: string[]): void => {
+      select(uuids)
+      act(() => {
+        useAnnotationStore.getState().setPropertiesOpen(true)
+      })
+    }
+
+    it('closes when the selection clears, so the next single selection does not reopen it', () => {
+      openOn([UUID_A])
+      select([])
+      expect(open()).toBe(false)
+      select([UUID_B])
+      expect(open()).toBe(false)
+    })
+
+    it('closes when the selection grows past one annotation', () => {
+      openOn([UUID_A])
+      select([UUID_A, UUID_B])
+      expect(open()).toBe(false)
+      select([UUID_A])
+      expect(open()).toBe(false)
+    })
+
+    it('closes on a clear even when nothing was selected', () => {
+      act(() => {
+        useAnnotationStore.getState().setPropertiesOpen(true)
+      })
+      select([])
+      expect(open()).toBe(false)
+    })
+
+    it('stays open while the selection moves to another single annotation', () => {
+      openOn([UUID_A])
+      select([UUID_B])
+      expect(open()).toBe(true)
+    })
+  })
+
   it('reads annotations from the network summary', () => {
     addSummary([shape(), arrow()])
     const list = useAnnotationStore.getState().get(NET)

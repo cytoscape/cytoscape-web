@@ -295,10 +295,8 @@ export const AnnotationPanel = ({
   const canReorder = (canvas: AnnotationCanvas): boolean =>
     targets.some((a) => a.canvas === canvas)
 
-  /** Panel selection shows on the canvas, so it turns Annotate mode on. */
+  /** The canvas draws the same selection (`AnnotationStore.selected`). */
   const select = (uuids: readonly string[]): void => {
-    const store = useAnnotationStore.getState()
-    if (!store.editing && uuids.length > 0) store.setEditing(true)
     useAnnotationStore.getState().setSelected(networkId, uuids)
   }
 

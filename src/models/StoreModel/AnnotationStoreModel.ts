@@ -22,11 +22,10 @@ export interface AnnotationState {
   /** Networks with no summary whose annotations were loaded directly. */
   readonly detached: Record<IdType, true>
   /**
-   * Annotate mode (annotation design decision 7): on, canvas clicks select,
-   * move, resize and rotate annotations; off, they reach nodes and edges.
+   * Selected annotation uuids per network. Not persisted. There is no
+   * Annotate mode (annotation design decision 7, reversed in Q-19): a click
+   * on an annotation selects it, a click elsewhere clears this.
    */
-  readonly editing: boolean
-  /** Selected annotation uuids per network. Not persisted. */
   readonly selected: Record<IdType, readonly string[]>
   /**
    * Create mode (Q-18): the next canvas click places an annotation of this
@@ -40,7 +39,10 @@ export interface AnnotationState {
    * persisted: Desktop keeps it for the session.
    */
   readonly lastStyles: Partial<Record<CreatableAnnotationType, AnnotationStyle>>
-  /** Whether the properties editor shows for the selected annotation. */
+  /**
+   * Whether the properties editor shows for the selected annotation.
+   * `setSelected` resets it when the selection is not exactly one annotation.
+   */
   readonly propertiesOpen: boolean
 }
 
@@ -48,6 +50,11 @@ export interface AnnotationCreateMode {
   readonly type: CreatableAnnotationType
   /** An arrow's source annotation, once chosen. */
   readonly source?: string
+  /**
+   * An arrow's first click landed on no annotation it can start from; the
+   * create hint says so until a click lands on one.
+   */
+  readonly missed?: boolean
 }
 
 /**
@@ -116,7 +123,6 @@ export interface AnnotationActions {
     networkId: IdType,
     value: readonly string[],
   ) => AnnotationResult<void>
-  setEditing: (editing: boolean) => void
   setSelected: (networkId: IdType, uuids: readonly string[]) => void
   /** Enters create mode, or cancels it with `undefined`. */
   setCreating: (mode: AnnotationCreateMode | undefined) => void

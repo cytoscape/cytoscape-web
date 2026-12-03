@@ -45,6 +45,7 @@ describe('annotation editor pointer handling', () => {
   let container: HTMLDivElement
   let editor: AnnotationEditor
   let nodeUnderPointer = false
+  let readOnly = false
   const onContextMenu = vi.fn()
 
   const press = (
@@ -99,15 +100,15 @@ describe('annotation editor pointer handling', () => {
       paintExport: () => undefined,
       dispose: () => undefined,
     }
+    readOnly = false
     act(() => {
-      useAnnotationStore.getState().setEditing(true)
       useAnnotationStore.getState().setSelected(NET, [])
     })
     editor = createAnnotationEditor({
       cy,
       layers,
       networkId: () => NET,
-      readOnly: () => false,
+      readOnly: () => readOnly,
       onContextMenu,
       onRequestImage: () => undefined,
     })
@@ -116,9 +117,6 @@ describe('annotation editor pointer handling', () => {
   afterEach(() => {
     editor.dispose()
     container.remove()
-    act(() => {
-      useAnnotationStore.getState().setEditing(false)
-    })
   })
 
   it('a node over a background annotation keeps the press', () => {
@@ -138,11 +136,9 @@ describe('annotation editor pointer handling', () => {
     expect(selected()).toEqual([UUID_A])
   })
 
-  it('a right press left pending does not open the menu after Annotate ends', () => {
+  it('a right press left pending does not open the menu once the view is read-only', () => {
     press('mousedown', 50, 50, { button: 2 })
-    act(() => {
-      useAnnotationStore.getState().setEditing(false)
-    })
+    readOnly = true
     press('mousedown', 50, 50, { button: 2 })
     const event = press('contextmenu', 50, 50, { button: 2 })
     expect(onContextMenu).not.toHaveBeenCalled()

@@ -102,7 +102,6 @@ const DRUG_TARGET_ROW = {
 const ANNOTATION_CANVAS_SOURCES = [
   'src/features/NetworkPanel/CyjsRenderer/annotations/**',
   'src/features/FloatingToolBar/AddAnnotationButton.tsx',
-  'src/features/FloatingToolBar/AnnotateButton.tsx',
 ]
 
 /**
@@ -1120,7 +1119,7 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       },
       {
         id: 'place',
-        alt: 'The prompt over the canvas: New Shape, click the canvas to place it',
+        alt: 'The prompt over the canvas: New Shape, click to place it, or drag to draw its size',
         step: 2,
         steps: [
           { click: { testid: 'add-annotation-Shape' } },

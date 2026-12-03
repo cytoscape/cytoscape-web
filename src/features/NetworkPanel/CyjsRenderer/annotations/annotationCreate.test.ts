@@ -98,8 +98,12 @@ describe('annotation create mode', () => {
           z: '1',
         }),
       ])
-      useAnnotationStore.getState().setEditing(false)
-      useAnnotationStore.setState({ lastStyles: {}, creating: undefined })
+      useAnnotationStore.setState({
+        lastStyles: {},
+        creating: undefined,
+        selected: {},
+        propertiesOpen: false,
+      })
     })
     const node = {
       isNode: () => true,
@@ -143,32 +147,55 @@ describe('annotation create mode', () => {
     container.remove()
     act(() => {
       useAnnotationStore.getState().setCreating(undefined)
-      useAnnotationStore.getState().setEditing(false)
     })
   })
+
+  /** Releases the button where it was pressed: a click, not a drag. */
+  const release = (x: number, y: number): void => {
+    act(() => {
+      window.dispatchEvent(
+        new MouseEvent('mouseup', { bubbles: true, clientX: x, clientY: y }),
+      )
+    })
+  }
+  /** Commits the open inline text box with Enter. */
+  const commitText = (): void => {
+    const box = container.querySelector(
+      '[data-testid="annotation-text-editor"]',
+    )
+    act(() => {
+      box?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      )
+    })
+  }
 
   it('a click places a Shape by its top-left corner and ends create mode', () => {
     startCreate('Shape')
     expect(container.style.cursor).toBe('crosshair')
     const event = press(500, 600)
     expect(event.defaultPrevented).toBe(true)
+    release(500, 600)
     expect(created()).toHaveLength(1)
     expect(created()[0]).toMatchObject({ type: 'Shape' })
     expect(created()[0].fields).toMatchObject({ x: 500, y: 600 })
     expect(creating()).toBeUndefined()
     expect(container.style.cursor).toBe('')
     const state = useAnnotationStore.getState()
-    expect(state.editing).toBe(true)
     expect(state.selected[NET]).toEqual([created()[0].uuid])
     expect(state.propertiesOpen).toBe(true)
   })
 
-  it('creates Text and Bounded Text at the click', () => {
+  it('creates Text and Bounded Text at the click, with the default text when none is typed', () => {
     startCreate('Text')
     press(10, 20)
+    commitText()
     startCreate('BoundedText')
     press(30, 40)
+    release(30, 40)
+    commitText()
     expect(created().map((a) => a.type)).toEqual(['Text', 'BoundedText'])
+    expect(created().map((a) => a.fields['text'])).toEqual(['Text', 'Text'])
   })
 
   it('Esc cancels a pending create; the next click creates nothing', () => {
@@ -200,10 +227,10 @@ describe('annotation create mode', () => {
   })
 
   describe('arrow', () => {
-    it('ignores a first click off any annotation', () => {
+    it('creates nothing for a first click off any annotation', () => {
       startCreate('Arrow')
       press(500, 600)
-      expect(creating()).toEqual({ type: 'Arrow' })
+      expect(creating()).toEqual({ type: 'Arrow', missed: true })
       expect(created()).toEqual([])
     })
 
@@ -271,10 +298,7 @@ describe('annotation create mode', () => {
     })
   })
 
-  it('double-click in Annotate mode opens the properties editor', () => {
-    act(() => {
-      useAnnotationStore.getState().setEditing(true)
-    })
+  it('double-click on a shape opens the properties editor', () => {
     const event = new MouseEvent('dblclick', {
       bubbles: true,
       cancelable: true,

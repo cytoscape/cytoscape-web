@@ -39,7 +39,7 @@ const getDeleteTargetNetworkId = (): string => {
 
 /**
  * Delete or Backspace deletes the selected annotations of the current network
- * when Annotate mode has any selected, and otherwise its selected nodes and
+ * when any is selected, and otherwise its selected nodes and
  * edges, as one undo step. It has no menu row. It acts only while the
  * network canvas has the keyboard and no modal is open, so a text field, the
  * table browser (where Delete clears cells) and a menu keep the key.
@@ -67,7 +67,7 @@ export const useDeleteSelectionShortcut = (): void => {
       if (event.repeat || isEdgeCreationActive()) return
       const networkId = getDeleteTargetNetworkId()
       if (networkId === '') return
-      // Selected annotations (Annotate mode) go first, as their own undo step.
+      // Selected annotations go first, as their own undo step.
       if (deleteSelectedAnnotations(networkId)) {
         logUi.info(
           `[useDeleteSelectionShortcut]: deleted annotations from ${networkId}`,

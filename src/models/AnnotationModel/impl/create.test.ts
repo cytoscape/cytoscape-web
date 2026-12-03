@@ -109,6 +109,18 @@ describe('newAnnotationInput', () => {
     }
   })
 
+  it('takes a drawn size for Shape and Bounded Text, else the default', () => {
+    for (const type of ['Shape', 'BoundedText'] as const) {
+      const drawn = create({ type, x: 0, y: 0, width: 120, height: 80 })
+      expect(drawn.added.fields).toMatchObject({ width: 120, height: 80 })
+      const flat = create({ type, x: 0, y: 0, width: 120, height: 0 })
+      expect(flat.added.fields['width']).toBe(100)
+      expect(flat.added.fields['height']).toBe(type === 'Shape' ? 100 : 40)
+    }
+    const text = create({ type: 'Text', x: 0, y: 0, width: 120, height: 80 })
+    expect(text.added.fields['width']).toBeUndefined()
+  })
+
   it('centres an image on the point at the size given', () => {
     const { added } = create(specs.Image)
     expect(added.fields).toMatchObject({

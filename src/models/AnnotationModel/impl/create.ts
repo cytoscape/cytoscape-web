@@ -165,6 +165,12 @@ export type NewAnnotation = { readonly style?: AnnotationStyle } & (
       readonly x: number
       readonly y: number
       readonly text?: string
+      /**
+       * The size a click-drag drew, network units (Shape and Bounded Text).
+       * Both are needed; without them the type's `DEFAULT_SIZE` applies.
+       */
+      readonly width?: number
+      readonly height?: number
     }
   | {
       readonly type: 'Image'
@@ -243,8 +249,11 @@ export const newAnnotationInput = (
       fields['y'] = spec.y
       fields['rotation'] = 0
       if (spec.type !== 'Text') {
-        fields['width'] = DEFAULT_SIZE[spec.type].width
-        fields['height'] = DEFAULT_SIZE[spec.type].height
+        const { width = 0, height = 0 } = spec
+        const size =
+          width > 0 && height > 0 ? { width, height } : DEFAULT_SIZE[spec.type]
+        fields['width'] = size.width
+        fields['height'] = size.height
       }
       Object.assign(fields, style)
       if (spec.type !== 'Shape') {

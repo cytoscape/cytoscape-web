@@ -41,8 +41,12 @@ describe('AnnotationPropertiesPanel', () => {
       useUndoStore.getState().deleteAllStacks()
       useAnnotationStore.getState().remove(NET)
       useAnnotationStore.getState().load(NET, [])
-      useAnnotationStore.getState().setEditing(false)
-      useAnnotationStore.setState({ lastStyles: {}, creating: undefined })
+      useAnnotationStore.setState({
+        lastStyles: {},
+        creating: undefined,
+        selected: {},
+        propertiesOpen: false,
+      })
     })
   })
 

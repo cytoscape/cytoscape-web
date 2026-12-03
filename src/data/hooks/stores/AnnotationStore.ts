@@ -126,7 +126,6 @@ export const useAnnotationStore = create(
       annotations: {},
       sources: {},
       detached: {},
-      editing: false,
       selected: {},
       creating: undefined,
       lastStyles: {},
@@ -212,16 +211,6 @@ export const useAnnotationStore = create(
           diagnostics: [],
         })),
 
-      setEditing(editing) {
-        set((state) => {
-          state.editing = editing
-          if (!editing) {
-            state.selected = {}
-            state.propertiesOpen = false
-          }
-        })
-      },
-
       setCreating(mode) {
         set((state) => {
           state.creating = mode === undefined ? undefined : { ...mode }
@@ -242,14 +231,22 @@ export const useAnnotationStore = create(
 
       setSelected(networkId, uuids) {
         const current = get().selected[networkId] ?? []
-        if (
+        const same =
           current.length === uuids.length &&
           current.every((uuid, i) => uuid === uuids[i])
-        ) {
+        // The properties editor shows for exactly one annotation. Any other
+        // selection closes it, so a later single click only selects.
+        const close = uuids.length !== 1 && get().propertiesOpen
+        if (same && !close) {
           return
         }
         set((state) => {
-          state.selected[networkId] = [...uuids]
+          if (!same) {
+            state.selected[networkId] = [...uuids]
+          }
+          if (close) {
+            state.propertiesOpen = false
+          }
         })
       },
 
