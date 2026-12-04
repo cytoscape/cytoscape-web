@@ -776,6 +776,8 @@ describe('exporter', () => {
           )
           const nodeDefaults =
             visualPropertiesAspect.visualProperties[0].default.node
+          // The None default has no Desktop equivalent, so it is omitted
+          expect(nodeDefaults).not.toHaveProperty('NODE_CUSTOMGRAPHICS_1')
           expect(nodeDefaults).toHaveProperty('NODE_CUSTOMGRAPHICS_SIZE_1')
           expect(nodeDefaults).toHaveProperty('NODE_CUSTOMGRAPHICS_POSITION_1')
           // Desktop casts the size to a Double, so it must carry a decimal point
@@ -856,6 +858,13 @@ describe('exporter', () => {
             )
           }
         }
+        const visualPropertiesAspect = cx2.find((aspect: any) =>
+          Object.prototype.hasOwnProperty.call(aspect, 'visualProperties'),
+        )
+        // The None default has no Desktop equivalent, so it is omitted
+        expect(
+          visualPropertiesAspect.visualProperties[0].default.node,
+        ).not.toHaveProperty('NODE_CUSTOMGRAPHICS_1')
       })
 
       it('should exclude custom graphics without defaults, mappings, or bypasses', () => {

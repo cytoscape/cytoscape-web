@@ -292,6 +292,7 @@ Custom graphics integrate with the standard visual property system:
 - A mapping on `nodeImageChartSize<n>` or `nodeImageChartPosition<n>` is exported even when the slot graphic has no mapping.
 - A Size or Position bypass is exported even when the slot graphic has no bypass on that node.
 - Size and Position defaults are written when the slot graphic, Size or Position is in use (non-default value, mapping or bypass).
+- The slot graphic's own default (`NODE_CUSTOMGRAPHICS_<n>`) is written only when it differs from `DEFAULT_CUSTOM_GRAPHICS`. Desktop CX2 has no None value, so a slot with a mapping or bypass and the None default exports the mapping or bypass and no default.
 
 Import binds `VPCustomGraphicsSizeConverter` to `NODE_CUSTOMGRAPHICS_SIZE_1..9`. It parses Cytoscape Web's `"50.0"` strings and falls back to `DEFAULT_CUSTOM_GRAPHICS_SIZE` for a missing or unparseable size.
 
