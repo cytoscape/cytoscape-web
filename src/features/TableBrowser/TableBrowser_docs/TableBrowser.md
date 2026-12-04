@@ -33,6 +33,15 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Each table shows rows for nodes/edges and columns for attributes
 - Cell values are formatted based on their data type (string, number, boolean, list, etc.)
 - Column widths can be resized and persisted in UI state
+- Every column of the table is listed. The stored `tableDisplayConfiguration`
+  holds display choices only (order, width, shown or hidden), and the browser
+  resolves it against the table's columns on every read
+  (`useTableDisplayConfiguration`, `resolveTableDisplayConfiguration` in
+  `models/VisualStyleModel/impl/tableDisplayConfiguration.ts`). A column the
+  configuration does not name comes last, shown; an entry whose column is
+  gone is dropped. Code that adds a column (an import, a service app, the
+  App API, an undo) therefore changes only the table. Any edit in the browser
+  writes the resolved configuration back (#1039)
 
 ### Cell Editing
 - Cells are editable inline based on their data type

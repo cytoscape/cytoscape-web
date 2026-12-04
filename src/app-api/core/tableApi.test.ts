@@ -542,65 +542,19 @@ describe('createColumn', () => {
     ).toBe(true)
   })
 
-  // #685 — the column reached cyTables but the display config it needs to be
-  // rendered stayed in memory, so the Table Browser lost it on reload.
-  describe('tableDisplayConfiguration (#685)', () => {
-    it('adds the new column to the persisted display config', async () => {
-      mockTables['net1'] = makeTableRecord()
-      seedUiStateWithColumns('net1', ['name'], ['weight'])
+  // The Table Browser lists every table column, the new one last, as in
+  // Cytoscape Desktop (#1039): the API no longer writes the display config
+  it('leaves the stored display config alone', () => {
+    mockTables['net1'] = makeTableRecord()
+    seedUiStateWithColumns('net1', ['name'], ['weight'])
 
-      expect(
-        tableApi.createColumn('net1', 'node', 'MCODE_Cluster', 'integer', 0)
-          .success,
-      ).toBe(true)
-
-      expect(displayConfigColumns('net1', 'nodeTable')).toEqual([
-        'MCODE_Cluster',
-        'name',
-      ])
-      expect(await persistedDisplayConfigColumns('net1', 'nodeTable')).toEqual([
-        'MCODE_Cluster',
-        'name',
-      ])
-    })
-
-    it('persists with no later UiStateStore setter call', async () => {
-      // The exact condition that failed: nothing touches the store between
-      // the app's write and the reload, so no unrelated setter flushes the
-      // shared `ui` row on its behalf.
-      mockTables['net1'] = makeTableRecord()
-      seedUiStateWithColumns('net1', ['name'])
-
-      tableApi.createColumn('net1', 'node', 'MCODE_Score', 'double', 0)
-
-      await flushPendingWrites()
-      const persisted = await getUiStateFromDb()
-      expect(columnNamesOf(persisted, 'net1', 'nodeTable')).toEqual([
-        'MCODE_Score',
-        'name',
-      ])
-    })
-
-    it('leaves the edge display config alone for a node column', async () => {
-      mockTables['net1'] = makeTableRecord()
-      seedUiStateWithColumns('net1', ['name'], ['weight'])
-
+    expect(
       tableApi.createColumn('net1', 'node', 'MCODE_Cluster', 'integer', 0)
+        .success,
+    ).toBe(true)
 
-      expect(await persistedDisplayConfigColumns('net1', 'edgeTable')).toEqual([
-        'weight',
-      ])
-    })
-
-    it('does nothing when the network has no display config', async () => {
-      mockTables['net1'] = makeTableRecord()
-
-      expect(
-        tableApi.createColumn('net1', 'node', 'MCODE_Cluster', 'integer', 0)
-          .success,
-      ).toBe(true)
-      expect(displayConfigColumns('net1', 'nodeTable')).toEqual([])
-    })
+    expect(displayConfigColumns('net1', 'nodeTable')).toEqual(['name'])
+    expect(displayConfigColumns('net1', 'edgeTable')).toEqual(['weight'])
   })
 })
 
@@ -1400,7 +1354,7 @@ describe('importTableFromTsv', () => {
     expect(mockSetValues).toHaveBeenCalled()
   })
 
-  it('persists the display config for each new column (#685)', async () => {
+  it('leaves the stored display config alone (#1039)', () => {
     const nodeRows = new Map([['n1', { name: 'Alice' }]])
     const columns = [{ name: 'name', type: 'string' }]
     mockTables['net1'] = makeTableRecord(nodeRows, undefined, columns)
@@ -1410,9 +1364,7 @@ describe('importTableFromTsv', () => {
     const tsv = 'id\tname\tscore\trank\nn1\tAlice\t0.9\t2'
     expect(tableApi.importTableFromTsv('net1', 'node', tsv).success).toBe(true)
 
-    expect(
-      (await persistedDisplayConfigColumns('net1', 'nodeTable')).sort(),
-    ).toEqual(['name', 'rank', 'score'])
+    expect(displayConfigColumns('net1', 'nodeTable')).toEqual(['name'])
   })
 
   it('treats source and target as ordinary columns on a node table', () => {
