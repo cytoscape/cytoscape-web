@@ -2,6 +2,7 @@ import { act, render, waitFor } from '@testing-library/react'
 import cytoscape, { type Core } from 'cytoscape'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { AppConfigContext, defaultAppConfig } from '@/AppConfigContext'
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
 import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
 import { useRendererFunctionStore } from '@/data/hooks/stores/RendererFunctionStore'
@@ -34,7 +35,12 @@ import { CyjsRenderer } from './CyjsRenderer'
 // values: a failing matcher would try to print a Cytoscape.js collection,
 // which references the whole instance and exhausts the heap.
 
-const created = vi.hoisted(() => ({ instances: [] as Core[] }))
+const created = vi.hoisted(() => ({
+  instances: [] as Core[],
+  options: [] as Record<string, unknown>[],
+}))
+/** Instances whose WebGL context was released, and whether still alive. */
+const released = vi.hoisted(() => ({ alive: [] as boolean[] }))
 const cancelPendingFit = vi.hoisted(() => vi.fn())
 /** Every list handed to the annotation layers, in order. */
 const painted = vi.hoisted(() => ({ lists: [] as unknown[][] }))
@@ -54,12 +60,18 @@ vi.mock('cytoscape', async (importOriginal) => {
     })
     if (options.container !== undefined) {
       created.instances.push(cy)
+      created.options.push(options)
     }
     return cy
   }
   Object.assign(headless, real)
   return { ...actual, default: headless }
 })
+
+vi.mock('./cyjsWebgl', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./cyjsWebgl')>()),
+  releaseWebglContext: (cy: Core) => released.alive.push(!cy.destroyed()),
+}))
 
 // Canvas-backed extensions and the resize observer have nothing to work on in
 // jsdom.
@@ -727,5 +739,135 @@ describe('CyjsRenderer annotations', () => {
         '6723bbfb-39e1-49b5-83a3-b31b33426b53',
       ])
     })
+  })
+
+  // Annotation layers are their own canvases above and below Cytoscape.js's,
+  // so a WebGL instance paints them the same way
+  it('paints annotations on a WebGL network', async () => {
+    const network = seed('webgl-annotated', ['m1', 'm2', 'm3'])
+    act(() => {
+      useAnnotationStore.getState().load('webgl-annotated', [SHAPE])
+    })
+    render(
+      <AppConfigContext.Provider
+        value={{ ...defaultAppConfig, webglMinElements: 4 }}
+      >
+        <CyjsRenderer network={network} />
+      </AppConfigContext.Provider>,
+    )
+
+    await waitFor(() => {
+      expect(created.options.at(-1)?.webgl).toBe(true)
+      const last = painted.lists.at(-1) as { uuid: string }[] | undefined
+      expect(last?.map((a) => a.uuid)).toEqual([
+        '6723bbfb-39e1-49b5-83a3-b31b33426b53',
+      ])
+    })
+  })
+})
+
+const resetStores = (): void => {
+  created.instances.length = 0
+  created.options.length = 0
+  released.alive.length = 0
+  useNetworkStore.setState({
+    networks: new Map(),
+    topologyVersions: new Map(),
+  } as any)
+  useTableStore.setState({ tables: {} } as any)
+  useVisualStyleStore.setState({ visualStyles: {} } as any)
+  useViewModelStore.setState({ viewModels: {} } as any)
+}
+
+// Networks of webglMinElements or more draw with WebGL; the renderer is
+// chosen when the instance is created.
+describe('CyjsRenderer WebGL threshold', () => {
+  beforeEach(resetStores)
+
+  // Threshold 4: n1, n2 and e1 are 3 elements; m1 to m3 and e1 are 4
+  const config = { ...defaultAppConfig, webglMinElements: 4 }
+
+  const renderWith = (network: Network) => (
+    <AppConfigContext.Provider value={config}>
+      <CyjsRenderer network={network} />
+    </AppConfigContext.Provider>
+  )
+
+  it('keeps the canvas renderer below the threshold', async () => {
+    render(renderWith(seed()))
+    await waitFor(() => {
+      expect(created.instances.at(-1)?.nodes().length).toBe(2)
+    })
+    expect(created.options.at(-1)?.webgl).toBe(false)
+    expect(created.options.at(-1)?.hideEdgesOnViewport).toBe(true)
+    expect(created.options.at(-1)?.textureOnViewport).toBe(true)
+  })
+
+  it('recreates the instance with WebGL when the network crosses it', async () => {
+    const view = render(renderWith(seed()))
+    await waitFor(() => {
+      expect(created.instances.at(-1)?.nodes().length).toBe(2)
+    })
+    const first = created.instances.at(-1)!
+    const releasedBefore = released.alive.length
+
+    view.rerender(renderWith(seed('large-net', ['m1', 'm2', 'm3'])))
+
+    await waitFor(() => {
+      expect(created.instances.at(-1)?.nodes().length).toBe(3)
+    })
+    expect(created.options.at(-1)?.webgl).toBe(true)
+    expect(created.options.at(-1)?.textureOnViewport).toBe(true)
+    expect(first.destroyed()).toBe(true)
+    // The old instance gave up its context before it was destroyed
+    expect(released.alive.slice(releasedBefore)).toContain(true)
+  })
+
+  it('adds no hover class on a WebGL instance', async () => {
+    render(renderWith(seed('large-net', ['m1', 'm2', 'm3'])))
+    await waitFor(() => {
+      expect(created.instances.at(-1)?.nodes().length).toBe(3)
+    })
+    const m1 = created.instances.at(-1)!.getElementById('m1')
+
+    m1.emit('mouseover')
+    expect(m1.hasClass('hover')).toBe(false)
+  })
+
+  it('releases the WebGL context on unmount, before destroying', async () => {
+    const view = render(renderWith(seed('large-net', ['m1', 'm2', 'm3'])))
+    await waitFor(() => {
+      expect(created.instances.at(-1)?.nodes().length).toBe(3)
+    })
+    const cy = created.instances.at(-1)!
+    released.alive.length = 0
+
+    view.unmount()
+
+    expect(cy.destroyed()).toBe(true)
+    expect(released.alive).toEqual([true])
+  })
+})
+
+// A hover redraws every element on the canvas renderer, so it must not also
+// re-render the component: the listeners set the class themselves.
+describe('CyjsRenderer hover', () => {
+  beforeEach(resetStores)
+
+  it('adds and removes the hover class within the mouse event', async () => {
+    const { cy } = await mount(seed())
+    const n1 = cy.getElementById('n1')
+    const e1 = cy.getElementById('e1')
+
+    n1.emit('mouseover')
+    expect(n1.hasClass('hover')).toBe(true)
+
+    n1.emit('mouseout')
+    e1.emit('mouseover')
+    expect(n1.hasClass('hover')).toBe(false)
+    expect(e1.hasClass('hover')).toBe(true)
+
+    e1.emit('mouseout')
+    expect(e1.hasClass('hover')).toBe(false)
   })
 })

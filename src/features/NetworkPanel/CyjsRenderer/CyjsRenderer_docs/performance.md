@@ -79,6 +79,8 @@ The script waits 3 s without a long task between edits.
 | mouse     | BioGRID mouse, from the fixture                              | 18,630 | 98,465 |
 | zoom      | `das`, 20 wheel steps in and 20 out once it has settled      | 336    | 11,913 |
 | drag      | `mouse`, side panel divider dragged 20 steps once settled    | 18,630 | 98,465 |
+| pan       | `mouse`, network dragged 60 steps of 8 px once settled       | 18,630 | 98,465 |
+| hover     | `mouse`, pointer moved over 60 nodes once settled            | 18,630 | 98,465 |
 | hierarchy | MuSIC v1 hierarchy, Cell View tab opened                     | 70     | 87     |
 | root      | MuSIC v1, root circle clicked                                | 661    | 21,921 |
 | cytoplasm | MuSIC v1, "Cytoplasm" clicked after the pointer rests 600 ms | —      | —      |
@@ -443,3 +445,51 @@ The framed-load refit after the last node skips while that redo is pending, so t
   A CPU profile of the drag puts 34 % of the time in `boundingBox` self time, called per element while drawing.
   A coalescing of resize work per animation frame cannot cut a single 1 s draw. Drawing a texture of the viewport during the drag is the remaining lever. Not tried.
 - Clearing the render loop's `requestedFrame` after the synchronous draw was tried and measured no gain: the loop's second pass finds no dirty layer. Reverted.
+
+## WebGL from 10,000 elements, hover without React state (Q-44, headless GPU)
+
+`config.json` sets `webglMinElements` to 10,000, so `das` (12,249 elements), `root` (22,582) and `mouse` (117,095) draw with WebGL.
+Hover listeners set the `hover` class themselves; the `hoveredElement` state and its effect are gone.
+
+Medians of 3 runs, 2026-12-03, on `t/Q-44`, Apple M4:
+`loop bench --runs 3 --headless --gpu --only <scenarios>`, with `--webgl-min 0` for the canvas rows.
+`--gpu` launches full Chromium with ANGLE on Metal. Plain `--headless` draws WebGL in SwiftShader: a first try measured 3,902 ms per pan step and 5,123 ms per hover step, numbers no user sees.
+JSON per run is under the run directory (`bench-*.json`).
+
+| Scenario | Renderer              | stepMedian | stepMax | total  | blocked |
+| -------- | --------------------- | ---------- | ------- | ------ | ------- |
+| pan      | canvas                | 0          | 859     | 2,361  | 4,548   |
+| pan      | WebGL                 | 187        | 224     | 12,537 | 11,716  |
+| hover    | canvas                | 1,423      | 1,795   | 87,725 | 86,519  |
+| hover    | WebGL, hover class    | 340        | 422     | 21,406 | 20,605  |
+| hover    | WebGL, no hover class | 189        | 265     | 12,167 | 11,333  |
+
+| Scenario | Renderer | visible | done  | settled | blocked | longest |
+| -------- | -------- | ------- | ----- | ------- | ------- | ------- |
+| das      | canvas   | 1,586   | 2,330 | 2,457   | 1,319   | 730     |
+| das      | WebGL    | 1,692   | 2,327 | 2,327   | 1,175   | 624     |
+| root     | canvas   | 1,212   | 3,317 | 3,535   | 1,038   | 375     |
+| root     | WebGL    | 1,318   | 3,148 | 3,148   | 565     | 364     |
+
+- Hover improves 7.5 times: 1,423 ms per change on the canvas, 189 ms on WebGL.
+  On the canvas each pointer move runs the hit test over every element and the class redraws every element.
+- With the hover class, a WebGL hover still cost 340 ms per change, over the 50 ms budget.
+  WebGL instances therefore get no hover class. Edge creation mode still marks a valid target with `edge-creation-target`.
+- 189 ms remains per pointer move on WebGL without any class change: every move draws a WebGL frame of the 117k elements (edge lines and arrows).
+- Pan regresses in this benchmark: the canvas pans a cached texture (`textureOnViewport`), median step 0 ms, 2.4 s for 60 steps; WebGL draws a frame per step, 187 ms, 12.5 s.
+  The canvas pays its hit test once, at the press (`stepMax` 859 ms). Suspected: the stutter seen on the canvas comes from pointer moves without a button (hover hit tests), not from the drag itself. Not reproduced in this scenario.
+- `das` load is no worse: `done` 2,330 → 2,327 ms, `visible` +106 ms. `root` `done` falls 169 ms and `blocked` halves.
+- `mouse` (1 run each, for screenshots): `done` 20,683 ms canvas, 19,363 ms WebGL.
+
+### Screenshots
+
+Saved under the run directory, `shots-canvas/` and `shots-webgl/`, after load: `das.png`, `root.png` (whole page: MuSIC v1 Cell View and Sub Network Viewer), `mouse.png`.
+
+- `das`: WebGL draws node borders black and thicker; label text is smaller and blurred. Edges are thinner and look dotted where the canvas draws solid grey lines.
+- `root`: edges in the Sub Network Viewer turn from smooth translucent purple into speckled dots; node labels at this zoom are near invisible on both.
+- `mouse`: the canvas shows a smooth grey cloud with visible hubs; WebGL shows a grainy noise texture, hubs hard to see.
+- Dashed edges and `tee` arrows do not occur in these three networks at this zoom; Cytoscape.js 3.34 WebGL draws dashed edges solid and `tee` arrows as triangles.
+
+### Annotations
+
+`CyjsRenderer.spec.tsx` paints a shape annotation on a WebGL instance. The annotation layers are separate canvases created by `createAnnotationLayers`, so drawing and editing do not depend on the renderer. Editing on WebGL was not checked by hand.

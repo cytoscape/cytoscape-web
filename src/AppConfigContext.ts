@@ -23,6 +23,12 @@ export interface AppConfig {
   maxNetworkElementsThreshold: number
   maxEdgeCountThreshold: number
   maxNetworkFileSize: number
+  /**
+   * Networks with at least this many nodes and edges draw with WebGL
+   * (CyjsRenderer/cyjsWebgl.ts). The committed config.json sets 10,000.
+   * Unset or 0 never uses WebGL.
+   */
+  webglMinElements?: number
   testNetworks: IdType[]
   urlBaseName: string
   openAIAPIKey: string

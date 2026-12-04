@@ -41,4 +41,18 @@ describe('withBenchLimits', () => {
       defaultAppConfig.maxEdgeCountThreshold,
     )
   })
+
+  it('takes a WebGL threshold of 0 or more', () => {
+    expect(
+      withBenchLimits(defaultAppConfig, { webglMinElements: 0 })
+        .webglMinElements,
+    ).toBe(0)
+    expect(
+      withBenchLimits(defaultAppConfig, { webglMinElements: 10_000 })
+        .webglMinElements,
+    ).toBe(10_000)
+    expect(withBenchLimits(defaultAppConfig, { webglMinElements: -1 })).toBe(
+      defaultAppConfig,
+    )
+  })
 })

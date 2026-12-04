@@ -15,8 +15,9 @@ const LIMIT_KEYS = [
 
 /**
  * `config` with the size limits the benchmark set. Takes only those two
- * keys, and only positive finite numbers; returns `config` itself when there
- * is nothing to take.
+ * keys, and only positive finite numbers, plus `webglMinElements` when it
+ * is a finite number of 0 or more; returns `config` itself when there is
+ * nothing to take.
  */
 export const withBenchLimits = (
   config: AppConfig,
@@ -31,5 +32,13 @@ export const withBenchLimits = (
       taken[key] = value
     }
   }
-  return Object.keys(taken).length === 0 ? config : { ...config, ...taken }
+  // 0 is meaningful here: it turns WebGL off, to compare against the canvas
+  const webgl = given.webglMinElements
+  const webglTaken: Partial<Pick<AppConfig, 'webglMinElements'>> =
+    typeof webgl === 'number' && Number.isFinite(webgl) && webgl >= 0
+      ? { webglMinElements: webgl }
+      : {}
+  return Object.keys(taken).length === 0 && Object.keys(webglTaken).length === 0
+    ? config
+    : { ...config, ...taken, ...webglTaken }
 }

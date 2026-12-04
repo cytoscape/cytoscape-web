@@ -17,11 +17,15 @@ import type { DebouncedFunc } from 'lodash'
 import debounce from 'lodash/debounce'
 import {
   ReactElement,
+  useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
+
+import { AppConfigContext } from '@/AppConfigContext'
 
 import { createAnnotation } from '../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
@@ -75,6 +79,7 @@ import { useAnnotationEditor } from './annotations/useAnnotationEditor'
 import { chartLimitWarner } from './chartLimitWarning'
 import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
+import { releaseWebglContext, usesWebgl } from './cyjsWebgl'
 import {
   EDGE_CREATION_MODE_OFF,
   EDGE_CREATION_ATTR,
@@ -154,14 +159,6 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // ============================================================================
   //                            CyjsRenderer Local State
   // ============================================================================
-
-  // Hover state
-  const [hoveredElement, setHoveredElement] = useState<IdType | undefined>(
-    undefined,
-  )
-  const [lastHoveredElement, setLastHoveredElement] = useState<
-    IdType | undefined
-  >(undefined)
 
   // Annotation canvases. They belong to the Cytoscape instance, not to a single
   // render: `cyCanvas()` appends a new canvas on every call, so creating them
@@ -393,6 +390,20 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const topologyVersion: number | undefined = useNetworkStore((state) =>
     state.topologyVersions.get(id),
   )
+
+  // Networks of config.json's webglMinElements or more draw with WebGL
+  // (cyjsWebgl.ts). The renderer is chosen when the instance is created, so
+  // crossing the threshold recreates it.
+  const { webglMinElements } = useContext(AppConfigContext)
+  const elementCount: number = useMemo(
+    () =>
+      network === undefined ? 0 : network.nodes.length + network.edges.length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- networks are mutated in place; the topology version marks a change
+    [network, topologyVersion],
+  )
+  const webgl: boolean = usesWebgl(elementCount, webglMinElements)
+  // Whether the current instance shows the hover class: canvas instances only
+  const hoverClassRef = useRef<boolean>(true)
 
   // Leave edge creation mode once its source node is gone, whatever removed
   // it (a menu, an undo, an app). Keyed on the topology version, which every
@@ -1009,10 +1020,15 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
     // --- Hover Effects ---
 
-    // Set hovered element on mouseover
+    // The listeners set the class themselves: React state per hover would
+    // re-render the whole component on top of the redraw the class costs.
+    // A WebGL instance gets no hover class: its redraw still costs about
+    // 340 ms per hover at 117,000 elements (CyjsRenderer_docs/performance.md).
     cy.on('mouseover', 'node, edge', (e: EventObject): void => {
       const targetNode = e.target
-      setHoveredElement(targetNode.data('id'))
+      if (hoverClassRef.current) {
+        targetNode.addClass('hover')
+      }
 
       // In edge creation mode, highlight valid target nodes.
       // The source node is a valid target too: it creates a self-loop.
@@ -1028,12 +1044,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         targetNode.addClass('edge-creation-target')
       }
     })
-    // Remove hover class and clear hovered element on mouseout
     cy.on('mouseout', 'node, edge', (e: EventObject): void => {
-      const target = e.target
-      target.removeClass('hover')
-      target.removeClass('edge-creation-target')
-      setHoveredElement(undefined)
+      e.target.removeClass('hover edge-creation-target')
     })
 
     // --- Viewport Change Tracking ---
@@ -1237,7 +1249,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function onLoadNewNetwork() {
-      if (id === '' || cy === null) return
+      // An instance replaced for WebGL is destroyed until setCy lands; the
+      // new one renders the network itself (onCyJsRendererChange)
+      if (id === '' || cy === null || cy.destroyed()) return
       renderNetwork()
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on network prop; the [cy] effect covers instance creation
@@ -1260,7 +1274,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function onTopologyChange() {
-      if (network === undefined || id === '' || cy === null) {
+      if (network === undefined || id === '' || cy === null || cy.destroyed()) {
         return
       }
       if (!isShowing(renderedRef.current, cy, id)) {
@@ -1409,7 +1423,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function onNodeGraphicsChange() {
-      if (cy === null) return
+      if (cy === null || cy.destroyed()) return
       applyNodeGraphics(cy, nodeGraphics)
     },
     [nodeGraphics, cy],
@@ -1496,7 +1510,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   useEffect(
     function onEdgeDeletion() {
       const viewModel = getViewModel(id)
-      if (viewModel === undefined || cy === null) {
+      if (viewModel === undefined || cy === null || cy.destroyed()) {
         return
       }
 
@@ -1513,43 +1527,18 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   /**
-   * Effect: Applies or removes the 'hover' class on Cytoscape elements
-   * when the hovered element changes. Ensures only the currently hovered
-   * element is visually highlighted, and the previous one is un-highlighted.
-   */
-  useEffect(
-    function onHover() {
-      if (cy === null) {
-        return
-      }
-
-      if (hoveredElement !== undefined) {
-        // Remove hover class from the previously hovered element, if any
-        if (lastHoveredElement !== undefined) {
-          const lastEle = cy.getElementById(lastHoveredElement)
-          if (lastEle !== undefined) {
-            lastEle.removeClass('hover')
-          }
-        }
-        // Add hover class to the newly hovered element
-        const ele = cy.getElementById(hoveredElement)
-        if (ele !== undefined) {
-          ele.addClass('hover')
-          setLastHoveredElement(hoveredElement)
-        }
-      }
-    },
-    [hoveredElement, lastHoveredElement, cy],
-  )
-
-  /**
    * Synchronize Cytoscape.js selection state with application-level selection state.
    * Ensures that the visual selection in Cytoscape matches the selection in the view model.
    * e.g. when a user changes the selected nodes or edges from the network, the Cytoscape nodes and edges are updated.
    */
   useEffect(
     function onElementSelection() {
-      if (cy === null || networkView === undefined || networkView === null) {
+      if (
+        cy === null ||
+        cy.destroyed() ||
+        networkView === undefined ||
+        networkView === null
+      ) {
         return
       }
 
@@ -1559,52 +1548,71 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     [networkView?.selectedNodes, networkView?.selectedEdges],
   )
 
+  /** Destroy the instance, releasing its WebGL context first. */
+  const destroyInstance = (): void => {
+    if (cyInstance.current !== null) {
+      releaseWebglContext(cyInstance.current)
+      cyInstance.current.destroy()
+    }
+    cyInstance.current = null
+  }
+
   /**
-   * Initialize Cytoscape.js instance on mount and clean up on unmount.
+   * Initialize Cytoscape.js instance on mount and clean up on unmount, and
+   * recreate it when the network crosses the WebGL threshold.
    */
-  useEffect(function initializeCyjsRenderer() {
-    if (!isInitialized.current) {
-      isInitialized.current = true
-      const cy: Core = Cytoscape({
-        container: cyContainer.current,
-        hideEdgesOnViewport: true,
-        // Pan and zoom move a cached image of the graph instead of redrawing it
-        textureOnViewport: true,
-        boxSelectionEnabled: true,
-      })
-      cyInstance.current = cy
+  useEffect(
+    function initializeCyjsRenderer() {
+      if (!isInitialized.current) {
+        isInitialized.current = true
+        const cy: Core = Cytoscape({
+          container: cyContainer.current,
+          hideEdgesOnViewport: true,
+          // Pan and zoom move a cached image of the graph instead of
+          // redrawing it
+          textureOnViewport: true,
+          boxSelectionEnabled: true,
+          webgl,
+        } as Cytoscape.CytoscapeOptions)
+        if (!webgl) {
+          releaseWebglContext(cy)
+        }
+        cyInstance.current = cy
+        hoverClassRef.current = !webgl
 
-      // One annotation canvas set per instance, reused by every render.
-      annotationLayersRef.current = createAnnotationLayers(
-        cy as Parameters<typeof createAnnotationLayers>[0],
-      )
+        // One annotation canvas set per instance, reused by every render.
+        annotationLayersRef.current = createAnnotationLayers(
+          cy as Parameters<typeof createAnnotationLayers>[0],
+        )
 
-      const unregisterDebugTool = registerDebugTool('cy', cy)
-      setCy(cy)
+        const unregisterDebugTool = registerDebugTool('cy', cy)
+        setCy(cy)
+
+        return () => {
+          cancelFramedLoad()
+          flushPendingViewportSave()
+          unregisterDebugTool()
+          annotationLayersRef.current?.dispose()
+          annotationLayersRef.current = null
+          destroyInstance()
+          isInitialized.current = false
+        }
+      }
 
       return () => {
+        // Reset the guard so a StrictMode remount recreates the instance.
         cancelFramedLoad()
         flushPendingViewportSave()
-        unregisterDebugTool()
         annotationLayersRef.current?.dispose()
         annotationLayersRef.current = null
-        cyInstance.current?.destroy()
-        cyInstance.current = null
+        destroyInstance()
         isInitialized.current = false
       }
-    }
-
-    return () => {
-      // Reset the guard so a StrictMode remount recreates the instance.
-      cancelFramedLoad()
-      flushPendingViewportSave()
-      annotationLayersRef.current?.dispose()
-      annotationLayersRef.current = null
-      cyInstance.current?.destroy()
-      cyInstance.current = null
-      isInitialized.current = false
-    }
-  }, [])
+    },
+    // A network crossing the WebGL threshold needs a new instance
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cancelFramedLoad, destroyInstance and flushPendingViewportSave read refs only
+    [webgl],
+  )
 
   /**
    * Re-render network when Cytoscape instance changes.
@@ -1642,7 +1650,12 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function onNetworkDataCompleted() {
-      if (cy === null || table === undefined || vs === undefined) {
+      if (
+        cy === null ||
+        cy.destroyed() ||
+        table === undefined ||
+        vs === undefined
+      ) {
         return
       }
       renderNetworkRef.current()

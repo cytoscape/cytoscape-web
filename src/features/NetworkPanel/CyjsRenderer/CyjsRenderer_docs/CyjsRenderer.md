@@ -50,7 +50,6 @@ This separation keeps the React component focused on orchestration while delegat
     screen were last styled from, so `onStyleModelUpdate` skips inputs a render just applied
 
 - **Interaction state**
-  - `hoveredElement`, `lastHoveredElement`: track hover state for nodes/edges
   - `subSelectedEdges`: reserved for future show/hide mode implementation
   - `clickSelection`: distinguishes click-based selection from filter-based selection
 
@@ -151,7 +150,12 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
    - Box selection and tap selection. Box selection emits one `boxend` per selected element;
      the handler writes the selection to the store once, 100 ms after the last one
    - Node drag/dragfree for position updates and undo/redo commands
-   - Mouseover/mouseout for hover highlighting
+   - Mouseover/mouseout for hover highlighting. The listeners add and remove the `hover` class on
+     the element themselves; no React state changes, so a hover costs one redraw and no
+     re-render. A WebGL instance gets no `hover` class: its redraw cost 340 ms per hover on
+     `mouse` (`performance.md`). In edge creation mode, mouseover also adds
+     `edge-creation-target` to a valid target node, on either renderer; mouseout removes both
+     classes
 
 9. **Annotations**
    - `paintAnnotations` reads the typed list from `AnnotationStore.get(id)` and hands it to the
@@ -434,6 +438,29 @@ but never written back.
   per network (`chartLimitWarning.ts`).
 - A render hook image (`nodeGraphicsApply.ts`) bypasses the layer lists with
   one layer: `auto` size, `50%` position, zero offset, `node` clip.
+
+### Renderer choice: canvas or WebGL (`cyjsWebgl.ts`)
+
+A network with at least `webglMinElements` nodes and edges draws with Cytoscape.js's WebGL
+renderer; a smaller one keeps the canvas renderer.
+
+- `config.json` sets `webglMinElements` to 10,000. Unset or 0 keeps every network on the canvas.
+- `usesWebgl(elementCount, minElements)` decides. The element count re-reads on every topology
+  version.
+- The renderer is fixed when the instance is created. Crossing the threshold, by switching
+  network or by adding or deleting elements, destroys the instance and creates a new one.
+  Effects that run between the destroy and `setCy` skip the destroyed instance; the new
+  instance renders the network itself.
+- `releaseWebglContext` loses the WebGL context before every destroy, and right after creating
+  a canvas instance: Cytoscape.js 3.34 gives every instance created after a WebGL one a WebGL
+  canvas it never draws on. A browser keeps about 16 contexts.
+- Both renderers keep `hideEdgesOnViewport` and `textureOnViewport`.
+- WebGL instances skip the `hover` class (see Rendering Flow, step 8).
+
+Why: on the canvas renderer every mouse move and press runs a hit test over every element, about
+370 ms at 100,000 elements; WebGL picks in about 10 ms. WebGL draws some styles differently
+(Cytoscape.js 3.34): node borders thicker, labels blurred, dashed edges solid, `tee` arrows as
+triangles. `performance.md` lists what the screenshots show.
 
 ### Performance
 

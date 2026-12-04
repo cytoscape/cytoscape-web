@@ -30,6 +30,14 @@
 // `drag` drags the divider between the side panel and the main pane in 20
 // mouse steps once `mouse` has loaded: stepMax and stepMedian are the longest
 // task per step, total the whole drag, widened the main pane's growth in px.
+// `pan` drags the network itself 60 steps from a point no node covers
+// (panned: how far the view moved, in px); `hover` moves the pointer over 60
+// of its nodes, one move per step. Both report stepMax, stepMedian, total.
+//
+// `--webgl-min n` overrides config.json's webglMinElements: 0 keeps every
+// network on the canvas renderer, to compare it against WebGL.
+// `--gpu` launches full Chromium with ANGLE on Metal, so a headless run
+// draws WebGL on the GPU; the script prints the WebGL backend it got.
 //
 // Usage:
 //   npx vite build --outDir /tmp/full-bench
@@ -80,6 +88,8 @@ const only = option('--only')?.split(',')
 const jsonOut = option('--json')
 const shotsDir = option('--shots')
 const profile = args.includes('--profile')
+const webglMin = option('--webgl-min')
+const gpu = args.includes('--gpu')
 const profileDir = option(
   '--profile-dir',
   path.join(os.tmpdir(), 'full-bench-profiles'),
@@ -114,6 +124,9 @@ const MOUSE_FILE = path.join(
 // Above the network: config.json's limits would skip its layout
 const DRAG_STEPS = 20
 const DRAG_STEP_PX = 8
+const PAN_STEPS = 60
+const PAN_STEP_PX = 8
+const HOVER_STEPS = 60
 
 const MOUSE_LIMITS = {
   maxNetworkElementsThreshold: 200000,
@@ -164,6 +177,34 @@ const SCENARIOS = [
     run: (page) => dragDivider(page),
   },
   {
+    name: 'pan',
+    about: `mouse fixture: the network dragged ${PAN_STEPS} steps after load`,
+    url: `/bench/networks/${MOUSE}`,
+    fixture: true,
+    limits: MOUSE_LIMITS,
+    timeoutMs: 900000,
+    debugTools: true,
+    setup: async (page) => {
+      await waitForNetwork(page, MAIN, MOUSE_NODES, MOUSE_EDGES, 600000)
+      await waitForQuiet(page)
+    },
+    run: (page) => panDrag(page),
+  },
+  {
+    name: 'hover',
+    about: `mouse fixture: the pointer moved over ${HOVER_STEPS} nodes after load`,
+    url: `/bench/networks/${MOUSE}`,
+    fixture: true,
+    limits: MOUSE_LIMITS,
+    timeoutMs: 900000,
+    debugTools: true,
+    setup: async (page) => {
+      await waitForNetwork(page, MAIN, MOUSE_NODES, MOUSE_EDGES, 600000)
+      await waitForQuiet(page)
+    },
+    run: (page) => hoverNodes(page),
+  },
+  {
     name: 'zoom',
     about: 'DAS network: 20 wheel steps in, 20 out, after it settles',
     url: `/bench/networks/88521140-6a12-11ef-b816-005056ae6f73`,
@@ -196,6 +237,7 @@ const SCENARIOS = [
     name: 'root',
     about: 'MuSIC v1 root clicked: 661 nodes, 21,921 edges',
     url: `/bench/networks/${HIERARCHY}`,
+    shot: 'page',
     setup: async (page) => {
       await openCellView(page)
       await waitForQuiet(page)
@@ -282,6 +324,134 @@ const dragDivider = async (page) => {
     stepMedian: median(steps),
     total: end - begin,
     widened: after.width - before.width,
+  }
+}
+
+/** Wait two frames; resolves to performance.now() after them. */
+const twoFrames = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => resolve(performance.now())),
+        ),
+      ),
+  )
+
+/** The longest task between `from` and `to`, or 0 when none reached 50 ms. */
+const longestTask = (page, from, to) =>
+  page.evaluate(
+    ([from, to]) =>
+      Math.max(
+        0,
+        ...window.__longTasks
+          .filter(([s]) => s >= from && s <= to)
+          .map(([, d]) => d),
+      ),
+    [from, to],
+  )
+
+/**
+ * Move the mouse to each of `points` in turn, waiting two frames after each
+ * move. Returns the longest task of each step and the total time.
+ */
+const timedMoves = async (page, points) => {
+  const begin = await now(page)
+  const steps = []
+  for (const { x, y } of points) {
+    const from = await now(page)
+    await page.mouse.move(x, y)
+    steps.push(await longestTask(page, from, await twoFrames(page)))
+  }
+  return { steps, total: (await now(page)) - begin }
+}
+
+/**
+ * Page points of the main pane's Cytoscape.js instance (`window.debug.cy`):
+ * `nodes` node centres inside the pane, and `empty`, a point no node covers.
+ */
+const canvasPoints = (page, nodes) =>
+  page.evaluate((count) => {
+    const cy = window.debug.cy
+    const rect = cy.container().getBoundingClientRect()
+    const inside = cy
+      .nodes()
+      .map((n) => n.renderedPosition())
+      .filter(
+        (p) =>
+          p.x > 20 &&
+          p.y > 20 &&
+          p.x < rect.width - 20 &&
+          p.y < rect.height - 20,
+      )
+    const stride = Math.max(1, Math.floor(inside.length / count))
+    const picked = inside
+      .filter((_, i) => i % stride === 0)
+      .slice(0, count)
+      .map((p) => ({ x: rect.x + p.x, y: rect.y + p.y }))
+    const boxes = cy.nodes().map((n) => n.renderedBoundingBox())
+    let empty = { x: rect.x + 10, y: rect.y + 10 }
+    search: for (let gy = 0.1; gy < 0.95; gy += 0.05) {
+      for (let gx = 0.1; gx < 0.95; gx += 0.05) {
+        const x = rect.width * gx
+        const y = rect.height * gy
+        if (
+          !boxes.some((b) => x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2)
+        ) {
+          empty = { x: rect.x + x, y: rect.y + y }
+          break search
+        }
+      }
+    }
+    return { nodes: picked, empty }
+  }, nodes)
+
+/**
+ * Drag the main network PAN_STEPS times, PAN_STEP_PX each, from a point no
+ * node covers. Reports the longest task per step and whether the view moved.
+ */
+const panDrag = async (page) => {
+  const { empty } = await canvasPoints(page, 0)
+  const panBefore = await page.evaluate(() => window.debug.cy.pan())
+  await page.mouse.move(empty.x, empty.y)
+  await page.mouse.down()
+  const points = Array.from({ length: PAN_STEPS }, (_, i) => ({
+    x: empty.x + (i % 30 < 15 ? 1 : -1) * PAN_STEP_PX * ((i % 15) + 1),
+    y: empty.y,
+  }))
+  const { steps, total } = await timedMoves(page, points)
+  await page.mouse.up()
+  const panAfter = await page.evaluate(() => window.debug.cy.pan())
+  const end = await now(page)
+  console.error(`  pan steps (longest task, ms): ${steps.map(Math.round)}`)
+  return {
+    visible: end,
+    done: end,
+    settled: end,
+    stepMax: Math.max(...steps),
+    stepMedian: median(steps),
+    total,
+    panned: Math.round(Math.abs(panAfter.x - panBefore.x)),
+  }
+}
+
+/**
+ * Move the pointer over HOVER_STEPS nodes of the main network in turn.
+ * Reports the longest task per step and how many moves hovered a node.
+ */
+const hoverNodes = async (page) => {
+  const { nodes } = await canvasPoints(page, HOVER_STEPS)
+  const { steps, total } = await timedMoves(page, nodes)
+  const end = await now(page)
+  console.error(`  hover steps (longest task, ms): ${steps.map(Math.round)}`)
+  return {
+    visible: end,
+    done: end,
+    settled: end,
+    stepMax: Math.max(...steps),
+    stepMedian: median(steps),
+    total,
+    moves: nodes.length,
   }
 }
 
@@ -470,6 +640,9 @@ const runEdits = async (page, networkId) => {
                 ? requestAnimationFrame(drawn)
                 : requestAnimationFrame(wait)
             requestAnimationFrame(wait)
+          } else if (cy.renderer().webgl) {
+            // The WebGL renderer emits no `render`; take the second frame
+            requestAnimationFrame(() => requestAnimationFrame(drawn))
           } else {
             cy.one('render', drawn)
           }
@@ -611,10 +784,22 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
   })
   if (scenario.fixture) await routeMouse(context, fixture)
   const page = await context.newPage()
-  if (scenario.limits) {
+  const limits =
+    webglMin === undefined
+      ? scenario.limits
+      : { ...scenario.limits, webglMinElements: Number(webglMin) }
+  if (scenario.debugTools) {
+    // window.debug.cy exists only with debugging on; a namespace no logger
+    // uses keeps the logs silent
+    await page.addInitScript(() => {
+      localStorage.setItem('cyweb-debug-enabled', 'true')
+      localStorage.setItem('debug', 'bench:none')
+    })
+  }
+  if (limits) {
     await page.addInitScript((limits) => {
       window.__cywebBenchLimits = limits
-    }, scenario.limits)
+    }, limits)
   }
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -662,9 +847,11 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
   const { visible, done, settled, ...measured } = await scenario.run(page)
   if (shotsDir && !profiled) {
     fs.mkdirSync(shotsDir, { recursive: true })
-    await page
-      .locator(MAIN)
-      .screenshot({ path: path.join(shotsDir, `${scenario.name}.png`) })
+    const shotPath = path.join(shotsDir, `${scenario.name}.png`)
+    // `root` draws in the side panel, beside the Cell View
+    await (scenario.shot === 'page'
+      ? page.screenshot({ path: shotPath })
+      : page.locator(MAIN).screenshot({ path: shotPath }))
   }
   const end = Math.max(done, settled)
   const stats = await page.evaluate(
@@ -745,7 +932,26 @@ const fixture = chosen.some((s) => s.fixture)
   ? await loadMouseFixture()
   : undefined
 const server = serve()
-const browser = await chromium.launch({ headless })
+const browser = await chromium.launch(
+  gpu
+    ? {
+        headless,
+        channel: 'chromium',
+        args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'],
+      }
+    : { headless },
+)
+{
+  // Which WebGL backend the runs get: SwiftShader means software
+  const probe = await browser.newPage()
+  const backend = await probe.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info')
+    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'no WebGL 2'
+  })
+  await probe.close()
+  console.error(`WebGL backend: ${backend}`)
+}
 const results = {}
 const profiles = []
 try {
