@@ -71,10 +71,14 @@ published recommendations for scientific and cartographic color, such as
 
 ### Continuous Mappings on Shapes and Line Types
 
-**Shape**, **Border Line Type**, **Line Type** and the arrow shapes can
-also take a continuous mapping. The form shows a track with handles above
-a number axis. Each handle has a value (a shape or a line type) and a
-threshold. A node or edge gets the value of the last handle whose threshold
+**Shape**, **Border Line Type**, **Line Type**, the arrow shapes, and each
+**Image/Chart** and **Image/Chart Position** row can also take a continuous
+mapping. The form shows a track with handles above a number axis. Each
+handle has a value (a shape, a line type, a graphic or a position) and a
+threshold. Click a handle's value to change it: a graphic opens the
+**Custom Graphics** dialog, a position opens the Position editor. A new
+continuous mapping on these rows starts with every handle at the row's
+default. A node or edge gets the value of the last handle whose threshold
 its column value has reached. Values do not blend between handles.
 
 - Click the track, or click **New Handle**, to add a handle.
@@ -204,6 +208,13 @@ Click the arrow at the right of an **Image/Chart** row to show its
   gradient is always centered on the node, as in Cytoscape Desktop. Its Size
   still applies. The Position editor shows a note when the slot holds a
   gradient.
+
+An **Image/Chart** or **Image/Chart Position** row takes a discrete,
+passthrough or continuous mapping. A continuous mapping steps from one value
+to the next at each threshold, as described in
+[Continuous Mappings on Shapes and Line Types](#continuous-mappings-on-shapes-and-line-types).
+For example, map **Image/Chart 2** from **BetweennessCentrality** to show a
+different image on the most central nodes.
 
 ### Images
 

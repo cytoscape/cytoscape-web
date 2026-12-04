@@ -14,7 +14,11 @@ import VisualStyleFn, {
   VisualStyle,
 } from '../../VisualStyleModel'
 import { MappingFunctionType } from '../../VisualStyleModel/VisualMappingFunction'
-import { CustomGraphicsPositionType } from '../../VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
+import { createNewNetworkView } from '../../VisualStyleModel/impl/computeViewUtil'
+import {
+  CustomGraphicsPositionType,
+  CustomGraphicsType,
+} from '../../VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
 import { VisualPropertyValueTypeName } from '../../VisualStyleModel/VisualPropertyValueTypeName'
 import { Cx2 } from '../Cx2'
 import { createCyNetworkFromCx2 } from './converter'
@@ -165,6 +169,119 @@ describe('custom graphics CX2 round-trip', () => {
     expect(
       reimported.visualStyle.nodeImageChartPosition4.bypassMap.get('0'),
     ).toEqual(CORNER)
+  })
+
+  // Q-70: Cytoscape Desktop maps Image/Chart n and Image/Chart Position n
+  // continuously (Tutorial 5 maps Image/Chart 2 from BetweennessCentrality).
+  // Each node takes the step value of the last threshold it reaches.
+  it('imports, renders and exports continuous custom graphics mappings', () => {
+    // Desktop writes every image with an id and a tag
+    let nextId = 1
+    const image = (url: string): CustomGraphicsType => ({
+      type: 'image',
+      name: 'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+      properties: { url, id: nextId++, tag: 'bitmap image' } as any,
+    })
+    const at = (anchor: CustomGraphicsPositionType['ENTITY_ANCHOR']) => ({
+      ...CORNER,
+      ENTITY_ANCHOR: anchor,
+    })
+    const graphicMapping = {
+      type: 'CONTINUOUS',
+      definition: {
+        map: [
+          {
+            max: 10,
+            maxVPValue: image('https://e.com/low.png'),
+            includeMax: true,
+            includeMin: false,
+          },
+          {
+            min: 10,
+            max: 20,
+            minVPValue: image('https://e.com/a.png'),
+            maxVPValue: image('https://e.com/b.png'),
+            includeMin: true,
+            includeMax: true,
+          },
+          {
+            min: 20,
+            minVPValue: image('https://e.com/high.png'),
+            includeMin: true,
+            includeMax: false,
+          },
+        ],
+        attribute: 'weight',
+      },
+    }
+    const positionMapping = {
+      type: 'CONTINUOUS',
+      definition: {
+        map: [
+          { max: 10, maxVPValue: at('N'), includeMax: true, includeMin: false },
+          {
+            min: 10,
+            max: 20,
+            minVPValue: at('E'),
+            maxVPValue: at('S'),
+            includeMin: true,
+            includeMax: true,
+          },
+          { min: 20, minVPValue: at('W'), includeMin: true, includeMax: false },
+        ],
+        attribute: 'weight',
+      },
+    }
+
+    const built = buildNetwork().cyNetwork
+    NetworkFn.addNode(built.network, '2')
+    NetworkFn.addNode(built.network, '3')
+    const cyNetwork: CyNetwork = {
+      ...built,
+      networkViews: [createViewModel(built.network)],
+    }
+    cyNetwork.nodeTable.rows.set('0', { weight: 5 })
+    cyNetwork.nodeTable.rows.set('1', { weight: 15 })
+    cyNetwork.nodeTable.rows.set('2', { weight: 20 })
+    cyNetwork.nodeTable.rows.set('3', { weight: 25 })
+    const cx2 = JSON.parse(JSON.stringify(exportCyNetworkToCx2(cyNetwork)))
+    const vps = aspect(cx2, 'visualProperties')[0]
+    vps.nodeMapping = {
+      ...vps.nodeMapping,
+      NODE_CUSTOMGRAPHICS_2: graphicMapping,
+      NODE_CUSTOMGRAPHICS_POSITION_2: positionMapping,
+    }
+
+    const imported = createCyNetworkFromCx2('q70', cx2 as Cx2)
+    expect(imported.visualStyle.nodeImageChart2.mapping?.type).toBe(
+      MappingFunctionType.Continuous,
+    )
+    expect(imported.visualStyle.nodeImageChartPosition2.mapping?.type).toBe(
+      MappingFunctionType.Continuous,
+    )
+
+    const view = createNewNetworkView(
+      imported.network,
+      imported.visualStyle,
+      imported.nodeTable,
+      imported.edgeTable,
+    )
+    const urlOf = (id: string): string[] =>
+      view.nodeViews[id].values.get('backgroundImage' as any) as any
+    expect(urlOf('0')).toEqual(['https://e.com/low.png'])
+    expect(urlOf('1')).toEqual(['https://e.com/a.png'])
+    expect(urlOf('2')).toEqual(['https://e.com/b.png'])
+    expect(urlOf('3')).toEqual(['https://e.com/high.png'])
+    const posOf = (id: string): unknown =>
+      view.nodeViews[id].values.get('backgroundPositionX' as any)
+    expect(new Set(['0', '1', '2', '3'].map(posOf)).size).toBe(4)
+
+    const exported = aspect(
+      JSON.parse(JSON.stringify(exportCyNetworkToCx2(imported))),
+      'visualProperties',
+    )[0].nodeMapping
+    expect(exported.NODE_CUSTOMGRAPHICS_2).toEqual(graphicMapping)
+    expect(exported.NODE_CUSTOMGRAPHICS_POSITION_2).toEqual(positionMapping)
   })
 
   it('round-trips nodeCustomGraphicsSizeSync, defaulting to true', () => {

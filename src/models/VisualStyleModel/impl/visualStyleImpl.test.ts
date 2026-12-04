@@ -504,6 +504,43 @@ describe('VisualStyleImpl', () => {
       expect(mapping.controlPoints.length).toBeGreaterThan(0)
     })
 
+    // Q-70: Image/Chart n and Image/Chart Position n start every region at
+    // the slot's default; the user picks each region's value in the editor.
+    it.each([
+      ['nodeImageChart2', VisualPropertyValueTypeName.CustomGraphic],
+      [
+        'nodeImageChartPosition2',
+        VisualPropertyValueTypeName.CustomGraphicPosition,
+      ],
+    ] as const)('seeds %s with its default value', (vpName, vpType) => {
+      const visualStyle = createVisualStyle()
+      const defaultValue = visualStyle[vpName].defaultValue
+
+      const result = createContinuousMapping(
+        visualStyle,
+        vpName,
+        vpType,
+        'BetweennessCentrality',
+        [0, 0.5, 1],
+      )
+
+      const mapping = result[vpName].mapping as ContinuousMappingFunction
+      expect(mapping.type).toBe(MappingFunctionType.Continuous)
+      expect(mapping.min).toEqual({
+        value: 0,
+        vpValue: defaultValue,
+        inclusive: false,
+      })
+      expect(mapping.max).toEqual({
+        value: 1,
+        vpValue: defaultValue,
+        inclusive: false,
+      })
+      expect(mapping.controlPoints.map((p) => p.value)).toEqual([0, 1])
+      expect(mapping.ltMinVpValue).toEqual(defaultValue)
+      expect(mapping.gtMaxVpValue).toEqual(defaultValue)
+    })
+
     it('returns unchanged for a VP type with no discrete values', () => {
       const visualStyle = createVisualStyle()
 
