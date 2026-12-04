@@ -138,7 +138,11 @@ const mockUiStateActions = {
   }),
   deleteNetworkUiState: vi.fn(),
   deleteAllNetworkUiState: vi.fn(),
+  setVisualStyleOptions: vi.fn((id: string, options: any) => {
+    mockVisualStyleOptions[id] = options
+  }),
 }
+const mockVisualStyleOptions: Record<string, any> = {}
 
 const mockFilterActions = {
   deleteNetworkIndex: vi.fn(),
@@ -159,7 +163,10 @@ vi.mock('../../data/hooks/stores/UiStateStore', () => ({
   useUiStateStore: {
     getState: vi.fn(() => ({
       ...mockUiStateActions,
-      ui: { activeNetworkView: mockActiveNetworkView },
+      ui: {
+        activeNetworkView: mockActiveNetworkView,
+        visualStyleOptions: mockVisualStyleOptions,
+      },
     })),
   },
 }))
@@ -252,6 +259,9 @@ function resetMocks() {
   )
   Object.keys(mockTables).forEach((k) => delete mockTables[k])
   Object.keys(mockSummaries).forEach((k) => delete mockSummaries[k])
+  Object.keys(mockVisualStyleOptions).forEach(
+    (k) => delete mockVisualStyleOptions[k],
+  )
   vi.clearAllMocks()
   mockGetViewModel.mockReturnValue(undefined)
   mockValidateCX2.mockReturnValue({ isValid: true, errors: [], warnings: [] })
@@ -473,6 +483,78 @@ describe('networkApi', () => {
           subNetworkId: null,
         },
       ])
+    })
+
+    describe('visualEditorProperties', () => {
+      const realCx2 = (extra: unknown[] = []) => [
+        { CXVersion: '2.0', hasFragments: false },
+        {
+          attributeDeclarations: [
+            { nodes: { name: { d: 'string' } }, edges: {} },
+          ],
+        },
+        { nodes: [{ id: 0, v: { name: 'a' }, x: 0, y: 0 }] },
+        { edges: [] },
+        ...extra,
+        { status: [{ error: '', success: true }] },
+      ]
+
+      const useRealConverter = async () => {
+        const actual = await vi.importActual<
+          typeof import('../../models/CxModel/impl')
+        >('../../models/CxModel/impl')
+        mockCreateCyNetworkFromCx2.mockImplementationOnce((id, cx) =>
+          actual.createCyNetworkFromCx2(id, cx),
+        )
+      }
+
+      it('writes the CX2 visualEditorProperties to UiStateStore before the network is added', async () => {
+        await useRealConverter()
+        const cx2 = realCx2([
+          {
+            visualEditorProperties: [
+              {
+                properties: {
+                  nodeSizeLocked: true,
+                  arrowColorMatchesEdge: false,
+                  nodeCustomGraphicsSizeSync: false,
+                },
+              },
+            ],
+          },
+        ])
+        const result = networkApi.createNetworkFromCx2({ cxData: cx2 as any })
+        expect(result.success).toBe(true)
+
+        const props =
+          mockVisualStyleOptions['test-uuid']?.visualEditorProperties
+        expect(props?.nodeSizeLocked).toBe(true)
+        expect(props?.nodeCustomGraphicsSizeSync).toBe(false)
+
+        const setOrder =
+          mockUiStateActions.setVisualStyleOptions.mock.invocationCallOrder[0]
+        expect(setOrder).toBeLessThan(
+          mockNetworkActions.add.mock.invocationCallOrder[0],
+        )
+      })
+
+      it('writes the extractor defaults when the CX2 has no visualEditorProperties', async () => {
+        await useRealConverter()
+        networkApi.createNetworkFromCx2({ cxData: realCx2() as any })
+        const props =
+          mockVisualStyleOptions['test-uuid']?.visualEditorProperties
+        expect(props).toMatchObject({
+          nodeSizeLocked: false,
+          arrowColorMatchesEdge: false,
+          nodeCustomGraphicsSizeSync: true,
+          tableDisplayConfiguration: {
+            nodeTable: {
+              columnConfiguration: [{ attributeName: 'name', visible: true }],
+            },
+            edgeTable: { columnConfiguration: [] },
+          },
+        })
+      })
     })
 
     it('returns fail(OperationFailed) when converter throws', () => {

@@ -532,6 +532,9 @@ importing. Infers network name and description from CX2 `networkAttributes`.
 Every other network attribute becomes a summary property typed by its
 declaration, as on file import, so `__Annotations` and other attributes
 survive export, Save to NDEx and Open in Cytoscape Desktop.
+The `visualEditorProperties` aspect (Lock Size to Node, custom graphics size
+sync, table column configuration) is applied as on file import; a CX2 without
+it gets the file-import defaults.
 
 If `addToWorkspace: true`, adds to WorkspaceStore (fires `network:created`).
 If `navigate: true`, sets as current network (fires `network:switched`).

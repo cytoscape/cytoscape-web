@@ -11,6 +11,7 @@ import {
 import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
+import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
@@ -412,6 +413,7 @@ export const networkApi: NetworkApi = {
         visualStyle,
         visualStyleSet,
         networkViews,
+        visualStyleOptions,
       } = cyNetwork
 
       // Every network attribute becomes a summary property, as on file
@@ -442,6 +444,13 @@ export const networkApi: NetworkApi = {
         })
       }
       summary.hasLayout = true
+
+      // The renderer reads visualEditorProperties (Lock Size to Node,
+      // custom graphics size sync), so they land before any store that
+      // renders, as on file and URL import.
+      useUiStateStore
+        .getState()
+        .setVisualStyleOptions(network.id, visualStyleOptions)
 
       // Add to 5 core stores
       useNetworkStore.getState().add(network)
