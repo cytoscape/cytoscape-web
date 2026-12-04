@@ -461,6 +461,28 @@ const resolveValue = (
 }
 
 /**
+ * Returns a function giving a node's `nodeWidth` and `nodeHeight` as
+ * `computeView` stores them in `NodeView.values`: bypass, then mapping, then
+ * default. For a view whose per-node values are not computed yet, such as a
+ * view read back from IndexedDB (`serializeNetworkView` stores none) before
+ * the network renders.
+ */
+export const nodeSizeResolver = (
+  vs: VisualStyle,
+  nodeTable: Table | undefined,
+): ((nodeId: IdType) => { width: number; height: number }) => {
+  const mappers = buildMappers(vs)
+  const widthVp = vs[NodeVisualPropertyName.NodeWidth]
+  const heightVp = vs[NodeVisualPropertyName.NodeHeight]
+  return (nodeId) => {
+    const row = nodeTable?.rows.get(nodeId) ?? {}
+    const size = (vp: VisualProperty<VisualPropertyValueType> | undefined) =>
+      vp === undefined ? NaN : Number(resolveValue(nodeId, vp, mappers, row))
+    return { width: size(widthVp), height: size(heightVp) }
+  }
+}
+
+/**
  * Add the view model pairs that draw the node's nine custom graphics slots
  * (customGraphicsLayers.ts). Reads the node's computed width and height,
  * with `nodeSizeLocked` applied as viewToCyData applies it.

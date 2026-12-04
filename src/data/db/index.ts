@@ -37,7 +37,9 @@ import { DEFAULT_STYLE_NAME } from '../../models/VisualStyleModel/VisualStyleSet
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
 import { Workspace } from '../../models/WorkspaceModel'
 import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
-import { getNetworkViewId } from '../hooks/stores/ViewModelStore'
+// From the model, not ViewModelStore: importing the store here made every
+// store it imports (AnnotationStore, VisualStyleStore) load inside `db`.
+import { getNetworkViewId } from '../../models/ViewModel/impl/viewModelImpl'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
 import { decodeRichValues, encodeRichValues } from './serialization/richValues'

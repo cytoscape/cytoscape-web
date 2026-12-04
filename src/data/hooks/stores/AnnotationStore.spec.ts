@@ -10,9 +10,11 @@ import {
 import { createNetworkSummary } from '../../../models/NetworkSummaryModel/impl/networkSummaryImpl'
 import { ValueTypeName } from '../../../models/TableModel/ValueTypeName'
 import type { NetworkView } from '../../../models/ViewModel'
+import { getDefaultVisualStyle } from '../../../models/VisualStyleModel/impl/defaultVisualStyle'
 import { useAnnotationStore } from './AnnotationStore'
 import { useNetworkSummaryStore } from './NetworkSummaryStore'
 import { useViewModelStore } from './ViewModelStore'
+import { useVisualStyleStore } from './VisualStyleStore'
 import { useWorkspaceStore } from './WorkspaceStore'
 
 vi.mock('../../db', async (importOriginal) => ({
@@ -72,6 +74,7 @@ describe('AnnotationStore', () => {
     act(() => {
       useNetworkSummaryStore.getState().deleteAll()
       useViewModelStore.getState().deleteAll()
+      useVisualStyleStore.getState().deleteAll()
       useAnnotationStore.getState().remove(NET)
       useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
     })
@@ -302,9 +305,9 @@ describe('AnnotationStore', () => {
 
       const strings = summaryAnnotations() as string[]
       expect(strings[1]).toContain('targetNode=150,260')
-      expect(useAnnotationStore.getState().get(NET)[1].fields['targetNode']).toBe(
-        '150,260',
-      )
+      expect(
+        useAnnotationStore.getState().get(NET)[1].fields['targetNode'],
+      ).toBe('150,260')
 
       // A fresh store reading that summary resolves the arrow back to n1.
       act(() => {
@@ -362,9 +365,29 @@ describe('AnnotationStore', () => {
           .updateNodePositions(NET, new Map([['n1', [90, 110]]]))
       })
 
-      expect(useAnnotationStore.getState().get(NET)[1].fields['targetNode']).toBe(
-        '90,110',
-      )
+      expect(
+        useAnnotationStore.getState().get(NET)[1].fields['targetNode'],
+      ).toBe('90,110')
+    })
+
+    it('finds an off-centre arrow by the visual style node size when the view has no values (reload from IndexedDB)', () => {
+      // serializeNetworkView stores empty per-node values, so a view read back
+      // from IndexedDB has no nodeWidth/nodeHeight until the network renders.
+      act(() => {
+        useVisualStyleStore.getState().add(NET, getDefaultVisualStyle())
+      })
+      addSummary([shape(), nodeArrow('110,105')])
+      addView({ n1: { x: 100, y: 100 } })
+
+      act(() => {
+        useViewModelStore.getState().setNodePosition(NET, 'n1', [200, 200])
+      })
+
+      // (110,105) is inside the default 75x35 box at (100,100), so the arrow
+      // resolves to n1 and moves to its new centre.
+      expect(
+        useAnnotationStore.getState().get(NET)[1].fields['targetNode'],
+      ).toBe('200,200')
     })
   })
 })

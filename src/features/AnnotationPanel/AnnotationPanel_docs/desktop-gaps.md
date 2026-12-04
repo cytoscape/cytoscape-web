@@ -155,6 +155,7 @@ no Desktop equivalent.
 ### 1. Arrows to nodes keep their node
 
 - Done. `AnnotationStore` keeps a non-persisted `arrow uuid -> node id` map per network (set directly on create via `ArrowEnd.nodeId` and lazily resolved against `NetworkView` positions on first read).
+- Node boxes for that resolution use `nodeWidth`/`nodeHeight` from `NodeView.values`. A view read back from IndexedDB has empty values until the network renders (`serializeNetworkView`). A missing size then comes from the visual style and node table (`nodeSizeResolver`, `computeViewUtil.ts`). A node moved before its network is drawn still carries an off-centre arrow.
 - `ViewModelStore.updateNodePositions` and `setNodePosition` call `AnnotationStore.retargetNodeArrows`, which rewrites each moved node arrow's `targetNode` via `retargetNodeArrows` (`models/AnnotationModel/impl/arrowNodes.ts`) and writes `__Annotations` back without posting an undo entry. `SET_ANNOTATIONS` undo/redo also retargets restored arrows to current node centres.
 - Beats Desktop: `targetNode` stays in Desktop's `x,y` wire format, so exported CX2 files still open in Desktop and keep the arrow after moves and layouts.
 - Files: `models/AnnotationModel/impl/arrowNodes.ts`, `models/AnnotationModel/impl/create.ts`, `data/hooks/stores/AnnotationStore.ts`, `data/hooks/stores/ViewModelStore.ts`, `data/edit/annotationEdits.ts`, `NetworkPanel/CyjsRenderer/annotations/annotationEditor.ts`.

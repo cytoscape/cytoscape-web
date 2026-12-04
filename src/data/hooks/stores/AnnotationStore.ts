@@ -39,21 +39,57 @@ import type { NetworkProperty } from '../../../models/NetworkSummaryModel'
 import type { AnnotationStoreModel } from '../../../models/StoreModel/AnnotationStoreModel'
 import { ValueTypeName } from '../../../models/TableModel/ValueTypeName'
 import type { NetworkView } from '../../../models/ViewModel'
+import { nodeSizeResolver } from '../../../models/VisualStyleModel/impl/computeViewUtil'
 import { useNetworkSummaryStore } from './NetworkSummaryStore'
+import { useTableStore } from './TableStore'
+import { useVisualStyleStore } from './VisualStyleStore'
 import { useWorkspaceStore } from './WorkspaceStore'
 
-const nodeBoxesOf = (view: NetworkView | undefined): NodeBox[] => {
+const finiteOr = (v: unknown, fallback: () => number): number => {
+  if (typeof v === 'number' && Number.isFinite(v)) return v
+  const f = fallback()
+  return Number.isFinite(f) ? f : 0
+}
+
+/**
+ * Each node's box. A view read back from IndexedDB has empty per-node values
+ * until the network renders (`serializeNetworkView`), so a missing width or
+ * height comes from the network's visual style and node table.
+ */
+const nodeBoxesOf = (
+  networkId: IdType,
+  view: NetworkView | undefined,
+): NodeBox[] => {
   if (view === undefined) return []
+  let fromStyle: ((id: IdType) => { width: number; height: number }) | null =
+    null
+  const styleSize = (id: IdType) => {
+    if (fromStyle === null) {
+      const vs = useVisualStyleStore.getState().visualStyles[networkId]
+      fromStyle =
+        vs === undefined
+          ? () => ({ width: 0, height: 0 })
+          : nodeSizeResolver(
+              vs,
+              useTableStore.getState().tables[networkId]?.nodeTable,
+            )
+    }
+    return fromStyle(id)
+  }
   const boxes: NodeBox[] = []
   for (const nv of Object.values(view.nodeViews)) {
-    const w = nv.values?.get('nodeWidth')
-    const h = nv.values?.get('nodeHeight')
     boxes.push({
       id: nv.id,
       x: nv.x,
       y: nv.y,
-      width: typeof w === 'number' && Number.isFinite(w) ? w : 0,
-      height: typeof h === 'number' && Number.isFinite(h) ? h : 0,
+      width: finiteOr(
+        nv.values?.get('nodeWidth'),
+        () => styleSize(nv.id).width,
+      ),
+      height: finiteOr(
+        nv.values?.get('nodeHeight'),
+        () => styleSize(nv.id).height,
+      ),
     })
   }
   return boxes
@@ -368,7 +404,7 @@ export const useAnnotationStore = create(
         if (unresolved.length === 0) {
           return existing
         }
-        const boxes = nodeBoxesOf(view)
+        const boxes = nodeBoxesOf(networkId, view)
         const resolved: Record<string, string> = {}
         let found = false
         for (const u of unresolved) {
