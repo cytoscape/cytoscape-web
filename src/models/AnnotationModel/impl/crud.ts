@@ -471,7 +471,10 @@ export const updateAnnotations = (
   for (const [index, { uuid, patch }] of updates.entries()) {
     const result = updateAnnotation(next, uuid, patch)
     if (!result.ok) {
-      return failed(list, result.diagnostics.map((d) => ({ ...d, index })))
+      return failed(
+        list,
+        result.diagnostics.map((d) => ({ ...d, index })),
+      )
     }
     next = result.annotations
   }
@@ -488,14 +491,19 @@ export const deleteAnnotations = (
   list: List,
   uuids: readonly string[],
 ): AnnotationResult<{ cascaded: string[] }> => {
-  const missing = uuids.filter((uuid) => findIndex(list, uuid) === -1)
+  const missing = uuids.flatMap((uuid, index) =>
+    findIndex(list, uuid) === -1
+      ? [
+          error(
+            AnnotationWriteCode.NotFound,
+            `no annotation has uuid ${uuid}`,
+            index,
+          ),
+        ]
+      : [],
+  )
   if (missing.length > 0) {
-    return failed(
-      list,
-      missing.map((uuid) =>
-        error(AnnotationWriteCode.NotFound, `no annotation has uuid ${uuid}`),
-      ),
-    )
+    return failed(list, missing)
   }
   const gone = new Set(uuids.map((uuid) => uuid.toLowerCase()))
   const requested = new Set(gone)

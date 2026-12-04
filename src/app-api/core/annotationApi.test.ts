@@ -93,9 +93,9 @@ describe('annotationApi', () => {
       const background = annotationApi.listAnnotations(NET, {
         canvas: 'background',
       })
-      expect(background.success && background.data.map((a) => a.uuid)).toEqual(
-        [UUID_C],
-      )
+      expect(background.success && background.data.map((a) => a.uuid)).toEqual([
+        UUID_C,
+      ])
       const arrows = annotationApi.listAnnotations(NET, { type: 'Arrow' })
       expect(arrows.success && arrows.data.map((a) => a.uuid)).toEqual([UUID_B])
     })
@@ -240,6 +240,19 @@ describe('annotationApi', () => {
       const result = annotationApi.deleteAnnotations(NET, [UUID_A, UUID_C])
       expect(result.success).toBe(true)
       expect(summaryAnnotations()).toEqual([])
+    })
+
+    it('names the missing entry of a delete batch', () => {
+      addSummary([shape()])
+      const before = summaryAnnotations()
+      const bad = annotationApi.deleteAnnotations(NET, [UUID_A, UUID_C])
+      expect(!bad.success && bad.error.code).toBe(
+        AnnotationCodes.NOT_FOUND.code,
+      )
+      expect(!bad.success && bad.error.message).toBe(
+        `input 1: no annotation has uuid ${UUID_C}`,
+      )
+      expect(summaryAnnotations()).toBe(before)
     })
   })
 
