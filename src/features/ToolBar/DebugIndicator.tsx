@@ -28,6 +28,11 @@ const RENDERER_CHOICES: {
   },
   { value: 'webgl', label: 'WebGL', hint: 'Every network' },
   { value: 'canvas', label: 'Canvas', hint: 'Every network' },
+  {
+    value: 'zoom',
+    label: 'By zoom',
+    hint: 'Prototype: as Automatic, canvas when zoomed in to few elements',
+  },
 ]
 
 /**

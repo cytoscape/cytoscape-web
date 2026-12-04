@@ -487,6 +487,11 @@ Why: on the canvas renderer every mouse move and press runs a hit test over ever
 (Cytoscape.js 3.34): node borders thicker, labels blurred, dashed edges solid, `tee` arrows as
 triangles. `performance.md` lists what the screenshots show.
 
+Help › Developer › Renderer (`rendererOverride.ts`, shown in debug mode) forces WebGL or the
+canvas for every network. Its "By zoom" choice is a prototype, off by default: a WebGL network
+switches to the canvas renderer while few of its elements are visible
+(`useZoomRendererSwitch.ts`). `renderer-by-zoom.md` records its cost and recommends dropping it.
+
 ### Performance
 
 `performance.md` records what each change to the draw path measured

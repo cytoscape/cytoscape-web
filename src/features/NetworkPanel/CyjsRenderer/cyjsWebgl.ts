@@ -16,18 +16,20 @@ import type { RendererOverride } from './rendererOverride'
  * canvas renderer (CyjsRenderer_docs/performance.md).
  *
  * `override` (Help › Developer › Renderer) forces one renderer for every
- * network; `auto` applies the threshold.
+ * network; `auto` applies the threshold. `zoom` applies the threshold, then
+ * keeps the canvas renderer while `zoomedIn` (zoomRenderer.ts).
  */
 export const usesWebgl = (
   elementCount: number,
   minElements: number | undefined,
   override: RendererOverride = 'auto',
+  zoomedIn: boolean = false,
 ): boolean => {
   if (override === 'webgl') return true
   if (override === 'canvas') return false
-  return (
+  const large =
     minElements !== undefined && minElements > 0 && elementCount >= minElements
-  )
+  return override === 'zoom' ? large && !zoomedIn : large
 }
 
 /**

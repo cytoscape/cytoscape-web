@@ -81,6 +81,7 @@ import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
 import { releaseWebglContext, usesWebgl } from './cyjsWebgl'
 import { useRendererOverride } from './rendererOverride'
+import { useZoomRendererSwitch } from './useZoomRendererSwitch'
 import {
   EDGE_CREATION_MODE_OFF,
   EDGE_CREATION_ATTR,
@@ -416,11 +417,6 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- networks are mutated in place; the topology version marks a change
     [network, topologyVersion],
   )
-  const webgl: boolean = usesWebgl(
-    elementCount,
-    webglMinElements,
-    rendererOverride,
-  )
   // Whether the current instance shows the hover class: canvas instances only
   const hoverClassRef = useRef<boolean>(true)
 
@@ -459,6 +455,22 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
   const networkView: NetworkView | undefined = getViewModel(id)
   const vs: VisualStyle = visualStyles[id]
+
+  // "By zoom" (debug menu prototype): a WebGL network switches to the canvas
+  // renderer while few of its elements are visible (zoomRenderer.ts)
+  const zoomSwitch = useZoomRendererSwitch(
+    cy,
+    rendererOverride === 'zoom' &&
+      usesWebgl(elementCount, webglMinElements, 'auto'),
+    webglMinElements,
+    { nodeViews: networkView?.nodeViews, edges: network?.edges },
+  )
+  const webgl: boolean = usesWebgl(
+    elementCount,
+    webglMinElements,
+    rendererOverride,
+    zoomSwitch.zoomedIn,
+  )
 
   // Painted behind the annotations. Derived rather than held in state, which
   // lagged one render behind the style and painted the previous color.
@@ -1099,6 +1111,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     viewportChangeHandlerRef.current = viewportChangeHandler
     cy.on('viewport', viewportChangeHandler)
     traceZoomEvents(cy, id)
+    // removeAllListeners above dropped the By zoom renderer's listeners
+    zoomSwitch.attach(cy)
 
     // --- Annotation Rendering ---
     paintAnnotations()

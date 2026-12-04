@@ -7,18 +7,24 @@ import { useSyncExternalStore } from 'react'
  * - `auto`: networks of config.json's `webglMinElements` or more use WebGL.
  * - `webgl`: every network uses WebGL.
  * - `canvas`: every network uses the canvas renderer.
+ * - `zoom` (prototype): as `auto`, except that a WebGL network switches to
+ *   the canvas renderer while few of its elements are visible
+ *   (zoomRenderer.ts).
  *
  * Kept in localStorage per browser. A change recreates the open
  * Cytoscape.js instances, since the renderer is fixed at creation.
  */
-export type RendererOverride = 'auto' | 'webgl' | 'canvas'
+export type RendererOverride = 'auto' | 'webgl' | 'canvas' | 'zoom'
 
 export const RENDERER_OVERRIDE_KEY = 'cyweb.debug.renderer'
 
 const listeners = new Set<() => void>()
 
 const isOverride = (value: unknown): value is RendererOverride =>
-  value === 'auto' || value === 'webgl' || value === 'canvas'
+  value === 'auto' ||
+  value === 'webgl' ||
+  value === 'canvas' ||
+  value === 'zoom'
 
 export const getRendererOverride = (): RendererOverride => {
   try {
