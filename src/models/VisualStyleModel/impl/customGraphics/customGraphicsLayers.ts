@@ -34,6 +34,7 @@ import {
   chartLabels,
   chartSeries,
   customGraphicsKind,
+  isGradientGraphic,
   numberProperty,
   stringProperty,
   stringsProperty,
@@ -167,6 +168,22 @@ const centred = (slot: CustomGraphicSlot, fitted: boolean): boolean =>
     : slot.position.ENTITY_ANCHOR === 'C' &&
       slot.position.GRAPHICS_ANCHOR === 'C' &&
       noMargin(slot.position)
+
+const CENTRED: CustomGraphicsPositionType = {
+  JUSTIFICATION: 'center',
+  MARGIN_X: 0,
+  MARGIN_Y: 0,
+  ENTITY_ANCHOR: 'C',
+  GRAPHICS_ANCHOR: 'C',
+}
+
+/**
+ * `slot` as Desktop places it. Desktop 3.10.5 draws a Linear or Radial
+ * gradient centred on the node: it ignores the anchors and margins of its
+ * Position, and honours its Size.
+ */
+const placedSlot = (slot: CustomGraphicSlot): CustomGraphicSlot =>
+  isGradientGraphic(slot.graphic) ? { ...slot, position: CENTRED } : slot
 
 /** A px length rounded to 2 decimals, so equal geometry gives equal keys. */
 const px = (value: number): string => `${Math.round(value * 100) / 100 + 0}px`
@@ -316,7 +333,8 @@ const layerPairs = (
  *
  * A slot holding `None` or an unknown graphic draws nothing. When not
  * `fitted`, a slot whose size is not above 0 draws nothing, as in Desktop.
- * A Pie or Ring with no values draws nothing.
+ * A Pie or Ring with no values draws nothing. A gradient draws centred
+ * whatever its Position.
  */
 export const computeNodeCustomGraphics = ({
   slots,
@@ -331,7 +349,7 @@ export const computeNodeCustomGraphics = ({
   const layers: Layer[] = []
   let pieClaimed = false
   let hiddenCharts = 0
-  for (const slot of slots) {
+  for (const slot of slots.map(placedSlot)) {
     const kind = customGraphicsKind(slot.graphic)
     if (kind === 'none' || kind === 'unknown') continue
     if (!fitted && !(slot.size > 0)) continue

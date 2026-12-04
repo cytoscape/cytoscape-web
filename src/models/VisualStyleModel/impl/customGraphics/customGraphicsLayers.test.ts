@@ -189,6 +189,45 @@ describe('computeNodeCustomGraphics', () => {
     expect(data.backgroundPositionY).toEqual(['-4px'])
     expect(data.boundsExpansion).toBe('10px')
   })
+
+  // Desktop 3.10.5 draws gradients centred whatever the Position, and sized
+  // by SIZE (render-parity fixture `gradient-positions`).
+  const offCentre: Partial<CustomGraphicsPositionType> = {
+    ENTITY_ANCHOR: 'NE',
+    GRAPHICS_ANCHOR: 'SW',
+    MARGIN_X: 10,
+    MARGIN_Y: -4,
+  }
+  const radial: CustomGraphicsType = {
+    ...gradient,
+    name: CustomGraphicsNameType.RadialGradient,
+  }
+
+  it.each([gradient, radial])(
+    'fits a $name to the node whatever its Position',
+    (graphic) => {
+      const { data } = compute(nine(slot(graphic, offCentre)))
+      expect(data.backgroundFit).toEqual(['contain'])
+      expect(data.backgroundClip).toEqual(['node'])
+      expect(data.backgroundPositionX).toEqual(['50%'])
+      expect(data.backgroundPositionY).toEqual(['50%'])
+      expect(data.boundsExpansion).toBeUndefined()
+    },
+  )
+
+  it.each([gradient, radial])(
+    'centres a $name of SIZE on the node whatever its Position',
+    (graphic) => {
+      const { data } = compute(nine(slot(graphic, offCentre, 30)), {
+        fitted: false,
+      })
+      expect(data.backgroundWidth).toEqual(['30px'])
+      expect(data.backgroundHeight).toEqual(['30px'])
+      expect(data.backgroundPositionX).toEqual(['5px'])
+      expect(data.backgroundPositionY).toEqual(['-5px'])
+      expect(data.boundsExpansion).toBe('5px')
+    },
+  )
 })
 
 describe('customGraphicBox', () => {

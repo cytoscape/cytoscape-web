@@ -22,13 +22,13 @@ const readJson = (file: string): any =>
   JSON.parse(readFileSync(join(REPO_ROOT, file), 'utf8'))
 
 describe('render-parity manifest', () => {
-  it('lists the 17 starter fixtures with unique ids', () => {
+  it('lists the 18 starter fixtures with unique ids', () => {
     const ids = manifest.fixtures.map((f: any) => f.id)
-    expect(ids).toHaveLength(17)
-    expect(new Set(ids).size).toBe(17)
+    expect(ids).toHaveLength(18)
+    expect(new Set(ids).size).toBe(18)
   })
 
-  it('includes every annotation fixture and 9 render-parity fixtures', () => {
+  it('includes every annotation fixture and 10 render-parity fixtures', () => {
     const files = manifest.fixtures.map((f: any) => f.file)
     const annotations = files.filter((f: string) =>
       f.startsWith('test/fixtures/annotations/'),
@@ -37,7 +37,7 @@ describe('render-parity manifest', () => {
       f.startsWith('test/fixtures/render-parity/'),
     )
     expect(annotations).toHaveLength(8)
-    expect(own).toHaveLength(9)
+    expect(own).toHaveLength(10)
   })
 
   it('names files that exist', () => {
@@ -84,6 +84,7 @@ describe('render-parity fixtures', () => {
     const synthetic = syntheticFixtures()
     expect(Object.keys(synthetic).sort()).toEqual([
       'edge-arrows-curves-bends',
+      'gradient-positions',
       'node-shapes-borders',
       'zorder-background',
     ])

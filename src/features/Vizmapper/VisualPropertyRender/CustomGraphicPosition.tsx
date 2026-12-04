@@ -8,6 +8,10 @@ import {
 } from '@mui/material'
 import React from 'react'
 
+import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import { IdType } from '../../../models/IdType'
+import { VisualPropertyName } from '../../../models/VisualStyleModel'
+import { slotHoldsGradient } from '../../../models/VisualStyleModel/impl/customGraphics/customGraphicsData'
 import { DEFAULT_CUSTOM_GRAPHICS_POSITION } from '../../../models/VisualStyleModel/impl/defaultVisualStyle'
 import {
   AnchorType,
@@ -121,16 +125,41 @@ function AnchorPicker(props: {
 }
 
 /**
+ * Whether the graphic slot paired with `positionVpName`
+ * (`nodeImageChartPosition<n>` → `nodeImageChart<n>`) holds a gradient.
+ */
+const usePairedSlotHoldsGradient = (
+  networkId: IdType | undefined,
+  positionVpName: VisualPropertyName | undefined,
+): boolean =>
+  useVisualStyleStore((state) => {
+    if (networkId === undefined || positionVpName === undefined) return false
+    const slotName = positionVpName.replace(
+      'nodeImageChartPosition',
+      'nodeImageChart',
+    ) as VisualPropertyName
+    const slot = state.visualStyles[networkId]?.[slotName]
+    return slot !== undefined && slotHoldsGradient(slot)
+  })
+
+/**
  * Editor of a custom graphic's position (`nodeImageChartPosition<n>`): the
  * anchor on the node, the anchor on the graphic that meets it, the X and Y
- * offsets and the justification. Nothing is written until Confirm.
+ * offsets and the justification. Nothing is written until Confirm. When the
+ * paired slot holds a gradient, a note says that Position does not move it.
  */
 export function CustomGraphicPositionPicker(props: {
   currentValue: CustomGraphicsPositionType | null
   onValueChange: (position: CustomGraphicsPositionType) => void
   closePopover: (reason: string) => void
+  currentNetworkId?: IdType
+  vpName?: VisualPropertyName
 }): React.ReactElement {
   const { currentValue } = props
+  const holdsGradient = usePairedSlotHoldsGradient(
+    props.currentNetworkId,
+    props.vpName,
+  )
   const [localValue, setLocalValue] = React.useState(() =>
     completePosition(currentValue),
   )
@@ -173,6 +202,17 @@ export function CustomGraphicPositionPicker(props: {
       data-testid="cg-position-picker"
       sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}
     >
+      {holdsGradient && (
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          data-testid="cg-position-gradient-note"
+          sx={{ maxWidth: 240 }}
+        >
+          Position does not move a Linear or Radial gradient: it is always
+          centered on the node.
+        </Typography>
+      )}
       <Box sx={{ display: 'flex', gap: 3 }}>
         <AnchorPicker
           label="Node anchor"

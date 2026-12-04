@@ -107,7 +107,7 @@ The Vizmapper is organized around visual properties, which are grouped into thre
 - Slots: one row per populated slot (`isCustomGraphicSlotPopulated`: a default that is not `none`, a mapping, or a bypass), and always slot 1. **Add Custom Graphic Slot** lists the lowest hidden slot, up to 9. Added slots are component state: an added slot left empty is hidden again on remount. `getVisibleCustomGraphicSlots` (`customGraphicsImpl.ts`) computes the list.
 - Size and Position: each slot's `nodeImageChartSize<n>` and `nodeImageChartPosition<n>` rows open under it from the slot's arrow button.
 - **Lock Size to Node**: `LockCustomGraphicsSizeCheckbox` writes `visualEditorProperties.nodeCustomGraphicsSizeSync` through `UiStateStore.setNodeCustomGraphicsSizeSync`. It records no undo entry, so it calls `setNetworkModified` itself. While it is on, `VisualPropertyView` disables the Size rows: the renderer ignores Size.
-- `VisualPropertyValueForm` tells the three properties apart by value type: `customGraphic` (dialog), `number` (size), `customGraphicPosition` (`CustomGraphicPositionPicker`: two 9-anchor grids, X and Y offsets, justification; nothing is written until Confirm).
+- `VisualPropertyValueForm` tells the three properties apart by value type: `customGraphic` (dialog), `number` (size), `customGraphicPosition` (`CustomGraphicPositionPicker`: two 9-anchor grids, X and Y offsets, justification; nothing is written until Confirm). When the paired `nodeImageChart<n>` holds a Linear or Radial gradient in its default, a bypass or a discrete mapping value (`slotHoldsGradient`), the picker notes that Position does not move a gradient.
 
 The Custom Graphics dialog (`CustomGraphicDialog.tsx`):
 

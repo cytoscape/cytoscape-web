@@ -69,15 +69,15 @@ fractions (0–1) of the normalized canvas:
 
 ## Fixtures
 
-`test/fixtures/render-parity/manifest.json` lists 17 starter fixtures. Each
+`test/fixtures/render-parity/manifest.json` lists 18 starter fixtures. Each
 entry has `id`, `group`, repo-relative `file`, `source` and `background` (the
 fixture's default `NETWORK_BACKGROUND_COLOR`).
 
-| Group        | Count | Files                                                                  |
-| ------------ | ----- | ---------------------------------------------------------------------- |
-| `style`      | 6     | Copies of `cx2/tools/viewer/demos/*.cx2`                               |
-| `synthetic`  | 3     | `node-shapes-borders`, `edge-arrows-curves-bends`, `zorder-background` |
-| `annotation` | 8     | `test/fixtures/annotations/*.valid.cx2`                                |
+| Group        | Count | Files                                                                                        |
+| ------------ | ----- | -------------------------------------------------------------------------------------------- |
+| `style`      | 6     | Copies of `cx2/tools/viewer/demos/*.cx2`                                                     |
+| `synthetic`  | 4     | `node-shapes-borders`, `edge-arrows-curves-bends`, `zorder-background`, `gradient-positions` |
+| `annotation` | 8     | `test/fixtures/annotations/*.valid.cx2`                                                      |
 
 `build-fixtures.mjs` writes the synthetic grids and the manifest:
 
@@ -143,7 +143,7 @@ A fresh context is a first run, so the capture seeds `cyweb.onboarding` in
 
 ## Desktop baselines
 
-`test/fixtures/render-parity/baselines/desktop/` holds 17 PNGs from Cytoscape
+`test/fixtures/render-parity/baselines/desktop/` holds 18 PNGs from Cytoscape
 Desktop 3.10.5 (919x600) and `baselines.json`. Each record carries the
 fixture's SHA-256 at capture time. A fixture edit makes its baseline stale and
 fails `check-parity.test.ts`.
@@ -157,7 +157,7 @@ node scripts/render-parity/check-parity.mjs --import-baselines <dir>
 The import fails when a record names a missing PNG, a stale fixture hash, a
 wrong PNG size, or a private path.
 
-All 17 baselines are like-for-like Desktop `3.10.5` captures (`capture-desktop.mjs` uses `network/load file`, `view/fit content`, `pad-scale 0.72`, and stable-PNG polling). If a future fixture has a known Desktop capture defect, `thresholds.json` supports an optional `baselineDefect` note on that entry.
+All 18 baselines are like-for-like Desktop `3.10.5` captures (`capture-desktop.mjs` uses `network/load file`, `view/fit content`, `pad-scale 0.72`, and stable-PNG polling). If a future fixture has a known Desktop capture defect, `thresholds.json` supports an optional `baselineDefect` note on that entry.
 
 ## `check-parity.mjs`
 

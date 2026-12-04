@@ -30,8 +30,8 @@ describe('committed Desktop baselines', () => {
     expect(validateBaselines(baselines, manifest)).toEqual([])
   })
 
-  it('cover all 17 fixtures from Desktop 3.10.x', () => {
-    expect(baselines.fixtures).toHaveLength(17)
+  it('cover all 18 fixtures from Desktop 3.10.x', () => {
+    expect(baselines.fixtures).toHaveLength(18)
     expect(baselines.cyrest.cytoscapeVersion).toMatch(/^3\.10\./)
   })
 

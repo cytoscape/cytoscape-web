@@ -7,6 +7,10 @@
  * `org.cytoscape.cg.internal` package.
  */
 import { AttributeName, Column, ValueType } from '../../../TableModel'
+import { DiscreteMappingFunction } from '../../VisualMappingFunction/DiscreteMappingFunction'
+import { MappingFunctionType } from '../../VisualMappingFunction/MappingFunctionType'
+import { VisualProperty } from '../../VisualProperty'
+import { VisualPropertyValueType } from '../../VisualPropertyValue'
 import {
   CustomGraphicsNameType,
   CustomGraphicsType,
@@ -54,6 +58,37 @@ export const customGraphicsKind = (
     ? KIND_BY_NAME[value.name]
     : undefined) ??
   (value.type === CustomGraphicsTypeType.Image ? 'image' : 'unknown')
+
+/**
+ * Whether `value` is a Linear or Radial gradient. Desktop draws a gradient
+ * centred on the node whatever its slot's Position.
+ */
+export const isGradientGraphic = (value: CustomGraphicsType): boolean => {
+  const kind = customGraphicsKind(value)
+  return kind === 'linearGradient' || kind === 'radialGradient'
+}
+
+/**
+ * Whether a custom graphics slot can draw a gradient on some node: its
+ * default, a bypass, or a discrete mapping value is one.
+ */
+export const slotHoldsGradient = (
+  slot: VisualProperty<VisualPropertyValueType>,
+): boolean => {
+  const values: unknown[] = [slot.defaultValue, ...slot.bypassMap.values()]
+  if (slot.mapping?.type === MappingFunctionType.Discrete) {
+    values.push(
+      ...(slot.mapping as DiscreteMappingFunction).vpValueMap.values(),
+    )
+  }
+  return values.some(
+    (value) =>
+      typeof value === 'object' &&
+      value !== null &&
+      typeof (value as CustomGraphicsType).name === 'string' &&
+      isGradientGraphic(value as CustomGraphicsType),
+  )
+}
 
 /** The chart kinds. Each reads `cy_values` or `cy_dataColumns`. */
 export const CHART_KINDS: ReadonlySet<CustomGraphicsKind> = new Set([

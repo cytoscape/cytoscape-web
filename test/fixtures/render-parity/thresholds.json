@@ -171,6 +171,20 @@
         "minWebInkRatio": 0.03422
       }
     },
+    "gradient-positions": {
+      "measured": {
+        "ssim": 0.847,
+        "pixelDiffRatio": 0.1506,
+        "inkIoU": 0.9112,
+        "webInkRatio": 0.24746
+      },
+      "limits": {
+        "minSsim": 0.807,
+        "maxPixelDiffRatio": 0.1706,
+        "minInkIoU": 0.8512,
+        "minWebInkRatio": 0.19797
+      }
+    },
     "images-gradients": {
       "measured": {
         "ssim": 0.7329,

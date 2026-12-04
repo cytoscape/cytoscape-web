@@ -268,7 +268,7 @@ Custom graphics integrate with the standard visual property system:
 - The first Pie or Ring centred on the node with at most 16 slices: the native `pie*` keys. Slices are each value's share of the sum; a value not above 0 counts as 0.
 - Every other chart, both gradients, and every image: one entry in each `background*` layer list, in slot order. Charts and gradients are `chartSvg.ts` `data:` URLs.
 - Size: `nodeCustomGraphicsSizeSync` (default true) makes each graphic the node's size. When false, each graphic is `SIZE` square, and a slot whose size is not above 0 draws nothing.
-- Position: all nine anchors plus `MARGIN_X`/`MARGIN_Y`, placed by `customGraphicBox`. A graphic off the node's box draws at a px size and place, unclipped, and `boundsExpansion` covers its overhang.
+- Position: all nine anchors plus `MARGIN_X`/`MARGIN_Y`, placed by `customGraphicBox`. A graphic off the node's box draws at a px size and place, unclipped, and `boundsExpansion` covers its overhang. A Linear or Radial gradient ignores its Position (anchors and margins) and draws centred, sized by Size: `placedSlot` swaps in a centred Position, as Desktop 3.10.5 does (render-parity fixture `gradient-positions`).
 - Above `MAX_CHART_NODES` (1,000) nodes, chart layers are left out; images, gradients and the native pie still draw. `NetworkViewSources.onChartsHidden` reports it once per computation.
 - `NetworkViewSources.visualEditorProperties` carries `nodeCustomGraphicsSizeSync` and `nodeSizeLocked`. Callers without it get Desktop's default, `true`.
 

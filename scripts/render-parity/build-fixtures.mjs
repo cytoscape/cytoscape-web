@@ -300,12 +300,101 @@ function zorderBackground() {
   })
 }
 
-/** The 3 synthetic grids, keyed by fixture id. */
+const GRADIENT_GRAPHICS = {
+  linear: {
+    type: 'chart',
+    name: 'org.cytoscape.LinearGradient',
+    properties: {
+      cy_angle: 0,
+      cy_gradientColors: ['#B2182B', '#F7F7F7', '#2166AC'],
+      cy_gradientFractions: [0, 0.5, 1],
+    },
+  },
+  radial: {
+    type: 'chart',
+    name: 'org.cytoscape.RadialGradient',
+    properties: {
+      cy_gradientColors: ['#FFFFFF', '#1B9E77'],
+      cy_gradientFractions: [0, 1],
+    },
+  },
+  // Control row: Desktop moves an image by its Position.
+  image: {
+    type: 'image',
+    name: 'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+    properties: {
+      id: 1,
+      tag: 'bitmap image',
+      url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR4nO2UMQ4AEBAE70/3TQ/zKyIakeASWZoptkAxU8iYu5efMwTGQ8nWl6blaZfvewExvN2tBR7A4wIieExACD8LiOHnTyiGxwWEH5IO0AE6QAfoAB2gA3SADiwFfgyBCpJZLwQQcR7eAAAAAElFTkSuQmCC',
+    },
+  },
+}
+
+const position = (entity, graphics, marginX = 0, marginY = 0) => ({
+  JUSTIFICATION: 'center',
+  MARGIN_X: marginX,
+  MARGIN_Y: marginY,
+  ENTITY_ANCHOR: entity,
+  GRAPHICS_ANCHOR: graphics,
+})
+
+const GRADIENT_COLUMNS = [
+  { size: 60, position: position('C', 'C') },
+  { size: 60, position: position('NE', 'SW') },
+  { size: 30, position: position('C', 'C') },
+  { size: 30, position: position('NE', 'SW') },
+  { size: 60, position: position('C', 'C', 20, 10) },
+]
+
+/**
+ * Rows: linear gradient, radial gradient, image. Columns: Size and Position
+ * per `GRADIENT_COLUMNS` on a 60 px square node. Desktop centres gradients
+ * whatever the Position; the image row shows Position is applied.
+ */
+function gradientPositions() {
+  const nodes = []
+  const nodeBypasses = []
+  Object.values(GRADIENT_GRAPHICS).forEach((graphic, r) => {
+    GRADIENT_COLUMNS.forEach((column, c) => {
+      const id = r * GRADIENT_COLUMNS.length + c + 1
+      nodes.push({ id, x: c * 140, y: r * 140 })
+      nodeBypasses.push({
+        id,
+        v: {
+          NODE_CUSTOMGRAPHICS_1: graphic,
+          NODE_CUSTOMGRAPHICS_SIZE_1: column.size,
+          NODE_CUSTOMGRAPHICS_POSITION_1: column.position,
+        },
+      })
+    })
+  })
+  return buildCx2({
+    name: 'render-parity: gradient positions',
+    nodes,
+    defaults: {
+      network: { NETWORK_BACKGROUND_COLOR: '#FFFFFF' },
+      node: {
+        ...NODE_DEFAULTS,
+        NODE_SHAPE: 'rectangle',
+        NODE_WIDTH: 60,
+        NODE_HEIGHT: 60,
+        NODE_BACKGROUND_COLOR: '#DDDDDD',
+        NODE_BORDER_COLOR: '#555555',
+        NODE_BORDER_WIDTH: 1,
+      },
+      edge: EDGE_DEFAULTS,
+    },
+    nodeBypasses,
+  })
+}
+
+/** The 4 synthetic grids, keyed by fixture id. */
 export function syntheticFixtures() {
   return {
     'node-shapes-borders': nodeShapesBorders(),
     'edge-arrows-curves-bends': edgeArrowsCurvesBends(),
     'zorder-background': zorderBackground(),
+    'gradient-positions': gradientPositions(),
   }
 }
 

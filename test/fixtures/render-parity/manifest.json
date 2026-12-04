@@ -70,6 +70,13 @@
       "background": "#1E2A38"
     },
     {
+      "id": "gradient-positions",
+      "group": "synthetic",
+      "file": "test/fixtures/render-parity/gradient-positions.valid.cx2",
+      "source": "scripts/render-parity/build-fixtures.mjs",
+      "background": "#FFFFFF"
+    },
+    {
       "id": "annotations-arrows-groups-parent",
       "group": "annotation",
       "file": "test/fixtures/annotations/arrows-groups-parent.valid.cx2",

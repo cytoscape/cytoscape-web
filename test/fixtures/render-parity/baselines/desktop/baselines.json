@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-03T20:29:34.776Z",
+  "capturedAt": "2026-12-04T20:09:04.230Z",
   "cyrest": {
     "apiVersion": "v1",
     "cytoscapeVersion": "3.10.5"
@@ -96,6 +96,14 @@
       "file": "test/fixtures/render-parity/edge-arrows-curves-bends.valid.cx2",
       "fixtureSha256": "4619de2173284e36a6abb39c7d4cc802a18dcc59df1bb0974079ec7570831706",
       "png": "edge-arrows-curves-bends.png",
+      "width": 919,
+      "height": 600
+    },
+    {
+      "id": "gradient-positions",
+      "file": "test/fixtures/render-parity/gradient-positions.valid.cx2",
+      "fixtureSha256": "cb9106ec555e74d9ef4a061e6e1e1b814114373b104816c38aaa4d287a9bb03c",
+      "png": "gradient-positions.png",
       "width": 919,
       "height": 600
     },

@@ -1,9 +1,20 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { DEFAULT_CUSTOM_GRAPHICS_POSITION } from '../../../models/VisualStyleModel/impl/defaultVisualStyle'
+import {
+  CustomGraphicsNameType,
+  CustomGraphicsType,
+} from '../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
 import { VisualPropertyValueRender } from '../Forms/VisualPropertyValueForm'
 import { CustomGraphicPositionPicker } from './CustomGraphicPosition'
+
+const NONE: CustomGraphicsType = {
+  type: 'none',
+  name: CustomGraphicsNameType.None,
+  properties: {},
+}
 
 describe('CustomGraphicPositionPicker', () => {
   it('writes both anchors, the margins and the justification on Confirm', () => {
@@ -74,6 +85,47 @@ describe('CustomGraphicPositionPicker', () => {
       (screen.getByRole('button', { name: 'Confirm' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true)
+  })
+
+  const renderForSlot = (graphic: CustomGraphicsType) => {
+    useVisualStyleStore.setState({
+      visualStyles: {
+        net1: {
+          nodeImageChart1: {
+            name: 'nodeImageChart1',
+            defaultValue: NONE,
+            bypassMap: new Map([['n1', graphic]]),
+          },
+        } as any,
+      },
+    })
+    render(
+      <CustomGraphicPositionPicker
+        currentValue={DEFAULT_CUSTOM_GRAPHICS_POSITION}
+        onValueChange={vi.fn()}
+        closePopover={vi.fn()}
+        currentNetworkId="net1"
+        vpName="nodeImageChartPosition1"
+      />,
+    )
+  }
+
+  it('notes that Position does not move a gradient in the paired slot', () => {
+    renderForSlot({
+      type: 'chart',
+      name: CustomGraphicsNameType.RadialGradient,
+      properties: {},
+    })
+    expect(screen.getByTestId('cg-position-gradient-note')).toBeTruthy()
+  })
+
+  it('shows no gradient note for an image slot', () => {
+    renderForSlot({
+      type: 'image',
+      name: CustomGraphicsNameType.Image,
+      properties: { url: 'https://e.com/a.png' },
+    })
+    expect(screen.queryByTestId('cg-position-gradient-note')).toBeNull()
   })
 })
 
