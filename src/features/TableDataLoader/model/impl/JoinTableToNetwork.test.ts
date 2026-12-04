@@ -228,3 +228,32 @@ describe('joinRowsToTable value types', () => {
     expect(joined.rows.get('1')).toEqual({ key: 'a', label: 'old', count: 3 })
   })
 })
+
+describe('joinRowsToTable into an existing column (#1038)', () => {
+  it('writes the value in the existing column type, whatever the spelling', () => {
+    for (const name of ['count', 'Count']) {
+      const joined = joinRowsToTable(
+        makeTable(),
+        [{ key: 'a', [name]: '7' }],
+        [key, append(name, ValueTypeName.Long)],
+        networkKey,
+      )
+
+      expect(joined.columns).toEqual(makeTable().columns)
+      expect(joined.rows.get('1')).toEqual({ key: 'a', label: 'old', count: 7 })
+    }
+  })
+
+  it('fails on a value of another type, and writes nothing', () => {
+    const table = makeTable()
+    expect(() =>
+      joinRowsToTable(
+        table,
+        [{ key: 'a', count: '7.5' }],
+        [key, append('count', ValueTypeName.Double)],
+        networkKey,
+      ),
+    ).toThrow(ColumnTypeConflictError)
+    expect(table.rows.get('1')).toEqual({ key: 'a', label: 'old', count: 3 })
+  })
+})
