@@ -2,9 +2,13 @@ import * as React from 'react'
 
 import { useTableStore } from '../../../../../data/hooks/stores/TableStore'
 import { useWorkspaceStore } from '../../../../../data/hooks/stores/WorkspaceStore'
-import { Table } from '../../../../../models/TableModel'
+import { Table, ValueTypeName } from '../../../../../models/TableModel'
 import { AttributeName } from '../../../../../models/TableModel/AttributeName'
-import { chartSeries } from '../../../../../models/VisualStyleModel/impl/customGraphics/customGraphicsData'
+import { ChartLabels } from '../../../../../models/VisualStyleModel/impl/customGraphics/chartSvg'
+import {
+  chartLabels,
+  chartSeries,
+} from '../../../../../models/VisualStyleModel/impl/customGraphics/customGraphicsData'
 import { DEFAULT_CUSTOM_GRAPHICS } from '../../../../../models/VisualStyleModel/impl/defaultVisualStyle'
 import { ColorType } from '../../../../../models/VisualStyleModel/VisualPropertyValue/ColorType'
 import {
@@ -310,6 +314,27 @@ export const useCustomGraphicState = ({
       : sampleSeries(currentProps)
   }, [kind, currentProps, nodeTable])
 
+  /**
+   * The label lists a preview draws: the first node row's values in
+   * `cy_itemLabelsColumn` and `cy_domainLabelsColumn`.
+   */
+  const previewLabels = React.useMemo<ChartLabels>(() => {
+    if (kindCategory(kind) !== 'chart') return {}
+    const firstRow = nodeTable?.rows?.values().next().value
+    return firstRow !== undefined
+      ? chartLabels(currentProps, nodeTable?.columns ?? [], firstRow)
+      : {}
+  }, [kind, currentProps, nodeTable])
+
+  /** The node columns a chart can read labels from: string lists. */
+  const labelColumns = React.useMemo<AttributeName[]>(
+    () =>
+      (nodeTable?.columns ?? [])
+        .filter((column) => column.type === ValueTypeName.ListString)
+        .map((column) => column.name),
+    [nodeTable],
+  )
+
   return {
     kind,
     selectKind,
@@ -317,6 +342,8 @@ export const useCustomGraphicState = ({
     hasNumericProperties,
     isComplete,
     previewSeries,
+    previewLabels,
+    labelColumns,
     buildValue,
     updateProperties,
     handleRemoveCharts,

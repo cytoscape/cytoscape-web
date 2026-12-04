@@ -22,6 +22,8 @@ type Properties = Record<string, any>
 interface PropertiesFormProps {
   kind: CustomGraphicKind
   properties: Properties
+  /** The node columns a label column can name: string lists. */
+  labelColumns: readonly string[]
   /** Merge a patch into the properties; `undefined` removes a key. */
   onChange: (patch: Properties) => void
 }
@@ -32,6 +34,19 @@ const BAR_TYPES = [
   ['HEAT_STRIPS', 'Heat Strips'],
   ['UP_DOWN', 'Up-Down'],
 ] as const
+
+/** Desktop's `LabelPosition` values for `cy_domainLabelPosition`. */
+const DOMAIN_LABEL_POSITIONS = [
+  ['STANDARD', 'Standard'],
+  ['UP_45', 'Up 45°'],
+  ['DOWN_45', 'Down 45°'],
+  ['UP_90', 'Up 90°'],
+  ['DOWN_90', 'Down 90°'],
+] as const
+
+/** `cy_itemLabelFontSize` when absent, as `chartSvg.ts` draws it. */
+const DEFAULT_LABEL_FONT_SIZE = 1
+const ITEM_FONT_SIZE = { min: 1, max: 40, step: 1 }
 
 const Field: React.FC<{
   label: string
@@ -51,6 +66,7 @@ const Field: React.FC<{
 export const PropertiesForm: React.FC<PropertiesFormProps> = ({
   kind,
   properties,
+  labelColumns,
   onChange,
 }) => {
   const isPie = kind === CustomGraphicsNameType.PieChart
@@ -75,6 +91,33 @@ export const PropertiesForm: React.FC<PropertiesFormProps> = ({
       }
     />
   )
+
+  // A label column choice. None removes the key; a column the table no
+  // longer has stays listed so the select shows what the graphic reads.
+  const columnSelect = (key: string, testId: string) => {
+    const current: string =
+      typeof properties[key] === 'string' ? properties[key] : ''
+    const names =
+      current !== '' && !labelColumns.includes(current)
+        ? [...labelColumns, current]
+        : labelColumns
+    return (
+      <NativeSelect
+        value={current}
+        onChange={(event) =>
+          onChange({ [key]: event.target.value || undefined })
+        }
+        inputProps={{ 'data-testid': testId } as any}
+      >
+        <option value="">None</option>
+        {names.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </NativeSelect>
+    )
+  }
 
   const changeBarType = (type: string) => {
     const next = { ...properties, cy_type: type }
@@ -216,6 +259,73 @@ export const PropertiesForm: React.FC<PropertiesFormProps> = ({
             'Show category axis',
             'custom-graphic-show-domain-axis',
           )}
+        </Box>
+      )}
+
+      {hasAxes && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            Labels
+          </Typography>
+          {toggle(
+            'cy_showItemLabels',
+            'Show values',
+            'custom-graphic-show-item-labels',
+          )}
+          <Field
+            label="Item Label Column"
+            tooltip="A string list column whose entries label the items, in order. None labels each item with its value."
+          >
+            {columnSelect(
+              'cy_itemLabelsColumn',
+              'custom-graphic-item-labels-column',
+            )}
+          </Field>
+          <Field
+            label="Item Label Font Size"
+            tooltip={`Size of the item labels. ${ITEM_FONT_SIZE.min} to ${ITEM_FONT_SIZE.max}.`}
+          >
+            <SliderWithInput
+              value={properties.cy_itemLabelFontSize ?? DEFAULT_LABEL_FONT_SIZE}
+              min={ITEM_FONT_SIZE.min}
+              max={ITEM_FONT_SIZE.max}
+              step={ITEM_FONT_SIZE.step}
+              onChange={(value) => onChange({ cy_itemLabelFontSize: value })}
+              inputProps={{
+                ...ITEM_FONT_SIZE,
+                'data-testid': 'custom-graphic-item-label-font-size',
+              }}
+            />
+          </Field>
+          <Field
+            label="Domain Labels Column"
+            tooltip="A string list column whose entries label the categories, in order. Drawn when the category axis is shown."
+          >
+            {columnSelect(
+              'cy_domainLabelsColumn',
+              'custom-graphic-domain-labels-column',
+            )}
+          </Field>
+          <Field
+            label="Domain Label Position"
+            tooltip="The angle of the category labels along the bottom axis."
+          >
+            <NativeSelect
+              value={properties.cy_domainLabelPosition ?? 'STANDARD'}
+              onChange={(event) =>
+                onChange({ cy_domainLabelPosition: event.target.value })
+              }
+              inputProps={
+                { 'data-testid': 'custom-graphic-domain-label-position' } as any
+              }
+            >
+              {DOMAIN_LABEL_POSITIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
         </Box>
       )}
     </Box>

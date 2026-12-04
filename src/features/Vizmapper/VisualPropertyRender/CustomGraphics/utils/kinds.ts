@@ -1,4 +1,7 @@
-import { customGraphicSvgUrl } from '../../../../../models/VisualStyleModel/impl/customGraphics/chartSvg'
+import {
+  ChartLabels,
+  customGraphicSvgUrl,
+} from '../../../../../models/VisualStyleModel/impl/customGraphics/chartSvg'
 import {
   CustomGraphicsNameType,
   CustomGraphicsType,
@@ -137,16 +140,19 @@ export const sampleSeries = (properties: Properties): number[][] => {
 /**
  * The preview of a chart or gradient as an SVG `data:` URL, `size` pixels
  * square. `undefined` for an image, and when there is nothing to draw.
+ * `labels` are the label lists read from node columns.
  */
 export const previewSvgUrl = (
   name: CustomGraphicsType['name'],
   properties: Properties,
   size: number,
   series?: readonly (readonly number[])[],
+  labels?: ChartLabels,
 ): string | undefined =>
   customGraphicSvgUrl(
     { name, properties },
     series ?? sampleSeries(properties),
     size,
     size,
+    labels,
   )

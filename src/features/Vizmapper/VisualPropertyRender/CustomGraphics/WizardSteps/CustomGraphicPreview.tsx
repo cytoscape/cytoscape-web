@@ -1,6 +1,7 @@
 import { Box, Typography } from '@mui/material'
 import * as React from 'react'
 
+import { ChartLabels } from '../../../../../models/VisualStyleModel/impl/customGraphics/chartSvg'
 import { CustomGraphicsNameType } from '../../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
 import {
   PieChartPropertiesType,
@@ -23,6 +24,8 @@ interface CustomGraphicPreviewProps {
    * when omitted.
    */
   series?: readonly (readonly number[])[]
+  /** Item and domain label lists read from node columns. */
+  labels?: ChartLabels
   size?: number
   showLabels?: boolean
   sticky?: boolean
@@ -34,6 +37,7 @@ export const CustomGraphicPreview: React.FC<CustomGraphicPreviewProps> = ({
   kind,
   properties,
   series,
+  labels,
   size = 80,
   showLabels = false,
   sticky = false,
@@ -81,7 +85,7 @@ export const CustomGraphicPreview: React.FC<CustomGraphicPreviewProps> = ({
   const isRing = kind === CustomGraphicsNameType.RingChart
   const svgUrl =
     hasData && category !== 'image' && !isPie && !isRing
-      ? previewSvgUrl(kind, modifiedProperties, size, series)
+      ? previewSvgUrl(kind, modifiedProperties, size, series, labels)
       : undefined
 
   const graphic =

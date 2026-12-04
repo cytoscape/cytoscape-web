@@ -135,16 +135,25 @@ A chart shows several numeric columns of a node.
    **Next**.
 5. Set the chart's properties: **Start Angle (degrees)** and **Hole Size**
    for a pie or donut, **Bar Type** and **Separation** for bars, **Line
-   Width** for lines, **Orientation** and the axes for the others.
+   Width** for lines, **Orientation** and the axes for the others. Bar, box
+   and line charts also have labels:
+   - **Show values** labels each bar or point.
+   - **Item Label Column** names a string list column whose entries replace
+     the values as labels, in order. **None** shows the values.
+   - **Item Label Font Size** sets the size of those labels.
+   - **Domain Labels Column** names a string list column whose entries label
+     the categories. They show when **Show category axis** is on.
+   - **Domain Label Position** turns the category labels: **Standard**,
+     **Up 45°**, **Down 45°**, **Up 90°** or **Down 90°**.
 6. Click **Confirm**.
 
 The preview on the right draws a bar, box, heat map or line chart with the
-first node's values. A pie or donut preview shows equal slices.
+first node's values and labels. A pie or donut preview shows equal slices.
 
 A chart from a Cytoscape Desktop file keeps the labels it was saved with.
 Bar and line charts show value labels and category labels, and bar, box and
 line charts show the numbers of their value axis. Labels sit inside the
-node's edges.
+node's edges. A box chart draws no value labels.
 
 A heat map's color scale spans the lowest to the highest value of the selected
 columns across all nodes, so the same color means the same value on every

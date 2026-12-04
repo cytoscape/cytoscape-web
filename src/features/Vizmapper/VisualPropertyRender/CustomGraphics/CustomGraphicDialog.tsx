@@ -170,6 +170,8 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
     hasNumericProperties,
     isComplete,
     previewSeries,
+    previewLabels,
+    labelColumns,
     buildValue,
     updateProperties,
     handleRemoveCharts,
@@ -377,6 +379,7 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
           <PropertiesForm
             kind={kind}
             properties={currentProps}
+            labelColumns={labelColumns}
             onChange={updateProperties}
           />
         ) : (
@@ -390,6 +393,7 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
       kind={kind}
       properties={currentProps}
       series={previewSeries}
+      labels={previewLabels}
       size={200}
       showLabels={false}
       useGrayColors={

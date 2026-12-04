@@ -210,6 +210,173 @@ describe('CustomGraphicDialog', () => {
     expect((properties.cy_gradientColors as string[]).length).toBe(3)
   })
 
+  describe('chart labels', () => {
+    const labelTable = () => ({
+      id: NETWORK_ID,
+      columns: [
+        { name: 'a', type: 'double' },
+        { name: 'b', type: 'double' },
+        { name: 'c', type: 'double' },
+        { name: 'name', type: 'string' },
+        { name: 'genes', type: 'list_of_string' },
+        { name: 'groups', type: 'list_of_string' },
+        { name: 'counts', type: 'list_of_integer' },
+      ],
+      rows: new Map([
+        [
+          'n1',
+          {
+            a: 1,
+            b: 2,
+            c: 3,
+            name: 'n1',
+            genes: ['geneA', 'geneB', 'geneC'],
+            groups: ['colA', 'colB', 'colC'],
+            counts: [1, 2, 3],
+          },
+        ],
+      ]),
+    })
+
+    beforeEach(() => {
+      useTableStore.setState({
+        tables: {
+          [NETWORK_ID]: { nodeTable: labelTable(), edgeTable: labelTable() },
+        } as any,
+      })
+    })
+
+    const optionValues = (testId: string) =>
+      Array.from(
+        (screen.getByTestId(testId) as HTMLSelectElement).options,
+        (option) => option.value,
+      )
+
+    const previewSvg = () =>
+      decodeURIComponent(
+        screen
+          .getByTestId('custom-graphic-preview-svg')
+          .getAttribute('src')!
+          .replace(/^data:image\/svg\+xml,/, ''),
+      )
+
+    const LABEL_TEST_IDS = [
+      'custom-graphic-show-item-labels',
+      'custom-graphic-item-labels-column',
+      'custom-graphic-item-label-font-size',
+      'custom-graphic-domain-labels-column',
+      'custom-graphic-domain-label-position',
+    ]
+
+    it.each([
+      ['bar', barValue],
+      ['box', { ...barValue, name: CustomGraphicsNameType.BoxChart }],
+      ['line', lineValue],
+    ])('shows the label controls for a %s chart', (_, value) => {
+      renderDialog(value as CustomGraphicsType)
+
+      LABEL_TEST_IDS.forEach((testId) => {
+        expect([testId, screen.queryByTestId(testId) !== null]).toEqual([
+          testId,
+          true,
+        ])
+      })
+      expect(optionValues('custom-graphic-item-labels-column')).toEqual([
+        '',
+        'genes',
+        'groups',
+      ])
+      expect(optionValues('custom-graphic-domain-labels-column')).toEqual([
+        '',
+        'genes',
+        'groups',
+      ])
+      expect(optionValues('custom-graphic-domain-label-position')).toEqual([
+        'STANDARD',
+        'UP_45',
+        'DOWN_45',
+        'UP_90',
+        'DOWN_90',
+      ])
+    })
+
+    it('hides the label controls for a heat map', () => {
+      renderDialog({ ...barValue, name: CustomGraphicsNameType.HeatMapChart })
+
+      LABEL_TEST_IDS.forEach((testId) => {
+        expect(screen.queryByTestId(testId)).toBeNull()
+      })
+    })
+
+    it('authors the labels and keeps the properties it does not show', () => {
+      const onConfirm = renderDialog(lineValue)
+
+      fireEvent.click(screen.getByTestId('custom-graphic-show-item-labels'))
+      fireEvent.change(
+        screen.getByTestId('custom-graphic-item-labels-column'),
+        { target: { value: 'genes' } },
+      )
+      fireEvent.change(
+        screen.getByTestId('custom-graphic-item-label-font-size'),
+        { target: { value: '4' } },
+      )
+      fireEvent.change(
+        screen.getByTestId('custom-graphic-domain-labels-column'),
+        { target: { value: 'groups' } },
+      )
+      fireEvent.change(
+        screen.getByTestId('custom-graphic-domain-label-position'),
+        { target: { value: 'UP_45' } },
+      )
+      confirm()
+
+      expect(onConfirm.mock.calls[0][0]).toEqual({
+        ...lineValue,
+        properties: {
+          ...lineValue.properties,
+          cy_showItemLabels: true,
+          cy_itemLabelsColumn: 'genes',
+          cy_itemLabelFontSize: 4,
+          cy_domainLabelsColumn: 'groups',
+          cy_domainLabelPosition: 'UP_45',
+        },
+      })
+    })
+
+    it('removes a label column chosen as None', () => {
+      const onConfirm = renderDialog({
+        ...barValue,
+        properties: { ...barValue.properties, cy_itemLabelsColumn: 'genes' },
+      })
+
+      fireEvent.change(
+        screen.getByTestId('custom-graphic-item-labels-column'),
+        { target: { value: '' } },
+      )
+      confirm()
+
+      expect(onConfirm.mock.calls[0][0]).toEqual(barValue)
+    })
+
+    it('previews the item and domain labels of the first node', () => {
+      renderDialog({
+        ...barValue,
+        properties: {
+          ...barValue.properties,
+          cy_type: 'GROUPED',
+          cy_showItemLabels: true,
+          cy_itemLabelsColumn: 'genes',
+          cy_showDomainAxis: true,
+          cy_domainLabelsColumn: 'groups',
+        },
+      })
+
+      const svg = previewSvg()
+      expect(svg).toContain('>geneA<')
+      expect(svg).toContain('>colC<')
+    })
+  })
+
   it('disables the chart kinds, not gradients or image, without numeric columns', () => {
     renderDialog(null)
 
