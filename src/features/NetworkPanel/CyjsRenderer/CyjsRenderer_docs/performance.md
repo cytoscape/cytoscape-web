@@ -79,6 +79,7 @@ The script waits 3 s without a long task between edits.
 | sars2     | BioGRID SARS-CoV-2                                           | 5,781  | 19,488 |
 | mouse     | BioGRID mouse, from the fixture                              | 18,630 | 98,465 |
 | zoom      | `das`, 20 wheel steps in and 20 out once it has settled      | 336    | 11,913 |
+| drag      | `mouse`, side panel divider dragged 20 steps once settled    | 18,630 | 98,465 |
 | hierarchy | MuSIC v1 hierarchy, Cell View tab opened                     | 70     | 87     |
 | root      | MuSIC v1, root circle clicked                                | 661    | 21,921 |
 | cytoplasm | MuSIC v1, "Cytoplasm" clicked after the pointer rests 600 ms | —      | —      |
@@ -392,3 +393,54 @@ Medians of 3 runs, `loop bench --runs 3 --headless --only mouse`, 2026-12-03, on
   The bench times an edit to the end of its last long task, so the cost moves and still counts. Not confirmed by a profile.
 - The rise may be run-to-run spread; "before" and "after" ran in different sessions. Not re-measured.
 - Restyling fewer elements per edit is the lever, not skipping the measurement.
+
+## Fits measure the nodes only (Q-43, headless)
+
+The load fit, the layout fit, the edit fallback and the framed-load refit call `cy.fit(cy.nodes())`.
+Before, `cy.fit()` measured every element. DAS has 11,913 edges between 336 nodes, mostly parallel beziers, so the fit computed every curve.
+Node sizes and labels still count; edges and their curves do not.
+
+Medians of 3 runs, `loop bench --runs 3 --headless --only wp1742,das --shots dir`, 2026-12-03, on `t/Q-43`.
+`fit` is a temporary `performance.measure` around the load fit in `renderNetwork`, removed after the runs.
+
+| Scenario        | visible | done  | settled | blocked | longest | fit |
+| --------------- | ------- | ----- | ------- | ------- | ------- | --- |
+| wp1742 (before) | 922     | 946   | 946     | 53      | 53      | 25  |
+| wp1742 (after)  | 918     | 947   | 947     | 0       | 0       | 17  |
+| das (before)    | 1,941   | 2,230 | 2,326   | 1,351   | 859     | 612 |
+| das (after)     | 1,352   | 2,094 | 2,319   | 1,402   | 737     | 75  |
+
+- The das fit fell from 612 to 75 ms, not the 50 ms the ticket asked for.
+  A second run timed `cy.nodes().boundingBox()` alone at 74 ms, and the fit after it at 4 ms.
+  The 74 ms is the first measure of the 336 nodes and their labels. The first draw needs the same values, so skipping it would move the cost, not remove it.
+- `visible` fell 589 ms and `longest` 122 ms. `done` fell 136 ms: the edge curves the fit no longer computes are computed by the first draw.
+- Screenshots of das and wp1742 after load are identical before and after. No self-loop or outer curve is clipped in either.
+
+### Position fits on a canvas not laid out
+
+`fitToPositions` (used by `fitToNodePositions`) sets the viewport itself, so the `cy.fit()` wrapper in `useCenterAnchoredResize` never saw it.
+On a canvas below `MIN_FIT_SIZE` it now records a redo through `recordFit`, the same rule as `cy.fit()`.
+The first resize to a laid-out size redoes it from the same positions, unless the camera moved since.
+The framed-load refit after the last node skips while that redo is pending, so the redo measures no element.
+`viewportTrace` records position fits as cause `fit` (`traceAsFit`).
+
+## Divider drag (Q-43)
+
+`loop bench --only drag --runs 2`, headed, 2026-12-03. The `drag` scenario loads the mouse fixture (117k elements), then drags the divider between the side panel and the main pane 20 steps of 8 px.
+`stepMax` and `stepMedian` are the longest task per step; `total` is the whole drag.
+
+| Build             | stepMedian | stepMax | total  | blocked |
+| ----------------- | ---------- | ------- | ------ | ------- |
+| before (headed)   | 1,032      | 1,326   | 41,413 | 41,021  |
+| before (headless) | 1,396      | 1,605   | 55,894 | 55,495  |
+| after (headed)    | 1,147      | 1,288   | 24,600 | 23,006  |
+
+- Each step drew the graph twice. The hook's `ResizeObserver` resized and drew synchronously.
+  100 ms later Cytoscape.js's own debounced resize (`ResizeObserver`, window `resize`, container `MutationObserver`) ran `cy.resize()` again at the same size.
+  Its `resize` notification marks every element for redraw, about 1 s at 117k elements.
+- `centerAnchoredResize` now re-reads the size (`invalidateSize`) and returns early when it is unchanged and no fit waits to be redone.
+  It still refreshes the container's page position (`invalidateContainerClientCoordsCache`) for pointer events.
+- `total` fell 41 % (41.4 → 24.6 s). One draw per step remains, about 1.1 s.
+  A CPU profile of the drag puts 34 % of the time in `boundingBox` self time, called per element while drawing.
+  A coalescing of resize work per animation frame cannot cut a single 1 s draw. Drawing a texture of the viewport during the drag is the remaining lever. Not tried.
+- Clearing the render loop's `requestedFrame` after the synchronous draw was tried and measured no gain: the loop's second pass finds no dirty layer. Reverted.

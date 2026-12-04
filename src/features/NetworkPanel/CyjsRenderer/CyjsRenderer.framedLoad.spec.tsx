@@ -87,6 +87,8 @@ vi.mock('./useCenterAnchoredResize', () => ({
   panReferenceSize: () => null,
   setPanReferenceSize: () => {},
   cancelPendingFit: () => {},
+  recordFit: () => false,
+  hasPendingFit: () => false,
 }))
 vi.mock('./useNodeGraphicsSync', () => ({
   useNodeGraphicsSync: () => undefined,

@@ -1,5 +1,5 @@
 import { act, render, waitFor } from '@testing-library/react'
-import type { Core } from 'cytoscape'
+import cytoscape, { type Core } from 'cytoscape'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
@@ -80,6 +80,8 @@ vi.mock('./useCenterAnchoredResize', () => ({
   panReferenceSize: () => null,
   setPanReferenceSize: () => {},
   cancelPendingFit,
+  recordFit: () => false,
+  hasPendingFit: () => false,
 }))
 vi.mock('./useNodeGraphicsSync', () => ({
   useNodeGraphicsSync: () => undefined,
@@ -388,6 +390,80 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
       storedNodeValue('m1', VisualPropertyName.NodeWidth, 'other-net'),
     ).toBe(55)
     expect(cy.getElementById('m1').style('width')).toBe('55px')
+  })
+})
+
+// A fit of every element computed the bounds of every edge curve: 615 ms of
+// an 866 ms load on a network of 11,913 parallel edges between 336 nodes. The
+// load and layout fits measure the nodes only.
+describe('CyjsRenderer fits to the nodes', () => {
+  beforeEach(() => {
+    created.instances.length = 0
+    useNetworkStore.setState({
+      networks: new Map(),
+      topologyVersions: new Map(),
+    } as any)
+    useTableStore.setState({ tables: {} } as any)
+    useVisualStyleStore.setState({ visualStyles: {} } as any)
+    useViewModelStore.setState({ viewModels: {} } as any)
+  })
+
+  /** Calls to collection.boundingBox() on a collection holding an edge. */
+  const edgeBoundsDuring = async (
+    run: () => Promise<void>,
+  ): Promise<number> => {
+    const collection = Object.getPrototypeOf(cytoscape().collection())
+    const boundingBox = vi.spyOn(collection, 'boundingBox')
+    try {
+      await run()
+      return boundingBox.mock.contexts.filter(
+        (eles) => (eles as { edges: () => unknown[] }).edges().length > 0,
+      ).length
+    } finally {
+      boundingBox.mockRestore()
+    }
+  }
+
+  it('fits a loaded network without measuring edges', async () => {
+    const network = seed()
+    let cy: Core | undefined
+    expect(
+      await edgeBoundsDuring(async () => {
+        cy = (await mount(network)).cy
+      }),
+    ).toBe(0)
+    expect(cy?.edges().length).toBe(1)
+  })
+
+  it('fits after a layout without measuring edges', async () => {
+    await mount(seed())
+    const fit = useRendererFunctionStore
+      .getState()
+      .getFunction('cyjs', 'fit', NETWORK_ID) as () => void
+    // Frames run when the test says: headless Cytoscape.js also asks for them
+    let queued: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      queued.push(callback)
+      return queued.length
+    })
+    const runFrame = (): void => {
+      const frame = queued
+      queued = []
+      frame.forEach((callback) => callback(0))
+    }
+    try {
+      const zoom = vi.spyOn(created.instances.at(-1)!, 'fit')
+      expect(
+        await edgeBoundsDuring(async () => {
+          fit()
+          runFrame()
+          runFrame()
+        }),
+      ).toBe(0)
+      expect(zoom).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

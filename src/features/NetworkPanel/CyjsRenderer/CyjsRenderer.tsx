@@ -106,6 +106,7 @@ import { syncCyElements } from './syncCyElements'
 import { syncCySelection } from './syncCySelection'
 import {
   cancelPendingFit,
+  hasPendingFit,
   panReferenceSize,
   setPanReferenceSize,
   useCenterAnchoredResize,
@@ -546,13 +547,16 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         resetNodeGraphics(cy)
         applyNodeGraphics(cy, nodeGraphicsRef.current)
         const pan = cy.pan()
+        // A position fit made on a canvas not laid out yet stays pending:
+        // useCenterAnchoredResize redoes it from the positions once it is.
         if (
           refitNodes &&
+          !hasPendingFit(cy) &&
           cy.zoom() === fittedTo.zoom &&
           pan.x === fittedTo.pan.x &&
           pan.y === fittedTo.pan.y
         ) {
-          cy.fit()
+          cy.fit(cy.nodes())
         }
       },
       onFrame: (progress) => {
@@ -1102,10 +1106,16 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       }
     } else if (forceFit) {
       if (framed) {
-        // No element is drawn yet: fit the node coordinates
+        // No element is drawn yet: fit the node coordinates. On a canvas not
+        // laid out yet the fit waits for its size. Without an extent (one
+        // node) the camera is left alone, and the refit once the nodes are
+        // in fits it.
         fitToNodePositions(cy, nodes)
       } else {
-        cy.fit()
+        // The nodes with their sizes and labels. Edges are not measured:
+        // computing every curve was most of the load of a network of many
+        // parallel edges.
+        cy.fit(cy.nodes())
       }
     }
 
@@ -1466,10 +1476,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         const savedViewport = getViewport('cyjs', id)
         const positions = Object.values(nodeViews)
         if (!savedViewport || !isGraphVisible(cy, positions)) {
-          // A lone node, or a canvas too small to fit in (a hidden tab):
-          // cy.fit, which useCenterAnchoredResize redoes once it is shown
+          // On a canvas not laid out yet (a hidden tab) the position fit is
+          // redone once it is. A lone node has no extent: fit it with its size.
           if (!fitToPositions(cy, positions)) {
-            cy.fit()
+            cy.fit(cy.nodes())
           }
         }
       }
@@ -1689,7 +1699,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
               // registered or called (e.g. a layout completing after the view
               // was remounted): fitting it would throw.
               if (!cy.destroyed()) {
-                cy.fit()
+                // Nodes only: measuring every edge curve is slow at scale
+                cy.fit(cy.nodes())
               }
             })
           })

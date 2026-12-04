@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react'
 import type { Core } from 'cytoscape'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { fitToNodePositions, fitToPositions } from './framedLoad'
 import {
   cancelPendingFit,
   panReferenceSize,
@@ -53,22 +54,28 @@ interface Size {
   height: number
 }
 
-const createCy = (cached: Size, options: { destroyed?: boolean } = {}) => {
+const createCy = (
+  cached: Size,
+  options: { destroyed?: boolean; invalidateSize?: boolean } = {},
+) => {
   const container: Size = { ...cached }
   const size: Size = { ...cached }
   const render = vi.fn()
-  // Cytoscape.js's own resize: refreshes the cached size, never pans. The hook
-  // replaces `resize` on the instance, so tests assert on this one.
-  const nativeResize = vi.fn(() => {
+  const refresh = (): void => {
     size.width = container.width
     size.height = container.height
-  })
+  }
+  // Cytoscape.js's own resize: refreshes the cached size, never pans. The hook
+  // replaces `resize` on the instance, so tests assert on this one.
+  const nativeResize = vi.fn(refresh)
   return {
     container,
     width: vi.fn(() => size.width),
     height: vi.fn(() => size.height),
     resize: nativeResize as () => void,
     nativeResize,
+    // Cytoscape.js's internal cache drop, which re-reads the container
+    ...(options.invalidateSize === true ? { invalidateSize: refresh } : {}),
     panBy: vi.fn(),
     destroyed: vi.fn(() => options.destroyed === true),
     renderer: vi.fn(() => ({ render })),
@@ -223,6 +230,39 @@ describe('useCenterAnchoredResize', () => {
     expect(cy.panBy.mock.invocationCallOrder[0]).toBeLessThan(
       cy.render.mock.invocationCallOrder[0],
     )
+  })
+
+  describe('a resize with no size change', () => {
+    // Cytoscape.js resizes itself 100 ms after the hook's observer did. Its
+    // notification redraws every element, about a second at 117k elements:
+    // each step of a divider drag drew the graph twice.
+    it('neither notifies Cytoscape.js nor draws', () => {
+      const base = createCy(
+        { width: 800, height: 600 },
+        { invalidateSize: true },
+      )
+      const invalidateCoords = vi.fn()
+      const cy = Object.assign(base, {
+        renderer: vi.fn(() => ({
+          render: base.render,
+          invalidateContainerClientCoordsCache: invalidateCoords,
+        })),
+      })
+      renderWith(cy)
+
+      resizeTo(cy, 600, 600)
+      expect(cy.nativeResize).toHaveBeenCalledTimes(1)
+      expect(cy.render).toHaveBeenCalledTimes(1)
+
+      // Cytoscape.js's own debounced resize, at the same size
+      cy.resize()
+
+      expect(cy.nativeResize).toHaveBeenCalledTimes(1)
+      expect(cy.render).toHaveBeenCalledTimes(1)
+      expect(cy.panBy).toHaveBeenCalledTimes(1)
+      // The container may have moved on the page without changing size
+      expect(invalidateCoords).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('still pans when the instance has no renderer', () => {
@@ -418,6 +458,14 @@ describe('useCenterAnchoredResize', () => {
         panBy: vi.fn(({ x, y }: { x: number; y: number }) => {
           camera.pan = { x: camera.pan.x + x, y: camera.pan.y + y }
         }),
+        viewport: vi.fn(
+          (next: { zoom: number; pan: { x: number; y: number } }) => {
+            camera.zoom = next.zoom
+            camera.pan = { ...next.pan }
+          },
+        ),
+        minZoom: () => 1e-50,
+        maxZoom: () => 1e50,
         camera,
       })
       return fake
@@ -523,6 +571,86 @@ describe('useCenterAnchoredResize', () => {
 
       expect(cy.nativeFit).toHaveBeenCalledTimes(1)
       expect(cy.panBy).toHaveBeenCalledWith({ x: 388, y: 0 })
+    })
+
+    describe('position fits (a framed load, an edit)', () => {
+      // Two nodes 100 x 100 apart; fitted with the 30 px padding on 800 x 600
+      // the zoom is min(740, 540) / 100 and the midpoint (50, 50) is centered.
+      const nodes = [
+        {
+          group: 'nodes' as const,
+          data: { id: 'a' },
+          position: { x: 0, y: 0 },
+        },
+        {
+          group: 'nodes' as const,
+          data: { id: 'b' },
+          position: { x: 100, y: 100 },
+        },
+      ]
+      const fitted = { zoom: 5.4, pan: { x: 400 - 270, y: 300 - 270 } }
+      const asCore = (cy: object): Core => cy as unknown as Core
+
+      it.each([
+        [24, 24],
+        [0, 0],
+      ])(
+        'fits the nodes once a %i x %i canvas gets its real size',
+        (width, height) => {
+          const cy = createFittableCy({ width: 800, height: 600 })
+          renderWith(cy)
+          resizeTo(cy, width, height)
+
+          expect(fitToNodePositions(asCore(cy), nodes)).toBe(true)
+          resizeTo(cy, 800, 600)
+
+          expect(cy.camera.zoom).toBeCloseTo(fitted.zoom)
+          expect(cy.camera.pan.x).toBeCloseTo(fitted.pan.x)
+          expect(cy.camera.pan.y).toBeCloseTo(fitted.pan.y)
+          // Positions only: no element is measured
+          expect(cy.nativeFit).not.toHaveBeenCalled()
+          expect(cy.render).toHaveBeenCalled()
+        },
+      )
+
+      it('does not fit again after the camera moved', () => {
+        const cy = createFittableCy({ width: 24, height: 24 })
+        renderWith(cy)
+
+        fitToNodePositions(asCore(cy), nodes)
+        cy.zoom(3)
+        resizeTo(cy, 800, 600)
+
+        expect(cy.viewport).not.toHaveBeenCalled()
+        expect(cy.camera.zoom).toBe(3)
+        expect(cy.panBy).toHaveBeenCalled()
+      })
+
+      it('does not fit again after the pending fit is cancelled', () => {
+        const cy = createFittableCy({ width: 24, height: 24 })
+        renderWith(cy)
+
+        fitToNodePositions(asCore(cy), nodes)
+        cancelPendingFit(asCore(cy))
+        resizeTo(cy, 800, 600)
+
+        expect(cy.viewport).not.toHaveBeenCalled()
+      })
+
+      it('fits positions an edit left on a hidden canvas', () => {
+        const cy = createFittableCy({ width: 0, height: 0 })
+        renderWith(cy)
+
+        expect(
+          fitToPositions(
+            asCore(cy),
+            nodes.map((node) => node.position),
+          ),
+        ).toBe(true)
+        resizeTo(cy, 800, 600)
+
+        expect(cy.camera.zoom).toBeCloseTo(fitted.zoom)
+      })
     })
 
     it('restores the native fit on unmount', () => {

@@ -7,6 +7,7 @@ import {
   type LoadProgress,
   startFramedLoad,
 } from './framedLoad'
+import { hasPendingFit } from './useCenterAnchoredResize'
 
 const nodeDefs = (count: number): ElementDefinition[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -181,16 +182,30 @@ describe('fitToNodePositions (Q-35)', () => {
     expect(cy.pan()).toEqual({ x: 230 - 200, y: 130 - 100 })
   })
 
-  it('leaves the viewport alone without a canvas size or an extent', () => {
-    const one: ElementDefinition[] = [
-      { data: { id: 'a' }, position: { x: 5, y: 5 } },
-    ]
-    const two: ElementDefinition[] = [
-      ...one,
-      { data: { id: 'b' }, position: { x: 50, y: 50 } },
-    ]
-    expect(fitToNodePositions(sized(0, 0), two)).toBe(false)
+  const one: ElementDefinition[] = [
+    { data: { id: 'a' }, position: { x: 5, y: 5 } },
+  ]
+  const two: ElementDefinition[] = [
+    ...one,
+    { data: { id: 'b' }, position: { x: 50, y: 50 } },
+  ]
+
+  it('leaves the viewport alone without an extent', () => {
     expect(fitToNodePositions(sized(400, 400), one)).toBe(false)
     expect(fitToNodePositions(sized(400, 400), [])).toBe(false)
+  })
+
+  it('defers the fit on a canvas not laid out yet', () => {
+    // useCenterAnchoredResize redoes it once the canvas has its size
+    const cy = sized(0, 0)
+    expect(fitToNodePositions(cy, two)).toBe(true)
+    expect(cy.zoom()).toBe(1)
+    expect(hasPendingFit(cy)).toBe(true)
+  })
+
+  it('reports a laid-out canvas smaller than the padding', () => {
+    const cy = sized(400, 55)
+    expect(fitToNodePositions(cy, two)).toBe(false)
+    expect(hasPendingFit(cy)).toBe(false)
   })
 })

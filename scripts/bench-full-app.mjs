@@ -27,11 +27,18 @@
 //   delete   that node and its edges
 //   add      a new node at (0, 0), not selected
 //
+// `drag` drags the divider between the side panel and the main pane in 20
+// mouse steps once `mouse` has loaded: stepMax and stepMedian are the longest
+// task per step, total the whole drag, widened the main pane's growth in px.
+//
 // Usage:
 //   npx vite build --outDir /tmp/full-bench
 //   node scripts/bench-full-app.mjs --dist /tmp/full-bench [--runs 3]
 //     [--headless] [--only das,root] [--json out.json]
-//     [--profile [--profile-dir dir]]
+//     [--profile [--profile-dir dir]] [--shots dir]
+//
+// `--shots dir` saves the main pane as <scenario>.png once each run ends
+// (the last run's image is kept), to compare framing between builds.
 //
 // Headed by default: headless Chromium renders WebGL in software. The
 // networks are public on dev1.ndexbio.org, so NDEx latency is in `visible`;
@@ -71,6 +78,7 @@ const runs = Number(option('--runs', '3'))
 const headless = args.includes('--headless')
 const only = option('--only')?.split(',')
 const jsonOut = option('--json')
+const shotsDir = option('--shots')
 const profile = args.includes('--profile')
 const profileDir = option(
   '--profile-dir',
@@ -104,6 +112,9 @@ const MOUSE_FILE = path.join(
   `${MOUSE}.biogrid-mouse.valid.cx2.gz`,
 )
 // Above the network: config.json's limits would skip its layout
+const DRAG_STEPS = 20
+const DRAG_STEP_PX = 8
+
 const MOUSE_LIMITS = {
   maxNetworkElementsThreshold: 200000,
   maxEdgeCountThreshold: 200000,
@@ -138,6 +149,19 @@ const SCENARIOS = [
     timeoutMs: 900000,
     run: (page) => waitForNetwork(page, MAIN, MOUSE_NODES, MOUSE_EDGES, 600000),
     edits: MOUSE,
+  },
+  {
+    name: 'drag',
+    about: `mouse fixture: the side panel's divider dragged ${DRAG_STEPS} steps after load`,
+    url: `/bench/networks/${MOUSE}`,
+    fixture: true,
+    limits: MOUSE_LIMITS,
+    timeoutMs: 900000,
+    setup: async (page) => {
+      await waitForNetwork(page, MAIN, MOUSE_NODES, MOUSE_EDGES, 600000)
+      await waitForQuiet(page)
+    },
+    run: (page) => dragDivider(page),
   },
   {
     name: 'zoom',
@@ -207,6 +231,59 @@ const SCENARIOS = [
     },
   },
 ]
+
+/**
+ * Drag the divider between the side panel and the main pane DRAG_STEPS
+ * times, DRAG_STEP_PX each to the left, one mouse move per step, waiting two
+ * frames after each. Reports the longest task of each step (0 when none
+ * reached 50 ms): `stepMax`, `stepMedian`, the drag's `total` time, and
+ * `widened`, how far the main pane grew (0 means the drag missed the divider).
+ */
+const dragDivider = async (page) => {
+  const before = await page.locator(MAIN).boundingBox()
+  const y = before.y + before.height / 2
+  await page.mouse.move(before.x, y)
+  await page.mouse.down()
+  const begin = await now(page)
+  const steps = []
+  for (let i = 1; i <= DRAG_STEPS; i++) {
+    const from = await now(page)
+    await page.mouse.move(before.x - i * DRAG_STEP_PX, y)
+    const to = await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => resolve(performance.now())),
+          ),
+        ),
+    )
+    steps.push(
+      await page.evaluate(
+        ([from, to]) =>
+          Math.max(
+            0,
+            ...window.__longTasks
+              .filter(([s]) => s >= from && s <= to)
+              .map(([, d]) => d),
+          ),
+        [from, to],
+      ),
+    )
+  }
+  await page.mouse.up()
+  const end = await now(page)
+  const after = await page.locator(MAIN).boundingBox()
+  console.error(`  drag steps (longest task, ms): ${steps.map(Math.round)}`)
+  return {
+    visible: end,
+    done: end,
+    settled: end,
+    stepMax: Math.max(...steps),
+    stepMedian: median(steps),
+    total: end - begin,
+    widened: after.width - before.width,
+  }
+}
 
 /** Show the hierarchy's Cell View tab and wait for its circles. */
 const openCellView = async (page) => {
@@ -582,7 +659,13 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
     }
     window.__raf = requestAnimationFrame(tick)
   })
-  const { visible, done, settled } = await scenario.run(page)
+  const { visible, done, settled, ...measured } = await scenario.run(page)
+  if (shotsDir && !profiled) {
+    fs.mkdirSync(shotsDir, { recursive: true })
+    await page
+      .locator(MAIN)
+      .screenshot({ path: path.join(shotsDir, `${scenario.name}.png`) })
+  }
   const end = Math.max(done, settled)
   const stats = await page.evaluate(
     ([from, to]) => {
@@ -635,6 +718,7 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
       done: done - t0,
       settled: Math.max(0, end - t0),
       ...stats,
+      ...measured,
       ...edits,
     },
     cpuProfile,

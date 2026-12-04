@@ -23,7 +23,9 @@
  */
 import type { Core, ElementDefinition } from 'cytoscape'
 
+import { recordFit } from './useCenterAnchoredResize'
 import { type Point, positionExtent } from './viewportRecovery'
+import { traceAsFit } from './viewportTrace'
 
 /** Networks with more nodes and edges than this load in frames. */
 export const FRAMED_LOAD_MIN_ELEMENTS = 20_000
@@ -206,8 +208,14 @@ export const startFramedLoad = (
 /**
  * Sets the viewport so every node position in `nodes` fits the canvas, with
  * `padding` pixels to spare. Node sizes and labels are not counted, so no
- * element has to be measured. Returns false, leaving the viewport alone, when
- * the canvas has no size or the nodes have no extent.
+ * element has to be measured.
+ *
+ * On a canvas below MIN_FIT_SIZE (a tab loaded in the background, 24 px wide
+ * or 0 x 0) the fit is redone from the same positions on the first resize to a
+ * laid-out size, unless the camera moved since (recordFit), and this returns
+ * true. Returns false, leaving the viewport alone, when the nodes have no
+ * extent (one node, or all at one point) or a laid-out canvas is smaller than
+ * the padding.
  */
 export const fitToNodePositions = (
   cy: Core,
@@ -229,7 +237,9 @@ export const fitToPositions = (
   positions: Iterable<Point>,
   padding: number = FIT_PADDING,
 ): boolean => {
-  const extent = positionExtent(positions)
+  // Kept for the redo: the iterable may be single-use
+  const points = Array.from(positions)
+  const extent = positionExtent(points)
   // No node, or every node at one point
   if (extent === null || !(extent.x2 > extent.x1 || extent.y2 > extent.y1)) {
     return false
@@ -242,17 +252,22 @@ export const fitToPositions = (
     (height - 2 * padding) / (maxY - minY),
     cy.maxZoom(),
   )
-  // No canvas, or a canvas smaller than the padding
-  if (!Number.isFinite(fitted) || fitted <= 0) {
-    return false
+  // False for no canvas, or a canvas smaller than the padding
+  const applied = Number.isFinite(fitted) && fitted > 0
+  if (applied) {
+    const zoom = Math.max(fitted, cy.minZoom())
+    traceAsFit(cy, () =>
+      cy.viewport({
+        zoom,
+        pan: {
+          x: width / 2 - (zoom * (minX + maxX)) / 2,
+          y: height / 2 - (zoom * (minY + maxY)) / 2,
+        },
+      }),
+    )
   }
-  const zoom = Math.max(fitted, cy.minZoom())
-  cy.viewport({
-    zoom,
-    pan: {
-      x: width / 2 - (zoom * (minX + maxX)) / 2,
-      y: height / 2 - (zoom * (minY + maxY)) / 2,
-    },
+  const deferred = recordFit(cy, () => {
+    fitToPositions(cy, points, padding)
   })
-  return true
+  return applied || deferred
 }
