@@ -1,5 +1,5 @@
 /**
- * The properties editor that opens after a create (Q-18): each committed
+ * The properties editor that opens after a create: each committed
  * field is one "Modify Annotation" undo entry.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react'

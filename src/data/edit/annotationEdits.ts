@@ -1,4 +1,4 @@
-// Canvas edits of annotations (Q-17). Each command is one undo entry,
+// Canvas edits of annotations. Each command is one undo entry,
 // `SET_ANNOTATIONS`, holding the whole `__Annotations` list before and after
 // (annotation design decision 8; Desktop `AnnotationEdit.java:25-48`). Plain
 // functions over the stores, with no React.

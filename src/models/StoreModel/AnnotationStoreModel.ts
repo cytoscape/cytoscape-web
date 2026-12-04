@@ -23,12 +23,12 @@ export interface AnnotationState {
   readonly detached: Record<IdType, true>
   /**
    * Selected annotation uuids per network. Not persisted. There is no
-   * Annotate mode (annotation design decision 7, reversed in Q-19): a click
+   * Annotate mode (once a toggle, now removed): a click
    * on an annotation selects it, a click elsewhere clears this.
    */
   readonly selected: Record<IdType, readonly string[]>
   /**
-   * Create mode (Q-18): the next canvas click places an annotation of this
+   * Create mode: the next canvas click places an annotation of this
    * type. An arrow's `source` is set once its first click lands on an
    * annotation. `undefined` when no create is pending.
    */

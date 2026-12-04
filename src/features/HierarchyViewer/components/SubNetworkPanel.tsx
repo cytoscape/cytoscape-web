@@ -513,8 +513,7 @@ export const SubNetworkPanel = ({
    * The hierarchy's Circle Packing (Cell View) model, read from the store when
    * a subnetwork is registered. A copy kept in state lagged one render behind
    * the panel's mount, and a subnetwork the hover had downloaded arrived
-   * first: its nodes got no Cell View positions and ran the preferred layout
-   * (Q-41).
+   * first: its nodes got no Cell View positions and ran the preferred layout.
    */
   const getCpViewModel = (): CirclePackingView | undefined => {
     const hierarchyViewModels: NetworkView[] | undefined =
@@ -541,7 +540,7 @@ export const SubNetworkPanel = ({
     const newNetworkId: string = network.id
 
     // No yields between the steps: each is a few ms on the MuSIC root, and
-    // every yield cost a task and a render of the loading state (Q-41).
+    // every yield cost a task and a render of the loading state.
     addNewNetwork(network)
     addTable(newNetworkId, nodeTable, edgeTable)
     setVisualStyleOptions(newNetworkId, visualStyleOptions)
@@ -591,7 +590,7 @@ export const SubNetworkPanel = ({
     // interaction network (HCX::interactionNetworkUUID) never runs it. An
     // interconnect result whose every node has a Cell View position opens
     // on those positions: the force layout would block the first draw
-    // behind the "Applying layout..." overlay (Q-40).
+    // behind the "Applying layout..." overlay.
     const isInterconnect: boolean =
       interactionNetworkId === undefined || interactionNetworkId === ''
     const cpPositionsCoverNodes: boolean = network.nodes.every((node) =>

@@ -29,7 +29,7 @@ const PLAIN_CX2 = path.resolve(
 
 const PLAIN_NETWORK_NAME = 'Test Network 20 nodes'
 
-// One background shape annotation and one node (Q-17 edit round trip).
+// One background shape annotation and one node.
 const EDIT_CX2 = path.resolve(
   __dirname,
   '../fixtures/annotations/custom-shape-background.valid.cx2',
@@ -342,7 +342,7 @@ test.describe('Annotation canvas lifecycle', () => {
     if (placed === undefined) throw new Error('could not place the shape')
     await expect.poll(annotationX, { timeout: 10000 }).toBe(placed)
 
-    // Q-19: no Annotate toggle. A click on the shape selects it (the shape
+    // No Annotate toggle. A click on the shape selects it (the shape
     // spans 6%-31% of the view), and a click on empty canvas clears it.
     await expect(page.locator('[data-testid="annotate-button"]')).toHaveCount(0)
     const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
@@ -472,7 +472,7 @@ test.describe('Annotation canvas lifecycle', () => {
       page.locator('[data-testid="annotation-create-hint"]'),
     ).toBeHidden()
     // The properties editor opens on the new annotation; there is no
-    // Annotate toggle to turn on (Q-19).
+    // Annotate toggle to turn on.
     await expect(
       page.locator('[data-testid="annotation-properties"]'),
     ).toBeVisible()
@@ -500,7 +500,7 @@ test.describe('Annotation canvas lifecycle', () => {
     await page.mouse.click(corner.x, corner.y)
     await expect.poll(types, { timeout: 2000 }).toEqual(['Shape'])
 
-    // Q-19: that click on empty canvas cleared the annotation selection; a
+    // That click on empty canvas cleared the annotation selection; a
     // click on the foreground shape selects it again, with no mode to enter.
     await expect(overlay).toHaveAttribute('data-selected', '')
     const shapeCentre = {
@@ -512,7 +512,7 @@ test.describe('Annotation canvas lifecycle', () => {
     // One selected annotation shows the rotate handle.
     await expect(overlay.locator('[data-rotate-handle]')).toBeAttached()
 
-    // Q-19: a Bounded Text drawn by a click-drag takes the dragged size, and
+    // A Bounded Text drawn by a click-drag takes the dragged size, and
     // its inline text box takes typing at once. Drawn below the shape.
     const textEditor = page.locator('[data-testid="annotation-text-editor"]')
     const drawFrom = { x: box.x + 40, y: box.y + box.height - 130 }

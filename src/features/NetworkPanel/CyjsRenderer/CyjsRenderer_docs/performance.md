@@ -19,7 +19,6 @@ node scripts/bench-full-app.mjs --dist /tmp/full-bench --runs 3 --headless
 - `mouse` does not reach NDEx. The script answers the app's two requests for it (`/v3/networks/<id>` and `/v2/batch/network/summary`) from a fixture.
 - The script serves the build on port 5504, so a dev server on 5500 can keep running.
 - `--only das,root` runs a subset; `--json out.json` writes the medians to a file.
-- Agents run it as `node .agents/scripts/loop.mjs bench [args]`, which builds first and takes the machine's locks.
 
 ### The mouse fixture
 
@@ -59,7 +58,7 @@ All times in ms, from navigation (or, for `zoom`, `root` and `cytoplasm`, from t
 After the load settles, `sars2` and `mouse` make five edits through `window.CyWebApi`, the first four on the network's first node.
 Each time runs from the call to the first Cytoscape.js `render` event after it, or to the end of the last long task, whichever is later.
 For `delete` and `add` the first point is the frame after the node leaves or joins the instance.
-Before Q-34 a topology change ran `renderNetwork`, whose `cy.removeAllListeners()` dropped a `render` listener.
+Before incremental topology updates, a topology change ran `renderNetwork`, whose `cy.removeAllListeners()` dropped a `render` listener.
 The script waits 3 s without a long task between edits.
 
 | Edit   | Call                                                                                |
@@ -147,7 +146,7 @@ Its `blocked` stayed between 1,437 and 1,501 ms in all three, so the spread is o
 
 ## Baseline with `mouse` and edits (`next` at `391d6edf`, headless)
 
-Medians of 3 runs, `loop bench --runs 3 --headless`, 2026-12-03.
+Medians of 3 runs, `node scripts/bench-full-app.mjs --runs 3 --headless`, 2026-12-03.
 Other loop tickets may have shared the machine.
 
 | Scenario  | visible | done   | settled | blocked | p95 | max    | longest | fetch |
@@ -195,14 +194,14 @@ Top self time:
 - Garbage collection is 10.2%. Cytoscape.js functions together pass 20%.
 - `sars2`: 19.9 s sampled; the same `types-*.js` function leads with 16.2%.
 
-## Changed data keys only, stylesheet only when changed (Q-33, headless)
+## Changed data keys only, stylesheet only when changed (headless)
 
 - `applyCyElementData` writes only the data keys whose value changed, and skips an unchanged element.
   Before, it wrote every key of every element, and Cytoscape.js restyled them all.
 - `onStyleModelUpdate` calls `cy.style()` only when the stylesheet's JSON changed.
   `cy.style()` runs `Style.update()`, which restyles every element; a cell edit rarely changes the stylesheet.
 
-Medians of 3 runs, `loop bench --runs 3 --headless --only sars2,mouse`, 2026-12-03.
+Medians of 3 runs, `node scripts/bench-full-app.mjs --runs 3 --headless --only sars2,mouse`, 2026-12-03.
 Percentages compare with "Baseline with `mouse` and edits".
 
 | Scenario | style         | cell          | move  | delete |
@@ -217,7 +216,7 @@ With the data change alone (stylesheet still set on every edit), `mouse` measure
   Suspected: that work holds most of the remaining 15 s. Not profiled per edit.
 - `move` and `delete` do not run this path; their change is run-to-run spread.
 
-## Framed load, fit from node coordinates (Q-35, headless)
+## Framed load, fit from node coordinates (headless)
 
 - Above 20,000 nodes and edges, `renderNetwork` adds no element itself (`framedLoad.ts`).
   It fits the node coordinates, then adds every node, then the edges, in `cy.add` steps of 250.
@@ -227,7 +226,7 @@ With the data change alone (stylesheet still set on every edit), `mouse` measure
 - The first `cy.fit()` runs once the last node is in, before any edge. Before, it ran on every element.
 - Both scenarios load framed: `sars2` has 25,269 elements.
 
-Medians of 3 runs, `loop bench --runs 3 --headless --only sars2,mouse`, 2026-12-03, at `3d65f27c` on `next-perf`.
+Medians of 3 runs, `node scripts/bench-full-app.mjs --runs 3 --headless --only sars2,mouse`, 2026-12-03.
 Percentages compare with "Baseline with `mouse` and edits".
 
 | Scenario | visible      | done          | settled | blocked | p95   | max   | longest      |
@@ -245,14 +244,14 @@ Percentages compare with "Baseline with `mouse` and edits".
 - `done` rises 3.6 s on `mouse`: Cytoscape.js redraws every element after each frame that adds some.
   c2w measured the same trade (`docs/spec/renderer.md`, "Load, measured").
 - `p95` rises because the load now spans many long frames instead of one task. A frame still runs past 50 ms.
-- The edits are not compared: the baseline predates Q-34, which changed `delete` and `add`.
+- The edits are not compared: the baseline predates incremental topology updates, which changed `delete` and `add`.
 
-## Edges added without redraws (Q-39, headless)
+## Edges added without redraws (headless)
 
-Q-35 frames grew because each notified `cy.add` made Cytoscape.js re-sort (`getCachedZSortedEles`) and redraw every element in the next frame.
-Q-39 holds those redraws until the last edge is in. `LOAD_GROWTH` is gone; this supersedes decision D-4.
+Framed-load frames grew because each notified `cy.add` made Cytoscape.js re-sort (`getCachedZSortedEles`) and redraw every element in the next frame.
+The framed load now holds those redraws until the last edge is in. `LOAD_GROWTH` is gone.
 
-Medians of 3 runs, `loop bench --runs 3 --headless --only sars2,mouse`, 2026-12-03, on `next-perf`.
+Medians of 3 runs, `node scripts/bench-full-app.mjs --runs 3 --headless --only sars2,mouse`, 2026-12-03.
 Each row is one option tried, in order.
 
 | Option                                                    | Scenario | visible | done   | settled | blocked | p95 | max   | longest |
@@ -271,7 +270,7 @@ Each row is one option tried, in order.
 | sars2    | 2,367  | 2,957  | 463   | 3,177  | 1,388 |
 | mouse    | 12,528 | 15,039 | 2,625 | 16,581 | 8,304 |
 
-Against Q-35, the kept option on `mouse`: longest 4,017 → 2,036 (−49%), p95 1,141 → 58, `done` 19,792 → 19,830 (+0.2%, within run spread).
+Against the framed-load row, the kept option on `mouse`: longest 4,017 → 2,036 (−49%), p95 1,141 → 58, `done` 19,792 → 19,830 (+0.2%, within run spread).
 
 - (a) A hidden edge is still in the sorted list, so every frame re-sorts and walks all elements. Removing the class restyles every edge in one 8.3 s task.
 - (b) `cy.startBatch()` across frames was not built. A batch also holds `viewport` and `select` notifications, so pan, zoom and selection would not redraw during the load. Not measured.
@@ -281,14 +280,14 @@ Against Q-35, the kept option on `mouse`: longest 4,017 → 2,036 (−49%), p95 
 - `blocked` stays near 11 s on `mouse`: edge tasks still run past 50 ms. Suspected: the step itself or the progress bar's React render per frame. Not profiled.
 - The last task (about 2 s on `mouse`) is the first draw of every edge: endpoints, sort and paint.
 
-## Interconnect subsystems open on Cell View positions (Q-40, headless)
+## Interconnect subsystems open on Cell View positions (headless)
 
 - `applyCpLayout` matches a protein ring to a node by member id when no name matches.
   MuSIC's members are numeric ids, so before this every root node got (0, 0).
 - `SubNetworkPanel` skips the preferred layout (G6 gForce) when the Cell View positions cover every node.
   The full-canvas "Applying layout..." overlay no longer shows; the framed-load card shows edge progress.
 
-Medians of 3 runs, `loop bench --runs 3 --headless`, 2026-12-03, on `next-perf`.
+Medians of 3 runs, `node scripts/bench-full-app.mjs --runs 3 --headless`, 2026-12-03.
 "Before" is the same build with the preferred layout forced on (`--only root`); "after" ran `--only root,mouse`.
 
 | Scenario      | visible      | done         | settled | blocked      | p95 | max   | longest    | fetch |
@@ -303,9 +302,9 @@ Medians of 3 runs, `loop bench --runs 3 --headless`, 2026-12-03, on `next-perf`.
 
 - `root` draws its nodes 3.2 s sooner; the 3 s gForce task is gone.
 - `mouse` loads no hierarchy, so this change does not run on it.
-  Against Q-39's kept row, `done` is 19,830 → 20,770 (+4.7%) and `longest` 2,036 → 2,093. Suspected cause: run-to-run spread; not re-measured.
+  Against the edges-without-redraws kept row, `done` is 19,830 → 20,770 (+4.7%) and `longest` 2,036 → 2,093. Suspected cause: run-to-run spread; not re-measured.
 
-## Sub Network Viewer loading stages (Q-41, headless)
+## Sub Network Viewer loading stages (headless)
 
 `SubNetworkPanel` records each stage of opening a subnetwork as a User Timing measure, `subnetwork:<stage>` (`measureSubnetworkStage.ts`).
 The bench adds them to the `root` and `cytoplasm` rows. They show in the DevTools Performance panel's Timings track.
@@ -323,8 +322,8 @@ The bench adds them to the `root` and `cytoplasm` rows. They show in the DevTool
 | pipeline  | Fetched data to `setQueryNetworkId`                                            |
 | ready     | Scenario start (the click) to the end of `pipeline`                            |
 
-Medians of 3 runs, `loop bench --runs 3 --headless --only root,cytoplasm`, 2026-12-03, on `next-perf`.
-"Before" is Q-40's code with the measures added.
+Medians of 3 runs, `node scripts/bench-full-app.mjs --runs 3 --headless --only root,cytoplasm`, 2026-12-03.
+"Before" is the Cell View positions code with the measures added.
 
 | Scenario         | visible | done  | settled | blocked | p95 | max | longest | fetch |
 | ---------------- | ------- | ----- | ------- | ------- | --- | --- | ------- | ----- |
@@ -355,9 +354,9 @@ Where root's click-to-visible time went before:
   They are gone; the pipeline's main-thread work between awaits is a few ms.
 - Worker start and messages, 18 ms (`worker` − `compute`). One worker per panel now starts on mount, so it loads during the first download.
 - The 200 ms progress interval only re-rendered the message. It is gone with the message.
-- From `ready` to `visible`, 400–476 ms: the renderer mounts Cytoscape.js and adds the nodes (Q-35's framed load). Not changed here.
+- From `ready` to `visible`, 400–476 ms: the renderer mounts Cytoscape.js and adds the nodes (the framed load). Not changed here.
 
-Against the kept rows: root `visible` 1,348 (Q-40) → 1,267 (−6%), `longest` 403 → 409.
+Against the kept rows: root `visible` 1,348 (Cell View positions) → 1,267 (−6%), `longest` 403 → 409.
 Cytoplasm `visible` 2,101 (`next` at `391d6edf`) → 1,127 (−46%), `longest` 1,023 → 543.
 
 - Cytoplasm ran G6 gForce, about 1 s, before this change. `getCpViewModel` read the Cell View model's id from state an effect set after mount. The hover's download let the data arrive first, so `applyCpLayout` got no model, placed none of the 379 nodes, and the preferred layout ran.
@@ -366,15 +365,15 @@ Cytoplasm `visible` 2,101 (`next` at `391d6edf`) → 1,127 (−46%), `longest` 1
 - What remains of cytoplasm's ~980 ms after `ready` is Cytoscape.js element creation, style and first draw (CPU profile, one run).
 - `p95` and cytoplasm's `blocked` rose (42 → 58, 763 → 840). Not investigated.
 
-## Visibility check from node positions (Q-42, headless)
+## Visibility check from node positions (headless)
 
 After each nodeViews change, `onNodePositionAndNodeDeletion` checks that the graph is still in the viewport.
 It called `cy.elements().boundingBox()`; a profile of `mouse` put 6.0–6.4 s of each style, cell and delete edit there.
 `isGraphVisible` now takes the extent of the view model's node positions (`positionExtent`).
 The no-saved-viewport fit uses `fitToPositions`, and falls back to `cy.fit()` only for one node or a canvas below the padding.
 
-Medians of 3 runs, `loop bench --runs 3 --headless --only mouse`, 2026-12-03, on `next-perf`.
-"Before" is the Q-40 `mouse (after)` row.
+Medians of 3 runs, `node scripts/bench-full-app.mjs --runs 3 --headless --only mouse`, 2026-12-03.
+"Before" is the Cell View positions `mouse (after)` row.
 
 | Scenario       | visible | done   | settled | blocked | p95 | max   | longest | fetch |
 | -------------- | ------- | ------ | ------- | ------- | --- | ----- | ------- | ----- |
@@ -394,13 +393,13 @@ Medians of 3 runs, `loop bench --runs 3 --headless --only mouse`, 2026-12-03, on
 - The rise may be run-to-run spread; "before" and "after" ran in different sessions. Not re-measured.
 - Restyling fewer elements per edit is the lever, not skipping the measurement.
 
-## Fits measure the nodes only (Q-43, headless)
+## Fits measure the nodes only (headless)
 
 The load fit, the layout fit, the edit fallback and the framed-load refit call `cy.fit(cy.nodes())`.
 Before, `cy.fit()` measured every element. DAS has 11,913 edges between 336 nodes, mostly parallel beziers, so the fit computed every curve.
 Node sizes and labels still count; edges and their curves do not.
 
-Medians of 3 runs, `loop bench --runs 3 --headless --only wp1742,das --shots dir`, 2026-12-03, on `t/Q-43`.
+Medians of 3 runs, `node scripts/bench-full-app.mjs --runs 3 --headless --only wp1742,das --shots dir`, 2026-12-03.
 `fit` is a temporary `performance.measure` around the load fit in `renderNetwork`, removed after the runs.
 
 | Scenario        | visible | done  | settled | blocked | longest | fit |
@@ -424,9 +423,9 @@ The first resize to a laid-out size redoes it from the same positions, unless th
 The framed-load refit after the last node skips while that redo is pending, so the redo measures no element.
 `viewportTrace` records position fits as cause `fit` (`traceAsFit`).
 
-## Divider drag (Q-43)
+## Divider drag
 
-`loop bench --only drag --runs 2`, headed, 2026-12-03. The `drag` scenario loads the mouse fixture (117k elements), then drags the divider between the side panel and the main pane 20 steps of 8 px.
+`node scripts/bench-full-app.mjs --only drag --runs 2`, headed, 2026-12-03. The `drag` scenario loads the mouse fixture (117k elements), then drags the divider between the side panel and the main pane 20 steps of 8 px.
 `stepMax` and `stepMedian` are the longest task per step; `total` is the whole drag.
 
 | Build             | stepMedian | stepMax | total  | blocked |

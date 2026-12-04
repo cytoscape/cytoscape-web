@@ -280,7 +280,7 @@ describe('useDeleteNodes', () => {
 
     it('looks requested node ids up in a Set, not with Array.includes', () => {
       // Array.includes over the id list inside network.nodes.filter costs
-      // O(nodes × ids): 711 ms on a 3k-node delete (Q-37).
+      // O(nodes × ids): 711 ms on a 3k-node delete.
       const { result: hookResult } = renderHook(() => useDeleteNodes())
       const nodeIds = ['1', '2']
       const includesSpy = vi.spyOn(Array.prototype, 'includes')

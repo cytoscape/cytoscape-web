@@ -728,7 +728,7 @@ test.describe('Selecting a subsystem without a name', () => {
     const mainPanel = page.locator(
       '[data-testid="hierarchy-viewer-main-panel"]',
     )
-    // Q-41: a status card over the canvas, the subsystem named below it
+    // A status card over the canvas, the subsystem named below it
     await expect(mainPanel.getByTestId('subnetwork-load-status')).toContainText(
       'Downloading interactions',
       { timeout: 15000 },

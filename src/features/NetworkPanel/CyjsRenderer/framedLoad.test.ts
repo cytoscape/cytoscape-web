@@ -43,7 +43,7 @@ const frames = () => {
   }
 }
 
-describe('startFramedLoad (Q-35)', () => {
+describe('startFramedLoad', () => {
   it('adds every node before any edge, one step per frame at budget 0', () => {
     const cy = headless()
     const f = frames()
@@ -84,7 +84,7 @@ describe('startFramedLoad (Q-35)', () => {
     expect(f.pending).toBe(1)
   })
 
-  it('tells the renderer of each node step, and of the edges once, at the end (Q-39)', () => {
+  it('tells the renderer of each node step, and of the edges once, at the end', () => {
     const cy = headless()
     const f = frames()
     // The headless renderer counts what it is told
@@ -162,7 +162,7 @@ describe('startFramedLoad (Q-35)', () => {
   })
 })
 
-describe('fitToNodePositions (Q-35)', () => {
+describe('fitToNodePositions', () => {
   const sized = (width: number, height: number): Core => {
     const cy = headless()
     vi.spyOn(cy, 'width').mockReturnValue(width)

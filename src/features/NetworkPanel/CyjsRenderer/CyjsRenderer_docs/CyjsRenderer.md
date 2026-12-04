@@ -21,7 +21,7 @@ The feature is split into three main parts:
 - **`cyjsFactoryUtil.ts`**: Builds the Cytoscape.js elements, with their final data, and the stylesheet that reads it
 - **`cyjsRenderUtil.ts`**: Maps visual styles to Cytoscape.js styles and applies view models
 - **`renderGuard.ts`**: Decides when a full render is needed (by topology version) and which style inputs are already applied (#861)
-- **`syncCyElements.ts`**: Adds and removes only the changed elements on a topology change of the network on screen (Q-34)
+- **`syncCyElements.ts`**: Adds and removes only the changed elements on a topology change of the network on screen
 - **`annotations/`**: Canvas-based annotation renderer layered on top of the Cytoscape viewport
 - **`useCenterAnchoredResize.ts`**: Keeps the graph's center fixed when the canvas is resized (zoom unchanged), and redoes a `fit()` or a position fit (`recordFit`) that was made while the canvas was not laid out yet (below 50 px, e.g. a tab reloaded in the background) once it gets its real size. A `cy.resize()` that finds the size unchanged (Cytoscape.js's own debounced resize after the hook's) refreshes the container's page position and draws nothing
 - **`viewportTrace.ts`**: Always-on recorder of zoom changes and their causes, plus page lifecycle events, read with `debug.viewportTrace()` (see `docs/specifications/DEBUG_GUIDE.md` §6)
@@ -203,7 +203,7 @@ Cytoscape.js has styled, measured and drawn all of them. On the mouse network (1
   (`cleanStyle`). After the last edge, one `notify('add')` makes the renderer re-sort and draw
   every element once. Until then it draws and hit-tests the nodes only, which stay pannable,
   zoomable and selectable. A notified add re-sorts and redraws every element in the next frame,
-  so each frame of a notified load costs more than the last (Q-39).
+  so each frame of a notified load costs more than the last.
 - The first frame runs inside `renderNetwork`. Node frames run in `requestAnimationFrame`, which
   does not run in a hidden tab. Edge frames draw nothing, so each runs in a new task
   (`MessageChannel`).
@@ -232,7 +232,7 @@ nothing changed.
 #### Topology changes
 
 A topology version bump on the network on screen runs `onTopologyChange`, which calls
-`updateTopology`, not `renderNetwork` (Q-34):
+`updateTopology`, not `renderNetwork`:
 
 1. Build the elements and stylesheet as `renderNetwork` does (`applyVisualStyle`,
    `createCyElements`). One added or removed element can change the stylesheet's base rules,
@@ -331,9 +331,9 @@ values for an element (`ViewModelFn.lacksComputedValues`): a view loaded from
 IndexedDB, or an element added since the last render. A delete leaves every
 remaining element with its values, so its full render writes nothing back.
 Replacing the view there re-rendered every view subscriber and cost the mouse
-benchmark's node delete about 6 s (Q-38).
+benchmark's node delete about 6 s.
 
-Per-element `values` are not persisted (Q-36). `serializeNetworkView` writes
+Per-element `values` are not persisted. `serializeNetworkView` writes
 them as empty lists, so replacing a stored view through `setComputedView`
 skips the `cyNetworkViews` write. A view read back from IndexedDB arrives with
 empty values; `ViewModelStore.add` keeps the values the stored view already
@@ -354,7 +354,7 @@ elements on screen their new data with `applyCyElementData`, which also removes
 keys the new data lacks: a custom graphic the view no longer has, or a value that
 moved into a base rule.
 
-Both steps skip what did not change (Q-33). `cy.style()` restyles every element,
+Both steps skip what did not change. `cy.style()` restyles every element,
 so the effect installs the stylesheet only when its JSON differs from
 `appliedStylesheetRef`. `applyCyElementData` writes only the keys whose value
 changed, so a one-cell edit restyles the one element it touched.
@@ -467,7 +467,7 @@ Cytoscape Desktop (`ding-impl`, package `cyannotator`).
 
 ## Annotation editing
 
-The editor is always on outside a read-only view. There is no Annotate mode: Q-19 removed the
+The editor is always on outside a read-only view. There is no Annotate mode: a later change removed the
 toolbar toggle and `AnnotationStore.editing` (design decision 7, reversed by Dylan 2026-12-03).
 A click on an annotation selects it. A click on a node, an edge or empty canvas clears the
 annotation selection (`AnnotationStore.selected`, per network, not persisted) and reaches
@@ -481,7 +481,7 @@ Cytoscape.
 | `annotations/AnnotationContextMenu.tsx` | Right-click menu: z-order, layer, modify, add arrow, remove.                                                        |
 | `src/data/edit/annotationEdits.ts`      | The commands; each records one `SET_ANNOTATIONS` undo entry.                                                        |
 
-Gestures, following Desktop (`.agents/designs/annotations/desktop-audit.md` §2.3–2.10):
+Gestures, following Desktop:
 
 | Gesture                                      | Effect                                                                                                                                                                                                                                                                        | Undo label           |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |

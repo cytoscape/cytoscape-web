@@ -1,5 +1,5 @@
 /**
- * Canvas edits of annotations (Q-17): each is ONE undo entry that snapshots
+ * Canvas edits of annotations: each is ONE undo entry that snapshots
  * the whole `__Annotations` list before and after, labelled as Desktop labels
  * it (annotation design decision 8).
  */
@@ -284,7 +284,7 @@ describe('annotation canvas edits', () => {
   })
 })
 
-describe('annotation create (Q-18)', () => {
+describe('annotation create', () => {
   beforeEach(() => {
     act(() => {
       useUndoStore.getState().deleteAllStacks()

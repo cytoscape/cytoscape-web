@@ -7,7 +7,7 @@
  * `renderNetwork` removes every element and adds it back. It is needed only
  * when the Cytoscape.js instance does not show the network yet. A topology
  * change to the network on screen goes to `updateTopology`, which adds and
- * removes only the changed elements (Q-34). Style, table and visual editor
+ * removes only the changed elements. Style, table and visual editor
  * changes are applied in place by `onStyleModelUpdate`, and it needs to know
  * which inputs the elements on screen were already styled from.
  *

@@ -12,7 +12,7 @@ import {
 export const AddAnnotationIcon = PostAdd
 
 /**
- * Creates an annotation (Q-18), Desktop's per-type toolbar toggles in one
+ * Creates an annotation, Desktop's per-type toolbar toggles in one
  * menu. Picking a type enters create mode: the next canvas click places it
  * (an arrow takes two). Clicking the button again while a create is pending
  * cancels it, as un-toggling does in Desktop.

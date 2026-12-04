@@ -505,7 +505,7 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       expect(stylesFor(SUB_A)).toBe(1)
     })
 
-    // Q-40: an interconnect subsystem the Cell View places opens on those
+    // An interconnect subsystem the Cell View places opens on those
     // positions, without the preferred layout and its overlay
     it('skips the preferred layout when Cell View positions cover every node', async () => {
       workerPositions = [
@@ -671,7 +671,7 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
     })
   })
 
-  // Q-41: loading used to replace the whole panel with a centered message
+  // Loading used to replace the whole panel with a centered message
   describe('while a subnetwork loads', () => {
     const statusText = (): string | null =>
       screen.queryByTestId('subnetwork-load-status')?.textContent ?? null
@@ -743,7 +743,7 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
     })
   })
 
-  // Q-41: the Cell View model was read from state an effect set after mount,
+  // The Cell View model was read from state an effect set after mount,
   // so a subnetwork whose data was there at mount got no Cell View positions
   // and ran the preferred layout
   describe('Cell View positions', () => {

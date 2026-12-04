@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * New annotations (Q-18): what the toolbar and the canvas context menu write.
+ * New annotations: what the toolbar and the canvas context menu write.
  * Each must read back as Desktop reads it and survive a CX2 export/import.
  */
 import { describe, expect, it } from 'vitest'

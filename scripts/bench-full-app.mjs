@@ -457,8 +457,8 @@ const runEdits = async (page, networkId) => {
           }
           if (edit === 'delete' || edit === 'add') {
             // Watch for the node to go (or a node to arrive), then take the
-            // next frame. Before Q-34 a topology change rebuilt every element
-            // and called cy.removeAllListeners(), which dropped a `render`
+            // next frame. Before incremental topology updates, a topology
+            // change rebuilt every element and called cy.removeAllListeners(), which dropped a `render`
             // listener.
             const count = cy.nodes().length
             const isDone = () =>

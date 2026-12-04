@@ -297,7 +297,7 @@ Import binds `VPCustomGraphicsSizeConverter` to `NODE_CUSTOMGRAPHICS_SIZE_1..9`.
 
 ## Future Enhancements
 
-1. **Authoring**: the Vizmapper 9-slot editor and App API validation are tracked in the custom graphics design (`.agents/designs/custom-graphics/design.md`).
+1. **Authoring**: the Vizmapper 9-slot editor and App API validation are in place.
 
 2. **Dynamic Slice Limits**: The 16-slice limit could be made configurable or removed with dynamic property generation.
 

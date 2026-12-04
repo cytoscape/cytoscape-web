@@ -2,8 +2,7 @@
 
 The ANNOTATIONS tab of the left pane (`NetworkBrowserPanel`, index `ANNOTATIONS_TAB_INDEX` = 4,
 App API tab id `'annotations'`). It lists the current network's annotations and runs the
-structural commands on them. Behaviour follows Desktop's annotation panel
-(`.agents/designs/annotations/desktop-audit.md` §2.6, §2.7, §2.12).
+structural commands on them. Behaviour follows Desktop's annotation panel.
 
 ## Files
 

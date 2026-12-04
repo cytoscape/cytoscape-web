@@ -137,7 +137,7 @@ Displays the interaction network associated with a selected subsystem.
 - Synchronizes selection between hierarchy and interaction network
 - Draws the interaction network's annotations. The subnetwork has no summary, so its
   `__Annotations` are loaded into `AnnotationStore`, which `CyjsRenderer` paints from
-- Loading state (Q-41): the panel is not replaced while a subnetwork downloads and
+- Loading state: the panel is not replaced while a subnetwork downloads and
   registers. The previous subnetwork stays on screen under a dimming overlay
   (`subnetwork-loading-overlay`) that takes the clicks; on first open the canvas is
   empty. A lower-left card (`subnetwork-load-status`), styled like the renderer's

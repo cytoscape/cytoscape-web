@@ -59,7 +59,7 @@ export const positionExtent = (points: Iterable<Point>): Extent | null => {
  *
  * The graph extent comes from node positions, not
  * `cy.elements().boundingBox()`: that measures every node, edge and label,
- * about 6 s after a restyle at 18k nodes (Q-42). A node whose centre is just
+ * about 6 s after a restyle at 18k nodes. A node whose centre is just
  * off-screen but whose body shows counts as off-screen; the cost is a re-fit.
  *
  * Returns true for an empty graph and whenever the renderer cannot report

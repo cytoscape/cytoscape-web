@@ -192,7 +192,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // names the current network, there is nothing on screen to update in place.
   const renderedRef = useRef<RenderedNetwork | null>(null)
 
-  // A large network's elements still being added across frames (Q-35), and
+  // A large network's elements still being added across frames, and
   // the network they belong to. renderedRef is set when the last one is in.
   const loadRef = useRef<{
     readonly cy: Core
@@ -514,7 +514,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * onStyleModelUpdate applies them to the elements on screen (#861).
    */
   /**
-   * The end of renderNetwork for a large network (Q-35): adds the nodes, then
+   * The end of renderNetwork for a large network: adds the nodes, then
    * the edges, across animation frames, with a progress bar. renderNetwork
    * has already set the stylesheet, the listeners and the viewport.
    *
@@ -662,8 +662,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     // element once, from the new stylesheet
     cy.style(stylesheet as any)
     appliedStylesheetRef.current = JSON.stringify(stylesheet)
-    // A large network is added after the viewport is set, across frames
-    // (Q-35): one add of every element, then cy.fit, blocks for seconds.
+    // A large network is added after the viewport is set, across frames:
+    // one add of every element, then cy.fit, blocks for seconds.
     const framed = nodes.length + edges.length > FRAMED_LOAD_MIN_ELEMENTS
     if (!framed) {
       cy.add(nodes)
@@ -1146,7 +1146,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   /**
    * Brings the network on screen to its current topology: adds the nodes and
    * edges it lacks, removes those the network no longer has, and leaves every
-   * other element in place (Q-34). `cy.add` styles only the added elements
+   * other element in place. `cy.add` styles only the added elements
    * and their connected nodes, so a node added to or deleted from a large
    * network no longer restyles and redraws the whole graph.
    *
@@ -1248,8 +1248,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * Effect: Adds and removes the changed elements, without fitting the view,
    * when the network's topology changes: nodes or edges added, removed or
    * replaced (e.g. creation, deletion, undo of a deletion, or an app editing
-   * the network through the App API). The elements that stay are not redrawn
-   * (Q-34); see updateTopology.
+   * the network through the App API). The elements that stay are not redrawn;
+   * see updateTopology.
    *
    * Keyed on `NetworkStore.topologyVersions`, which every topology action
    * bumps. Element counts used to be the trigger, and they miss a replacement
@@ -1364,7 +1364,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   /**
-   * Applies what changed while a framed load was adding the elements (Q-35).
+   * Applies what changed while a framed load was adding the elements.
    * The in-place updates skip a network that is not on screen yet, so a
    * topology, style, annotation or selection change made during the load
    * reaches the canvas here. Each step is a no-op when nothing changed.
@@ -1436,7 +1436,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         return
       }
       // Mid-load the node count differs from the view's, and a cy.fit on the
-      // drawn elements is what the framed load avoids (Q-35)
+      // drawn elements is what the framed load avoids
       if (loadRef.current !== null) {
         return
       }
@@ -1472,7 +1472,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         // out of frame, which is the one case where holding the camera still
         // leaves the user staring at blank canvas.
         // Both read node positions: measuring every element after a restyle
-        // cost about 6 s per edit at 18k nodes (Q-42).
+        // cost about 6 s per edit at 18k nodes.
         const savedViewport = getViewport('cyjs', id)
         const positions = Object.values(nodeViews)
         if (!savedViewport || !isGraphVisible(cy, positions)) {

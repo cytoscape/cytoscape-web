@@ -186,7 +186,7 @@ export const applyCpLayout = (
   // `<parent>-<name>`, or `<parent>-<n>d-<name>` for a duplicate subsystem
   // node; a name may hold one '-'. When several leaves match a name, the last
   // one wins. Indexed once: scanning every leaf per node took 155 ms on the
-  // MuSIC root (Q-41).
+  // MuSIC root.
   const duplicateSuffix = /^-?\d+d?$/
   const leafByName: Map<string, string> = new Map()
   leavesInCircle.forEach((cpNodeId: string) => {

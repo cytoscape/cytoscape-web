@@ -1395,7 +1395,7 @@ describe('useViewModelStore', () => {
     })
   })
 
-  describe('computed per-element values (Q-36)', () => {
+  describe('computed per-element values', () => {
     const withComputedValues = (view: NetworkView, label: string) => {
       const font = { family: 'serif' }
       ;(view.nodeViews.n1.values as Map<any, any>).set('nodeLabel', label)

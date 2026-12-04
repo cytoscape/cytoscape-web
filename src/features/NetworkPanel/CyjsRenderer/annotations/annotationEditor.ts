@@ -1,7 +1,7 @@
 // Canvas editing of annotations (annotation design decision 6). The canvas
 // layers keep drawing; this module adds an SVG overlay for selection outlines
 // and handles, an inline text box, and does its own hit testing. There is no
-// Annotate mode (decision 7, reversed in Q-19): the editor is always on
+// Annotate mode (once a toggle, now removed): the editor is always on
 // outside a read-only view.
 //
 // It listens on the Cytoscape container in the capture phase, so a press on a
@@ -215,7 +215,7 @@ export const createAnnotationEditor = ({
     return el
   }
 
-  // --- Create mode (Q-18) ---------------------------------------------------
+  // --- Create mode ---------------------------------------------------
 
   const creating = (): AnnotationCreateMode | undefined =>
     readOnly() ? undefined : useAnnotationStore.getState().creating
@@ -282,7 +282,7 @@ export const createAnnotationEditor = ({
     layers.redraw()
   }
 
-  // --- Inline text box (Q-19) -----------------------------------------------
+  // --- Inline text box -----------------------------------------------
 
   /** Puts the text box over its annotation at the current pan and zoom. */
   const placeTextEditor = (): void => {
@@ -455,7 +455,7 @@ export const createAnnotationEditor = ({
     )
   }
 
-  // --- Drag-to-size create (Q-19) -------------------------------------------
+  // --- Drag-to-size create -------------------------------------------
 
   const drawnBox = (start: Point, end: Point): Box => ({
     x: Math.min(start.x, end.x),

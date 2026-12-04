@@ -1,5 +1,5 @@
 /**
- * Pointer handling of the annotation editor (Q-17) against a stub Cytoscape
+ * Pointer handling of the annotation editor against a stub Cytoscape
  * core and stub layers: which press selects what.
  */
 import { act } from '@testing-library/react'

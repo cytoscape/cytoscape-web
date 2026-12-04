@@ -1,7 +1,7 @@
 /**
  * framedLoad.ts
  *
- * Adds a large network to Cytoscape.js across animation frames (Q-35).
+ * Adds a large network to Cytoscape.js across animation frames.
  *
  * One `cy.add` of every element, followed by `cy.fit()`, blocks the main
  * thread until the whole network is styled, measured and drawn: 9.2 s for
@@ -10,7 +10,7 @@
  * elements. Each frame spends `FRAME_BUDGET_MS` adding.
  *
  * Edges are added without notifying the renderer, and it is notified once,
- * after the last edge (Q-39). A notified add makes Cytoscape.js re-sort and
+ * after the last edge. A notified add makes Cytoscape.js re-sort and
  * redraw every element in the next frame, so each frame cost more than the
  * last. Until that notification the renderer draws and hit-tests the nodes
  * only. Each step styles its edges inside the budget, so the one draw at the

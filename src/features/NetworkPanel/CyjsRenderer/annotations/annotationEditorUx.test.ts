@@ -1,5 +1,5 @@
 /**
- * Q-19 edit and create flows of the annotation editor, against a stub
+ * Edit and create flows of the annotation editor, against a stub
  * Cytoscape core and stub layers: selection with no Annotate toggle, the
  * inline text box, drag-to-size creates, the rotate handle, and the arrow
  * create feedback.

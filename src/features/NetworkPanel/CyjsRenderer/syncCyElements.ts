@@ -2,7 +2,7 @@
  * syncCyElements.ts
  *
  * Brings the elements of a Cytoscape.js instance to a new topology without
- * redrawing the ones that stay (Q-34).
+ * redrawing the ones that stay.
  *
  * `cy.add` styles only the added elements and their connected nodes, and
  * `cy.remove` only the removed ones, so a node added to or deleted from a

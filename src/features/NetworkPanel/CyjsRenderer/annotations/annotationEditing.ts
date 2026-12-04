@@ -1,8 +1,7 @@
 // Geometry of editing annotations on the canvas: hit test, selection handles,
 // and the field updates a move, resize or rotate writes. Pure: boxes come
 // from the painter (`annotationBoxes`), which measures text, and every
-// coordinate is in network units. Behaviour follows the Desktop audit
-// (`.agents/designs/annotations/desktop-audit.md` §2.3, §2.4).
+// coordinate is in network units. Behaviour follows Cytoscape Desktop.
 
 import {
   type Annotation,

@@ -1,5 +1,5 @@
 /**
- * Create mode of the annotation editor (Q-18) against a stub Cytoscape core
+ * Create mode of the annotation editor against a stub Cytoscape core
  * and stub layers: what each click in create mode writes, and how Esc and a
  * right click cancel.
  */

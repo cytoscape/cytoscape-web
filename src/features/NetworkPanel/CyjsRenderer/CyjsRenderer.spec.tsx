@@ -210,7 +210,7 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
     expect(cy.getElementById('n1').style('label')).toBe('renamed')
   })
 
-  it('sets the stylesheet again only when it changed (Q-33)', async () => {
+  it('sets the stylesheet again only when it changed', async () => {
     const { cy } = await mount(seed())
     const styleSpy = vi.spyOn(cy, 'style')
     const stylesheetWrites = (): number =>
@@ -282,7 +282,7 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
     expect(cy.edges().length).toBe(1)
   })
 
-  it('adds and removes only the changed elements on a topology change (Q-34)', async () => {
+  it('adds and removes only the changed elements on a topology change', async () => {
     const { cy } = await mount(seed())
     act(() => {
       useViewModelStore.getState().exclusiveSelect(NETWORK_ID, ['n1'], [])
@@ -330,7 +330,7 @@ describe('CyjsRenderer style and table updates (regression: #861)', () => {
     removeAll.mockRestore()
   })
 
-  it('does not rewrite computed values the store already holds on a full render (Q-38)', async () => {
+  it('does not rewrite computed values the store already holds on a full render', async () => {
     const { cy } = await mount(seed())
     // The first render computed and stored every element's values
     expect(storedNodeValue('n2', VisualPropertyName.NodeShape)).toBeDefined()
@@ -513,7 +513,7 @@ describe('CyjsRenderer position sync and box selection', () => {
     expect(startBatch).toHaveBeenCalled()
   })
 
-  // Q-42: the visibility check after a nodeViews change measured every node,
+  // The visibility check after a nodeViews change measured every node,
   // edge and label (cy.elements().boundingBox()), about 6 s per edit at 18k
   // nodes. It now reads node positions.
   it('checks visibility after an edit without measuring elements', async () => {

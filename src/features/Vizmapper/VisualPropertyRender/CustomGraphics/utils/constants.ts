@@ -35,8 +35,7 @@ export const STYLES = {
  * The custom graphic kinds a user may author from scratch in the Vizmapper,
  * in the order the dialog lists them.
  *
- * `Image` was withheld until the Custom Graphics design
- * (`.agents/designs/custom-graphics/design.md`, child 4) asked for it. An
+ * `Image` was withheld until the Custom Graphics design asked for it. An
  * image still does not reach Cytoscape Desktop: Desktop loads custom-graphic
  * image bytes from its own session `CustomGraphicsManager` pool and never
  * fetches `properties.url`, so it draws a "?" placeholder. The dialog's Image

@@ -10,7 +10,7 @@ import {
 
 /**
  * Minimal cytoscape stand-in exposing only the viewport. Measuring elements
- * throws: the check must work from node positions alone (Q-42).
+ * throws: the check must work from node positions alone.
  */
 const fakeCy = (options: {
   extent?: { x1: number; y1: number; x2: number; y2: number }

@@ -65,7 +65,7 @@ interface ResolveSubNetworkPanelViewParams {
  * The subnetwork counts as shown only once it is the one fetched for the
  * selected subsystem. Anything else still pending, including a query paused
  * while the browser is offline, is `loading` or `processing`: the panel keeps
- * the previous subnetwork under a dimming overlay with a status card (Q-41).
+ * the previous subnetwork under a dimming overlay with a status card.
  */
 export const resolveSubNetworkPanelView = ({
   isFetching,

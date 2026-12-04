@@ -14,7 +14,7 @@ import { createViewModel } from '@/models/ViewModel/impl/viewModelImpl'
 import VisualStyleFn, { MappingFunctionType } from '@/models/VisualStyleModel'
 import { CyjsRenderer } from './CyjsRenderer'
 
-// Q-35: a network above FRAMED_LOAD_MIN_ELEMENTS loads across animation
+// A network above FRAMED_LOAD_MIN_ELEMENTS loads across animation
 // frames, nodes first, and the viewport fits before any edge is drawn. These
 // tests lower the threshold to 3 elements and add one element per frame, run
 // by hand from `frames.queue`.
@@ -173,7 +173,7 @@ const runAllFrames = (): void => {
   }
 }
 
-describe('CyjsRenderer framed load (Q-35)', () => {
+describe('CyjsRenderer framed load', () => {
   beforeEach(() => {
     created.instances.length = 0
     frames.queue.length = 0
@@ -200,7 +200,7 @@ describe('CyjsRenderer framed load (Q-35)', () => {
     expect(screen.queryByTestId('cyjs-load-progress')).toBeNull()
   })
 
-  it('draws no edge until the last one is in, then every edge (Q-39)', async () => {
+  it('draws no edge until the last one is in, then every edge', async () => {
     const { cy } = await mount(seedPath('held-net'))
     // The headless renderer counts what it is told
     const renderer = (

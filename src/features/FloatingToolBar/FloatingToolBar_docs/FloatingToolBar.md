@@ -56,7 +56,7 @@ While a create is pending the button is pressed (`aria-pressed`) and a second pr
 cancels. Hidden in read-only views and for the circle packing renderer. The flow is
 in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation creation").
 
-The toolbar has no Annotate toggle. Q-19 removed `AnnotateButton` and
+The toolbar has no Annotate toggle. A later change removed `AnnotateButton` and
 `AnnotationStore.editing`: a click on an annotation selects it, and a click on a
 node, an edge or empty canvas clears the annotation selection. The gestures are
 listed in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation editing").
