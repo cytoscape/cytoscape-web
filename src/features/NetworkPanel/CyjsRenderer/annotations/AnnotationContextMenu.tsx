@@ -73,12 +73,17 @@ export const AnnotationContextMenu = ({
   const canCopyStyle =
     single !== undefined &&
     (CREATABLE_TYPES as readonly string[]).includes(single.type)
-  const canPasteStyle = canPasteStyleOnto(
-    held,
-    (list ?? []).filter((a) =>
-      selected?.some((uuid) => uuid.toLowerCase() === a.uuid.toLowerCase()),
-    ),
+  const chosen = (list ?? []).filter((a) =>
+    selected?.some((uuid) => uuid.toLowerCase() === a.uuid.toLowerCase()),
   )
+  const canPasteStyle = canPasteStyleOnto(held, chosen)
+  // Several selected open the panel on those it can edit; groups are skipped.
+  const canModify =
+    single !== undefined ||
+    (chosen.length > 1 &&
+      chosen.some((a) =>
+        (CREATABLE_TYPES as readonly string[]).includes(a.type),
+      ))
   const run = (action: () => unknown) => (): void => {
     action()
     onClose()
@@ -138,7 +143,7 @@ export const AnnotationContextMenu = ({
       <Divider />
       <MenuItem
         data-testid="annotation-menu-modify"
-        disabled={single === undefined}
+        disabled={!canModify}
         onClick={run(() =>
           useAnnotationStore.getState().setPropertiesOpen(true),
         )}

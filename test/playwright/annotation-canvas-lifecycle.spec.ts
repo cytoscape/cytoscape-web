@@ -793,6 +793,188 @@ test.describe('Annotation canvas lifecycle', () => {
     ])
   })
 
+  test('edits the fill of two selected shapes at once from Modify Annotation..., one undo step each, and keeps it through export and re-import', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120000)
+
+    await gotoAndWaitReady(page)
+    await importNetworkFile(page, PLAIN_CX2)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(1)
+    await waitForRenderedNetwork(page)
+
+    const box = await page
+      .locator('#cy-container')
+      .boundingBox({ timeout: 10000 })
+    if (box === null) throw new Error('no renderer on screen')
+
+    // Nodes to the lower-right corner, then a red shape A and a blue shape B
+    // in the upper-left, in view coordinates read from the annotation
+    // canvas's transform (pan and zoom × pixel ratio).
+    const RED = -65536
+    const BLUE = -16776961
+    const GREEN = -16711936
+    const added = await page.evaluate(
+      ({ red, blue }) => {
+        const container = document.querySelector('#cy-container')
+        const canvas = Array.from(
+          document.querySelectorAll<HTMLCanvasElement>('#cy-container canvas'),
+        ).find((c) => c.style.zIndex === '1')
+        const t = canvas?.getContext('2d')?.getTransform()
+        if (container === null || t === undefined) return undefined
+        const ratio = window.devicePixelRatio || 1
+        const zoom = t.a / ratio
+        const left = -t.e / ratio / zoom
+        const top = -t.f / ratio / zoom
+        const width = container.clientWidth / zoom
+        const height = container.clientHeight / zoom
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const networkId = api.workspace.getCurrentNetworkId().data.networkId
+        const nodes = api.viewport.getNodePositions(networkId)
+        if (!nodes.success) return undefined
+        const away: Record<string, [number, number]> = {}
+        for (const nodeId of Object.keys(nodes.data.positions)) {
+          away[nodeId] = [left + width * 0.95, top + height * 0.95]
+        }
+        if (!api.viewport.updateNodePositions(networkId, away).success) {
+          return undefined
+        }
+        const shape = (name: string, x: number, fillColor: number) => ({
+          type: 'Shape',
+          canvas: 'foreground',
+          fields: {
+            name,
+            x: Math.round(left + width * x),
+            y: Math.round(top + height * 0.1),
+            width: Math.round(width * 0.1),
+            height: Math.round(height * 0.1),
+            shapeType: 'RECTANGLE',
+            fillColor,
+          },
+        })
+        const a = api.annotation.addAnnotation(networkId, shape('A', 0.08, red))
+        const b = api.annotation.addAnnotation(networkId, shape('B', 0.3, blue))
+        return a.success && b.success
+          ? [a.data.uuid, b.data.uuid].sort()
+          : undefined
+      },
+      { red: RED, blue: BLUE },
+    )
+    if (added === undefined) throw new Error('could not add the annotations')
+
+    /** Each current annotation's name and fill, by name. */
+    const fills = (): Promise<Record<string, unknown>> =>
+      page.evaluate(() => {
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const current = api.workspace.getCurrentNetworkId()
+        if (!current.success) return {}
+        const listed = api.annotation.listAnnotations(current.data.networkId)
+        if (!listed.success) return {}
+        return Object.fromEntries(
+          listed.data.map((a: { fields: Record<string, unknown> }) => [
+            a.fields['name'],
+            a.fields['fillColor'],
+          ]),
+        )
+      })
+    await expect.poll(fills, { timeout: 10000 }).toEqual({ A: RED, B: BLUE })
+
+    // Shift-drag a rubber band over the upper-left: it selects both.
+    const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
+    await page.mouse.move(box.x + box.width * 0.02, box.y + box.height * 0.02)
+    await page.keyboard.down('Shift')
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3, {
+      steps: 4,
+    })
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, {
+      steps: 4,
+    })
+    await page.mouse.up()
+    await page.keyboard.up('Shift')
+    await expect
+      .poll(async () =>
+        ((await overlay.getAttribute('data-selected')) ?? '').split(',').sort(),
+      )
+      .toEqual(added)
+
+    // Right-click shape A: the selection stays, and Modify Annotation...
+    // opens the panel on both.
+    await page.mouse.click(
+      box.x + box.width * 0.13,
+      box.y + box.height * 0.15,
+      {
+        button: 'right',
+      },
+    )
+    await page.locator('[data-testid="annotation-menu-modify"]').click()
+    const panel = page.locator('[data-testid="annotation-properties"]')
+    await expect(panel).toBeVisible()
+    await expect(panel).toContainText('2 Shape Annotations')
+    await expect(
+      panel.locator('[data-testid="annotation-prop-name"]'),
+    ).toHaveCount(0)
+    const mode = page.locator('[data-testid="annotation-prop-fillMode"]')
+    await expect(mode).toHaveText('mixed')
+
+    // Colour, then green: two undo steps, each over both shapes.
+    await mode.click()
+    await page
+      .getByRole('option', { name: 'Colour', includeHidden: true })
+      .click()
+    const grey = await page.evaluate(() => {
+      const api = (window as unknown as { CyWebApi: any }).CyWebApi
+      const id = api.workspace.getCurrentNetworkId().data.networkId
+      return api.annotation.listAnnotations(id).data[0].fields['fillColor']
+    })
+    await expect.poll(fills, { timeout: 5000 }).toEqual({ A: grey, B: grey })
+    await page
+      .locator('[data-testid="annotation-prop-fillColor"]')
+      .evaluate((input: HTMLInputElement) => {
+        input.value = '#00ff00'
+        input.dispatchEvent(new Event('change'))
+      })
+    await expect.poll(fills, { timeout: 5000 }).toEqual({ A: GREEN, B: GREEN })
+
+    await page.locator('[data-testid="annotation-properties-close"]').click()
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(fills, { timeout: 5000 }).toEqual({ A: grey, B: grey })
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(fills, { timeout: 5000 }).toEqual({ A: RED, B: BLUE })
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect.poll(fills, { timeout: 5000 }).toEqual({ A: GREEN, B: GREEN })
+
+    // Export, re-import: both shapes come back green.
+    await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
+    await page.getByRole('menuitem', { name: 'Export' }).click()
+    const downloading = page.waitForEvent('download')
+    await page
+      .getByRole('menuitem', { name: 'Download Network File (.cx2)' })
+      .click()
+    const download = await downloading
+    const file = testInfo.outputPath('multi-modify.cx2')
+    await download.saveAs(file)
+    await page.keyboard.press('Escape')
+
+    const currentId = (): Promise<string> =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as { CyWebApi: any }
+          ).CyWebApi.workspace.getCurrentNetworkId().data.networkId,
+      )
+    const exported = await currentId()
+    await importNetworkFile(page, file)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(2)
+    await expect.poll(currentId, { timeout: 30000 }).not.toBe(exported)
+    await expect.poll(fills, { timeout: 30000 }).toEqual({ A: GREEN, B: GREEN })
+  })
+
   test('creates Shape, Bounded Text, Arrow and Image annotations from the toolbar and context menu, edits text in place, and keeps them through export and re-import', async ({
     page,
   }, testInfo) => {

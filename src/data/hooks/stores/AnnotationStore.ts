@@ -326,8 +326,9 @@ export const useAnnotationStore = create(
         const same =
           current.length === uuids.length &&
           current.every((uuid, i) => uuid === uuids[i])
-        // The properties editor shows for exactly one annotation. Any other
-        // selection closes it, so a later single click only selects.
+        // The properties editor follows a single click to another
+        // annotation. Any other selection closes it, so a later single click
+        // only selects; "Modify Annotation..." reopens it on several.
         const close = uuids.length !== 1 && get().propertiesOpen
         if (same && !close) {
           return

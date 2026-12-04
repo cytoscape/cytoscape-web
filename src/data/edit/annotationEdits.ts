@@ -8,6 +8,7 @@ import { logStore } from '../../debug'
 import {
   type Annotation,
   type AnnotationCanvas,
+  type AnnotationDiagnostic,
   type AnnotationInputValue,
   type AnnotationResult,
   ANNOTATION_TYPE_LABELS,
@@ -18,6 +19,7 @@ import {
   CREATABLE_TYPES,
   getAnnotation,
   groupParents,
+  legacyGradientPatch,
   memberUuidsOf,
   type NewAnnotation,
   newAnnotationInput,
@@ -27,9 +29,11 @@ import {
   styleOf,
 } from '../../models/AnnotationModel'
 import type { IdType } from '../../models/IdType'
+import { MessageSeverity } from '../../models/MessageModel'
 import type { AnnotationStyleClipboard } from '../../models/StoreModel/AnnotationStoreModel'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
+import { useMessageStore } from '../hooks/stores/MessageStore'
 import { useUndoStore } from '../hooks/stores/UndoStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 
@@ -106,22 +110,33 @@ export const editAnnotations = (
   return true
 }
 
-const succeeded = (result: AnnotationResult<unknown>): boolean => {
+const succeeded = (
+  result: AnnotationResult<unknown>,
+  onRejected?: (diagnostics: readonly AnnotationDiagnostic[]) => void,
+): boolean => {
   if (!result.ok) {
     logStore.warn('[editAnnotations]: rejected', result.diagnostics)
+    onRejected?.(result.diagnostics)
   }
   return result.ok
 }
 
-/** Applies field updates (a move, resize or rotate) as one undo entry. */
+/**
+ * Applies field updates (a move, resize or rotate) as one undo entry.
+ * `onRejected` hears why the store refused the batch.
+ */
 export const applyAnnotationUpdates = (
   networkId: IdType,
   label: AnnotationEditLabel,
   updates: readonly AnnotationUpdate[],
+  onRejected?: (diagnostics: readonly AnnotationDiagnostic[]) => void,
 ): boolean =>
   updates.length > 0 &&
   editAnnotations(networkId, label, () =>
-    succeeded(useAnnotationStore.getState().updateMany(networkId, updates)),
+    succeeded(
+      useAnnotationStore.getState().updateMany(networkId, updates),
+      onRejected,
+    ),
   )
 
 /**
@@ -281,6 +296,55 @@ export const modifyAnnotation = (
     rememberStyle(
       getAnnotation(useAnnotationStore.getState().get(networkId), uuid),
     )
+  }
+  return done
+}
+
+/**
+ * Writes the same `fields` to several annotations as one "Modify Annotation"
+ * undo entry, the properties panel's multi-selection edit. A pre-3.8
+ * gradient on any target is rewritten as `lingrad(...)` first, as the
+ * single-annotation panel does. The style is kept once per type. A batch
+ * the store rejects writes nothing and tells the user why.
+ */
+export const modifyAnnotations = (
+  networkId: IdType,
+  uuids: readonly string[],
+  fields: Readonly<Record<string, AnnotationInputValue | undefined>>,
+): boolean => {
+  const list = useAnnotationStore.getState().get(networkId)
+  const updates: AnnotationUpdate[] = uuids.map((uuid) => {
+    const legacy = legacyGradientPatch(getAnnotation(list, uuid)?.fields ?? {})
+    return {
+      uuid,
+      patch: {
+        fields: legacy === undefined ? fields : { ...legacy, ...fields },
+      },
+    }
+  })
+  const done = applyAnnotationUpdates(
+    networkId,
+    AnnotationEditLabel.Modify,
+    updates,
+    (diagnostics) =>
+      useMessageStore.getState().addMessage({
+        message: `Could not modify ${uuids.length} annotations: ${diagnostics
+          .map((d) => d.message)
+          .join('; ')}`,
+        severity: MessageSeverity.ERROR,
+        duration: 6000,
+      }),
+  )
+  if (done) {
+    const after = useAnnotationStore.getState().get(networkId)
+    const remembered = new Set<string>()
+    for (const uuid of uuids) {
+      const annotation = getAnnotation(after, uuid)
+      if (annotation !== undefined && !remembered.has(annotation.type)) {
+        remembered.add(annotation.type)
+        rememberStyle(annotation)
+      }
+    }
   }
   return done
 }

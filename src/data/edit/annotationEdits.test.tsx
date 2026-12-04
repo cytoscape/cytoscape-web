@@ -20,6 +20,7 @@ import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { ValueTypeName } from '../../models/TableModel/ValueTypeName'
 import type { NetworkView } from '../../models/ViewModel'
 import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
+import { useMessageStore } from '../hooks/stores/MessageStore'
 import { useNetworkSummaryStore } from '../hooks/stores/NetworkSummaryStore'
 import { useUiStateStore } from '../hooks/stores/UiStateStore'
 import { useUndoStore } from '../hooks/stores/UndoStore'
@@ -38,6 +39,7 @@ import {
   duplicateSelectedAnnotations,
   groupSelectedAnnotations,
   modifyAnnotation,
+  modifyAnnotations,
   moveSelectedToCanvas,
   nudgeAnnotations,
   pasteAnnotations,
@@ -1201,5 +1203,83 @@ describe('annotation style copy and paste', () => {
     })
     expect(summaryValue()).toEqual(before)
     expect(stack()?.undoStack ?? []).toHaveLength(0)
+  })
+})
+
+describe('annotation multi-selection modify', () => {
+  const legacy = shape({
+    uuid: UUID_B,
+    name: 'Legacy',
+    z: '1',
+    fillType: 'LinearGradient',
+    orientation: 'horizontal',
+    color1: '-1',
+    position1: '0.0',
+    color2: '-52429',
+    position2: '1.0',
+  })
+  const byUuid = (uuid: string) => list().find((a) => a.uuid === uuid)!
+
+  beforeEach(() => {
+    act(() => {
+      useUndoStore.getState().deleteAllStacks()
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+      useAnnotationStore.setState({ lastStyles: {} })
+      useMessageStore.getState().resetMessages()
+      useWorkspaceStore.getState().setCurrentNetworkId(NET)
+    })
+  })
+
+  it('a multi-annotation modify is one undo entry', () => {
+    seed([shape({ fillColor: '-65536' }), legacy])
+    const before = summaryValue()
+    act(() => {
+      expect(
+        modifyAnnotations(NET, [UUID_A, UUID_B], { fillColor: -16711936 }),
+      ).toBe(true)
+    })
+    expect(byUuid(UUID_A).fields['fillColor']).toBe(-16711936)
+    expect(byUuid(UUID_B).fields['fillColor']).toBe(-16711936)
+    // The pre-3.8 gradient is rewritten, so the new fill shows.
+    expect(byUuid(UUID_B).fields['fillType']).toBeUndefined()
+    expect(byUuid(UUID_B).fields['color1']).toBeUndefined()
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0]).toMatchObject({
+      undoCommand: UndoCommandType.SET_ANNOTATIONS,
+      description: AnnotationEditLabel.Modify,
+    })
+    expect(useAnnotationStore.getState().lastStyles.Shape?.['fillColor']).toBe(
+      -16711936,
+    )
+
+    const after = summaryValue()
+    const { result } = renderHook(() => useUndoStack())
+    act(() => {
+      result.current.undoLastEdit()
+    })
+    expect(summaryValue()).toEqual(before)
+    expect(byUuid(UUID_A).fields['fillColor']).toBe(-65536)
+    expect(byUuid(UUID_B).fields['fillType']).toBe('LinearGradient')
+    act(() => {
+      result.current.redoLastEdit()
+    })
+    expect(summaryValue()).toEqual(after)
+  })
+
+  it('a rejected batch writes nothing and tells the user why', () => {
+    seed([shape(), second])
+    const before = summaryValue()
+    act(() => {
+      expect(
+        modifyAnnotations(NET, [UUID_A, 'no-such-uuid'], { fillColor: -1 }),
+      ).toBe(false)
+    })
+    expect(summaryValue()).toEqual(before)
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
+    const messages = useMessageStore.getState().messages
+    expect(messages).toHaveLength(1)
+    expect(messages[0].severity).toBe('error')
+    expect(messages[0].message).toContain('no-such-uuid')
   })
 })

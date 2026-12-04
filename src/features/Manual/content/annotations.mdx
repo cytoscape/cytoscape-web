@@ -108,6 +108,12 @@ Annotations are edited in the network view. There is no mode to turn on:
   its own shows the line color until you pick one. The panel closes
   when you click a node, an edge or empty canvas, and a later single click
   on an annotation only selects it.
+- To restyle several annotations at once, select them, right-click one and
+  choose **Modify Annotation...**. The panel shows only the properties all
+  of them have; name, text, width and height are left out, and a selected
+  group is skipped. A property they disagree on shows blank or "mixed" and
+  stays as it is unless you change it. Each change applies to all of them
+  and is one step of **Edit → Undo**.
 
 While an annotation is selected, a note at the top left of the view lists
 the move, rotate and rectangle gestures.
@@ -125,7 +131,7 @@ Right-click a selected annotation for more commands:
 | **Bring Annotations to Front** / **Send Annotations to Back**                       | Moves the selection to the front or back of its layer. Keys: Ctrl+Shift+] and Ctrl+Shift+[ (⇧⌘] and ⇧⌘[ on a Mac). |
 | **Bring Annotations Forward** / **Send Annotations Backward**                       | Moves the selection one step. Keys: Ctrl+] and Ctrl+[ (⌘] and ⌘[ on a Mac).                                        |
 | **Pull Annotations to Foreground Layer** / **Push Annotations to Background Layer** | Moves the selection to the other layer.                                                                            |
-| **Modify Annotation...**                                                            | Opens the properties panel, for a text annotation too. One annotation must be selected.                            |
+| **Modify Annotation...**                                                            | Opens the properties panel, for a text annotation too. With several selected, it edits them together.              |
 | **Add Arrow Annotation...**                                                         | Starts an arrow from the selected annotation.                                                                      |
 | **Copy Annotation Style**                                                           | Remembers the colours, border, shape, font or arrow heads of the one selected annotation.                          |
 | **Paste Annotation Style**                                                          | Gives the selection the copied style. Each takes only the parts its type has; position, size and text stay.        |

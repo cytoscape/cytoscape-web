@@ -100,7 +100,7 @@ describe('AnnotationContextMenu', () => {
         />,
       )
       const out = Object.fromEntries(
-        ['copy-style', 'paste-style'].map((id) => [
+        ['copy-style', 'paste-style', 'modify'].map((id) => [
           id,
           getByTestId(`annotation-menu-${id}`).getAttribute('aria-disabled') ===
             'true',
@@ -138,6 +138,15 @@ describe('AnnotationContextMenu', () => {
       expect(disabled()['paste-style']).toBe(true)
       select([UUID_A, UUID_B])
       expect(disabled()['paste-style']).toBe(false)
+    })
+
+    it('Modify Annotation... opens on one or several selected', () => {
+      select([])
+      expect(disabled()['modify']).toBe(true)
+      select([UUID_A])
+      expect(disabled()['modify']).toBe(false)
+      select([UUID_A, UUID_B])
+      expect(disabled()['modify']).toBe(false)
     })
   })
 

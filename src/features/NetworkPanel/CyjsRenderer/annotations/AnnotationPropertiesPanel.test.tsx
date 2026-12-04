@@ -19,6 +19,15 @@ import { useUndoStore } from '../../../../data/hooks/stores/UndoStore'
 import { useWorkspaceStore } from '../../../../data/hooks/stores/WorkspaceStore'
 import { useUndoStack } from '../../../../data/hooks/useUndoStack'
 import { hexToColor } from '../../../../models/AnnotationModel'
+import {
+  arrow as arrowString,
+  CLASS,
+  pipe,
+  shape,
+  UUID_A,
+  UUID_B,
+  UUID_C,
+} from '../../../../models/AnnotationModel/impl/testFixtures'
 import { AddAnnotationButton } from '../../../FloatingToolBar/AddAnnotationButton'
 import {
   ANNOTATION_PROPERTIES_TESTID,
@@ -495,6 +504,133 @@ describe('AnnotationPropertiesPanel', () => {
       enter('targetOpacity', '50')
       expect(arrow().fields['targetColor']).toBe(RED_HALF)
       expect(arrow().fields['sourceColor']).toBeUndefined()
+    })
+  })
+
+  describe('several selected', () => {
+    const SHAPE_B = shape({
+      uuid: UUID_B,
+      name: 'B',
+      z: '1',
+      shapeType: 'ELLIPSE',
+      fillColor: '-16776961',
+      edgeThickness: '2.0',
+    })
+    const SHAPE_A = shape({ fillColor: '-65536', edgeThickness: '2.0' })
+    const BOUNDED = pipe({
+      type: `${CLASS}.BoundedTextAnnotation`,
+      uuid: UUID_C,
+      canvas: 'foreground',
+      name: 'Label',
+      x: '5.0',
+      y: '6.0',
+      z: '2',
+      width: '40.0',
+      height: '20.0',
+      shapeType: 'RECTANGLE',
+      edgeThickness: '2.0',
+      text: 'Label',
+    })
+    const byUuid = (uuid: string) =>
+      useAnnotationStore
+        .getState()
+        .get(NET)
+        .find((a) => a.uuid === uuid)!
+    const undos = () =>
+      useUndoStore.getState().undoRedoStacks[NET]?.undoStack ?? []
+    const openOn = (raw: readonly string[], uuids: string[]): void => {
+      act(() => {
+        useWorkspaceStore.getState().setCurrentNetworkId(NET)
+        useAnnotationStore.getState().load(NET, [...raw])
+        useAnnotationStore.getState().setSelected(NET, uuids)
+        useAnnotationStore.getState().setPropertiesOpen(true)
+      })
+      render(<AnnotationPropertiesPanel networkId={NET} />)
+    }
+    const field = (name: string) =>
+      screen.queryByTestId(`annotation-prop-${name}`)
+    const choose = (name: string, label: string): void => {
+      fireEvent.mouseDown(screen.getByTestId(`annotation-prop-${name}`))
+      fireEvent.click(screen.getByRole('option', { name: label, hidden: true }))
+    }
+
+    it('shows only shared fields: no name, text, width or height', () => {
+      openOn([SHAPE_A, SHAPE_B, BOUNDED], [UUID_A, UUID_B, UUID_C])
+      const panel = screen.getByTestId(ANNOTATION_PROPERTIES_TESTID)
+      expect(panel.textContent).toContain('3 Annotations')
+      for (const hidden of ['name', 'text', 'width', 'height', 'fontFamily']) {
+        expect(field(hidden)).toBeNull()
+      }
+      // Shape, border and rotation are shared by Shape and Bounded Text.
+      expect(field('shapeType')).not.toBeNull()
+      expect(field('edgeThickness')).not.toBeNull()
+      expect(field('rotation')).not.toBeNull()
+    })
+
+    it('a differing value shows mixed; an untouched mixed field writes nothing', () => {
+      openOn([SHAPE_A, SHAPE_B], [UUID_A, UUID_B])
+      expect(field('shapeType')!.textContent).toBe('mixed')
+      expect(field('fillMode')!.textContent).toBe('mixed')
+      // No colour well while the fills differ.
+      expect(field('fillColor')).toBeNull()
+      // A shared value shows as it is.
+      expect((field('edgeThickness') as HTMLInputElement).value).toBe('2')
+      const opacity = field('fillOpacity') as HTMLInputElement
+      fireEvent.focus(opacity)
+      fireEvent.blur(opacity)
+      fireEvent.keyDown(opacity, { key: 'Enter' })
+      fireEvent.click(screen.getByTestId('annotation-properties-close'))
+      expect(undos()).toHaveLength(0)
+    })
+
+    it('a commit writes every selected annotation as one undo entry; undo restores all', () => {
+      openOn([SHAPE_A, SHAPE_B], [UUID_A, UUID_B])
+      enter('edgeThickness', '5')
+      expect(byUuid(UUID_A).fields['edgeThickness']).toBe(5)
+      expect(byUuid(UUID_B).fields['edgeThickness']).toBe(5)
+      expect(undos()).toHaveLength(1)
+      expect(lastUndo()).toBe('Modify Annotation')
+      choose('fillMode', 'Colour')
+      expect(byUuid(UUID_A).fields['fillColor']).toBe(hexToColor('#c0c0c0'))
+      expect(byUuid(UUID_B).fields['fillColor']).toBe(hexToColor('#c0c0c0'))
+      // The fills now agree, so the colour well shows.
+      pickColor('fillColor', '#00ff00')
+      expect(byUuid(UUID_A).fields['fillColor']).toBe(hexToColor('#00ff00'))
+      expect(byUuid(UUID_B).fields['fillColor']).toBe(hexToColor('#00ff00'))
+      // The shape types stay as they were.
+      expect(byUuid(UUID_B).fields['shapeType']).toBe('ELLIPSE')
+      expect(undos()).toHaveLength(3)
+      undo()
+      undo()
+      expect(byUuid(UUID_A).fields['fillColor']).toBe(-65536)
+      expect(byUuid(UUID_B).fields['fillColor']).toBe(-16776961)
+    })
+
+    it('skips a selected group', () => {
+      const GROUP = pipe({
+        type: `${CLASS}.GroupAnnotation`,
+        uuid: UUID_C,
+        canvas: 'foreground',
+        name: 'Group 1',
+        x: '0.0',
+        y: '0.0',
+        z: '2',
+        memberUUIDs: `${UUID_A},${UUID_B}`,
+      })
+      openOn([SHAPE_A, SHAPE_B, GROUP], [UUID_A, UUID_B, UUID_C])
+      const panel = screen.getByTestId(ANNOTATION_PROPERTIES_TESTID)
+      expect(panel.textContent).toContain('2 Shape Annotations')
+      expect(panel.getAttribute('data-annotations')).toBe(`${UUID_A},${UUID_B}`)
+      enter('edgeThickness', '3')
+      expect(byUuid(UUID_C).fields['edgeThickness']).toBeUndefined()
+      expect(byUuid(UUID_A).fields['edgeThickness']).toBe(3)
+    })
+
+    it('an arrow and a shape share nothing', () => {
+      openOn([SHAPE_A, arrowString()], [UUID_A, UUID_B])
+      expect(
+        screen.getByTestId('annotation-properties-none-shared'),
+      ).toBeTruthy()
     })
   })
 })

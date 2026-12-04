@@ -70,7 +70,7 @@ Status values:
 | Image                | Border, opacity, brightness, contrast                                     | done    | Opacity, brightness and contrast (-100 to 100) `AnnotationPropertiesPanel.tsx:470-501`; border `:503-529`. Drawn `annotationPainter.ts:978-985`.                                                                                                                                                                                                                                                                                |
 | Arrow                | Line colour, opacity, width; per end: head, colour, opacity, size, anchor | partial | `AnnotationPropertiesPanel.tsx:548-622`. Opacities are the alpha byte of `lineColor`, `sourceColor`, `targetColor`. An unset head colour shows the line colour. No anchor control.                                                                                                                                                                                                                                              |
 | Size fields          | Not in Desktop's editor                                                   | done    | Width and height fields, `AnnotationPropertiesPanel.tsx:530-546`                                                                                                                                                                                                                                                                                                                                                                |
-| Multi-select editing | One annotation only                                                       | missing | Panel shows for exactly one selection, `AnnotationPropertiesPanel.tsx:282`                                                                                                                                                                                                                                                                                                                                                      |
+| Multi-select editing | One annotation only                                                       | done    | Beats Desktop. Fields every selected type shares; no name, text, width, height; groups skipped; differing values show "mixed". One commit is one "Modify Annotation" entry, `modifyAnnotations` in `annotationEdits.ts`; "Modify Annotation..." enabled for several.                                                                                                                                                            |
 | Rename               | Tree double-click, Space, menu                                            | done    | `AnnotationPanel.tsx:113-119`; also F2                                                                                                                                                                                                                                                                                                                                                                                          |
 | Copy / paste style   | "Copy Annotation Style" / "Paste Annotation Style", undoable              | done    | Context menu `AnnotationContextMenu.tsx:161-174`; `annotationEdits.ts:420-455`. Paste writes the held keys in the target's `STYLE_KEYS`, one "Modify Annotation" entry.                                                                                                                                                                                                                                                         |
 
@@ -202,12 +202,9 @@ no Desktop equivalent.
 ### 5. Complete the properties panel; edit several at once
 
 - Problem: arrow anchors from Desktop files draw but cannot be changed (gradient fills
-  have an editor, Q-56).
-  Restyling ten boxes takes ten edits. Image brightness and contrast, arrow line opacity
-  and head colours have controls (Q-50).
-- Change: add the missing controls. With several annotations selected, show the fields they
-  share; a commit writes all of them as one undo entry. Beats Desktop: its editor takes one
-  annotation.
+  have an editor, Q-56). Image brightness and contrast, arrow line opacity
+  and head colours have controls (Q-50). Several selected annotations edit together (Q-58).
+- Change: add the missing controls.
 - Files: `annotations/AnnotationPropertiesPanel.tsx`, `data/edit/annotationEdits.ts`.
 
 ### 6. Hit testing follows the drawn shape

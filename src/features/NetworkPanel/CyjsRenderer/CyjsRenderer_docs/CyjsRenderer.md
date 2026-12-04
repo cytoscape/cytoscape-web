@@ -646,11 +646,20 @@ existing one. It follows pan and zoom and shows the annotation's font family and
   and rotation. A text box writes on blur or Enter, a colour when its picker closes. Each write
   is one "Modify Annotation" undo entry and becomes the type's last-used style. Desktop's
   Appearance tab records no undo step; cw5 records each so undo never skips one.
+- With several selected, the panel (`data-annotations` lists the uuids) edits them together.
+  Groups are skipped. It shows only the fields every selected type has; name, text, width and
+  height are left out, and an arrow with a non-arrow shares nothing
+  (`data-testid="annotation-properties-none-shared"`). A field the annotations disagree on
+  shows blank or "mixed" and writes nothing until changed. Mixed fills show only the mode; the
+  opacity of a mixed arrow colour is hidden, since it is that colour's alpha byte. A commit is
+  `modifyAnnotations` (`src/data/edit/annotationEdits.ts`): one "Modify Annotation" entry over
+  every target, the style kept once per type. A batch the store rejects writes nothing and
+  posts an error message naming the cause.
 - The editor opens after a create, a double-click on a shape, image or arrow, and
-  "Modify Annotation...". While open it follows a single click to another annotation. Its ×
-  button closes it, and so does any selection that is not exactly one annotation
-  (`AnnotationStore.setSelected`): a click on a node, an edge or empty canvas, or a rubber band
-  over several. A later single click then only selects.
+  "Modify Annotation...", which is enabled for one annotation or several. While open it follows
+  a single click to another annotation. Its × button closes it, and so does any selection
+  change to other than one annotation (`AnnotationStore.setSelected`): a click on a node, an
+  edge or empty canvas, or a rubber band over several. A later single click then only selects.
 - The panel has `role="dialog"`: `NetworkTab` swallows clicks inside an inactive renderer
   except in menus and dialogs.
 
@@ -658,7 +667,7 @@ existing one. It follows pan and zoom and shows the annotation's font family and
 | ------------------------------------------------------ | ------------------------------------------------ |
 | `annotations/AnnotationCreateHint.tsx`                 | Create prompt, arrow miss note, selection hint.  |
 | `annotations/AnnotationImageDialog.tsx`                | Image URL dialog, URL checks, natural-size load. |
-| `annotations/AnnotationPropertiesPanel.tsx`            | Properties editor of the selected annotation.    |
+| `annotations/AnnotationPropertiesPanel.tsx`            | Properties editor of the selected annotations.   |
 | `NetworkContextMenu.tsx`                               | "Add <Type> Annotation" items on empty canvas.   |
 | `src/features/FloatingToolBar/AddAnnotationButton.tsx` | Toolbar menu of the five types.                  |
 
