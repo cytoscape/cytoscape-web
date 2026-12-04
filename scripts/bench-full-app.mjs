@@ -603,12 +603,22 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
           ? 0
           : Math.max(...ndex.map((e) => e.responseEnd)) -
             Math.min(...ndex.map((e) => e.startTime))
+      // Stages of opening a subnetwork (measureSubnetworkStage.ts): each one's
+      // duration, and `ready`, when the pipeline ended, from the scenario start
+      const stages = {}
+      for (const e of performance.getEntriesByType('measure')) {
+        if (!e.name.startsWith('subnetwork:') || e.startTime < from) continue
+        const stage = e.name.slice('subnetwork:'.length)
+        stages[stage] = e.duration
+        if (stage === 'pipeline') stages.ready = e.startTime + e.duration - from
+      }
       return {
         blocked,
         p95: frames[Math.floor(frames.length * 0.95)] ?? 0,
         max: frames[frames.length - 1] ?? 0,
         longest: Math.max(0, ...tasks),
         fetch,
+        ...stages,
       }
     },
     [t0, end],

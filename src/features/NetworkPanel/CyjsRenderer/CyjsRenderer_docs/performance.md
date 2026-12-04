@@ -303,3 +303,64 @@ Medians of 3 runs, `loop bench --runs 3 --headless`, 2026-12-03, on `next-perf`.
 - `root` draws its nodes 3.2 s sooner; the 3 s gForce task is gone.
 - `mouse` loads no hierarchy, so this change does not run on it.
   Against Q-39's kept row, `done` is 19,830 → 20,770 (+4.7%) and `longest` 2,036 → 2,093. Suspected cause: run-to-run spread; not re-measured.
+
+## Sub Network Viewer loading stages (Q-41, headless)
+
+`SubNetworkPanel` records each stage of opening a subnetwork as a User Timing measure, `subnetwork:<stage>` (`measureSubnetworkStage.ts`).
+The bench adds them to the `root` and `cytoplasm` rows. They show in the DevTools Performance panel's Timings track.
+
+| Stage     | Measures                                                                       |
+| --------- | ------------------------------------------------------------------------------ |
+| query     | `queryFn`: token, download and CX2 conversion                                  |
+| download  | NDEx response, or the wait on the hover's download                             |
+| convert   | `getCyNetworkFromCx2`: validation and conversion                               |
+| prepare   | Pipeline start to the Cell View positions request: filter aspect, store writes |
+| worker    | Cell View positions request to its answer, worker start and messages included  |
+| compute   | `applyCpLayout` inside the worker                                              |
+| positions | Before only: positions copied in batches, view model and style added           |
+| layout    | The preferred layout, when Cell View positions miss a node                     |
+| pipeline  | Fetched data to `setQueryNetworkId`                                            |
+| ready     | Scenario start (the click) to the end of `pipeline`                            |
+
+Medians of 3 runs, `loop bench --runs 3 --headless --only root,cytoplasm`, 2026-12-03, on `next-perf`.
+"Before" is Q-40's code with the measures added.
+
+| Scenario         | visible | done  | settled | blocked | p95 | max | longest | fetch |
+| ---------------- | ------- | ----- | ------- | ------- | --- | --- | ------- | ----- |
+| root (before)    | 1,459   | 3,685 | 3,952   | 1,196   | 42  | 459 | 429     | 638   |
+| root (after)     | 1,267   | 3,502 | 3,751   | 1,229   | 58  | 450 | 409     | 566   |
+| cytoplasm (bef.) | 1,188   | 1,196 | 1,196   | 763     | 50  | 667 | 519     | 0     |
+| cytoplasm (aft.) | 1,127   | 1,129 | 1,129   | 840     | 83  | 692 | 543     | 0     |
+
+| Stage (root)    | Before | After |
+| --------------- | ------ | ----- |
+| query           | 725    | 663   |
+| download        | 650    | 580   |
+| convert         | 68     | 64    |
+| prepare         | 78     | 13    |
+| worker          | 173    | 21    |
+| compute         | 155    | 3     |
+| positions       | 54     | —     |
+| pipeline        | 317    | 80    |
+| ready           | 1,059  | 791   |
+| ready → visible | 400    | 476   |
+
+Where root's click-to-visible time went before:
+
+- Download, 650 ms: NDEx. Not changed here; the root is not prefetched on hover (`HierarchyViewer.md`).
+- `applyCpLayout`, 155 ms in the worker: it scanned every leaf of the root for each of 661 nodes, splitting each leaf id every time.
+  It now indexes the leaves by name once: 3 ms.
+- Yields and progress, about 130 ms: `prepare` (78) and `positions` (54) were nearly all `setTimeout(0)` yields and renders of the progress message, about 8 yields plus one per 100 positions.
+  They are gone; the pipeline's main-thread work between awaits is a few ms.
+- Worker start and messages, 18 ms (`worker` − `compute`). One worker per panel now starts on mount, so it loads during the first download.
+- The 200 ms progress interval only re-rendered the message. It is gone with the message.
+- From `ready` to `visible`, 400–476 ms: the renderer mounts Cytoscape.js and adds the nodes (Q-35's framed load). Not changed here.
+
+Against the kept rows: root `visible` 1,348 (Q-40) → 1,267 (−6%), `longest` 403 → 409.
+Cytoplasm `visible` 2,101 (`next` at `391d6edf`) → 1,127 (−46%), `longest` 1,023 → 543.
+
+- Cytoplasm ran G6 gForce, about 1 s, before this change. `getCpViewModel` read the Cell View model's id from state an effect set after mount. The hover's download let the data arrive first, so `applyCpLayout` got no model, placed none of the 379 nodes, and the preferred layout ran.
+  The panel now reads the model from the store when it registers the subnetwork.
+- In the "before" row that gForce ran after `pipeline` ended and outside `blocked`: suspected to finish after `done`, moving nodes already drawn. Not confirmed.
+- What remains of cytoplasm's ~980 ms after `ready` is Cytoscape.js element creation, style and first draw (CPU profile, one run).
+- `p95` and cytoplasm's `blocked` rose (42 → 58, 763 → 840). Not investigated.

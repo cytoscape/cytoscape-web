@@ -137,7 +137,26 @@ Displays the interaction network associated with a selected subsystem.
 - Synchronizes selection between hierarchy and interaction network
 - Draws the interaction network's annotations. The subnetwork has no summary, so its
   `__Annotations` are loaded into `AnnotationStore`, which `CyjsRenderer` paints from
-- Shows processing progress during network loading and registration
+- Loading state (Q-41): the panel is not replaced while a subnetwork downloads and
+  registers. The previous subnetwork stays on screen under a dimming overlay
+  (`subnetwork-loading-overlay`) that takes the clicks; on first open the canvas is
+  empty. A lower-left card (`subnetwork-load-status`), styled like the renderer's
+  `cyjs-load-progress`, names the stage:
+  - "Downloading interactions…" while the query fetches
+    ("Waiting for a network connection…" while it is paused offline)
+  - "Placing nodes…" while the Cell View positions are computed
+  - "Applying layout…" while the preferred layout runs
+    Once the subnetwork is registered, the renderer's framed-load card shows edge
+    progress. A failed fetch or render still replaces the panel with a message.
+    The panel's test id is `subnetwork-panel-loading` while loading and
+    `subnetwork-panel` once the selected subsystem's subnetwork is shown.
+- The Cell View model (`CirclePackingType` view of the hierarchy) is read from
+  `ViewModelStore` when a subnetwork registers, so data that arrives before the
+  panel's first re-render still gets Cell View positions.
+- Registration does not yield between its steps. One `cpLayoutWorker` per panel
+  (`cpLayoutWorkerClient.ts`) serves every subnetwork; it starts when the panel
+  mounts, so its start overlaps the first download. It is terminated on unmount once
+  any pending run has its positions.
 - Displays error messages for failed network loads
 
 **Key Features:**
@@ -376,7 +395,7 @@ The HierarchyViewer integrates with the following stores and services:
 
 8. **Zoom-Based Visibility**: Dynamically shows/hides labels and circles based on zoom level to improve readability and performance.
 
-9. **Progress Tracking**: Provides detailed progress information during network loading and registration to improve user experience.
+9. **Loading Status**: A status card over the previous subnetwork names the loading stage; the renderer's framed-load card follows for edges.
 
 10. **URL Parameter Integration**: Synchronizes filter state with URL parameters for shareable filter configurations.
 

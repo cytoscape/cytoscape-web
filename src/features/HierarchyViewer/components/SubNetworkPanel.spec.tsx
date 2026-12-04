@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest'
 
 import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
@@ -15,6 +15,7 @@ import {
   fetchNdexSubnetworkByQuery,
   getSubNetworkId,
 } from '../utils/subnetworkQueryUtil'
+import { CirclePackingType } from './CirclePackingLayout/CirclePackingLayout'
 import { SubNetworkPanel } from './SubNetworkPanel'
 
 // The renderers have their own tests and need a real canvas
@@ -667,6 +668,133 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       await shown(SUB_A)
 
       expect(selectedIn(SUB_A)).toEqual([])
+    })
+  })
+
+  // Q-41: loading used to replace the whole panel with a centered message
+  describe('while a subnetwork loads', () => {
+    const statusText = (): string | null =>
+      screen.queryByTestId('subnetwork-load-status')?.textContent ?? null
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('shows a status card on an empty canvas, not a message, while downloading', async () => {
+      deferFetches()
+      render(panel(SUBSYSTEM_A))
+
+      await waitFor(() =>
+        expect(statusText()).toContain('Downloading interactions'),
+      )
+      expect(screen.queryByText(/Loading network data/)).toBeNull()
+      expect(screen.queryByTestId('cyjs-renderer')).toBeNull()
+      expect(screen.getByTestId('subnetwork-loading-overlay')).toBeTruthy()
+    })
+
+    it('keeps the previous subnetwork on screen under the overlay', async () => {
+      followHierarchy()
+      render(<FollowsHierarchy />)
+      await shown(SUB_A)
+      const fetches = deferFetches()
+
+      act(() => {
+        selectInHierarchy(SUBSYSTEM_B)
+      })
+      await waitFor(() => expect(fetches.has(SUB_B)).toBe(true))
+
+      expect(statusText()).toContain('Downloading interactions')
+      expect(screen.getByTestId('cyjs-renderer')).toBeTruthy()
+      expect(screen.getByTestId('subnetwork-loading-overlay')).toBeTruthy()
+      expect(screen.queryByText(/Loading network data/)).toBeNull()
+
+      await act(async () => {
+        fetches.get(SUB_B)?.()
+      })
+      await shown(SUB_B)
+      expect(screen.queryByTestId('subnetwork-load-status')).toBeNull()
+      expect(screen.queryByTestId('subnetwork-loading-overlay')).toBeNull()
+    })
+
+    it('names the stage while placing nodes', async () => {
+      let answer: (() => void) | undefined
+      vi.stubGlobal(
+        'Worker',
+        class {
+          onmessage: ((event: { data: unknown }) => void) | null = null
+          postMessage(): void {
+            answer = () =>
+              this.onmessage?.({ data: { success: true, positions: [] } })
+          }
+          terminate(): void {}
+        },
+      )
+      useNetworkStore.getState().delete(SUB_A)
+      render(panel(SUBSYSTEM_A))
+
+      await waitFor(() => expect(statusText()).toContain('Placing nodes'))
+      expect(screen.queryByText(/Rendering network/)).toBeNull()
+
+      await act(async () => {
+        answer?.()
+      })
+      await shown(SUB_A)
+      expect(screen.queryByTestId('subnetwork-load-status')).toBeNull()
+    })
+  })
+
+  // Q-41: the Cell View model was read from state an effect set after mount,
+  // so a subnetwork whose data was there at mount got no Cell View positions
+  // and ran the preferred layout
+  describe('Cell View positions', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('come from the Cell View model for data already there at mount', async () => {
+      const posted: { cpViewModel?: { viewId?: string } }[] = []
+      vi.stubGlobal(
+        'Worker',
+        class {
+          onmessage: ((event: { data: unknown }) => void) | null = null
+          postMessage(data: { cpViewModel?: { viewId?: string } }): void {
+            posted.push(data)
+            setTimeout(() =>
+              this.onmessage?.({ data: { success: true, positions: [] } }),
+            )
+          }
+          terminate(): void {}
+        },
+      )
+      act(() => {
+        useViewModelStore.setState(
+          (state) =>
+            ({
+              viewModels: {
+                ...state.viewModels,
+                [HIERARCHY_ID]: [
+                  { id: HIERARCHY_ID, type: 'nodeLink', selectedNodes: [] },
+                  {
+                    id: HIERARCHY_ID,
+                    type: CirclePackingType,
+                    viewId: 'cp-1',
+                    selectedNodes: [],
+                  },
+                ],
+              },
+            }) as any,
+        )
+      })
+      useNetworkStore.getState().delete(SUB_A)
+      client.setQueryData(
+        [HIERARCHY_ID, 'https://ndex.test', 'root', SUBSYSTEM_A, '1,2', ''],
+        cyNetworkOf(SUB_A),
+      )
+
+      render(panel(SUBSYSTEM_A))
+      await waitFor(() => expect(posted).toHaveLength(1))
+
+      expect(posted[0].cpViewModel?.viewId).toBe('cp-1')
     })
   })
 

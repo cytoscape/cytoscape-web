@@ -17,6 +17,7 @@ import { ValueType } from '../../../models/TableModel'
 import { NetworkView } from '../../../models/ViewModel'
 import { HcxMetaData } from '../model/HcxMetaData'
 import { SubsystemTag } from '../model/HcxMetaTag'
+import { measureSubnetworkStage } from './measureSubnetworkStage'
 
 const MAX_RETRY_COUNT = 1
 
@@ -100,9 +101,7 @@ const takePrefetchedCx2 = (
   const key = requestKey(request)
   const entry = prefetched.get(key)
   prefetched.delete(key)
-  return entry !== undefined && isFresh(entry.startedAt)
-    ? entry.cx2
-    : undefined
+  return entry !== undefined && isFresh(entry.startedAt) ? entry.cx2 : undefined
 }
 
 /**
@@ -262,13 +261,18 @@ const fetchNdexSubnetwork = async (
     // A hover may have started this download; if it failed, download again
     const download = (): Promise<Cx2> =>
       downloadSubnetworkCx2(request, accessToken)
+    const downloadStart = performance.now()
     const cxData: Cx2 = await (takePrefetchedCx2(request)?.catch(download) ??
       download())
+    measureSubnetworkStage('download', downloadStart)
+    const convertStart = performance.now()
     // getCyNetworkFromCx2 validates the CX2 data before processing
     // A network saved on NDEx is left as it is, duplicates included (#951)
-    return getCyNetworkFromCx2(interactionNetworkId, cxData, {
+    const cyNetwork = getCyNetworkFromCx2(interactionNetworkId, cxData, {
       keepDuplicateColumns: true,
     })
+    measureSubnetworkStage('convert', convertStart)
+    return cyNetwork
   } catch (error) {
     const fetchMethod = interactionNetworkUuidExists ? 'uuid' : 'interconnect'
     const errorMessage =

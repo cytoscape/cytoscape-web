@@ -182,29 +182,32 @@ export const applyCpLayout = (
   const cpNodeViews = cpViewModel.nodeViews
   const { rows } = interactionNetworkTable
 
+  // Leaf ids by the node names they match. A leaf id is
+  // `<parent>-<name>`, or `<parent>-<n>d-<name>` for a duplicate subsystem
+  // node; a name may hold one '-'. When several leaves match a name, the last
+  // one wins. Indexed once: scanning every leaf per node took 155 ms on the
+  // MuSIC root (Q-41).
+  const duplicateSuffix = /^-?\d+d?$/
+  const leafByName: Map<string, string> = new Map()
+  leavesInCircle.forEach((cpNodeId: string) => {
+    const parts: string[] = cpNodeId.split('-')
+    const names: string[] = [parts[1], `${parts[1]}-${parts[2]}`]
+    if (duplicateSuffix.test(parts[1])) {
+      names.push(parts[2], `${parts[2]}-${parts[3]}`)
+    }
+    names.forEach((name) => leafByName.set(name, cpNodeId))
+  })
+
   const id2name: Map<IdType, string> = new Map()
   Object.keys(nodeViews).forEach((nodeId: string) => {
     const row = rows.get(nodeId)
     if (row === undefined) {
       return
     }
-    const nodeName: string = row.name as string
-
-    // Find the name with prefix
-    leavesInCircle.find((cpNodeId: string) => {
-      const parts: string[] = cpNodeId.split('-')
-      if (parts[1] === nodeName || `${parts[1]}-${parts[2]}` === nodeName) {
-        id2name.set(nodeId, cpNodeId)
-      } else {
-        // Accept new suffix for duplicate subsystem nodes, which are -1d, -2d, etc.
-        const pattern = /^-?\d+d?$/
-        if (pattern.test(parts[1])) {
-          if (parts[2] === nodeName || `${parts[2]}-${parts[3]}` === nodeName) {
-            id2name.set(nodeId, cpNodeId)
-          }
-        }
-      }
-    })
+    const cpNodeId: string | undefined = leafByName.get(row.name as string)
+    if (cpNodeId !== undefined) {
+      id2name.set(nodeId, cpNodeId)
+    }
   })
 
   const positionMap: Map<IdType, [number, number]> = new Map()

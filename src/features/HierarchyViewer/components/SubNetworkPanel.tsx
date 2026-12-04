@@ -1,4 +1,4 @@
-import { Box, Typography } from '@mui/material'
+import { alpha, Box, LinearProgress, Paper, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { ReactElement, useContext, useEffect, useRef, useState } from 'react'
 
@@ -36,10 +36,16 @@ import {
   useSubNetworkStore,
 } from '../store/SubNetworkStore'
 import {
+  CpLayoutInput,
+  CpLayoutWorkerClient,
+  createCpLayoutWorkerClient,
+} from '../utils/cpLayoutWorkerClient'
+import {
   createFilterFromAspect,
   findFilterAspect,
 } from '../utils/getFilterAspect'
 import { applyCpLayout } from '../utils/hierarchyUtil'
+import { measureSubnetworkStage } from '../utils/measureSubnetworkStage'
 import { registerFilterConfig } from '../utils/registerFilterConfig'
 import {
   resolveShownSubNetworkId,
@@ -52,6 +58,12 @@ import {
 } from '../utils/subnetworkQueryUtil'
 import { CirclePackingType } from './CirclePackingLayout/CirclePackingLayout'
 import { Query } from './MainPanel'
+
+// Status card text, by loading stage
+const DOWNLOADING_INTERACTIONS = 'Downloading interactions…'
+const WAITING_FOR_CONNECTION = 'Waiting for a network connection…'
+const PLACING_NODES = 'Placing nodes…'
+const APPLYING_LAYOUT = 'Applying layout…'
 
 interface SubNetworkPanelProps {
   // Hierarchy ID
@@ -94,21 +106,8 @@ export const SubNetworkPanel = ({
   // Processing the fetched data ended without rendering it
   const [renderFailed, setRenderFailed] = useState<boolean>(false)
 
-  // Tracking processing progress
-  const [processingProgress, setProcessingProgress] = useState<number>(0)
-
-  // Message to show during processing
-  const [processingStage, setProcessingStage] = useState<string>('')
-
-  /**
-   * Helper function to yield control back to the UI thread
-   *
-   *  This will be used to prevent blocking the UI during
-   * long-running CPU-bound operations.
-   */
-  const yieldToUI = async (): Promise<void> => {
-    return new Promise((resolve) => setTimeout(resolve, 0))
-  }
+  // Status card text while the fetched data is processed
+  const [processingStage, setProcessingStage] = useState<string>(PLACING_NODES)
 
   // All networks in the main store
   const networks: Map<string, Network> = useNetworkStore(
@@ -156,31 +155,10 @@ export const SubNetworkPanel = ({
     useViewModelStore((state) => state.getViewModel)
   const exclusiveSelect = useViewModelStore((state) => state.exclusiveSelect)
 
-  const viewModels: Record<string, NetworkView[]> = useViewModelStore(
-    (state) => state.viewModels,
+  // A subscription, so a selection made in the viewer re-renders the panel
+  const queryNetworkViewModel: NetworkView | undefined = useViewModelStore(
+    (state) => state.getViewModel(queryNetworkId),
   )
-
-  const [cpViewId, setCpViewId] = useState<IdType>('')
-  const hierarchyViewModels: NetworkView[] = viewModels[hierarchyId]
-
-  useEffect(() => {
-    if (hierarchyViewModels === undefined) {
-      return
-    }
-    hierarchyViewModels.forEach((hierarchyViewModel: NetworkView) => {
-      const { type, viewId } = hierarchyViewModel
-      if (type === CirclePackingType) {
-        if (viewId !== undefined && viewId !== '' && viewId !== cpViewId)
-          setCpViewId(viewId)
-      } else {
-        logUi.info(`[${SubNetworkPanel.name}]: Other model: ${type}`)
-      }
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- cpViewId is only a set-guard, written nowhere else
-  }, [hierarchyViewModels])
-
-  const queryNetworkViewModel: NetworkView | undefined =
-    getViewModel(queryNetworkId)
 
   const selectedNodesInQueryNetwork: string[] =
     queryNetworkViewModel?.selectedNodes ?? []
@@ -300,6 +278,19 @@ export const SubNetworkPanel = ({
   // selected again, but publishes nothing.
   const pipelineRunRef = useRef<number>(0)
 
+  // One Cell View positions worker for every subnetwork this panel opens,
+  // started on mount so it loads while the first subnetwork downloads
+  const workerClientRef = useRef<CpLayoutWorkerClient | undefined>(undefined)
+  useEffect(() => {
+    const client = createCpLayoutWorkerClient()
+    workerClientRef.current = client
+    return () => {
+      workerClientRef.current = undefined
+      // A run that outlives the panel still gets its positions
+      client?.release()
+    }
+  }, [])
+
   const getToken = useCredentialStore((state) => state.getToken)
   let interactionSourceUrl = interactionNetworkHost
   const { ndexBaseUrl } = useContext(AppConfigContext)
@@ -321,9 +312,11 @@ export const SubNetworkPanel = ({
       interactionNetworkId,
     ],
     queryFn: async ({ queryKey }) => {
+      const start = performance.now()
       const token = await getToken()
       const keys = queryKey as string[]
       const data = await fetchNdexSubnetworkByQuery([...keys, token])
+      measureSubnetworkStage('query', start)
       return data
     },
     refetchOnReconnect: 'always',
@@ -516,22 +509,23 @@ export const SubNetworkPanel = ({
     return newUuid
   }
 
-  // Re-add the missing getCpViewModel function
+  /**
+   * The hierarchy's Circle Packing (Cell View) model, read from the store when
+   * a subnetwork is registered. A copy kept in state lagged one render behind
+   * the panel's mount, and a subnetwork the hover had downloaded arrived
+   * first: its nodes got no Cell View positions and ran the preferred layout
+   * (Q-41).
+   */
   const getCpViewModel = (): CirclePackingView | undefined => {
-    if (cpViewId === '' || hierarchyViewModels === undefined) {
-      return
-    }
-    const cpViewModel: NetworkView | undefined = hierarchyViewModels.find(
-      (viewModel: NetworkView) => {
-        if (viewModel.viewId === cpViewId) {
-          return viewModel
-        }
-      },
-    )
-    if (cpViewModel === undefined) {
-      return
-    }
-    return cpViewModel as CirclePackingView
+    const hierarchyViewModels: NetworkView[] | undefined =
+      useViewModelStore.getState().viewModels[hierarchyId]
+    // The last one, as when the state copy was set in a loop
+    return [...(hierarchyViewModels ?? [])]
+      .reverse()
+      .find(
+        ({ type, viewId }) =>
+          type === CirclePackingType && viewId !== undefined && viewId !== '',
+      ) as CirclePackingView | undefined
   }
 
   const registerNetwork = async (
@@ -539,149 +533,58 @@ export const SubNetworkPanel = ({
     networkView: NetworkView,
     nodeTable: Table,
     edgeTable: Table,
-    visualStyleOptions?: VisualStyleOptions,
+    visualStyleOptions: VisualStyleOptions | undefined,
+    // performance.now() when processing the fetched data began
+    pipelineStart: number,
   ): Promise<void> => {
     // Register new networks to the store if not cached
     const newNetworkId: string = network.id
 
-    // Step 1: Add network to store
-    setProcessingStage('Adding network data...')
-    setProcessingProgress(45)
+    // No yields between the steps: each is a few ms on the MuSIC root, and
+    // every yield cost a task and a render of the loading state (Q-41).
     addNewNetwork(network)
-    await yieldToUI()
-
-    // Step 2: Add table data
-    setProcessingStage('Adding table data...')
-    setProcessingProgress(50)
     addTable(newNetworkId, nodeTable, edgeTable)
     setVisualStyleOptions(newNetworkId, visualStyleOptions)
     addStack(newNetworkId, {
       undoStack: [],
       redoStack: [],
     })
-    await yieldToUI()
 
-    // Step 3: Calculate layout positions using Web Worker (heaviest operation)
-    setProcessingStage(
-      'Applying layout (this may take a while for the first time)...',
-    )
-    setProcessingProgress(55)
-    await yieldToUI()
-
-    const cpViewModel = getCpViewModel() as CirclePackingView
-
-    // Create a promise that will resolve when the worker completes
-    const calculatePositions = (): Promise<Map<IdType, [number, number]>> => {
-      return new Promise((resolve, reject) => {
-        try {
-          // Create web worker
-          const worker = new Worker(
-            new URL('../workers/cpLayoutWorker.ts', import.meta.url),
-            { type: 'module' },
-          )
-
-          // Handle worker response
-          worker.onmessage = (event) => {
-            if (event.data.success) {
-              // Convert array back to Map
-              const positionsMap = new Map<IdType, [number, number]>()
-              // Add explicit type annotations to fix the type error
-              event.data.positions.forEach(
-                (entry: [IdType, [number, number]]) => {
-                  const [id, pos] = entry
-                  positionsMap.set(id, [pos[0], pos[1]])
-                },
-              )
-
-              resolve(positionsMap)
-              worker.terminate()
-            } else {
-              reject(new Error(event.data.error || 'Worker calculation failed'))
-              worker.terminate()
-            }
-          }
-
-          // Handle worker error
-          worker.onerror = (error) => {
-            logUi.error(
-              `[${SubNetworkPanel.name}]:[${calculatePositions.name}]: Worker error:`,
-              error,
-            )
-            reject(new Error('Worker error'))
-            worker.terminate()
-          }
-
-          worker.postMessage({
-            cpViewModel,
-            subsystemNodeId,
-            networkId: newNetworkId,
-            nodeTable,
-            nodeViews: networkView.nodeViews,
-          })
-
-          // Update progress while worker is running
-          const progressInterval = setInterval(() => {
-            setProcessingProgress((prev) => {
-              const newProgress = Math.min(74, prev + 1)
-              if (newProgress >= 74) {
-                clearInterval(progressInterval)
-              }
-              return newProgress
-            })
-          }, 200)
-        } catch (error) {
-          // Fallback to synchronous calculation if worker fails
-          logUi.warn(
-            `[${SubNetworkPanel.name}]:[${calculatePositions.name}]: Web Worker failed, falling back to synchronous calculation:`,
-            error,
-          )
-          const newPositions = applyCpLayout(
-            cpViewModel,
-            subsystemNodeId,
-            newNetworkId,
-            nodeTable,
-            networkView.nodeViews,
-          )
-          resolve(newPositions)
-        }
-      })
+    // Place nodes on their Cell View positions, in the worker started when
+    // the panel mounted
+    setProcessingStage(PLACING_NODES)
+    const input: CpLayoutInput = {
+      cpViewModel: getCpViewModel() as CirclePackingView,
+      subsystemNodeId,
+      networkId: newNetworkId,
+      nodeTable,
+      nodeViews: networkView.nodeViews,
     }
+    const client: CpLayoutWorkerClient | undefined = workerClientRef.current
+    measureSubnetworkStage('prepare', pipelineStart)
+    const workerStart = performance.now()
+    const newPositions: Map<IdType, [number, number]> =
+      client !== undefined
+        ? await client.run(input)
+        : applyCpLayout(
+            input.cpViewModel,
+            input.subsystemNodeId,
+            input.networkId,
+            input.nodeTable,
+            input.nodeViews,
+          )
+    measureSubnetworkStage('worker', workerStart)
 
-    // Execute worker and wait for result
-    const newPositions = await calculatePositions()
-
-    setProcessingProgress(75)
-    await yieldToUI()
-
-    // Step 4: Update node positions with the results from the worker
-    setProcessingStage('Updating node positions...')
-    setProcessingProgress(80)
-
-    // Process positions in batches to prevent UI freezing
-    const positionEntries = Array.from(newPositions.entries())
-    const batchSize = 100 // Adjust based on performance
-    for (let i = 0; i < positionEntries.length; i += batchSize) {
-      const batch = positionEntries.slice(i, i + batchSize)
-      batch.forEach(([nodeId, position]) => {
-        const [x, y] = position
-        networkView.nodeViews[nodeId].x = x
-        networkView.nodeViews[nodeId].y = y
-      })
-
-      // Update progress proportionally
-      const progress =
-        80 + Math.min(15, Math.floor((i / positionEntries.length) * 15))
-      setProcessingProgress(progress)
-      await yieldToUI()
-    }
-
-    // Step 5: Add view model
-    setProcessingStage('Finalizing network view...')
-    setProcessingProgress(95)
+    newPositions.forEach(([x, y], nodeId) => {
+      const nodeView = networkView.nodeViews[nodeId]
+      if (nodeView !== undefined) {
+        nodeView.x = x
+        nodeView.y = y
+      }
+    })
     addViewModel(newNetworkId, networkView)
     // The style comes before the layout, which can wait: see updateNetworkView
     addFetchedStyle(newNetworkId, data?.visualStyle)
-    await yieldToUI()
 
     // Step 6: Apply the preferred layout to an interconnect query result
     // the Cell View positions do not place. A subsystem with its own
@@ -695,7 +598,7 @@ export const SubNetworkPanel = ({
       newPositions.has(node.id),
     )
     if (isInterconnect && !cpPositionsCoverNodes) {
-      setProcessingStage('Applying layout...')
+      setProcessingStage(APPLYING_LAYOUT)
 
       // Make layout application async. A throwing or rejecting engine
       // (an app engine rejects on any failure) must still settle the
@@ -739,10 +642,10 @@ export const SubNetworkPanel = ({
         })
       }
 
+      const layoutStart = performance.now()
       await applyLayoutAsync()
+      measureSubnetworkStage('layout', layoutStart)
     }
-
-    setProcessingProgress(100)
   }
 
   // Process fetched network data once per arrival, keyed on `data` only.
@@ -759,17 +662,13 @@ export const SubNetworkPanel = ({
 
     // Define an async function for processing data
     const processData = async () => {
+      const pipelineStart = performance.now()
       try {
         setIsProcessing(true)
         setRenderFailed(false)
-        setProcessingProgress(0)
-        setProcessingStage('Initializing...')
+        setProcessingStage(PLACING_NODES)
 
         const { network, otherAspects, nodeTable, edgeTable } = data
-
-        await yieldToUI()
-        setProcessingProgress(10)
-        setProcessingStage('Processing filter configuration...')
 
         // Check optional data
         if (otherAspects !== undefined && otherAspects.length > 0) {
@@ -792,10 +691,6 @@ export const SubNetworkPanel = ({
           }
         }
 
-        setProcessingProgress(40)
-        setProcessingStage('Registering network...')
-        await yieldToUI()
-
         // Check if the network is already in the store
         const newUuid: string = network.id.toString()
         const queryNetwork: Network | undefined = networks.get(newUuid)
@@ -808,6 +703,7 @@ export const SubNetworkPanel = ({
             data.nodeTable,
             data.edgeTable,
             data.visualStyleOptions,
+            pipelineStart,
           )
         }
         // Superseded while registering (its layout may have waited): the
@@ -816,28 +712,10 @@ export const SubNetworkPanel = ({
           return
         }
 
-        setProcessingProgress(80)
-        setProcessingStage('Finalizing...')
-        await yieldToUI()
-        if (!isCurrent()) {
-          return
-        }
-
-        // if (queryNetworkId === newUuid) {
-        //   setProcessingProgress(100)
-        //   setProcessingStage('Complete')
-        //   await yieldToUI()
-        //   setIsProcessing(false)
-        //   return
-        // }
-
         if (updateNetworkView(!registeredHere) === '') {
           setRenderFailed(true)
         }
-
-        setProcessingProgress(100)
-        setProcessingStage('Complete')
-        await yieldToUI()
+        measureSubnetworkStage('pipeline', pipelineStart)
       } catch (error) {
         logUi.error(
           `[${SubNetworkPanel.name}]: Failed to render the subnetwork`,
@@ -871,20 +749,6 @@ export const SubNetworkPanel = ({
     renderFailed,
     shownSubNetworkId,
   })
-
-  if (view === 'processing' || view === 'loading') {
-    return (
-      <MessagePanel
-        message={
-          isProcessing
-            ? `Rendering network: (${processingProgress}%)`
-            : `Loading network data:`
-        }
-        subMessage={isProcessing ? `${processingStage}` : `(${subNetworkName})`}
-        showProgress={isProcessing}
-      />
-    )
-  }
 
   if (view === 'error') {
     let errorMessage: string
@@ -921,18 +785,33 @@ export const SubNetworkPanel = ({
     )
   }
 
-  if (queryNetwork === undefined) {
+  // While the next subnetwork downloads and is processed, the previous one
+  // stays on screen under a dimming overlay (an empty canvas on first open),
+  // and a status card names the stage. The renderer's own card takes over
+  // once the subnetwork is registered.
+  const isLoading: boolean = view === 'processing' || view === 'loading'
+  let loadStatus: string = processingStage
+  if (view === 'loading') {
+    loadStatus = isPaused ? WAITING_FOR_CONNECTION : DOWNLOADING_INTERACTIONS
+  }
+
+  if (queryNetwork === undefined && !isLoading) {
     return <MessagePanel message={`Select a subsystem`} />
   }
 
-  const filterConfig: FilterConfig | undefined = filterConfigs[queryNetwork.id]
+  const filterConfig: FilterConfig | undefined =
+    queryNetwork !== undefined ? filterConfigs[queryNetwork.id] : undefined
   const displayMode: DisplayMode =
     filterConfig?.displayMode ?? DisplayMode.SELECT
-  const isActive: boolean = activeNetworkView === queryNetwork.id
+  const isActive: boolean =
+    !isLoading &&
+    queryNetwork !== undefined &&
+    activeNetworkView === queryNetwork.id
 
   return (
     <Box
-      data-testid="subnetwork-panel"
+      // `subnetwork-panel` means the selected subsystem's subnetwork is shown
+      data-testid={isLoading ? 'subnetwork-panel-loading' : 'subnetwork-panel'}
       sx={{
         height: '100%',
         width: '100%',
@@ -973,13 +852,56 @@ export const SubNetworkPanel = ({
           }}
           onClick={handleClick}
         >
-          <CyjsRenderer network={queryNetwork} displayMode={displayMode} />
-          <FloatingToolBar
-            rendererId={DefaultRenderer.id}
-            targetNetworkId={queryNetworkId ?? undefined}
-            networkLabel={networkLabel}
-          />
+          {queryNetwork !== undefined && (
+            <>
+              <CyjsRenderer
+                key={queryNetwork.id}
+                network={queryNetwork}
+                displayMode={displayMode}
+              />
+              <FloatingToolBar
+                rendererId={DefaultRenderer.id}
+                targetNetworkId={queryNetworkId ?? undefined}
+                networkLabel={networkLabel}
+              />
+            </>
+          )}
         </Box>
+        {isLoading && (
+          <Box
+            data-testid="subnetwork-loading-overlay"
+            aria-busy="true"
+            sx={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 10,
+              backgroundColor: (theme) =>
+                alpha(theme.palette.background.paper, 0.6),
+            }}
+          >
+            {/* Styled like the renderer's cyjs-load-progress card */}
+            <Paper
+              data-testid="subnetwork-load-status"
+              elevation={2}
+              sx={{
+                position: 'absolute',
+                left: 8,
+                bottom: 8,
+                minWidth: 240,
+                px: 1.25,
+                py: 0.75,
+              }}
+            >
+              <Typography variant="caption" component="div">
+                {loadStatus}
+              </Typography>
+              <LinearProgress
+                aria-label={loadStatus}
+                sx={{ mt: 0.5, height: 4, borderRadius: 2 }}
+              />
+            </Paper>
+          </Box>
+        )}
       </Box>
       <Box
         sx={{
