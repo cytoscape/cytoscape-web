@@ -208,6 +208,34 @@ describe('update', () => {
     expect(a.raw).toContain('|width=1|')
   })
 
+  it('round-trips the panel-edited image and arrow head fields', () => {
+    const added = addAnnotation(read([shape(), arrow()]), {
+      type: 'Image',
+      canvas: 'foreground',
+      fields: { name: 'Pic', x: 0, y: 0, width: 10, height: 10, URL: 'u' },
+    })
+    expect(added.ok).toBe(true)
+    const image = { uuid: added.value as string }
+    let list = updateAnnotation(added.annotations, image.uuid, {
+      fields: { brightness: -40, contrast: 75 },
+    }).annotations
+    list = updateAnnotation(list, UUID_B, {
+      fields: {
+        lineColor: 0x80ff0000 | 0,
+        sourceColor: 0x4000ff00,
+        targetColor: 0xff0000ff | 0,
+      },
+    }).annotations
+    const back = read(serializeAnnotations(list))
+    const fields = (uuid: string) => getAnnotation(back, uuid)?.fields
+    expect(fields(image.uuid)).toMatchObject({ brightness: -40, contrast: 75 })
+    expect(fields(UUID_B)).toMatchObject({
+      lineColor: 0x80ff0000 | 0,
+      sourceColor: 0x4000ff00,
+      targetColor: 0xff0000ff | 0,
+    })
+  })
+
   it('rejects uuid and type changes and an unknown uuid (AW8, AW10)', () => {
     const list = read([shape()])
     expect(

@@ -60,19 +60,19 @@ Status values:
 
 ### Properties
 
-| Feature              | Desktop behaviour                                                         | cw5     | Evidence                                                                                                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Open the editor      | Double-click, "Modify Annotation...", or panel selection                  | done    | `annotationEditor.ts:982-1005`; `AnnotationContextMenu.tsx:111-119`. Panel selection does not open it.                                                                                          |
-| Text                 | Text, font (all system fonts), style, size combo, colour                  | partial | `AnnotationPropertiesPanel.tsx:362-401`. Font list is nine fixed names (`:69-79`). No text opacity control.                                                                                     |
-| Shape fill           | None / colour / gradient editor; fill opacity                             | partial | Colour and opacity `AnnotationPropertiesPanel.tsx:412-455`. No gradient editor; gradients from Desktop draw (`annotationPainter.ts:439`) but cannot be edited.                                  |
-| Shape border         | Colour, opacity, width 0-13                                               | done    | `AnnotationPropertiesPanel.tsx:469-495`                                                                                                                                                         |
-| Shape type           | 12 shapes plus CUSTOM (kept, not offered)                                 | done    | `AnnotationPropertiesPanel.tsx:34-47`; drawn `annotationPainter.ts:357-430`                                                                                                                     |
-| Image                | Border, opacity, brightness, contrast                                     | partial | Opacity and border `AnnotationPropertiesPanel.tsx:458-495`. Brightness and contrast draw (`annotationPainter.ts:978-985`) but have no control.                                                  |
-| Arrow                | Line colour, opacity, width; per end: head, colour, opacity, size, anchor | partial | `AnnotationPropertiesPanel.tsx:514-551` has line colour, width, head and size. No line opacity, head colour or anchor control. Head colours from Desktop draw (`annotationPainter.ts:906-924`). |
-| Size fields          | Not in Desktop's editor                                                   | done    | Width and height fields, `AnnotationPropertiesPanel.tsx:496-513`                                                                                                                                |
-| Multi-select editing | One annotation only                                                       | missing | Panel shows for exactly one selection, `AnnotationPropertiesPanel.tsx:272`                                                                                                                      |
-| Rename               | Tree double-click, Space, menu                                            | done    | `AnnotationPanel.tsx:113-119`; also F2                                                                                                                                                          |
-| Copy / paste style   | "Copy Annotation Style" / "Paste Annotation Style", undoable              | missing | No path; `models/AnnotationModel/impl/create.ts:48` only describes the field split                                                                                                              |
+| Feature              | Desktop behaviour                                                         | cw5     | Evidence                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open the editor      | Double-click, "Modify Annotation...", or panel selection                  | done    | `annotationEditor.ts:982-1005`; `AnnotationContextMenu.tsx:111-119`. Panel selection does not open it.                                                                             |
+| Text                 | Text, font (all system fonts), style, size combo, colour                  | partial | `AnnotationPropertiesPanel.tsx:374-413`. Font list is nine fixed names (`:69-79`). No text opacity control.                                                                        |
+| Shape fill           | None / colour / gradient editor; fill opacity                             | partial | Colour and opacity `AnnotationPropertiesPanel.tsx:424-467`. No gradient editor; gradients from Desktop draw (`annotationPainter.ts:439`) but cannot be edited.                     |
+| Shape border         | Colour, opacity, width 0-13                                               | done    | `AnnotationPropertiesPanel.tsx:503-529`                                                                                                                                            |
+| Shape type           | 12 shapes plus CUSTOM (kept, not offered)                                 | done    | `AnnotationPropertiesPanel.tsx:34-47`; drawn `annotationPainter.ts:357-430`                                                                                                        |
+| Image                | Border, opacity, brightness, contrast                                     | done    | Opacity, brightness and contrast (-100 to 100) `AnnotationPropertiesPanel.tsx:470-501`; border `:503-529`. Drawn `annotationPainter.ts:978-985`.                                   |
+| Arrow                | Line colour, opacity, width; per end: head, colour, opacity, size, anchor | partial | `AnnotationPropertiesPanel.tsx:548-622`. Opacities are the alpha byte of `lineColor`, `sourceColor`, `targetColor`. An unset head colour shows the line colour. No anchor control. |
+| Size fields          | Not in Desktop's editor                                                   | done    | Width and height fields, `AnnotationPropertiesPanel.tsx:530-546`                                                                                                                   |
+| Multi-select editing | One annotation only                                                       | missing | Panel shows for exactly one selection, `AnnotationPropertiesPanel.tsx:282`                                                                                                         |
+| Rename               | Tree double-click, Space, menu                                            | done    | `AnnotationPanel.tsx:113-119`; also F2                                                                                                                                             |
+| Copy / paste style   | "Copy Annotation Style" / "Paste Annotation Style", undoable              | missing | No path; `models/AnnotationModel/impl/create.ts:48` only describes the field split                                                                                                 |
 
 ### Z-order and layers
 
@@ -198,9 +198,10 @@ no Desktop equivalent.
 
 ### 5. Complete the properties panel; edit several at once
 
-- Problem: gradients, image brightness and contrast, arrow head colours and line opacity
-  from Desktop files draw but cannot be changed. Restyling ten boxes takes ten edits.
-- Change: add the missing controls. With several annotations selected, show the fields they
+- Problem: gradients and arrow anchors from Desktop files draw but cannot be changed.
+  Restyling ten boxes takes ten edits. Image brightness and contrast, arrow line opacity
+  and head colours have controls (Q-50).
+- Change: add the missing controls (gradient fill is Q-56). With several annotations selected, show the fields they
   share; a commit writes all of them as one undo entry. Beats Desktop: its editor takes one
   annotation.
 - Files: `annotations/AnnotationPropertiesPanel.tsx`, `data/edit/annotationEdits.ts`.

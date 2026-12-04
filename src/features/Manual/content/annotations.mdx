@@ -13,9 +13,9 @@ annotations made in Cytoscape Web open in Desktop.
 Annotations load with the network, from a file or from NDEx. Each one sits
 on one of two layers:
 
-| Layer | Drawn |
-| --- | --- |
-| Foreground | Over the nodes and edges. |
+| Layer      | Drawn                      |
+| ---------- | -------------------------- |
+| Foreground | Over the nodes and edges.  |
 | Background | Under the nodes and edges. |
 
 Annotations move and zoom with the network. Image exports draw them too:
@@ -43,13 +43,13 @@ lists its members under it.
 
 The buttons below the lists act on the selection:
 
-| Button | What it does |
-| --- | --- |
-| **Select All** / **Select None** | Selects every annotation, or none. |
-| **Group** | Groups two or more selected annotations. A click on any member in the network view selects the whole group. |
-| **Ungroup** | Splits each selected group back into its members. |
-| **Remove** | Removes the selection. Removing a group removes its members. |
-| **Push to Background** / **Pull to Foreground** | Moves the selection to the other layer. |
+| Button                                          | What it does                                                                                                |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Select All** / **Select None**                | Selects every annotation, or none.                                                                          |
+| **Group**                                       | Groups two or more selected annotations. A click on any member in the network view selects the whole group. |
+| **Ungroup**                                     | Splits each selected group back into its members.                                                           |
+| **Remove**                                      | Removes the selection. Removing a group removes its members.                                                |
+| **Push to Background** / **Pull to Foreground** | Moves the selection to the other layer.                                                                     |
 
 ## Editing Annotations
 
@@ -78,7 +78,10 @@ Annotations are edited in the network view. There is no mode to turn on:
 - Double-click a Text or Bounded Text annotation to edit its text where it
   is. Enter keeps the text, Shift+Enter starts a new line and Esc cancels.
 - Double-click a shape, image or arrow to open its properties panel. There
-  you change its font, colors, border, size and rotation. The panel closes
+  you change its font, colors, border, size and rotation. An image also
+  has brightness and contrast, each from -100 to 100. An arrow has a line
+  opacity, and a color and opacity for each head; a head with no color of
+  its own shows the line color until you pick one. The panel closes
   when you click a node, an edge or empty canvas, and a later single click
   on an annotation only selects it.
 
@@ -93,14 +96,14 @@ moves the view. Click it without dragging to select it, or select it in the
 
 Right-click a selected annotation for more commands:
 
-| Command | What it does |
-| --- | --- |
-| **Bring Annotations to Front** / **Send Annotations to Back** | Moves the selection to the front or back of its layer. Keys: Ctrl+Shift+] and Ctrl+Shift+[ (⇧⌘] and ⇧⌘[ on a Mac). |
-| **Bring Annotations Forward** / **Send Annotations Backward** | Moves the selection one step. Keys: Ctrl+] and Ctrl+[ (⌘] and ⌘[ on a Mac). |
-| **Pull Annotations to Foreground Layer** / **Push Annotations to Background Layer** | Moves the selection to the other layer. |
-| **Modify Annotation...** | Opens the properties panel, for a text annotation too. One annotation must be selected. |
-| **Add Arrow Annotation...** | Starts an arrow from the selected annotation. |
-| **Remove Selected Annotations** | Removes the selection. |
+| Command                                                                             | What it does                                                                                                       |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Bring Annotations to Front** / **Send Annotations to Back**                       | Moves the selection to the front or back of its layer. Keys: Ctrl+Shift+] and Ctrl+Shift+[ (⇧⌘] and ⇧⌘[ on a Mac). |
+| **Bring Annotations Forward** / **Send Annotations Backward**                       | Moves the selection one step. Keys: Ctrl+] and Ctrl+[ (⌘] and ⌘[ on a Mac).                                        |
+| **Pull Annotations to Foreground Layer** / **Push Annotations to Background Layer** | Moves the selection to the other layer.                                                                            |
+| **Modify Annotation...**                                                            | Opens the properties panel, for a text annotation too. One annotation must be selected.                            |
+| **Add Arrow Annotation...**                                                         | Starts an arrow from the selected annotation.                                                                      |
+| **Remove Selected Annotations**                                                     | Removes the selection.                                                                                             |
 
 Every change to an annotation is one step of **Edit → Undo**.
 
@@ -123,13 +126,13 @@ Right-click empty canvas to add an annotation at that point instead: choose
 
 Each type is placed in its own way:
 
-| Type | How it is placed |
-| --- | --- |
-| Text | Its top-left corner goes where you click. A text box opens there: type the text and press Enter. |
-| Bounded Text | Text in a box. Click to place a box of the default size, or drag to draw the box. Then type the text and press Enter. |
-| Shape | A rectangle, ellipse or other shape. Click to place one of the default size, or drag to draw it. |
-| Image | Asks for the image's web address (`https://…`) or a `data:` URL, then centres the image where you click. |
-| Arrow | Takes two clicks: first the annotation it starts from, then where it ends. The end attaches to an annotation, else a node, else the point you clicked. |
+| Type         | How it is placed                                                                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Text         | Its top-left corner goes where you click. A text box opens there: type the text and press Enter.                                                       |
+| Bounded Text | Text in a box. Click to place a box of the default size, or drag to draw the box. Then type the text and press Enter.                                  |
+| Shape        | A rectangle, ellipse or other shape. Click to place one of the default size, or drag to draw it.                                                       |
+| Image        | Asks for the image's web address (`https://…`) or a `data:` URL, then centres the image where you click.                                               |
+| Arrow        | Takes two clicks: first the annotation it starts from, then where it ends. The end attaches to an annotation, else a node, else the point you clicked. |
 
 In the text box of a new Text or Bounded Text, Shift+Enter starts a new
 line, a click outside the box keeps the text, and Esc cancels the new

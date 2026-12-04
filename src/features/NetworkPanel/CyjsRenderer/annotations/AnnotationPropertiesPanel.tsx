@@ -95,6 +95,16 @@ const numberOf = (value: AnnotationValue | undefined, fallback: number) => {
     : n
 }
 
+const clamp = (n: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, n))
+
+/** An ARGB alpha byte (0-255) as the 0-100 opacity Desktop shows. */
+const alphaToPercent = (alpha: number): number =>
+  Math.round((alpha * 100) / 255)
+/** A typed 0-100 opacity as an alpha byte. */
+const percentToAlpha = (value: string): number =>
+  Math.round((clamp(Number(value), 0, 100) * 255) / 100)
+
 interface TextProps {
   readonly label: string
   readonly field: string
@@ -340,6 +350,8 @@ const Fields = ({ annotation, type, commit }: FieldsProps): JSX.Element => {
   const hasShape = type === 'Shape' || type === 'BoundedText'
   const hasBox = hasShape || type === 'Image'
   const hasBorder = hasShape || type === 'Image'
+  // Arrow opacity is the alpha byte of the ARGB colour; there is no field.
+  const line = colorToHex(f['lineColor']) ?? { hex: '#000000', alpha: 255 }
 
   const commitText = (value: string): void => {
     const next = fromLines(value)
@@ -456,15 +468,37 @@ const Fields = ({ annotation, type, commit }: FieldsProps): JSX.Element => {
         </>
       )}
       {type === 'Image' && (
-        <CommitField
-          label="Opacity (0-100)"
-          field="opacity"
-          numeric
-          value={String(Math.round(num('opacity', 1) * 100))}
-          onCommit={(v) =>
-            commit({ opacity: Math.min(100, Math.max(0, Number(v))) / 100 })
-          }
-        />
+        <>
+          <CommitField
+            label="Opacity (0-100)"
+            field="opacity"
+            numeric
+            value={String(Math.round(num('opacity', 1) * 100))}
+            onCommit={(v) =>
+              commit({ opacity: Math.min(100, Math.max(0, Number(v))) / 100 })
+            }
+          />
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            {(
+              [
+                ['brightness', 'Brightness'],
+                ['contrast', 'Contrast'],
+              ] as const
+            ).map(([key, label]) => (
+              <CommitField
+                key={key}
+                label={`${label} (-100-100)`}
+                field={key}
+                numeric
+                value={String(num(key, 0))}
+                onCommit={(v) =>
+                  // Desktop's sliders run -100..100 in whole steps.
+                  commit({ [key]: clamp(Math.round(Number(v)), -100, 100) })
+                }
+              />
+            ))}
+          </Box>
+        </>
       )}
       {hasBorder && (
         <>
@@ -520,33 +554,71 @@ const Fields = ({ annotation, type, commit }: FieldsProps): JSX.Element => {
             fallback="#000000"
             onCommit={(lineColor) => commit({ lineColor })}
           />
-          <CommitField
-            label="Line width"
-            field="lineThickness"
-            numeric
-            value={String(num('lineThickness', 1))}
-            onCommit={(v) => commit({ lineThickness: Math.max(0, Number(v)) })}
-          />
-          {(['source', 'target'] as const).map((end) => (
-            <Box key={end} sx={{ display: 'flex', gap: 1 }}>
-              <SelectField
-                label={end === 'source' ? 'Source head' : 'Target head'}
-                field={`${end}Type`}
-                value={num(`${end}Type`, 5)}
-                options={HEADS}
-                onCommit={(v) => commit({ [`${end}Type`]: Number(v) })}
-              />
-              <CommitField
-                label="Size"
-                field={`${end}Size`}
-                numeric
-                value={String(num(`${end}Size`, 1))}
-                onCommit={(v) =>
-                  commit({ [`${end}Size`]: Math.max(0, Number(v)) })
-                }
-              />
-            </Box>
-          ))}
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <CommitField
+              label="Line width"
+              field="lineThickness"
+              numeric
+              value={String(num('lineThickness', 1))}
+              onCommit={(v) =>
+                commit({ lineThickness: Math.max(0, Number(v)) })
+              }
+            />
+            <CommitField
+              label="Opacity (0-100)"
+              field="lineOpacity"
+              numeric
+              value={String(alphaToPercent(line.alpha))}
+              onCommit={(v) =>
+                commit({ lineColor: hexToColor(line.hex, percentToAlpha(v)) })
+              }
+            />
+          </Box>
+          {(['source', 'target'] as const).map((end) => {
+            const key = `${end}Color`
+            // An unset head draws in the line colour (annotationPainter.ts).
+            const head = colorToHex(f[key]) ?? line
+            return (
+              <Box key={end} sx={{ mt: 1 }}>
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  <SelectField
+                    label={end === 'source' ? 'Source head' : 'Target head'}
+                    field={`${end}Type`}
+                    value={num(`${end}Type`, 5)}
+                    options={HEADS}
+                    onCommit={(v) => commit({ [`${end}Type`]: Number(v) })}
+                  />
+                  <CommitField
+                    label="Size"
+                    field={`${end}Size`}
+                    numeric
+                    value={String(num(`${end}Size`, 1))}
+                    onCommit={(v) =>
+                      commit({ [`${end}Size`]: Math.max(0, Number(v)) })
+                    }
+                  />
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <ColorField
+                    label="Head color"
+                    field={key}
+                    value={f[key] ?? f['lineColor']}
+                    fallback="#000000"
+                    onCommit={(color) => commit({ [key]: color })}
+                  />
+                  <CommitField
+                    label="Opacity (0-100)"
+                    field={`${end}Opacity`}
+                    numeric
+                    value={String(alphaToPercent(head.alpha))}
+                    onCommit={(v) =>
+                      commit({ [key]: hexToColor(head.hex, percentToAlpha(v)) })
+                    }
+                  />
+                </Box>
+              </Box>
+            )
+          })}
         </>
       )}
       {type !== 'Arrow' && (

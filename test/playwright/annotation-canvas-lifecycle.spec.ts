@@ -728,6 +728,22 @@ test.describe('Annotation canvas lifecycle', () => {
     expect(arrow).toContain(`sourceAnnotation=${shapeUuid}`)
     expect(arrow).toMatch(/targetPoint=|targetNode=/)
 
+    // The arrow's properties panel sets a target head colour. The well
+    // writes on `change`, which the native picker fires when it closes.
+    await expect(
+      page.locator('[data-testid="annotation-properties"]'),
+    ).toBeVisible()
+    await page
+      .locator('[data-testid="annotation-prop-targetColor"]')
+      .evaluate((input: HTMLInputElement) => {
+        input.value = '#00ff00'
+        input.dispatchEvent(new Event('change'))
+      })
+    // #00ff00 at the line's full alpha, as Desktop's signed ARGB int.
+    await expect
+      .poll(async () => (await annotations())[2].raw, { timeout: 5000 })
+      .toContain('targetColor=-16711936')
+
     // Context menu on empty canvas: Image by URL. With no Annotate mode, a
     // right click off every annotation reaches the network menu.
     await page.mouse.click(box.x + 40, box.y + box.height * 0.2, {
@@ -741,7 +757,18 @@ test.describe('Annotation canvas lifecycle', () => {
     await expect
       .poll(types, { timeout: 15000 })
       .toEqual(['Shape', 'BoundedText', 'Arrow', 'Image'])
+
+    // The image's properties panel sets brightness; Enter commits it.
+    const brightness = page.locator(
+      '[data-testid="annotation-prop-brightness"]',
+    )
+    await brightness.fill('30')
+    await brightness.press('Enter')
+    await expect
+      .poll(async () => (await annotations())[3].raw, { timeout: 5000 })
+      .toContain('brightness=30')
     const before = (await annotations()).map((a) => a.raw)
+    expect(before[2]).toContain('targetColor=-16711936')
 
     // Export, re-import: every created string comes back unchanged.
     await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
