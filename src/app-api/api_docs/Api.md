@@ -744,6 +744,9 @@ Creates a new column with the given data type and default value. The
 `data:changed` event reports the name in `addedColumns` and includes any rows
 whose values changed.
 
+The Table Browser lists the new column last, as Cytoscape Desktop does. The
+call does not change the order of the other columns (#1039).
+
 Column names are compared ignoring case, as in Cytoscape Desktop: `NAME`
 duplicates `name`.
 
@@ -901,9 +904,10 @@ if (result.success) {
 Parses a TSV string and writes data into the table. New column names are
 validated up front (before anything is mutated), so a forbidden name fails the
 import cleanly instead of leaving some columns created; valid missing columns
-are then created as needed. Matches rows by resolving the key column's value to
-element IDs — TSV rows whose key value matches no element are skipped (never
-creating orphaned rows) and their key values are returned in `skippedRows`.
+are then created as needed, and the Table Browser lists them last. Matches rows
+by resolving the key column's value to element IDs — TSV rows whose key value
+matches no element are skipped (never creating orphaned rows) and their key
+values are returned in `skippedRows`.
 
 Cell values are parsed strictly against the column's type, with no coercion
 (matching `setValue`/`setValues`):

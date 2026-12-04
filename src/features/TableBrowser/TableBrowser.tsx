@@ -43,6 +43,7 @@ import NetworkInfoPanel from './NetworkInfoPanel'
 import { TableToolbar } from './components/TableToolbar'
 import { useTableSelection } from './hooks/useTableSelection'
 import { useTableData } from './hooks/useTableData'
+import { useTableDisplayConfiguration } from './hooks/useTableDisplayConfiguration'
 import { useListEditor } from './hooks/useListEditor'
 import { TabPanel } from './components/TabPanel'
 import {
@@ -142,11 +143,9 @@ export default function TableBrowser(props: {
     (state) => state.getViewModel(networkId)?.selectedEdges ?? EMPTY_ARRAY,
   )
 
-  const tableDisplayConfiguration = useUiStateStore(
-    (state) =>
-      state.ui.visualStyleOptions?.[networkId]?.visualEditorProperties
-        ?.tableDisplayConfiguration,
-  )
+  // Resolved against the tables' columns, so a column added by any path
+  // (import, App API, service app, undo) is listed without registering it
+  const tableDisplayConfiguration = useTableDisplayConfiguration(networkId)
 
   const setTableDisplayConfiguration = useUiStateStore(
     (state) => state.setTableDisplayConfiguration,
@@ -182,7 +181,6 @@ export default function TableBrowser(props: {
     edgeTable,
   )
 
-  // Temporary fix: fallback to table columns if tableDisplayConfiguration is not found
   // Memoized so downstream memos (columns/allColumns) keep stable identities
   const {
     currentTable,

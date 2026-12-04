@@ -61,6 +61,12 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   first tab in the strip. The right pane is shown only while it has a tab, so
   `panel.open('right')` on a non-hierarchy with no app panels opens nothing
   visible until a tab is registered.
+- **New columns come last in the Table Browser** (#1039). Columns created by
+  `table.createColumn` and `table.importTableFromTsv` were listed first; they
+  now come after the existing columns, as in Cytoscape Desktop, and the call
+  leaves the order of the other columns alone. The Table Browser now lists
+  every column of the table by itself, so an app needs to do nothing else to
+  show a column it created.
 
 ### Fixed
 

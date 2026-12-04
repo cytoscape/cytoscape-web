@@ -325,7 +325,7 @@ describe('useTableStore', () => {
   })
 
   describe('createColumn', () => {
-    it('should create a new column at the beginning', () => {
+    it('should create a new column at the end', () => {
       const { result } = renderHook(() => useTableStore())
       const networkId: IdType = 'network-1'
       const columns: Column[] = [{ name: 'col1', type: ValueTypeName.String }]
@@ -349,7 +349,7 @@ describe('useTableStore', () => {
 
       const updatedTable = result.current.tables[networkId].nodeTable
       expect(updatedTable.columns.length).toBe(2)
-      expect(updatedTable.columns[0].name).toBe('newCol')
+      expect(updatedTable.columns[1].name).toBe('newCol')
       expect(updatedTable.rows.get('n1')?.newCol).toBe(0)
     })
 

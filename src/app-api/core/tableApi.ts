@@ -244,26 +244,6 @@ function updateTableDisplayConfigColumns(
 }
 
 /**
- * Add a column to the tableDisplayConfiguration in UiStateStore so the
- * Table Browser shows newly created columns. Without this, columns created
- * via the API exist in the data but are invisible in the UI.
- */
-function syncColumnToTableDisplayConfig(
-  networkId: IdType,
-  tableType: AppTableType,
-  columnName: string,
-): void {
-  updateTableDisplayConfigColumns(networkId, tableType, (cols) =>
-    cols.some((c) => c.attributeName === columnName)
-      ? cols
-      : [
-          { attributeName: columnName, visible: true, columnWidth: undefined },
-          ...cols,
-        ],
-  )
-}
-
-/**
  * Retarget (newName given) or remove (newName undefined) visual style
  * mappings that reference a column, limited to visual properties of the
  * matching element group. Mirrors the Table Browser cascade so external
@@ -421,8 +401,6 @@ export const tableApi: TableApi = {
       useTableStore
         .getState()
         .createColumn(networkId, tableType, columnName, dataType, defaultValue)
-
-      syncColumnToTableDisplayConfig(networkId, tableType, columnName)
 
       // No CREATE_COLUMN undo command exists (the in-app "Insert new column"
       // is not undoable either), so mark directly rather than through
@@ -1076,8 +1054,6 @@ export const tableApi: TableApi = {
           defaultForType(column.type),
         )
         newColumns.push(column.name)
-        // Sync to Table Browser display config
-        syncColumnToTableDisplayConfig(networkId, tableType, column.name)
       }
 
       storeState.setValues(networkId, tableType, cellEdits)

@@ -571,7 +571,7 @@ const useTableApi: () => TableApi // React hook — returns tableApi from core/
 
 - **Reads**: `getValue`/`getRow` validate element existence (`GL1`/`GL2`). `getTable` returns selected rows plus schema; `getColumns` returns schema without materializing rows.
 - **TSV I/O**: Export supports column filtering and optional type headers. Import merges only provided cells, creates missing columns, skips unmatched element keys, and returns those keys in `skippedRows`.
-- **Schema writes**: Reject reserved, null-default, and duplicate columns (`FK1`, `FK2`, `A8`, `A6`, `AC6`). Column create/rename/delete also updates Table Browser display configuration and dependent visual-style mappings.
+- **Schema writes**: Reject reserved, null-default, and duplicate columns (`FK1`, `FK2`, `A8`, `A6`, `AC6`). Column rename/delete also updates the Table Browser display configuration, and create/rename/delete update dependent visual-style mappings. A created column is not added to the display configuration: the Table Browser lists every table column, new ones last (#1039).
 - **Value writes**: Validate target elements and declared column value types before mutation (`GL1`, `GL2`, `A1`).
 
 #### 1.5.5 Visual Style API
