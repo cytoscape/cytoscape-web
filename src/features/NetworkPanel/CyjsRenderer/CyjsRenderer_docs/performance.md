@@ -318,6 +318,37 @@ Percentages compare `done` with row 0 of the same renderer.
 - `longest` does not change: it is the final draw of the held edges (about 2 s on `mouse`), or a node frame.
 - Canvas at 5,000 missed the rule by 1 point on `sars2` (+11%); the difference from 2,000 may be run-to-run spread. Not re-measured.
 
+## Held edges released in steps (headless GPU)
+
+The framed load released every held edge in one draw after the last edge, so large networks showed a jump from `STREAMED_EDGES` edges to all of them.
+It now releases held edges at the points of a schedule: `framedLoadEdgeReleases` in config.json, default `EDGE_RELEASES` (`framedLoad.ts`).
+The default is `[0.25, 0.5]`: releases at 25% and 50% of the edges, then the rest at the last edge.
+
+Bench metrics added: `releases` (count), `relMax` (longest frame of a release), `jump` (largest share of the edges one release shows), `gap` (longest time between two edge steps), `dropped` (frames dropped before `done`).
+`jump` counts from the streamed edges; the "one release" canvas row was measured before that change, so its `jump` reads 100 (about 90 on `sars2` and 98 on `mouse` when counted from the streamed edges).
+
+Medians of 3 runs, 2026-12-04, Apple M4. Scenarios `sars2` and `mouse` in headless Chromium with the GPU.
+Canvas rows set `webglMinElements` to 0. Percentages compare `done` with the "one release" row.
+
+| Renderer | Schedule        | Scenario | done           | releases | relMax | jump | gap    | dropped |
+| -------- | --------------- | -------- | -------------- | -------- | ------ | ---- | ------ | ------- |
+| canvas   | one release     | sars2    | 5,291          | 1        | 350    | 100  | 2,427  | 161     |
+|          |                 | mouse    | 20,320         | 1        | 1,742  | 100  | 11,407 | 886     |
+| canvas   | ⅓, ⅔            | sars2    | 5,529 (+4.5%)  | 3        | 266    | 33   | 1,235  | 183     |
+|          |                 | mouse    | 22,279 (+9.6%) | 3        | 1,300  | 33   | 5,150  | 986     |
+| canvas   | 25%, 50% (kept) | sars2    | 5,374 (+1.6%)  | 3        | 283    | 50   | 1,068  | 176     |
+|          |                 | mouse    | 21,589 (+6.2%) | 3        | 1,434  | 50   | 6,412  | 957     |
+| canvas   | every 2,000 ms  | sars2    | 5,144 (−2.8%)  | 1        | 350    | 90   | 2,136  | 162     |
+|          |                 | mouse    | 26,204 (+29%)  | 9        | 1,126  | 19   | 2,488  | 1,231   |
+| WebGL    | one release     | sars2    | 4,791          | 1        | 108    | 74   | 2,172  | 148     |
+|          |                 | mouse    | 18,265         | 1        | 542    | 95   | 11,031 | 760     |
+
+- Kept: 25%, 50%. It has the smallest `done` cost of the schedules that release in steps (+1.6% `sars2`, +6.2% `mouse`), within the 10% limit.
+  Even thirds give a smaller `jump` (33 vs 50) but cost +9.6% on `mouse`, at the limit.
+- Every 2,000 ms gives the most even progression on `mouse` but costs +29%; on `sars2` the load ends before the first interval, so it releases once.
+- Each release redraws every element drawn, so later releases cost more: `relMax` is the last release on every row.
+- WebGL was measured for the one-release schedule only. The stepped WebGL schedules are not measured; the default applies to both renderers.
+
 ## Interconnect subsystems open on Cell View positions (headless)
 
 - `applyCpLayout` matches a protein ring to a node by member id when no name matches.

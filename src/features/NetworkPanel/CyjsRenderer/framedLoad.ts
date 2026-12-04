@@ -54,6 +54,33 @@ export const STREAMED_EDGES = { canvas: 2_000, webgl: 5_000 } as const
 /** User Timing mark: the first frame whose edges the renderer draws. */
 export const EDGES_SHOWN_MARK = 'cyweb:framed-load:edges-shown'
 
+/**
+ * User Timing mark: one per release of held edges, the last one included.
+ * `detail.edges` is the number of edges the renderer then draws;
+ * `detail.streamed`, the edges it drew as they were added.
+ */
+export const EDGE_RELEASE_MARK = 'cyweb:framed-load:release'
+
+/**
+ * When a framed load shows its held edges before the last one is in.
+ * - A list of release points. A point above 1 is an edge count; a point in
+ *   (0, 1] is a share of the edges. Points among the streamed edges, or at
+ *   or past the last edge, are ignored. `[]` releases only at the end.
+ * - `{ everyMs }`: a release once `everyMs` has passed since the start of the
+ *   frame that adds the first held edge, or since the last release, checked at the end of each frame.
+ * The last edge always releases every edge left.
+ */
+export type EdgeReleaseSchedule =
+  | readonly number[]
+  | { readonly everyMs: number }
+
+/**
+ * `edgeReleases` when config.json's `framedLoadEdgeReleases` is unset:
+ * the measured schedule with the smallest load-time cost
+ * (CyjsRenderer_docs/performance.md, "Held edges released in steps").
+ */
+export const EDGE_RELEASES: EdgeReleaseSchedule = [0.25, 0.5]
+
 /** Cytoscape.js 3.34 methods missing from its type definitions. */
 interface CoreNotifications {
   /** Turns renderer notifications on or off. */
@@ -90,6 +117,8 @@ export interface FramedLoadOptions {
    * the end. The default, 0, holds every edge.
    */
   readonly streamedEdges?: number
+  /** When held edges are shown before the end. The default, `[]`, never. */
+  readonly edgeReleases?: EdgeReleaseSchedule
   /**
    * Runs `run` in the next frame. The default is `requestAnimationFrame`
    * while nodes or streamed edges remain, then a new task (`nextTask`).
@@ -143,6 +172,27 @@ const nextTask = (() => {
 })()
 
 /**
+ * The release points of `points` as element counts (nodes first), ascending
+ * and distinct. Keeps only points between the streamed edges (`notifiedEnd`
+ * elements) and the last edge, both excluded.
+ */
+const releaseIndexes = (
+  points: readonly number[],
+  nodes: number,
+  edges: number,
+  notifiedEnd: number,
+): number[] => {
+  const indexes = points
+    .filter((point) => Number.isFinite(point) && point > 0)
+    .map(
+      (point) =>
+        nodes + (point <= 1 ? Math.round(point * edges) : Math.floor(point)),
+    )
+    .filter((index) => index > notifiedEnd && index < nodes + edges)
+  return [...new Set(indexes)].sort((a, b) => a - b)
+}
+
+/**
  * Adds `nodes`, then `edges`, to `cy`. The first frame runs before this
  * returns; each later frame runs in `nextFrame`. A load ends when it is
  * cancelled or `cy` is destroyed.
@@ -166,6 +216,23 @@ export const startFramedLoad = (
     ((run: () => void) =>
       added < notifiedEnd ? defaultNextFrame(run) : nextTask(run))
   const now = options.now ?? (() => performance.now())
+  const schedule = options.edgeReleases ?? []
+  const everyMs =
+    'everyMs' in schedule &&
+    Number.isFinite(schedule.everyMs) &&
+    schedule.everyMs > 0
+      ? schedule.everyMs
+      : undefined
+  // Elements added at each release point, ascending
+  const releasePoints = releaseIndexes(
+    'everyMs' in schedule ? [] : schedule,
+    nodes.length,
+    edges.length,
+    notifiedEnd,
+  )
+  let nextRelease = 0
+  // When the first held edge was added, then the last release
+  let releasedAt: number | undefined
   let added = 0
   let cancelled = false
   let edgesShown = false
@@ -178,12 +245,31 @@ export const startFramedLoad = (
     }
   }
 
+  /** The renderer re-sorts, and draws every element added so far. */
+  const release = (): void => {
+    ;(cy as unknown as CoreNotifications).notify('add')
+    markEdgesShown()
+    if (typeof performance.mark === 'function') {
+      performance.mark(EDGE_RELEASE_MARK, {
+        detail: {
+          edges: added - nodes.length,
+          streamed: notifiedEnd - nodes.length,
+        },
+      })
+    }
+  }
+
   const addStep = (): void => {
     const notified = added < notifiedEnd
-    // A step ends at the last node and at the last streamed edge
+    // A step ends at the last node, the last streamed edge and each
+    // release point
     const end = Math.min(
       added + step,
-      added < nodes.length ? nodes.length : notified ? notifiedEnd : total,
+      added < nodes.length
+        ? nodes.length
+        : notified
+          ? notifiedEnd
+          : (releasePoints[nextRelease] ?? total),
     )
     const slice =
       added < nodes.length
@@ -208,13 +294,9 @@ export const startFramedLoad = (
       }
     }
     added += slice.length
-  }
-
-  /** The renderer re-sorts, and draws every element once. */
-  const showEdges = (): void => {
-    if (total > notifiedEnd) {
-      ;(cy as unknown as CoreNotifications).notify('add')
-      markEdgesShown()
+    if (!notified && added === releasePoints[nextRelease] && added < total) {
+      nextRelease++
+      release()
     }
   }
 
@@ -224,11 +306,25 @@ export const startFramedLoad = (
     }
     const hadNodes = added >= nodes.length
     const start = now()
+    let time = start
     while (added < total) {
+      if (releasedAt === undefined && added >= notifiedEnd) {
+        releasedAt = start
+      }
       addStep()
-      if (now() - start >= frameBudgetMs) {
+      time = now()
+      if (time - start >= frameBudgetMs) {
         break
       }
+    }
+    if (
+      everyMs !== undefined &&
+      releasedAt !== undefined &&
+      added < total &&
+      time - releasedAt >= everyMs
+    ) {
+      releasedAt = time
+      release()
     }
     if (!hadNodes && added >= nodes.length) {
       options.onNodesAdded?.()
@@ -237,7 +333,8 @@ export const startFramedLoad = (
     if (added < total) {
       nextFrame(runFrame)
     } else {
-      showEdges()
+      // The last release: every held edge left
+      if (total > notifiedEnd) release()
       options.onDone?.()
     }
   }

@@ -207,14 +207,20 @@ Cytoscape.js has styled, measured and drawn all of them. On the mouse network (1
   nodes, notified, so they appear as they come. `config.json`'s `framedLoadStreamedEdges`
   replaces both values.
 - The remaining edge steps run with Cytoscape.js renderer notifications off, and style their
-  edges (`cleanStyle`). After the last edge, one `notify('add')` makes the renderer re-sort and
-  draw every element once. Until then it draws and hit-tests the nodes and the streamed edges
-  only; nodes stay pannable, zoomable and selectable. A notified add re-sorts and redraws every
-  element in the next frame, so each frame of a notified load costs more than the last.
+  edges (`cleanStyle`). Held edges are released at the points of a schedule, then after the
+  last edge: each release is one `notify('add')`, which makes the renderer re-sort and draw
+  every element added so far. Between releases it draws and hit-tests the elements of the last
+  release only; nodes stay pannable, zoomable and selectable. A notified add re-sorts and
+  redraws every element in the next frame, so each release costs more than the last.
+- The schedule is `EDGE_RELEASES` (`[0.25, 0.5]`: at 25% and 50% of the edges), or
+  `config.json`'s `framedLoadEdgeReleases`: a list of edge counts or shares, or
+  `{ "everyMs": n }` for a release every `n` ms. `[]` releases only after the last edge.
+  `performance.md` ("Held edges released in steps") has the measurements.
 - The first frame that draws edges sets the User Timing mark `cyweb:framed-load:edges-shown`.
+  Each release sets `cyweb:framed-load:release`, with the edges drawn and the streamed edges.
 - The first frame runs inside `renderNetwork`. Node and streamed-edge frames run in
-  `requestAnimationFrame`, which does not run in a hidden tab. Held edge frames draw nothing, so
-  each runs in a new task (`MessageChannel`).
+  `requestAnimationFrame`, which does not run in a hidden tab. Held edge frames draw nothing
+  but a release, so each runs in a new task (`MessageChannel`).
 - A lower-left card (`cyjs-load-progress`) names the phase and count ("Drawing nodes n/N", then "Drawing edges n/N") above a 4 px `LinearProgress` bar.
 - After the last node: node graphics are applied, and when `renderNetwork` fitted the node
   coordinates and the camera has not moved since, `cy.fit(cy.nodes())` refits the nodes with

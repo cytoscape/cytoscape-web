@@ -90,6 +90,7 @@ import {
   resolveEdgeCreationTap,
 } from './edgeCreationMode'
 import {
+  EDGE_RELEASES,
   FRAMED_LOAD_MIN_ELEMENTS,
   type FramedLoad,
   fitToNodePositions,
@@ -397,7 +398,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // (cyjsWebgl.ts). The renderer is chosen when the instance is created, so
   // crossing the threshold, or a renderer choice in the debug menu
   // (DebugIndicator), recreates it.
-  const { webglMinElements, framedLoadStreamedEdges } =
+  const { webglMinElements, framedLoadStreamedEdges, framedLoadEdgeReleases } =
     useContext(AppConfigContext)
   const rendererOverride = useRendererOverride()
   const elementCount: number = useMemo(
@@ -565,6 +566,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       streamedEdges:
         framedLoadStreamedEdges ??
         (webgl ? STREAMED_EDGES.webgl : STREAMED_EDGES.canvas),
+      edgeReleases: framedLoadEdgeReleases ?? EDGE_RELEASES,
       onNodesAdded: () => {
         if (!isCurrent()) return
         resetNodeGraphics(cy)

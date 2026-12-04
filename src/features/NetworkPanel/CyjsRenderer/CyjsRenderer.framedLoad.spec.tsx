@@ -26,7 +26,11 @@ import { CyjsRenderer } from './CyjsRenderer'
 const created = vi.hoisted(() => ({ instances: [] as Core[] }))
 const frames = vi.hoisted(() => ({ queue: [] as (() => void)[] }))
 /** Replaces the renderer's streamedEdges when set. */
-const stream = vi.hoisted(() => ({ edges: undefined as number | undefined }))
+const stream = vi.hoisted(() => ({
+  edges: undefined as number | undefined,
+  /** Replaces the renderer's edgeReleases when set. */
+  releases: undefined as readonly number[] | undefined,
+}))
 /** Edges on screen at each `cy.fit` call. */
 const fits = vi.hoisted(() => ({ edges: [] as number[] }))
 
@@ -67,6 +71,7 @@ vi.mock('./framedLoad', async (importOriginal) => {
       actual.startFramedLoad(cy, nodes, edges, {
         ...options,
         streamedEdges: stream.edges ?? options?.streamedEdges,
+        edgeReleases: stream.releases ?? options?.edgeReleases,
         step: 1,
         frameBudgetMs: 0,
         nextFrame: (run) => frames.queue.push(run),
@@ -182,6 +187,7 @@ describe('CyjsRenderer framed load', () => {
     frames.queue.length = 0
     fits.edges.length = 0
     stream.edges = 0
+    stream.releases = []
     useNetworkStore.setState({
       networks: new Map(),
       topologyVersions: new Map(),

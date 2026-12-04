@@ -35,6 +35,12 @@ export interface AppConfig {
    * measured `STREAMED_EDGES` for the instance's renderer.
    */
   framedLoadStreamedEdges?: number
+  /**
+   * When a framed load shows its held edges before the last one is in
+   * (framedLoad.ts `EdgeReleaseSchedule`): release points as edge counts
+   * (above 1) or shares (0 to 1), or `{ everyMs }`. Unset: `EDGE_RELEASES`.
+   */
+  framedLoadEdgeReleases?: readonly number[] | { readonly everyMs: number }
   testNetworks: IdType[]
   urlBaseName: string
   openAIAPIKey: string

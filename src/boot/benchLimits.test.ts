@@ -55,4 +55,18 @@ describe('withBenchLimits', () => {
       defaultAppConfig,
     )
   })
+
+  it('takes an edge release schedule: points, none, or a period', () => {
+    const releases = (value: unknown) =>
+      withBenchLimits(defaultAppConfig, { framedLoadEdgeReleases: value })
+        .framedLoadEdgeReleases
+    expect(releases([0.25, 0.5, 30_000])).toEqual([0.25, 0.5, 30_000])
+    expect(releases([])).toEqual([])
+    expect(releases({ everyMs: 500, other: 1 })).toEqual({ everyMs: 500 })
+    for (const bad of [[0.5, 0], [-1], ['0.5'], { everyMs: 0 }, {}, 0.5]) {
+      expect(
+        withBenchLimits(defaultAppConfig, { framedLoadEdgeReleases: bad }),
+      ).toBe(defaultAppConfig)
+    }
+  })
 })

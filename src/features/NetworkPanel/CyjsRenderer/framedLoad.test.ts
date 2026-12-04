@@ -3,6 +3,7 @@ import cytoscape, { type Core, type ElementDefinition } from 'cytoscape'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  EDGE_RELEASE_MARK,
   EDGES_SHOWN_MARK,
   fitToNodePositions,
   type LoadProgress,
@@ -168,6 +169,97 @@ describe('startFramedLoad', () => {
     f.runAll()
     expect(marksBeforeDone).toBe(0)
     expect(performance.getEntriesByName(EDGES_SHOWN_MARK).length).toBe(1)
+  })
+
+  it('releases held edges once per release point, and all at the end', () => {
+    const cy = headless()
+    const f = frames()
+    const renderer = (
+      cy as unknown as { renderer(): { notifications: number } }
+    ).renderer()
+    const shown: number[] = []
+    let last = renderer.notifications
+    const record = (): void => {
+      if (renderer.notifications > last) shown.push(cy.edges().length)
+      last = renderer.notifications
+    }
+    performance.clearMarks(EDGE_RELEASE_MARK)
+    // 10 edges: 2 stream, then releases at 4 edges and at half (5)
+    startFramedLoad(cy, nodeDefs(2), edgeDefs(10, 2), {
+      step: 3,
+      frameBudgetMs: 0,
+      streamedEdges: 2,
+      edgeReleases: [4, 0.5],
+      nextFrame: f.nextFrame,
+      onFrame: record,
+      onDone: record,
+    })
+    f.runAll()
+    // Nodes, 2 streamed edges, a release at 4, at 5, then the last at 10
+    expect(shown).toEqual([0, 2, 4, 5, 10])
+    expect(cy.edges().length).toBe(10)
+    expect(
+      performance
+        .getEntriesByName(EDGE_RELEASE_MARK)
+        .map((e) => (e as PerformanceMark).detail),
+    ).toEqual([
+      { edges: 4, streamed: 2 },
+      { edges: 5, streamed: 2 },
+      { edges: 10, streamed: 2 },
+    ])
+  })
+
+  it('ignores release points among the streamed edges or past the last', () => {
+    const cy = headless()
+    const f = frames()
+    const renderer = (
+      cy as unknown as { renderer(): { notifications: number } }
+    ).renderer()
+    const shown: number[] = []
+    let last = renderer.notifications
+    const record = (): void => {
+      if (renderer.notifications > last) shown.push(cy.edges().length)
+      last = renderer.notifications
+    }
+    startFramedLoad(cy, nodeDefs(1), edgeDefs(6, 1), {
+      step: 2,
+      frameBudgetMs: 0,
+      streamedEdges: 2,
+      edgeReleases: [1, 2, 0.25, 6, 99, Number.NaN],
+      nextFrame: f.nextFrame,
+      onFrame: record,
+      onDone: record,
+    })
+    f.runAll()
+    expect(shown).toEqual([0, 2, 6])
+  })
+
+  it('releases held edges every everyMs', () => {
+    const cy = headless()
+    const f = frames()
+    const renderer = (
+      cy as unknown as { renderer(): { notifications: number } }
+    ).renderer()
+    const shown: number[] = []
+    let last = renderer.notifications
+    const record = (): void => {
+      if (renderer.notifications > last) shown.push(cy.edges().length)
+      last = renderer.notifications
+    }
+    let clock = 0
+    // Each read costs 5 ms: one step per frame, 10 ms per frame
+    startFramedLoad(cy, nodeDefs(1), edgeDefs(8, 1), {
+      step: 1,
+      frameBudgetMs: 5,
+      now: () => (clock += 5),
+      edgeReleases: { everyMs: 30 },
+      nextFrame: f.nextFrame,
+      onFrame: record,
+      onDone: record,
+    })
+    f.runAll()
+    // Held from 15 ms; releases at 50 ms (4 edges) and 80 ms (7), then the end
+    expect(shown).toEqual([0, 4, 7, 8])
   })
 
   it('waits for an animation frame while edges stream, then runs tasks', () => {

@@ -39,6 +39,18 @@
 // `--stream-edges n` overrides the edges a framed load draws as it adds them
 // (framedLoad.ts STREAMED_EDGES); 0 holds every edge until the end.
 // `edges` is when a framed load first drew edges (EDGES_SHOWN_MARK).
+// `--edge-releases s` overrides when a framed load shows its held edges
+// (framedLoad.ts EDGE_RELEASES): `0.25,0.5` (shares, or edge counts above 1),
+// `none` (only at the end) or `every:500` (every 500 ms).
+// From the framed load's EDGE_RELEASE_MARKs, the last one included:
+//   releases  how many releases ran
+//   relMax    the longest frame interval after any release, up to the next
+//             one (the last: up to `settled`)
+//   jump      the largest share of the edges, in %, that appeared at once
+//   gap       the longest time between two visible steps, from `edges`
+//   dropped   frames missed at 60 Hz up to `done`: each interval of d ms
+//             counts round(d / 16.7) - 1
+// stderr lists each run's releases as edges@ms/longest-frame.
 // `--gpu` launches full Chromium with ANGLE on Metal, so a headless run
 // draws WebGL on the GPU; the script prints the WebGL backend it got.
 //
@@ -93,6 +105,15 @@ const shotsDir = option('--shots')
 const profile = args.includes('--profile')
 const webglMin = option('--webgl-min')
 const streamEdges = option('--stream-edges')
+const edgeReleasesArg = option('--edge-releases')
+const edgeReleases =
+  edgeReleasesArg === undefined
+    ? undefined
+    : edgeReleasesArg === 'none'
+      ? []
+      : edgeReleasesArg.startsWith('every:')
+        ? { everyMs: Number(edgeReleasesArg.slice('every:'.length)) }
+        : edgeReleasesArg.split(',').map(Number)
 const gpu = args.includes('--gpu')
 const profileDir = option(
   '--profile-dir',
@@ -793,6 +814,9 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
     ...(streamEdges === undefined
       ? {}
       : { framedLoadStreamedEdges: Number(streamEdges) }),
+    ...(edgeReleases === undefined
+      ? {}
+      : { framedLoadEdgeReleases: edgeReleases }),
   }
   const limits =
     Object.keys(overrides).length === 0
@@ -864,13 +888,11 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
       : page.locator(MAIN).screenshot({ path: shotPath }))
   }
   const end = Math.max(done, settled)
-  const stats = await page.evaluate(
-    ([from, to]) => {
+  const { releaseList, ...stats } = await page.evaluate(
+    ([from, to, doneAt]) => {
       cancelAnimationFrame(window.__raf)
-      const frames = window.__frames
-        .filter(([t]) => t <= to)
-        .map(([, d]) => d)
-        .sort((a, b) => a - b)
+      const timed = window.__frames.filter(([t]) => t <= to)
+      const frames = timed.map(([, d]) => d).sort((a, b) => a - b)
       const tasks = window.__longTasks
         .filter(([s]) => s >= from && s <= to)
         .map(([, d]) => d)
@@ -896,8 +918,48 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
       const shown = performance
         .getEntriesByName('cyweb:framed-load:edges-shown')
         .find((e) => e.startTime >= from)
+      // A framed load's releases of held edges (framedLoad.ts
+      // EDGE_RELEASE_MARK): each one's longest frame up to the next
+      const marks = performance
+        .getEntriesByName('cyweb:framed-load:release')
+        .filter((e) => e.startTime >= from)
+      const releaseList = marks.map((e, i) => {
+        const until = marks[i + 1]?.startTime ?? to
+        const longestFrame = Math.max(
+          0,
+          ...timed
+            .filter(([t]) => t > e.startTime && t <= until)
+            .map(([, d]) => d),
+        )
+        return { at: e.startTime - from, edges: e.detail.edges, longestFrame }
+      })
+      const released = {}
+      if (shown && marks.length > 0) {
+        const totalEdges = marks[marks.length - 1].detail.edges
+        let jump = 0
+        let gap = 0
+        // The streamed edges appeared as they were added
+        let lastEdges = marks[0].detail.streamed ?? 0
+        let lastAt = shown.startTime
+        for (const e of marks) {
+          jump = Math.max(jump, (e.detail.edges - lastEdges) / totalEdges)
+          gap = Math.max(gap, e.startTime - lastAt)
+          lastEdges = e.detail.edges
+          lastAt = e.startTime
+        }
+        released.releases = marks.length
+        released.relMax = Math.max(...releaseList.map((r) => r.longestFrame))
+        released.jump = 100 * jump
+        released.gap = gap
+      }
+      const dropped = timed
+        .filter(([t]) => t <= doneAt)
+        .reduce((sum, [, d]) => sum + Math.max(0, Math.round(d / 16.7) - 1), 0)
       return {
         ...(shown ? { edges: shown.startTime - from } : {}),
+        ...released,
+        dropped,
+        releaseList,
         blocked,
         p95: frames[Math.floor(frames.length * 0.95)] ?? 0,
         max: frames[frames.length - 1] ?? 0,
@@ -906,8 +968,17 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
         ...stages,
       }
     },
-    [t0, end],
+    [t0, end, done],
   )
+  if (releaseList.length > 0) {
+    console.error(
+      `  releases (edges@ms/longest frame): ${releaseList
+        .map(
+          (r) => `${r.edges}@${Math.round(r.at)}/${Math.round(r.longestFrame)}`,
+        )
+        .join(' ')}`,
+    )
+  }
   const edits = scenario.edits ? await runEdits(page, scenario.edits) : {}
   const cpuProfile = cdp ? (await cdp.send('Profiler.stop')).profile : undefined
   await context.close()

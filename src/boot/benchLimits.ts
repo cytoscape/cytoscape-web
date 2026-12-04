@@ -15,10 +15,28 @@ const LIMIT_KEYS = [
 
 const ZERO_KEYS = ['webglMinElements', 'framedLoadStreamedEdges'] as const
 
+const isPositive = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
+/**
+ * Whether `value` is a framed load's edge release schedule: a list of
+ * positive finite numbers (empty included), or `{ everyMs }` with a positive
+ * finite `everyMs`.
+ */
+const isEdgeReleases = (
+  value: unknown,
+): value is NonNullable<AppConfig['framedLoadEdgeReleases']> =>
+  Array.isArray(value)
+    ? value.every(isPositive)
+    : typeof value === 'object' &&
+      value !== null &&
+      isPositive((value as { everyMs?: unknown }).everyMs)
+
 /**
  * `config` with the size limits the benchmark set. Takes only those two
  * keys, and only positive finite numbers, plus `webglMinElements` and
- * `framedLoadStreamedEdges` when each is a finite number of 0 or more;
+ * `framedLoadStreamedEdges` when each is a finite number of 0 or more, and
+ * `framedLoadEdgeReleases` when it is a schedule (`isEdgeReleases`);
  * returns `config` itself when there is nothing to take.
  */
 export const withBenchLimits = (
@@ -30,9 +48,13 @@ export const withBenchLimits = (
   const taken: Partial<Pick<AppConfig, (typeof LIMIT_KEYS)[number]>> = {}
   for (const key of LIMIT_KEYS) {
     const value = given[key]
-    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-      taken[key] = value
-    }
+    if (isPositive(value)) taken[key] = value
+  }
+  const releases = given.framedLoadEdgeReleases
+  const releasesTaken: Pick<AppConfig, 'framedLoadEdgeReleases'> = {}
+  if (isEdgeReleases(releases)) {
+    releasesTaken.framedLoadEdgeReleases =
+      'everyMs' in releases ? { everyMs: releases.everyMs } : [...releases]
   }
   // 0 is meaningful for both: it turns WebGL off, to compare against the
   // canvas, and holds every edge of a framed load
@@ -43,7 +65,9 @@ export const withBenchLimits = (
       zeroTaken[key] = value
     }
   }
-  return Object.keys(taken).length === 0 && Object.keys(zeroTaken).length === 0
+  return Object.keys(taken).length === 0 &&
+    Object.keys(zeroTaken).length === 0 &&
+    Object.keys(releasesTaken).length === 0
     ? config
-    : { ...config, ...taken, ...zeroTaken }
+    : { ...config, ...taken, ...zeroTaken, ...releasesTaken }
 }
