@@ -2,6 +2,7 @@ import type {
   Annotation,
   AnnotationCanvas,
   AnnotationInput,
+  AnnotationInputValue,
   AnnotationPatch,
   AnnotationResult,
   AnnotationStyle,
@@ -51,6 +52,11 @@ export interface AnnotationState {
    */
   readonly clipboard: AnnotationClipboard | undefined
   /**
+   * The style Copy Annotation Style took, for Paste Annotation Style (Desktop
+   * `AnnotationClipboard.java:44-63`). In memory only.
+   */
+  readonly styleClipboard: AnnotationStyleClipboard | undefined
+  /**
    * Non-persisted map per network from lower-cased arrow uuid to target node
    * id. Resolved lazily against `NetworkView` positions and set directly when
    * creating an arrow to a node, so `targetNode` follows node moves across
@@ -70,6 +76,16 @@ export interface AnnotationClipboard {
    * the originals; a cut does not, as its originals are gone.
    */
   readonly pastes: Readonly<Record<IdType, number>>
+}
+
+export interface AnnotationStyleClipboard {
+  /** The type the style was copied from. */
+  readonly type: CreatableAnnotationType
+  /**
+   * Every style key of `type`. `undefined` is a key the source did not set
+   * (no fill); a paste removes that field from the target.
+   */
+  readonly style: Readonly<Record<string, AnnotationInputValue | undefined>>
 }
 
 export interface AnnotationCreateMode {
@@ -156,6 +172,8 @@ export interface AnnotationActions {
   setPropertiesOpen: (open: boolean) => void
   /** Replaces the clipboard, or empties it with `undefined`. */
   setClipboard: (clipboard: AnnotationClipboard | undefined) => void
+  /** Holds a style for Paste Annotation Style, or drops it with `undefined`. */
+  setStyleClipboard: (clipboard: AnnotationStyleClipboard | undefined) => void
   /** Counts one paste into `networkId` for the next paste's offset. */
   notePaste: (networkId: IdType) => void
   /** Records the target node id for an arrow created against a node. */

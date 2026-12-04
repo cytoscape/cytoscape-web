@@ -159,6 +159,7 @@ export const useAnnotationStore = create(
       lastStyles: {},
       propertiesOpen: false,
       clipboard: undefined,
+      styleClipboard: undefined,
       arrowNodes: {},
 
       get(networkId) {
@@ -300,6 +301,15 @@ export const useAnnotationStore = create(
                   selected: [...clipboard.selected],
                   pastes: { ...clipboard.pastes },
                 }
+        })
+      },
+
+      setStyleClipboard(clipboard) {
+        set((state) => {
+          state.styleClipboard =
+            clipboard === undefined
+              ? undefined
+              : { type: clipboard.type, style: { ...clipboard.style } }
         })
       },
 

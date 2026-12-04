@@ -23,9 +23,11 @@ import {
   newAnnotationInput,
   paintOrder,
   serializeAnnotations,
+  STYLE_KEYS,
   styleOf,
 } from '../../models/AnnotationModel'
 import type { IdType } from '../../models/IdType'
+import type { AnnotationStyleClipboard } from '../../models/StoreModel/AnnotationStoreModel'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
@@ -363,6 +365,93 @@ export const pasteAnnotations = (networkId: IdType): boolean => {
     )
   }
   return true
+}
+
+const creatableType = (
+  annotation: Annotation,
+): CreatableAnnotationType | undefined =>
+  (CREATABLE_TYPES as readonly string[]).includes(annotation.type)
+    ? (annotation.type as CreatableAnnotationType)
+    : undefined
+
+/**
+ * The fields a paste of `held` writes to `annotation`: the held style's keys
+ * that are also style keys of the target's type. Empty when none are, as for
+ * an arrow style on a shape.
+ */
+export const pastedStyleFor = (
+  held: AnnotationStyleClipboard,
+  annotation: Annotation,
+): Record<string, AnnotationInputValue | undefined> => {
+  const type = creatableType(annotation)
+  if (type === undefined) {
+    return {}
+  }
+  const fields: Record<string, AnnotationInputValue | undefined> = {}
+  for (const key of STYLE_KEYS[type]) {
+    if (Object.prototype.hasOwnProperty.call(held.style, key)) {
+      fields[key] = held.style[key]
+    }
+  }
+  return fields
+}
+
+/** Whether the held style applies to at least one of `selected`. */
+export const canPasteStyleOnto = (
+  held: AnnotationStyleClipboard | undefined,
+  selected: readonly Annotation[],
+): boolean =>
+  held !== undefined &&
+  selected.some((a) => Object.keys(pastedStyleFor(held, a)).length > 0)
+
+/** Whether Paste Annotation Style would change a selected annotation. */
+export const canPasteAnnotationStyle = (networkId: IdType): boolean =>
+  canPasteStyleOnto(
+    useAnnotationStore.getState().styleClipboard,
+    selectedOf(networkId),
+  )
+
+/**
+ * Holds the style of the one selected annotation for Paste Annotation Style
+ * (Desktop `AnnotationClipboard.java:44-63`). Every style key of its type is
+ * held, unset ones as `undefined`. Returns whether exactly one creatable
+ * annotation was selected.
+ */
+export const copySelectedAnnotationStyle = (networkId: IdType): boolean => {
+  const selected = selectedOf(networkId)
+  const source = selected.length === 1 ? selected[0] : undefined
+  const type = source === undefined ? undefined : creatableType(source)
+  if (source === undefined || type === undefined) {
+    return false
+  }
+  const set = styleOf(source)
+  const style: Record<string, AnnotationInputValue | undefined> = {}
+  for (const key of STYLE_KEYS[type]) {
+    style[key] = set[key]
+  }
+  useAnnotationStore.getState().setStyleClipboard({ type, style })
+  return true
+}
+
+/**
+ * Writes the held style to every selected annotation it applies to, as one
+ * "Modify Annotation" undo entry. Each target takes only its type's style
+ * keys; position, size, name, text, URL and arrow ends stay. Returns whether
+ * an annotation changed.
+ */
+export const pasteAnnotationStyle = (networkId: IdType): boolean => {
+  const held = useAnnotationStore.getState().styleClipboard
+  if (held === undefined) {
+    return false
+  }
+  const updates: AnnotationUpdate[] = []
+  for (const a of selectedOf(networkId)) {
+    const fields = pastedStyleFor(held, a)
+    if (Object.keys(fields).length > 0) {
+      updates.push({ uuid: a.uuid, patch: { fields } })
+    }
+  }
+  return applyAnnotationUpdates(networkId, AnnotationEditLabel.Modify, updates)
 }
 
 /** Position of each annotation in its canvas's paint order, back to front. */

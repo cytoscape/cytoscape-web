@@ -29,7 +29,9 @@ import { useUndoStack } from '../hooks/useUndoStack'
 import {
   AnnotationEditLabel,
   applyAnnotationUpdates,
+  canPasteAnnotationStyle,
   copySelectedAnnotations,
+  copySelectedAnnotationStyle,
   createAnnotation,
   cutSelectedAnnotations,
   deleteSelectedAnnotations,
@@ -37,6 +39,7 @@ import {
   modifyAnnotation,
   moveSelectedToCanvas,
   pasteAnnotations,
+  pasteAnnotationStyle,
   renameAnnotation,
   reorderSelectedAnnotations,
   ungroupSelectedAnnotations,
@@ -852,5 +855,132 @@ describe('annotation copy, cut and paste', () => {
     })
     expect(useAnnotationStore.getState().get(OTHER)).toHaveLength(0)
     expect(list()).toHaveLength(3)
+  })
+})
+
+describe('annotation style copy and paste', () => {
+  const styled = shape({
+    shapeType: 'ELLIPSE',
+    fillColor: '-65536',
+    fillOpacity: '50.0',
+    edgeColor: '-16776961',
+    edgeOpacity: '80.0',
+    edgeThickness: '3.0',
+  })
+  const bounded = pipe({
+    type: `${CLASS}.BoundedTextAnnotation`,
+    uuid: UUID_C,
+    canvas: 'foreground',
+    name: 'Label',
+    x: '5.0',
+    y: '6.0',
+    z: '2',
+    width: '40.0',
+    height: '20.0',
+    shapeType: 'RECTANGLE',
+    edgeThickness: '1.0',
+    text: 'Label',
+    fontSize: '12',
+    color: '-16777216',
+  })
+  const byUuid = (uuid: string) => list().find((a) => a.uuid === uuid)!
+
+  const select = (uuids: string[]): void => {
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, uuids)
+    })
+  }
+
+  beforeEach(() => {
+    act(() => {
+      useUndoStore.getState().deleteAllStacks()
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+      useAnnotationStore.getState().setStyleClipboard(undefined)
+      useWorkspaceStore.getState().setCurrentNetworkId(NET)
+    })
+  })
+
+  it('copies the style of exactly one selected annotation', () => {
+    seed([styled, arrow()])
+    select([UUID_A, UUID_B])
+    expect(copySelectedAnnotationStyle(NET)).toBe(false)
+    expect(useAnnotationStore.getState().styleClipboard).toBeUndefined()
+    select([UUID_A])
+    expect(copySelectedAnnotationStyle(NET)).toBe(true)
+    expect(useAnnotationStore.getState().styleClipboard?.type).toBe('Shape')
+    // The copy itself is no edit
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
+  })
+
+  it('pastes a shape style onto bounded text: shared keys only, one undo entry', () => {
+    seed([styled, bounded])
+    select([UUID_A])
+    copySelectedAnnotationStyle(NET)
+    const before = byUuid(UUID_C).fields
+    select([UUID_C])
+    act(() => {
+      expect(pasteAnnotationStyle(NET)).toBe(true)
+    })
+    const after = byUuid(UUID_C).fields
+    const source = byUuid(UUID_A).fields
+    for (const key of [
+      'shapeType',
+      'fillColor',
+      'fillOpacity',
+      'edgeColor',
+      'edgeOpacity',
+      'edgeThickness',
+    ]) {
+      expect(after[key]).toEqual(source[key])
+    }
+    for (const key of [
+      'x',
+      'y',
+      'width',
+      'height',
+      'name',
+      'text',
+      'fontSize',
+      'color',
+    ]) {
+      expect(after[key]).toEqual(before[key])
+    }
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0]).toMatchObject({
+      undoCommand: UndoCommandType.SET_ANNOTATIONS,
+      description: 'Modify Annotation',
+    })
+    const undo = renderHook(() => useUndoStack()).result
+    act(() => {
+      undo.current.undoLastEdit()
+    })
+    expect(byUuid(UUID_C).fields).toEqual(before)
+  })
+
+  it('a fill-less source clears the target fill', () => {
+    seed([shape({ uuid: UUID_B, name: 'B', z: '1' }), styled])
+    select([UUID_B])
+    copySelectedAnnotationStyle(NET)
+    select([UUID_A])
+    act(() => {
+      pasteAnnotationStyle(NET)
+    })
+    expect(byUuid(UUID_A).fields['fillColor']).toBeUndefined()
+    expect(byUuid(UUID_A).fields['shapeType']).toBe('RECTANGLE')
+  })
+
+  it('pasting an arrow style onto a shape is a no-op', () => {
+    seed([styled, arrow({ lineColor: '-65536', lineThickness: '4.0' })])
+    const before = summaryValue()
+    select([UUID_B])
+    copySelectedAnnotationStyle(NET)
+    select([UUID_A])
+    expect(canPasteAnnotationStyle(NET)).toBe(false)
+    act(() => {
+      expect(pasteAnnotationStyle(NET)).toBe(false)
+    })
+    expect(summaryValue()).toEqual(before)
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
   })
 })

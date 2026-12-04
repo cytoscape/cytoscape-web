@@ -1,5 +1,17 @@
-import { fireEvent, render } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { copySelectedAnnotationStyle } from '@/data/edit/annotationEdits'
+import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
+import { useNetworkSummaryStore } from '@/data/hooks/stores/NetworkSummaryStore'
+import {
+  arrow,
+  shape,
+  UUID_A,
+  UUID_B,
+} from '@/models/AnnotationModel/impl/testFixtures'
+import { createNetworkSummary } from '@/models/NetworkSummaryModel/impl/networkSummaryImpl'
+import { ValueTypeName } from '@/models/TableModel/ValueTypeName'
 
 import { AnnotationContextMenu } from './AnnotationContextMenu'
 
@@ -47,6 +59,86 @@ describe('AnnotationContextMenu', () => {
     )
     fireEvent.mouseDown(getByTestId('annotation-menu-front'))
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  describe('style rows', () => {
+    const NET = 'menu-style-net'
+    const seed = (strings: string[]): void => {
+      act(() => {
+        useNetworkSummaryStore.getState().add(
+          NET,
+          createNetworkSummary({
+            networkId: NET,
+            name: 'n',
+            nodeCount: 0,
+            edgeCount: 0,
+            properties: [
+              {
+                predicateString: '__Annotations',
+                value: strings,
+                dataType: ValueTypeName.ListString,
+                subNetworkId: null,
+              },
+            ],
+          }),
+        )
+        // The canvas reads the list before any right-click
+        useAnnotationStore.getState().get(NET)
+      })
+    }
+    const select = (uuids: string[]): void => {
+      act(() => {
+        useAnnotationStore.getState().setSelected(NET, uuids)
+      })
+    }
+    const disabled = (): Record<string, boolean> => {
+      const { getByTestId, unmount } = render(
+        <AnnotationContextMenu
+          anchor={{ top: 10, left: 10 }}
+          networkId={NET}
+          onClose={vi.fn()}
+        />,
+      )
+      const out = Object.fromEntries(
+        ['copy-style', 'paste-style'].map((id) => [
+          id,
+          getByTestId(`annotation-menu-${id}`).getAttribute('aria-disabled') ===
+            'true',
+        ]),
+      )
+      unmount()
+      return out
+    }
+
+    beforeEach(() => {
+      act(() => {
+        useNetworkSummaryStore.getState().deleteAll()
+        useAnnotationStore.getState().remove(NET)
+        useAnnotationStore.getState().setStyleClipboard(undefined)
+      })
+      seed([shape(), arrow()])
+    })
+
+    it('copy needs exactly one annotation selected', () => {
+      select([])
+      expect(disabled()['copy-style']).toBe(true)
+      select([UUID_A, UUID_B])
+      expect(disabled()['copy-style']).toBe(true)
+      select([UUID_A])
+      expect(disabled()['copy-style']).toBe(false)
+    })
+
+    it('paste needs a held style and a compatible selected annotation', () => {
+      select([UUID_A])
+      expect(disabled()['paste-style']).toBe(true)
+      copySelectedAnnotationStyle(NET)
+      expect(disabled()['paste-style']).toBe(false)
+      // An arrow shares no style key with a shape
+      select([UUID_B])
+      expect(disabled()['paste-style']).toBe(true)
+      select([UUID_A, UUID_B])
+      expect(disabled()['paste-style']).toBe(false)
+    })
   })
 
   describe('order rows', () => {

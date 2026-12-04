@@ -113,6 +113,8 @@ Right-click a selected annotation for more commands:
 | **Pull Annotations to Foreground Layer** / **Push Annotations to Background Layer** | Moves the selection to the other layer.                                                                            |
 | **Modify Annotation...**                                                            | Opens the properties panel, for a text annotation too. One annotation must be selected.                            |
 | **Add Arrow Annotation...**                                                         | Starts an arrow from the selected annotation.                                                                      |
+| **Copy Annotation Style**                                                           | Remembers the colours, border, shape, font or arrow heads of the one selected annotation.                          |
+| **Paste Annotation Style**                                                          | Gives the selection the copied style. Each takes only the parts its type has; position, size and text stay.        |
 | **Remove Selected Annotations**                                                     | Removes the selection.                                                                                             |
 
 Every change to an annotation is one step of **Edit → Undo**.
@@ -136,12 +138,12 @@ Right-click empty canvas to add an annotation at that point instead: choose
 
 Each type is placed in its own way:
 
-| Type         | How it is placed                                                                                                                                                                                                                                   |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Text         | Its top-left corner goes where you click. A text box opens there: type the text and press Enter.                                                                                                                                                   |
-| Bounded Text | Text in a box. Click to place a box of the default size, or drag to draw the box. Then type the text and press Enter.                                                                                                                              |
-| Shape        | A rectangle, ellipse or other shape. Click to place one of the default size, or drag to draw it.                                                                                                                                                   |
-| Image        | Asks for the image's web address (`https://…`) or a `data:` URL, then centres the image where you click.                                                                                                                                           |
+| Type         | How it is placed                                                                                                                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Text         | Its top-left corner goes where you click. A text box opens there: type the text and press Enter.                                                                                                                                                             |
+| Bounded Text | Text in a box. Click to place a box of the default size, or drag to draw the box. Then type the text and press Enter.                                                                                                                                        |
+| Shape        | A rectangle, ellipse or other shape. Click to place one of the default size, or drag to draw it.                                                                                                                                                             |
+| Image        | Asks for the image's web address (`https://…`) or a `data:` URL, then centres the image where you click.                                                                                                                                                     |
 | Arrow        | Takes two clicks: first the annotation it starts from, then where it ends. The end attaches to an annotation, else a node, else the point you clicked. An arrow attached to a node follows it as you drag and keeps its node across save, export and reload. |
 
 In the text box of a new Text or Bounded Text, Shift+Enter starts a new

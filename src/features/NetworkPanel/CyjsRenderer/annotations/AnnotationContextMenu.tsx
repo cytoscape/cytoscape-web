@@ -12,13 +12,19 @@ import {
   annotationReorderShortcutLabel,
 } from '@/features/ToolBar/EditMenu/useAnnotationShortcuts'
 import {
+  canPasteStyleOnto,
+  copySelectedAnnotationStyle,
   deleteSelectedAnnotations,
   moveSelectedToCanvas,
+  pasteAnnotationStyle,
   reorderSelectedAnnotations,
   type ReorderKind,
 } from '../../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../../data/hooks/stores/AnnotationStore'
-import { AnnotationType } from '../../../../models/AnnotationModel'
+import {
+  AnnotationType,
+  CREATABLE_TYPES,
+} from '../../../../models/AnnotationModel'
 import type { IdType } from '../../../../models/IdType'
 
 /** The order rows, front-most command first, as Desktop lists them */
@@ -52,6 +58,7 @@ export const AnnotationContextMenu = ({
 }: AnnotationContextMenuProps): JSX.Element => {
   const selected = useAnnotationStore((s) => s.selected[networkId])
   const list = useAnnotationStore((s) => s.annotations[networkId])
+  const held = useAnnotationStore((s) => s.styleClipboard)
   // The one selected annotation, when exactly one is.
   const single =
     selected?.length === 1
@@ -63,6 +70,15 @@ export const AnnotationContextMenu = ({
     single.type !== AnnotationType.Arrow &&
     single.type !== AnnotationType.Group &&
     single.type !== AnnotationType.Unknown
+  const canCopyStyle =
+    single !== undefined &&
+    (CREATABLE_TYPES as readonly string[]).includes(single.type)
+  const canPasteStyle = canPasteStyleOnto(
+    held,
+    (list ?? []).filter((a) =>
+      selected?.some((uuid) => uuid.toLowerCase() === a.uuid.toLowerCase()),
+    ),
+  )
   const run = (action: () => unknown) => (): void => {
     action()
     onClose()
@@ -139,6 +155,21 @@ export const AnnotationContextMenu = ({
         )}
       >
         Add Arrow Annotation...
+      </MenuItem>
+      <Divider />
+      <MenuItem
+        data-testid="annotation-menu-copy-style"
+        disabled={!canCopyStyle}
+        onClick={run(() => copySelectedAnnotationStyle(networkId))}
+      >
+        Copy Annotation Style
+      </MenuItem>
+      <MenuItem
+        data-testid="annotation-menu-paste-style"
+        disabled={!canPasteStyle}
+        onClick={run(() => pasteAnnotationStyle(networkId))}
+      >
+        Paste Annotation Style
       </MenuItem>
       <Divider />
       <MenuItem
