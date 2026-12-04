@@ -52,3 +52,12 @@ describe('releaseWebglContext', () => {
     ).not.toThrow()
   })
 })
+
+describe('usesWebgl with a renderer override', () => {
+  it('forces WebGL or canvas whatever the size and threshold', () => {
+    expect(usesWebgl(10, 10_000, 'webgl')).toBe(true)
+    expect(usesWebgl(10, undefined, 'webgl')).toBe(true)
+    expect(usesWebgl(50_000, 10_000, 'canvas')).toBe(false)
+    expect(usesWebgl(50_000, 10_000, 'auto')).toBe(true)
+  })
+})

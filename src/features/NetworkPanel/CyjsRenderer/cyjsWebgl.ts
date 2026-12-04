@@ -1,5 +1,7 @@
 import type { Core } from 'cytoscape'
 
+import type { RendererOverride } from './rendererOverride'
+
 /**
  * Whether a network of `elementCount` nodes and edges draws with
  * Cytoscape.js's WebGL renderer: when `minElements` is set, above 0, and
@@ -12,12 +14,21 @@ import type { Core } from 'cytoscape'
  * draws dashed edges solid, `tee` arrows as triangles, and node borders
  * and labels differently (Cytoscape.js 3.34), so smaller networks keep the
  * canvas renderer (CyjsRenderer_docs/performance.md).
+ *
+ * `override` (Help › Developer › Renderer) forces one renderer for every
+ * network; `auto` applies the threshold.
  */
 export const usesWebgl = (
   elementCount: number,
   minElements: number | undefined,
-): boolean =>
-  minElements !== undefined && minElements > 0 && elementCount >= minElements
+  override: RendererOverride = 'auto',
+): boolean => {
+  if (override === 'webgl') return true
+  if (override === 'canvas') return false
+  return (
+    minElements !== undefined && minElements > 0 && elementCount >= minElements
+  )
+}
 
 /**
  * Release the WebGL context of `cy`'s WebGL canvas, if it has one.

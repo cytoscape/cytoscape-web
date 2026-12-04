@@ -80,6 +80,7 @@ import { chartLimitWarner } from './chartLimitWarning'
 import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
 import { releaseWebglContext, usesWebgl } from './cyjsWebgl'
+import { useRendererOverride } from './rendererOverride'
 import {
   EDGE_CREATION_MODE_OFF,
   EDGE_CREATION_ATTR,
@@ -393,15 +394,21 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
   // Networks of config.json's webglMinElements or more draw with WebGL
   // (cyjsWebgl.ts). The renderer is chosen when the instance is created, so
-  // crossing the threshold recreates it.
+  // crossing the threshold, or a renderer choice in the debug menu
+  // (DebugIndicator), recreates it.
   const { webglMinElements } = useContext(AppConfigContext)
+  const rendererOverride = useRendererOverride()
   const elementCount: number = useMemo(
     () =>
       network === undefined ? 0 : network.nodes.length + network.edges.length,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- networks are mutated in place; the topology version marks a change
     [network, topologyVersion],
   )
-  const webgl: boolean = usesWebgl(elementCount, webglMinElements)
+  const webgl: boolean = usesWebgl(
+    elementCount,
+    webglMinElements,
+    rendererOverride,
+  )
   // Whether the current instance shows the hover class: canvas instances only
   const hoverClassRef = useRef<boolean>(true)
 
