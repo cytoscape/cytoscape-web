@@ -1567,10 +1567,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         isInitialized.current = true
         const cy: Core = Cytoscape({
           container: cyContainer.current,
-          hideEdgesOnViewport: true,
-          // Pan and zoom move a cached image of the graph instead of
-          // redrawing it
-          textureOnViewport: true,
+          hideEdgesOnViewport: false,
+          // Edges stay visible and pan and zoom redraw the graph: a cached
+          // image looked blurred and dropped the edges while moving. Large
+          // networks take WebGL (webglMinElements), which redraws cheaply.
+          textureOnViewport: false,
           boxSelectionEnabled: true,
           webgl,
         } as Cytoscape.CytoscapeOptions)

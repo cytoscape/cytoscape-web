@@ -799,8 +799,8 @@ describe('CyjsRenderer WebGL threshold', () => {
       expect(created.instances.at(-1)?.nodes().length).toBe(2)
     })
     expect(created.options.at(-1)?.webgl).toBe(false)
-    expect(created.options.at(-1)?.hideEdgesOnViewport).toBe(true)
-    expect(created.options.at(-1)?.textureOnViewport).toBe(true)
+    expect(created.options.at(-1)?.hideEdgesOnViewport).toBe(false)
+    expect(created.options.at(-1)?.textureOnViewport).toBe(false)
   })
 
   it('recreates the instance with WebGL when the network crosses it', async () => {
@@ -817,7 +817,7 @@ describe('CyjsRenderer WebGL threshold', () => {
       expect(created.instances.at(-1)?.nodes().length).toBe(3)
     })
     expect(created.options.at(-1)?.webgl).toBe(true)
-    expect(created.options.at(-1)?.textureOnViewport).toBe(true)
+    expect(created.options.at(-1)?.textureOnViewport).toBe(false)
     expect(first.destroyed()).toBe(true)
     // The old instance gave up its context before it was destroyed
     expect(released.alive.slice(releasedBefore)).toContain(true)

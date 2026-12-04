@@ -454,7 +454,8 @@ renderer; a smaller one keeps the canvas renderer.
 - `releaseWebglContext` loses the WebGL context before every destroy, and right after creating
   a canvas instance: Cytoscape.js 3.34 gives every instance created after a WebGL one a WebGL
   canvas it never draws on. A browser keeps about 16 contexts.
-- Both renderers keep `hideEdgesOnViewport` and `textureOnViewport`.
+- Both renderers turn off `hideEdgesOnViewport` and `textureOnViewport`: edges stay visible and
+  each pan or zoom frame redraws the graph instead of moving a blurred cached image.
 - WebGL instances skip the `hover` class (see Rendering Flow, step 8).
 
 Why: on the canvas renderer every mouse move and press runs a hit test over every element, about

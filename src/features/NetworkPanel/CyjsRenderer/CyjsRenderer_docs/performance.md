@@ -493,3 +493,15 @@ Saved under the run directory, `shots-canvas/` and `shots-webgl/`, after load: `
 ### Annotations
 
 `CyjsRenderer.spec.tsx` paints a shape annotation on a WebGL instance. The annotation layers are separate canvases created by `createAnnotationLayers`, so drawing and editing do not depend on the renderer. Editing on WebGL was not checked by hand.
+
+
+### Pan with edges shown and no cached image
+
+`hideEdgesOnViewport` and `textureOnViewport` are off on both renderers. Pan drag of 60 steps on das (12,249 elements, the canvas case just over the WebGL threshold), dev build, headless with GPU, DPR 2, one run:
+
+| Renderer | drag took (1.5 s of input) | frames over 50 ms | longest frame | long tasks |
+| -------- | -------------------------- | ----------------- | ------------- | ---------- |
+| canvas   | 2,504 ms                   | 7                 | 284 ms        | 641 ms     |
+| WebGL    | 2,467 ms                   | 1                 | 66 ms         | 0 ms       |
+
+A canvas network just under 10,000 elements pans with a few dropped frames. Networks of 10,000+ take WebGL.
