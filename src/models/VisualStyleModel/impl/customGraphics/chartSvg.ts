@@ -356,14 +356,30 @@ function labelList(
 
 const numberFormats = new Map<string, Intl.NumberFormat>()
 
-/** A grouped `en-US` number format, made once per decimals pair. */
-function numberFormat(min: number, max: number): Intl.NumberFormat {
-  const key = `${min}:${max}`
+/**
+ * The most fraction digits a tick shows in plain notation, and the most
+ * `Intl.NumberFormat` accepts in every engine.
+ */
+const MAX_FRACTION_DIGITS = 20
+
+/**
+ * A grouped `en-US` number format, made once per decimals pair and
+ * notation. Digits are clamped to 0–20.
+ */
+function numberFormat(
+  min: number,
+  max: number,
+  scientific = false,
+): Intl.NumberFormat {
+  const clamp = (digits: number): number =>
+    Math.min(MAX_FRACTION_DIGITS, Math.max(0, digits))
+  const key = `${clamp(min)}:${clamp(max)}:${scientific}`
   let format = numberFormats.get(key)
   if (format === undefined) {
     format = new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: min,
-      maximumFractionDigits: max,
+      minimumFractionDigits: clamp(min),
+      maximumFractionDigits: clamp(max),
+      ...(scientific ? { notation: 'scientific' as const } : {}),
     })
     numberFormats.set(key, format)
   }
@@ -460,22 +476,31 @@ function domainLabelElements(
   return elements
 }
 
-/** A tick unit and the ticks `first * unit` to `last * unit` it gives. */
+/**
+ * A tick unit and the ticks `first * unit` to `last * unit` it gives.
+ * `decimals` past 20 switch the ticks to exponent notation, with
+ * `digits` mantissa fraction digits.
+ */
 interface TickUnit {
   readonly unit: number
   readonly decimals: number
+  readonly digits: number
   readonly first: number
   readonly last: number
 }
 
 /** Tick `k` of a unit: its value, and its text at the unit's decimals. */
 function tickAt(
-  { unit, decimals }: TickUnit,
+  { unit, decimals, digits }: TickUnit,
   k: number,
 ): { value: number; text: string } {
   // `|| 0` turns -0 into 0.
   const value = k * unit || 0
-  return { value, text: numberFormat(decimals, decimals).format(value) }
+  const text =
+    decimals > MAX_FRACTION_DIGITS
+      ? numberFormat(0, digits, true).format(value)
+      : numberFormat(decimals, decimals).format(value)
+  return { value, text }
 }
 
 /**
@@ -522,9 +547,15 @@ function rangeTickElements(
       if (last - first + 1 > MAX_TICKS) {
         continue
       }
+      const extra = mantissa === 2.5 ? 1 : 0
+      // The largest tick's power of ten, for exponent-notation digits.
+      const magnitude = Math.floor(
+        Math.log10(Math.max(Math.abs(first), Math.abs(last), 1) * unit),
+      )
       chosen = {
         unit,
-        decimals: Math.max(0, -exponent + (mantissa === 2.5 ? 1 : 0)),
+        decimals: Math.max(0, -exponent + extra),
+        digits: magnitude - exponent + extra,
         first,
         last,
       }

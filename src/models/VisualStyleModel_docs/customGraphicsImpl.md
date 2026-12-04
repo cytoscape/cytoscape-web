@@ -296,6 +296,8 @@ Custom graphics integrate with the standard visual property system:
 | Domain     | Bar, Line      | `cy_showDomainAxis` is `true` | `cy_domainLabelsColumn` list, else `cy_domainLabels`; a category without a label has none                       | Category centres along the domain axis. Along the bottom edge, `cy_domainLabelPosition` turns them: `STANDARD` (default), `UP_45`, `DOWN_45`, `UP_90`, `DOWN_90`. |
 | Range tick | Bar, Box, Line | `cy_showRangeAxis` is `true`  | Ticks a standard unit apart (1, 2, 2.5 or 5 times a power of 10), the smallest unit whose labels do not overlap | Along the range axis.                                                                                                                                             |
 
+A range tick shows the decimals its unit needs, up to 20. A unit that needs more switches the ticks to exponent notation (`2E-106`, `1.2E-105`), so a range of tiny values still labels its ticks.
+
 Domain and range labels take `cy_axisLabelFontSize` and `cy_axisColor`; item labels take `cy_itemLabelFontSize` and black.
 
 JFreeChart reserves space for axis labels outside the data area. The SVG document is the node box, so labels sit inside its edges, over the data. Labels add `<text>` elements after the shapes; they move no shape. The heat map draws no labels.

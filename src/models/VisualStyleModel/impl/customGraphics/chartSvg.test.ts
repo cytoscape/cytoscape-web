@@ -705,6 +705,54 @@ describe('chart labels', () => {
     expect(texts(svg)).toEqual(['0.0', '2.5', '5.0', '7.5', '10.0'])
     expect(textElement(svg, '5\\.0')).toContain('text-anchor="start"')
   })
+
+  // Q-77: Intl.NumberFormat throws a RangeError past 100 fraction digits
+  // (20 in older engines). Ticks never ask for more than 20.
+  it.each([
+    ['BarChart', {}, [[1e-105, 2e-105]]],
+    ['BoxChart', {}, [[1e-105, 2e-105]]],
+    ['LineChart', {}, [[1e-105, 2e-105]]],
+    ['BarChart', { cy_orientation: 'HORIZONTAL' }, [[1e-100, 2e-100]]],
+  ])('%s draws range ticks for a tiny range %j', (name, extra, values) => {
+    const svg = customGraphicSvg(
+      graphic(name, { cy_showRangeAxis: true, ...extra }),
+      values,
+      40,
+      40,
+    )
+    const ticks = texts(svg)
+    expect(ticks.length).toBeGreaterThan(1)
+    for (const tick of ticks) {
+      expect(tick).not.toMatch(/\.\d{21,}/)
+    }
+    expect(new Set(ticks).size).toBe(ticks.length)
+  })
+
+  it('Bar reads ticks past 20 decimals in exponent notation', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', { cy_showRangeAxis: true }),
+      [[1e-105, 2e-105]],
+      40,
+      40,
+    )
+    const ticks = texts(svg)
+    expect(ticks.slice(0, 4)).toEqual(['-2E-106', '0E0', '2E-106', '4E-106'])
+    expect(ticks).toContain('1.2E-105')
+  })
+
+  it('exponent ticks keep the mantissa digits the unit needs', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', {
+        cy_showRangeAxis: true,
+        cy_range: [1e-30, 1.1e-30],
+        cy_axisLabelFontSize: 10,
+      }),
+      [[1.05e-30]],
+      40,
+      40,
+    )
+    expect(texts(svg)).toEqual(['1E-30', '1.1E-30'])
+  })
 })
 
 describe('data URLs', () => {
