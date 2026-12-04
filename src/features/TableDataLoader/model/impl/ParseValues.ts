@@ -7,6 +7,8 @@ import { ColumnAssignmentState } from '../ColumnAssignmentState'
 import { ColumnAssignmentType } from '../ColumnAssignmentType'
 import { DelimiterType } from '../DelimiterType'
 
+const BOOLEAN_PATTERN = /^(true|false)$/i
+
 // check if a value matches a given type
 export function valueMatchesType(
   value: string,
@@ -23,7 +25,7 @@ export function valueMatchesType(
     case ValueTypeName.Double:
       return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(value)
     case ValueTypeName.Boolean:
-      return /^true|false$/i.test(value)
+      return BOOLEAN_PATTERN.test(value.trim())
     case ValueTypeName.ListString:
       return typeof value === 'string'
     case ValueTypeName.ListInteger:
@@ -49,7 +51,7 @@ export function valueMatchesType(
       try {
         return value
           .split(delimiter)
-          .every((item) => /^true|false$/i.test(item.trim()))
+          .every((item) => BOOLEAN_PATTERN.test(item.trim()))
       } catch {
         return false
       }
@@ -58,13 +60,16 @@ export function valueMatchesType(
   }
 }
 
-// convert a string value to the appropriate type
+// Convert a string value to the given type. Booleans and list items are read
+// trimmed, as valueMatchesType checks them; a String value is kept as it is.
 export function parseValue(
   value: string,
   type: ValueTypeName,
   delimiter?: DelimiterType,
 ): ValueType {
   const delimiterArg = delimiter ?? DelimiterType.Comma
+  const items = (): string[] =>
+    value.split(delimiterArg).map((item) => item.trim())
   switch (type) {
     case ValueTypeName.String:
       return value
@@ -75,17 +80,17 @@ export function parseValue(
     case ValueTypeName.Double:
       return parseFloat(value)
     case ValueTypeName.Boolean:
-      return value.toLowerCase() === 'true'
+      return value.trim().toLowerCase() === 'true'
     case ValueTypeName.ListString:
-      return value.split(delimiterArg)
+      return items()
     case ValueTypeName.ListInteger:
-      return value.split(delimiterArg).map((v) => parseInt(v))
+      return items().map((v) => parseInt(v))
     case ValueTypeName.ListLong:
-      return value.split(delimiterArg).map((v) => parseInt(v))
+      return items().map((v) => parseInt(v))
     case ValueTypeName.ListDouble:
-      return value.split(delimiterArg).map((v) => parseFloat(v))
+      return items().map((v) => parseFloat(v))
     case ValueTypeName.ListBoolean:
-      return value.split(delimiterArg).map((v) => v.toLowerCase() === 'true')
+      return items().map((v) => v.toLowerCase() === 'true')
     default:
       return value
   }

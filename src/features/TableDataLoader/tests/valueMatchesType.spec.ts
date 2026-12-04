@@ -80,4 +80,31 @@ describe('valueMatchesType', () => {
     const result = valueMatchesType('invalid', '' as ValueTypeName)
     expect(result).toBe(false)
   })
+
+  // The pattern used to read as "starts with true" or "ends with false" (#1038)
+  it.each(['truex', 'xfalse', 'true or false', 'maybe'])(
+    'rejects %j as a Boolean',
+    (value) => {
+      expect(valueMatchesType(value, ValueTypeName.Boolean)).toBe(false)
+      expect(
+        valueMatchesType(
+          `true,${value}`,
+          ValueTypeName.ListBoolean,
+          DelimiterType.Comma,
+        ),
+      ).toBe(false)
+    },
+  )
+
+  it('accepts a Boolean in any case, with surrounding spaces', () => {
+    expect(valueMatchesType('TRUE ', ValueTypeName.Boolean)).toBe(true)
+    expect(valueMatchesType(' False', ValueTypeName.Boolean)).toBe(true)
+    expect(
+      valueMatchesType(
+        'false, TRUE',
+        ValueTypeName.ListBoolean,
+        DelimiterType.Comma,
+      ),
+    ).toBe(true)
+  })
 })

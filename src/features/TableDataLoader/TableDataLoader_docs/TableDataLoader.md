@@ -171,6 +171,10 @@ The TableDataLoader feature consists of two main workflows:
 - Real-time validation feedback
 - Highlights invalid values
 - Prevents submission with errors
+- `valueMatchesType` (validation) and `parseValue` (conversion) in
+  `model/impl/ParseValues.ts` must agree: a value that passes validation is
+  converted the way it was checked. Both trim Booleans and list items; a
+  String value is kept as it is (#1038)
 
 ## File Delimiter Configuration
 
