@@ -79,7 +79,7 @@ describe('startFramedLoad (Q-35)', () => {
       nextFrame: f.nextFrame,
       onFrame: (p) => progress.push(p),
     })
-    expect(progress).toEqual([{ added: 3, total: 10 }])
+    expect(progress).toEqual([{ added: 3, total: 10, nodes: 10 }])
     expect(f.pending).toBe(1)
   })
 

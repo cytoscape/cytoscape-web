@@ -51,6 +51,8 @@ export const FIT_PADDING = 30
 export interface LoadProgress {
   readonly added: number
   readonly total: number
+  /** Nodes in the load; they are added before any edge. */
+  readonly nodes: number
 }
 
 export interface FramedLoadOptions {
@@ -182,7 +184,7 @@ export const startFramedLoad = (
     if (!hadNodes && added >= nodes.length) {
       options.onNodesAdded?.()
     }
-    options.onFrame?.({ added, total })
+    options.onFrame?.({ added, total, nodes: nodes.length })
     if (added < total) {
       nextFrame(runFrame)
     } else {

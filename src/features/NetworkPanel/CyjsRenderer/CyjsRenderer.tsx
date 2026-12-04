@@ -1,4 +1,9 @@
-import { CircularProgress, LinearProgress, Typography } from '@mui/material'
+import {
+  CircularProgress,
+  LinearProgress,
+  Paper,
+  Typography,
+} from '@mui/material'
 import Box from '@mui/material/Box'
 import { alpha, Theme } from '@mui/material/styles'
 import Cytoscape, {
@@ -1545,6 +1550,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       const cy: Core = Cytoscape({
         container: cyContainer.current,
         hideEdgesOnViewport: true,
+        // Pan and zoom move a cached image of the graph instead of redrawing it
+        textureOnViewport: true,
         boxSelectionEnabled: true,
       })
       cyInstance.current = cy
@@ -1956,13 +1963,33 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         ref={cyContainer}
       />
       {loadProgress !== null && (
-        <LinearProgress
+        // A card in the lower left, as in the embed viewer: the count says
+        // which phase is running, and the bar how far it has got.
+        <Paper
           data-testid="cyjs-load-progress"
-          aria-label="Loading network elements"
-          variant="determinate"
-          value={(100 * loadProgress.added) / loadProgress.total}
-          sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2 }}
-        />
+          elevation={2}
+          sx={{
+            position: 'absolute',
+            left: 8,
+            bottom: 8,
+            zIndex: 2,
+            minWidth: 240,
+            px: 1.25,
+            py: 0.75,
+          }}
+        >
+          <Typography variant="caption" component="div">
+            {loadProgress.added < loadProgress.nodes
+              ? `Drawing nodes ${loadProgress.added.toLocaleString()} / ${loadProgress.nodes.toLocaleString()}`
+              : `Drawing edges ${(loadProgress.added - loadProgress.nodes).toLocaleString()} / ${(loadProgress.total - loadProgress.nodes).toLocaleString()}`}
+          </Typography>
+          <LinearProgress
+            aria-label="Loading network elements"
+            variant="determinate"
+            value={(100 * loadProgress.added) / loadProgress.total}
+            sx={{ mt: 0.5, height: 4, borderRadius: 2 }}
+          />
+        </Paper>
       )}
       {edgeCreationMode.active && (
         <Box
