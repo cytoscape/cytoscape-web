@@ -1,0 +1,288 @@
+# Annotations: gaps against Cytoscape Desktop
+
+Compares cw5 network annotations with Cytoscape Desktop 3.10+ (Ding renderer) and the
+[Annotations page of the Desktop manual](https://manual.cytoscape.org/en/latest/Annotations.html).
+
+- Desktop citations name files in `cytoscape/cytoscape-impl` at commit `ca46400`,
+  under `ding-impl/ding-presentation-impl/src/main/java/org/cytoscape/ding/`.
+  `cyannotator/` is shortened to `CA/`.
+- Desktop behaviour comes from reading its source. Nothing was run in Desktop.
+- cw5 citations are `file:line` from `src/` or a test name. Claims not confirmed by a test or a
+  run are marked unverified.
+
+Status values:
+
+| Status  | Meaning                                                             |
+| ------- | ------------------------------------------------------------------- |
+| done    | Same user-visible behaviour as Desktop, or a superset.              |
+| partial | The feature exists; a named part of Desktop's behaviour is missing. |
+| missing | No cw5 code path.                                                   |
+
+## Gap table
+
+### Create
+
+| Feature                     | Desktop behaviour                                                                                                     | cw5     | Evidence                                                                                                                                           |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Create from a toolbar       | Per-type toggle in the Annotation panel; crosshair; one click places (`CA/ui/AnnotationMediator.java:384-404`)        | done    | `features/FloatingToolBar/AddAnnotationButton.tsx:20-71`; crosshair `annotationEditor.ts:648-650`                                                  |
+| Create from the canvas menu | Add → "<Type> Annotation..." at the right-click point (`CyActivator.java:270-322`)                                    | done    | `NetworkContextMenu.tsx:258-274`                                                                                                                   |
+| Cancel a create             | Esc, toggle again, right-click, tab or view switch                                                                    | partial | Esc `annotationEditor.ts:640-645`; right-click `:564-568`; toggle `AddAnnotationButton.tsx:38-40`. A network switch is not handled (unverified).   |
+| Placement                   | Click point becomes top-left; image centred at natural size                                                           | done    | Shape and Bounded Text also take a drag-to-size box: test "a click-drag draws a Shape at the dragged size" (`annotationEditorUx.test.ts`)          |
+| Text entry                  | Text typed in the Appearance tab after placing                                                                        | done    | Inline text box on the canvas, `annotationEditor.ts:337-428`; test "a placed Text takes typing at once and Enter creates it as one undo entry"     |
+| Arrow create                | Two clicks; source must be an annotation; target snaps to annotation, node, point; no message on a missed first click | done    | `annotationEditor.ts:587-616`; candidate highlight `:511-551`; test "a first click off every annotation is reported, and the create stays pending" |
+| Style inheritance           | New annotation takes the editor's last values                                                                         | partial | `annotationEdits.ts:138-141`, `AnnotationStore.ts:220-224`. Held in memory only; a page reload resets to model defaults.                           |
+| After create                | Selected, Appearance tab opens                                                                                        | done    | `annotationEdits.ts:157-160`                                                                                                                       |
+| Commands / CyREST           | `annotation add shape/text/bounded text/image`; no `add arrow`                                                        | done    | App API `app-api/core/annotationApi.ts:183`; adds arrows too                                                                                       |
+
+### Select
+
+| Feature               | Desktop behaviour                                                              | cw5     | Evidence                                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Canvas selection gate | Off by default; a toggle or a create turns it on (`DVisualLexicon.java:94-96`) | done    | No gate: a click on a foreground annotation selects it. Test "a click on a foreground annotation selects it with no mode to turn on"                                                                         |
+| Click, additive click | Click selects; Shift or Ctrl/⌘ toggles                                         | done    | `annotationEditor.ts:941-958`                                                                                                                                                                                |
+| Hit priority          | Foreground annotations above nodes; background below nodes and edges           | done    | `annotationEditing.ts:98-139`; test "a foreground annotation over a node still takes the click"                                                                                                              |
+| Hit shape             | Unrotated bounding box for every type, arrows included                         | partial | Same box rule, `annotationEditing.ts:124-127`. An arrow's box is the rectangle its line spans (`annotationPainter.ts:1083-1094`), so a click far from a diagonal line selects it. Desktop has the same flaw. |
+| Group member click    | Selects the group                                                              | done    | `annotationEditing.ts:128` (`topLevelOf`)                                                                                                                                                                    |
+| Rubber band           | Shift or Ctrl/⌘ drag; top-level annotations fully inside                       | done    | `annotationEditor.ts:961-966`, `:791-813`; `insideRect` `annotationEditing.ts:253`                                                                                                                           |
+| Select All / None     | Panel buttons; "N of M selected" label                                         | partial | Buttons `AnnotationPanel.tsx:350-366`. No count label.                                                                                                                                                       |
+
+### Move, resize, rotate
+
+| Feature             | Desktop behaviour                                                   | cw5     | Evidence                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Move by drag        | Moves selected annotations and selected nodes together              | partial | `annotationEditor.ts:955-957` moves annotations only. Selected nodes stay put.                                                |
+| Nudge               | Arrow keys 2 px, Shift 15 px; one merged undo step                  | missing | No arrow-key handler under `NetworkPanel/CyjsRenderer/annotations/` (grep)                                                    |
+| Resize              | 8 handles on the selection's union box; all selected scale together | done    | `annotationEditor.ts:929-938`; `resizeUpdates` `annotationEditing.ts:390`                                                     |
+| Resize, keep aspect | Shift + corner handle                                               | done    | `resizedBox(..., event.shiftKey)` `annotationEditor.ts:755`                                                                   |
+| Text resize         | Scales font size                                                    | done    | Manual "Editing Annotations"; `resizeUpdates`                                                                                 |
+| Rotate              | Ctrl/⌘ + drag a handle                                              | done    | `annotationEditor.ts:933-934`; also a rotate knob, `:677-694`. Test "shows above a single selection and rotates it by a drag" |
+| Rotate, exact       | Rotation slider in Appearance                                       | done    | `AnnotationPropertiesPanel.tsx:552-564` (numeric field)                                                                       |
+
+### Properties
+
+| Feature              | Desktop behaviour                                                         | cw5     | Evidence                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open the editor      | Double-click, "Modify Annotation...", or panel selection                  | done    | `annotationEditor.ts:982-1005`; `AnnotationContextMenu.tsx:111-119`. Panel selection does not open it.                                                                                          |
+| Text                 | Text, font (all system fonts), style, size combo, colour                  | partial | `AnnotationPropertiesPanel.tsx:362-401`. Font list is nine fixed names (`:69-79`). No text opacity control.                                                                                     |
+| Shape fill           | None / colour / gradient editor; fill opacity                             | partial | Colour and opacity `AnnotationPropertiesPanel.tsx:412-455`. No gradient editor; gradients from Desktop draw (`annotationPainter.ts:439`) but cannot be edited.                                  |
+| Shape border         | Colour, opacity, width 0-13                                               | done    | `AnnotationPropertiesPanel.tsx:469-495`                                                                                                                                                         |
+| Shape type           | 12 shapes plus CUSTOM (kept, not offered)                                 | done    | `AnnotationPropertiesPanel.tsx:34-47`; drawn `annotationPainter.ts:357-430`                                                                                                                     |
+| Image                | Border, opacity, brightness, contrast                                     | partial | Opacity and border `AnnotationPropertiesPanel.tsx:458-495`. Brightness and contrast draw (`annotationPainter.ts:978-985`) but have no control.                                                  |
+| Arrow                | Line colour, opacity, width; per end: head, colour, opacity, size, anchor | partial | `AnnotationPropertiesPanel.tsx:514-551` has line colour, width, head and size. No line opacity, head colour or anchor control. Head colours from Desktop draw (`annotationPainter.ts:906-924`). |
+| Size fields          | Not in Desktop's editor                                                   | done    | Width and height fields, `AnnotationPropertiesPanel.tsx:496-513`                                                                                                                                |
+| Multi-select editing | One annotation only                                                       | missing | Panel shows for exactly one selection, `AnnotationPropertiesPanel.tsx:272`                                                                                                                      |
+| Rename               | Tree double-click, Space, menu                                            | done    | `AnnotationPanel.tsx:113-119`; also F2                                                                                                                                                          |
+| Copy / paste style   | "Copy Annotation Style" / "Paste Annotation Style", undoable              | missing | No path; `models/AnnotationModel/impl/create.ts:48` only describes the field split                                                                                                              |
+
+### Z-order and layers
+
+| Feature                                 | Desktop behaviour                                      | cw5     | Evidence                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------- |
+| Front / Forward / Backward / Back       | Menu items with Cmd+] / Cmd+[ / Shift variants         | partial | Menu `AnnotationContextMenu.tsx:73-96`; panel ▲/▼ `AnnotationPanel.tsx:210-235`. No keyboard accelerators. |
+| Push to background / Pull to foreground | Menu and panel buttons                                 | done    | `AnnotationContextMenu.tsx:98-109`; `AnnotationPanel.tsx:385-396`                                          |
+| Paint order                             | Background, edges, nodes, foreground; `z=0` front-most | done    | `annotationPainter.ts:1109-1145`                                                                           |
+
+### Group
+
+| Feature              | Desktop behaviour                                    | cw5     | Evidence                                                                                                   |
+| -------------------- | ---------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
+| Group / Ungroup      | Panel buttons and context menu; ≥ 2 sharing a parent | partial | Panel `AnnotationPanel.tsx:367-378`; rule `annotationEdits.ts:402`. Not in the canvas context menu.        |
+| Group on both layers | Listed under both trees                              | done    | `AnnotationPanel_docs/AnnotationPanel.md` "Trees"                                                          |
+| Delete a group       | Deletes members                                      | done    | `withGroupMembers` `annotationEdits.ts:259`                                                                |
+| Auto-dissolve        | A group left with < 2 members dissolves              | missing | `deleteAnnotations` trims `memberUUIDs` and keeps the group, `models/AnnotationModel/impl/crud.ts:525-542` |
+
+### Copy, paste, duplicate, delete
+
+| Feature            | Desktop behaviour                                              | cw5     | Evidence                                                                                                |
+| ------------------ | -------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| Duplicate          | Cmd+D; +15 offset; brought to front                            | missing | No path (grep `duplicate`)                                                                              |
+| Copy / cut / paste | Cmd+C/X/V with nodes and edges; arrows re-target pasted copies | missing | No annotation clipboard (grep `clipboard`)                                                              |
+| Delete key         | Deletes selected annotations and nodes/edges in one task       | partial | `ToolBar/EditMenu/useDeleteSelectionShortcut.ts:70-71` deletes annotations first as their own undo step |
+| Delete from menus  | Context menu, Edit → Remove Selected Annotations               | partial | Annotation context menu `AnnotationContextMenu.tsx:132-137`; panel Remove. No Edit menu row.            |
+| Arrow cascade      | Source arrows deleted; target arrows left drawing nothing      | done    | Both cascade, `crud.ts:503-518`                                                                         |
+
+### Undo
+
+| Feature              | Desktop behaviour                         | cw5     | Evidence                                                              |
+| -------------------- | ----------------------------------------- | ------- | --------------------------------------------------------------------- |
+| Structural undo      | Snapshot before and after; Desktop labels | done    | `annotationEdits.ts:65-94`, labels `:32-45`                           |
+| Property undo        | Appearance edits post no undo step        | done    | One "Modify Annotation" per committed field, `annotationEdits.ts:201` |
+| Selection after undo | Lost                                      | partial | Unverified in cw5                                                     |
+
+### Keyboard
+
+| Key                              | Desktop       | cw5     | Evidence                              |
+| -------------------------------- | ------------- | ------- | ------------------------------------- |
+| Arrow / Shift+Arrow              | Nudge         | missing | —                                     |
+| Delete, Backspace                | Delete        | done    | `useDeleteSelectionShortcut.ts:70-71` |
+| Esc                              | Cancel create | done    | `annotationEditor.ts:640-645`         |
+| Cmd+D                            | Duplicate     | missing | —                                     |
+| Cmd+] / [ and Shift variants     | Z-order       | missing | —                                     |
+| Cmd+C / X / V                    | Clipboard     | missing | —                                     |
+| Space, F2, double-click on a row | Rename        | done    | `AnnotationPanel.tsx:113-119`         |
+
+### Annotation panel
+
+| Feature                           | Desktop behaviour                        | cw5     | Evidence                                                                     |
+| --------------------------------- | ---------------------------------------- | ------- | ---------------------------------------------------------------------------- |
+| Two layer trees, front-most first | Yes                                      | done    | `AnnotationPanel.tsx:404-413`                                                |
+| Type icon + name rows             | Yes                                      | done    | `AnnotationPanel.tsx:45-53`, `:136-160`                                      |
+| Tree context menu                 | Modify, Rename, Front, Back, layer moves | missing | Rows handle click, double-click and keys only, `AnnotationPanel.tsx:112-119` |
+| Create buttons in the panel       | One per type                             | missing | Empty state is a sentence, `AnnotationPanel.tsx:334-341`                     |
+| Drag rows to reorder              | Not in Desktop                           | missing | —                                                                            |
+| Hide or lock                      | Not in Desktop                           | missing | —                                                                            |
+
+### Drawing: shapes, arrow heads, images, fonts
+
+| Feature                     | Desktop behaviour                                              | cw5     | Evidence                                                                                                                                                                                                                                                                 |
+| --------------------------- | -------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Shapes                      | 12 types + CUSTOM path                                         | done    | `annotationPainter.ts:357-430`                                                                                                                                                                                                                                           |
+| Arrow heads                 | 9 head types by ordinal                                        | done    | `annotationPainter.ts:737-830`; offered `AnnotationPropertiesPanel.tsx:50-60`                                                                                                                                                                                            |
+| Arrow to a node             | Saves the node centre; re-finds the node by position on load   | partial | Follows the node in memory, `annotationLayers.ts:100-124`. `targetNode` is written once at create (`models/AnnotationModel/impl/create.ts:284`) and never rewritten. Suspected, not reproduced: move the node, save, reload, and the arrow finds no node and disappears. |
+| Image sources               | Image Manager library, local file, any URL                     | partial | `http(s)` and `data:` URL only, `AnnotationImageDialog.tsx`. No local file. `file:` URLs draw a placeholder, `annotationPainter.ts:945-968`.                                                                                                                             |
+| Fonts                       | Any system font; Java logical names                            | done    | Mapping `JavaLogicalFonts.ts`, `CommonFonts.ts`; editor list limited (see Properties)                                                                                                                                                                                    |
+| Font style, multi-line text | Bitmask; `\n` lines                                            | done    | `annotationPainter.ts:540-625`                                                                                                                                                                                                                                           |
+| Bounded text layout         | Centred block of left-aligned lines; no wrap                   | done    | `annotationPainter.ts:1031-1046`                                                                                                                                                                                                                                         |
+| Rotation                    | About the box centre                                           | done    | `annotationPainter.ts:1010-1016`                                                                                                                                                                                                                                         |
+| Fit to content              | Fit includes annotation bounds (`CA/CyAnnotator.java:147-171`) | missing | Every fit is `cy.fit(cy.nodes())`, `CyjsRenderer.tsx:559`, `:1118`, `:1482`, `:1703`. `layers.bounds()` exists, `annotationLayers.ts:221-223`.                                                                                                                           |
+| Image export                | Annotations in PNG/SVG/PDF                                     | done    | `annotationExport.ts`; e2e `annotation-image-export.spec.ts`                                                                                                                                                                                                             |
+
+## UI/UX improvements
+
+Each item: the user problem, the change, the files it touches. "Beats Desktop" marks items with
+no Desktop equivalent.
+
+### 1. Arrows to nodes keep their node
+
+- Problem: an arrow to a node stores only the node's centre. After the node moves and the
+  network is saved, the saved point no longer lies on the node. On reload, in cw5 or Desktop,
+  the arrow resolves to nothing and is not drawn (suspected, not reproduced).
+- Change: resolve `targetNode` to a node id on load. Rewrite the `x,y` from that node's
+  current centre whenever annotations are written or the network is exported. Beats Desktop:
+  Desktop loses the arrow on any layout between save and load.
+- Files: `NetworkPanel/CyjsRenderer/annotations/annotationLayers.ts`,
+  `data/hooks/stores/AnnotationStore.ts`, `models/AnnotationModel/impl/serialize.ts`, the CX2
+  export path.
+
+### 2. Fit to view includes annotations
+
+- Problem: Fit frames the nodes only. A title or legend outside the nodes is cut off on load
+  and after Fit.
+- Change: union `layers.bounds()` with the node bounds before fitting.
+- Files: `NetworkPanel/CyjsRenderer/CyjsRenderer.tsx` (four `cy.fit(cy.nodes())` calls),
+  `annotations/annotationLayers.ts`.
+
+### 3. Keyboard: nudge, duplicate, z-order
+
+- Problem: precise placement needs a mouse drag. Layout work in Desktop relies on arrow-key
+  nudge, Cmd+D and Cmd+] / Cmd+[.
+- Change: arrow keys move the selection 2 screen px (Shift: 15), merged into one undo entry
+  per burst. Cmd+D duplicates with a +15 offset. Cmd+] / Cmd+[ and Shift variants reorder.
+  Show the accelerators in the context menu.
+- Files: `annotations/annotationEditor.ts`, `data/edit/annotationEdits.ts`,
+  `annotations/AnnotationContextMenu.tsx`, `ToolBar/EditMenu/`.
+
+### 4. Copy, paste and paste style
+
+- Problem: repeating a labelled box means re-creating and re-styling it by hand. No way to
+  move annotations between networks.
+- Change: Cmd+C / Cmd+X / Cmd+V copy annotations, with arrows re-targeted to pasted copies.
+  "Copy Annotation Style" / "Paste Annotation Style" in the context menu. Beats Desktop: paste
+  across networks keeps arrows between pasted annotations.
+- Files: `data/edit/annotationEdits.ts`, `models/AnnotationModel/impl/create.ts` (style
+  split), `annotations/AnnotationContextMenu.tsx`, `ToolBar/EditMenu/`.
+
+### 5. Complete the properties panel; edit several at once
+
+- Problem: gradients, image brightness and contrast, arrow head colours and line opacity
+  from Desktop files draw but cannot be changed. Restyling ten boxes takes ten edits.
+- Change: add the missing controls. With several annotations selected, show the fields they
+  share; a commit writes all of them as one undo entry. Beats Desktop: its editor takes one
+  annotation.
+- Files: `annotations/AnnotationPropertiesPanel.tsx`, `data/edit/annotationEdits.ts`.
+
+### 6. Hit testing follows the drawn shape
+
+- Problem: a click near a diagonal arrow, or in the corner of a rotated box or ellipse, selects
+  an annotation the pointer is not over. Background annotations under it cannot be clicked.
+- Change: test arrows by distance to the line, rotated annotations in their own frame, and
+  ellipses by their outline. Beats Desktop, which uses the axis-aligned box.
+- Files: `annotations/annotationEditing.ts`, `annotations/annotationPainter.ts`.
+
+### 7. Hover feedback on annotations
+
+- Problem: nothing shows that an annotation is clickable until it is selected. A background
+  annotation under a node gives no hint that a click without a drag selects it.
+- Change: a thin outline and a move cursor on the annotation under the pointer.
+- Files: `annotations/annotationEditor.ts`.
+
+### 8. Alignment guides and align/distribute
+
+- Problem: lining up a row of labels by eye is slow and imprecise.
+- Change: snap guides to other annotation edges and centres during a drag. Align and
+  distribute commands for a multi-selection. Beats Desktop.
+- Files: `annotations/annotationEditor.ts`, `annotations/annotationEditing.ts`,
+  `annotations/AnnotationContextMenu.tsx`.
+
+### 9. Panel: context menu, drag to reorder, create buttons, count
+
+- Problem: the panel lacks Desktop's tree menu. The empty state gives no way to start.
+  Reordering a long list takes many ▲ presses.
+- Change: a row context menu with the canvas menu's items. Drag rows to reorder or to move
+  between layers. Create buttons in the empty state. An "N of M selected" label. Group and
+  Ungroup in the canvas context menu too.
+- Files: `AnnotationPanel/AnnotationPanel.tsx`, `annotations/AnnotationContextMenu.tsx`.
+
+### 10. Hide and lock per annotation
+
+- Problem: a large background box gets selected or moved while working on nodes above it.
+- Change: eye and lock toggles on panel rows. Locked annotations ignore canvas presses.
+  Store the flags outside `__Annotations` (Desktop drops unknown keys on its next save,
+  unverified). Beats Desktop.
+- Files: `AnnotationPanel/AnnotationPanel.tsx`, `annotations/annotationEditing.ts`,
+  `data/hooks/stores/AnnotationStore.ts`.
+
+### 11. Fit the box to the text
+
+- Problem: after editing Bounded Text the box no longer fits; the user resizes by hand.
+- Change: a "Fit Box to Text" command using Desktop's `fitShapeToText` padding. The result is
+  an ordinary box, so Desktop draws it the same.
+- Files: `annotations/AnnotationContextMenu.tsx`, `data/edit/annotationEdits.ts`,
+  `annotations/annotationPainter.ts` (measuring).
+
+### 12. Images from a local file
+
+- Problem: only a web address can be inserted. Most users have the image on disk.
+- Change: a file picker that embeds the image as a `data:` URL, with a size cap. Desktop
+  support for `data:` URLs is unverified; test before shipping.
+- Files: `annotations/AnnotationImageDialog.tsx`.
+
+### 13. Remember the last style across reloads
+
+- Problem: style inheritance resets on reload.
+- Change: persist `lastStyles`.
+- Files: `data/hooks/stores/AnnotationStore.ts`.
+
+## Ranking
+
+Value: how many users hit it and what it costs them. Size: S is one file and a few tests,
+M is several files, L is new interaction design.
+
+| Rank | Item                                                         | Value                                    | Size |
+| ---- | ------------------------------------------------------------ | ---------------------------------------- | ---- |
+| 1    | Arrows to nodes keep their node (1)                          | High: silent data loss                   | M    |
+| 2    | Fit includes annotations (2)                                 | High: every load of an annotated network | S    |
+| 3    | Keyboard nudge, duplicate, z-order (3)                       | High for layout work                     | M    |
+| 4    | Properties panel complete + multi-select (5)                 | Medium-high                              | M    |
+| 5    | Copy, paste, paste style (4)                                 | Medium-high                              | M    |
+| 6    | Hit testing follows the shape (6)                            | Medium                                   | M    |
+| 7    | Panel menu, drag reorder, create buttons (9)                 | Medium                                   | M    |
+| 8    | Hover feedback (7)                                           | Medium                                   | S    |
+| 9    | Group auto-dissolve, move nodes with annotations (gap table) | Low-medium                               | S    |
+| 10   | Hide and lock (10)                                           | Medium                                   | M    |
+| 11   | Alignment guides (8)                                         | Medium                                   | L    |
+| 12   | Fit box to text (11)                                         | Low                                      | S    |
+| 13   | Local image files (12)                                       | Medium; Desktop compatibility unverified | M    |
+| 14   | Persist last style (13)                                      | Low                                      | S    |
+
+Recommended top 5: ranks 1 to 5.

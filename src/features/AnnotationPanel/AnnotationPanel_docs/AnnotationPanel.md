@@ -43,3 +43,8 @@ structural commands on them. Behaviour follows Desktop's annotation panel.
 - Desktop records no undo entry for a rename (unverified). cw5 records one so every panel
   action is undoable.
 - Group writes `memberUUIDs` on the group and `parent` on each member, as Desktop does.
+
+## Gaps against Desktop
+
+`desktop-gaps.md` lists each Desktop annotation feature with cw5's status, and ranks the
+proposed UI/UX improvements.
