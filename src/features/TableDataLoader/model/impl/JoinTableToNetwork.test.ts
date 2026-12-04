@@ -190,3 +190,41 @@ describe('joinRowsToTable duplicate columns (#951)', () => {
     ])
   })
 })
+
+describe('joinRowsToTable value types', () => {
+  it('writes each value in its column data type, as the file gives text', () => {
+    const joined = joinRowsToTable(
+      makeTable(),
+      [{ key: 'a', score: '1.5', hits: '7', ok: 'true', tags: 'x|y' }],
+      [
+        key,
+        append('score', ValueTypeName.Double),
+        append('hits', ValueTypeName.Integer),
+        append('ok', ValueTypeName.Boolean),
+        { ...append('tags', ValueTypeName.ListString), delimiter: '|' },
+      ],
+      networkKey,
+    )
+
+    expect(joined.rows.get('1')).toEqual({
+      key: 'a',
+      label: 'old',
+      count: 3,
+      score: 1.5,
+      hits: 7,
+      ok: true,
+      tags: ['x', 'y'],
+    })
+  })
+
+  it('writes no value for an empty cell', () => {
+    const joined = joinRowsToTable(
+      makeTable(),
+      [{ key: 'a', score: '' }],
+      [key, append('score', ValueTypeName.Double)],
+      networkKey,
+    )
+
+    expect(joined.rows.get('1')).toEqual({ key: 'a', label: 'old', count: 3 })
+  })
+})

@@ -105,6 +105,8 @@ The TableDataLoader feature consists of two main workflows:
 4. **Network Creation**
    - Creates network with nodes and edges
    - Creates node and edge tables with assigned attributes
+   - Converts each value to its column's data type; an empty cell writes no
+     value, so a node keeps a value from a later row
    - Applies default visual style
    - Adds network to workspace
 
@@ -128,6 +130,8 @@ The TableDataLoader feature consists of two main workflows:
 4. **Join Execution**
    - Matches rows by key column values
    - Appends selected columns to matching rows
+   - Converts each value to its column's data type (the file gives text);
+     an empty cell writes no value
    - Handles multiple matches (appends to all)
    - Updates network table
 
