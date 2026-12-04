@@ -1,8 +1,7 @@
 import Close from '@mui/icons-material/Close'
 import {
   Box,
-  Checkbox,
-  FormControlLabel,
+  Button,
   IconButton,
   MenuItem,
   Paper,
@@ -21,7 +20,14 @@ import {
   colorToHex,
   type CreatableAnnotationType,
   CREATABLE_TYPES,
+  formatGradient,
+  type Gradient,
+  type GradientPoint,
+  type GradientStop,
   hexToColor,
+  legacyGradient,
+  legacyGradientPatch,
+  parseGradient,
 } from '../../../../models/AnnotationModel'
 import type { IdType } from '../../../../models/IdType'
 
@@ -259,6 +265,193 @@ const ColorField = ({
   )
 }
 
+type FillMode = 'none' | 'colour' | 'linear' | 'radial' | 'other'
+
+const FILL_MODES: readonly [FillMode, string][] = [
+  ['none', 'None'],
+  ['colour', 'Colour'],
+  ['linear', 'Linear gradient'],
+  ['radial', 'Radial gradient'],
+]
+
+/** Linear end points as `x1,y1;x2,y2`, fractions of the box. */
+const DIRECTIONS: readonly [string, string][] = [
+  ['0,0;1,0', 'Left to right'],
+  ['1,0;0,0', 'Right to left'],
+  ['0,0;0,1', 'Top to bottom'],
+  ['0,1;0,0', 'Bottom to top'],
+  ['0,0;1,1', 'Diagonal down'],
+  ['0,1;1,0', 'Diagonal up'],
+]
+
+const DEFAULT_FILL = hexToColor('#c0c0c0')
+const WHITE = hexToColor('#ffffff')
+
+/**
+ * The fill a shape shows: a pre-3.8 `fillType` gradient first, as the
+ * painter reads it, then `fillColor` as a gradient or a colour. A
+ * `fillColor` that is neither is `other`: it shows no colour well, so no
+ * pick can overwrite it unasked.
+ */
+const fillOf = (
+  f: Annotation['fields'],
+): { mode: FillMode; gradient?: Gradient } => {
+  const gradient = legacyGradient(f) ?? parseGradient(f['fillColor'])
+  if (gradient !== undefined) {
+    return { mode: gradient.kind, gradient }
+  }
+  if (f['fillColor'] === undefined) return { mode: 'none' }
+  return colorToHex(f['fillColor']) === undefined
+    ? { mode: 'other' }
+    : { mode: 'colour' }
+}
+
+const pointText = (p: GradientPoint): string => `${p[0]},${p[1]}`
+
+interface FillProps {
+  readonly fields: Annotation['fields']
+  readonly commit: (fields: Fields) => void
+}
+
+/**
+ * Fill mode None / Colour / Linear / Radial, and the colour or the
+ * gradient's stops. Each change is one write of `fillColor`.
+ */
+const FillEditor = ({ fields: f, commit }: FillProps): JSX.Element => {
+  const { mode, gradient } = fillOf(f)
+  const stops = gradient?.stops ?? []
+  const shown = colorToHex(f['fillColor'])
+  // The colour a mode change starts from: the first stop, the fill colour,
+  // or Desktop's default grey.
+  const current =
+    stops[0]?.color ??
+    (shown === undefined ? DEFAULT_FILL : hexToColor(shown.hex, shown.alpha))
+  const writeGradient = (next: Gradient): void =>
+    commit({ fillColor: formatGradient(next) })
+  const setStops = (next: GradientStop[]): void => {
+    if (gradient !== undefined) writeGradient({ ...gradient, stops: next })
+  }
+
+  const changeMode = (next: string): void => {
+    if (next === mode) return
+    const kept: readonly GradientStop[] =
+      stops.length > 0
+        ? stops
+        : [
+            { position: 0, color: current },
+            { position: 1, color: WHITE },
+          ]
+    if (next === 'none') commit({ fillColor: undefined })
+    else if (next === 'colour') commit({ fillColor: current })
+    else if (next === 'linear')
+      writeGradient({ kind: 'linear', start: [0, 0], end: [1, 0], stops: kept })
+    else if (next === 'radial')
+      writeGradient({
+        kind: 'radial',
+        center: [0.5, 0.5],
+        focus: [0.5, 0.5],
+        radius: 0.5,
+        stops: kept,
+      })
+  }
+
+  const addStop = (): void => {
+    const last = stops[stops.length - 1]
+    const before = stops[stops.length - 2]
+    const position =
+      before === undefined ? 1 : (before.position + last.position) / 2
+    setStops([...stops, { position, color: last?.color ?? WHITE }])
+  }
+
+  return (
+    <>
+      <SelectField
+        label="Fill"
+        field="fillMode"
+        value={mode}
+        options={
+          mode === 'other'
+            ? [...FILL_MODES, ['other', 'Other (kept)']]
+            : FILL_MODES
+        }
+        onCommit={changeMode}
+      />
+      {mode === 'colour' && (
+        <ColorField
+          label="Fill color"
+          field="fillColor"
+          value={f['fillColor']}
+          fallback="#c0c0c0"
+          onCommit={(fillColor) => commit({ fillColor })}
+        />
+      )}
+      {gradient?.kind === 'linear' && (
+        <SelectField
+          label="Direction"
+          field="fillDirection"
+          value={`${pointText(gradient.start)};${pointText(gradient.end)}`}
+          options={DIRECTIONS}
+          onCommit={(v) => {
+            const [start, end] = v
+              .split(';')
+              .map((p) => p.split(',').map(Number) as [number, number])
+            writeGradient({ ...gradient, start, end })
+          }}
+        />
+      )}
+      {gradient !== undefined && (
+        <>
+          {stops.map((stop, i) => (
+            <Box key={i} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              <ColorField
+                label={`Stop ${i + 1}`}
+                field={`fillStop${i}Color`}
+                value={stop.color}
+                fallback="#ffffff"
+                onCommit={(color) =>
+                  setStops(stops.map((s, j) => (j === i ? { ...s, color } : s)))
+                }
+              />
+              <CommitField
+                label="At (0-100)"
+                field={`fillStop${i}Position`}
+                numeric
+                value={String(Math.round(stop.position * 1000) / 10)}
+                onCommit={(v) =>
+                  setStops(
+                    stops.map((s, j) =>
+                      j === i
+                        ? { ...s, position: clamp(Number(v), 0, 100) / 100 }
+                        : s,
+                    ),
+                  )
+                }
+              />
+              {stops.length > 2 && (
+                <IconButton
+                  size="small"
+                  aria-label={`Remove stop ${i + 1}`}
+                  data-testid={`annotation-prop-fillStop${i}Remove`}
+                  onClick={() => setStops(stops.filter((_, j) => j !== i))}
+                >
+                  <Close fontSize="small" />
+                </IconButton>
+              )}
+            </Box>
+          ))}
+          <Button
+            size="small"
+            data-testid="annotation-prop-fillStopAdd"
+            onClick={addStop}
+          >
+            Add stop
+          </Button>
+        </>
+      )}
+    </>
+  )
+}
+
 const isCreatable = (type: string): type is CreatableAnnotationType =>
   (CREATABLE_TYPES as readonly string[]).includes(type)
 
@@ -340,8 +533,17 @@ interface FieldsProps {
   readonly commit: (fields: Fields) => void
 }
 
-const Fields = ({ annotation, type, commit }: FieldsProps): JSX.Element => {
+const Fields = ({
+  annotation,
+  type,
+  commit: write,
+}: FieldsProps): JSX.Element => {
   const f = annotation.fields
+  // Any edit rewrites a pre-3.8 gradient as lingrad(...): the painter reads
+  // fillType first, so a fill written beside it would not show.
+  const legacy = legacyGradientPatch(f)
+  const commit = (fields: Fields): void =>
+    write(legacy === undefined ? fields : { ...legacy, ...fields })
   const text = (key: string): string =>
     f[key] === undefined ? '' : String(f[key])
   const num = (key: string, fallback: number): number =>
@@ -421,37 +623,9 @@ const Fields = ({ annotation, type, commit }: FieldsProps): JSX.Element => {
             options={SHAPES}
             onCommit={(shapeType) => commit({ shapeType })}
           />
-          <FormControlLabel
-            label="Fill"
-            control={
-              <Checkbox
-                size="small"
-                checked={f['fillColor'] !== undefined}
-                inputProps={
-                  { 'data-testid': 'annotation-prop-fill' } as Record<
-                    string,
-                    string
-                  >
-                }
-                onChange={(event) =>
-                  commit({
-                    fillColor: event.target.checked
-                      ? hexToColor('#c0c0c0')
-                      : undefined,
-                  })
-                }
-              />
-            }
-          />
-          {f['fillColor'] !== undefined && (
+          <FillEditor fields={f} commit={commit} />
+          {fillOf(f).mode !== 'none' && (
             <>
-              <ColorField
-                label="Fill color"
-                field="fillColor"
-                value={f['fillColor']}
-                fallback="#c0c0c0"
-                onCommit={(fillColor) => commit({ fillColor })}
-              />
               <CommitField
                 label="Fill opacity (0-100)"
                 field="fillOpacity"

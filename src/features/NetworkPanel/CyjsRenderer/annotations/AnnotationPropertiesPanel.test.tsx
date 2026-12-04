@@ -9,6 +9,8 @@ import {
   renderHook,
   screen,
 } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createAnnotation } from '../../../../data/edit/annotationEdits'
@@ -107,12 +109,219 @@ describe('AnnotationPropertiesPanel', () => {
     expect(lastUndo()).toBe('Create Bounded Text Annotation')
   })
 
-  it('unticking Fill removes the fill colour', () => {
-    render(<AnnotationPropertiesPanel networkId={NET} />)
-    createShape()
-    expect(only().fields['fillColor']).toBe(-65536)
-    fireEvent.click(screen.getByTestId('annotation-prop-fill'))
-    expect(only().fields['fillColor']).toBeUndefined()
+  describe('shape fill modes', () => {
+    const FIXTURE = path.resolve(
+      'test/fixtures/annotations/groups-gradient-both-canvases.valid.cx2',
+    )
+    const GRADIENT_UUID = '9d09401e-466c-4407-81df-bcddcd04e765'
+    const GRADIENT = 'lingrad(0.0,0.0;1.0,0.0;0.0,-1;1.0,-52429)'
+    const undos = () =>
+      useUndoStore.getState().undoRedoStacks[NET]?.undoStack ?? []
+    const byUuid = (uuid: string) =>
+      useAnnotationStore
+        .getState()
+        .get(NET)
+        .find((a) => a.uuid === uuid)!
+
+    /** Loads raw `__Annotations` strings and opens the panel on `uuid`. */
+    const openOn = (raw: readonly string[], uuid: string): void => {
+      act(() => {
+        useWorkspaceStore.getState().setCurrentNetworkId(NET)
+        useAnnotationStore.getState().load(NET, [...raw])
+        useAnnotationStore.getState().setSelected(NET, [uuid])
+        useAnnotationStore.getState().setPropertiesOpen(true)
+      })
+      render(<AnnotationPropertiesPanel networkId={NET} />)
+    }
+    const openFixtureGradient = (): void => {
+      const cx2 = JSON.parse(readFileSync(FIXTURE, 'utf8')) as any[]
+      const attributes = cx2.find((a) => a.networkAttributes)
+      openOn(attributes.networkAttributes[0].__Annotations, GRADIENT_UUID)
+    }
+    const shown = (field: string): string =>
+      screen.getByTestId(`annotation-prop-${field}`).textContent ?? ''
+    /** Opens the select `field` and clicks the option `label`. */
+    const choose = (field: string, label: string): void => {
+      fireEvent.mouseDown(screen.getByTestId(`annotation-prop-${field}`))
+      // The open menu marks the rest of the page aria-hidden.
+      fireEvent.click(screen.getByRole('option', { name: label, hidden: true }))
+    }
+    const chooseMode = (label: string): void => choose('fillMode', label)
+
+    it('a Desktop gradient opens as Linear, offers no single colour, and closing without an edit leaves it byte-identical', () => {
+      openFixtureGradient()
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(GRADIENT)
+      expect(shown('fillMode')).toBe('Linear gradient')
+      // No colour well that a pick would overwrite the gradient through.
+      expect(screen.queryByTestId('annotation-prop-fillColor')).toBeNull()
+      expect(
+        (screen.getByTestId('annotation-prop-fillStop1Color') as any).value,
+      ).toBe('#ff3333')
+      fireEvent.click(screen.getByTestId('annotation-properties-close'))
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(GRADIENT)
+      expect(byUuid(GRADIENT_UUID).text['fillColor']).toBe(GRADIENT)
+      expect(undos()).toHaveLength(0)
+    })
+
+    it('editing a stop writes lingrad text, one undo entry, and undo restores it', () => {
+      openFixtureGradient()
+      pickColor('fillStop0Color', '#00ff00')
+      const written = byUuid(GRADIENT_UUID).fields['fillColor']
+      expect(written).toBe('lingrad(0,0;1,0;0,-16711936;1,-52429)')
+      expect(String(written)).not.toMatch(/[|=]/)
+      expect(undos()).toHaveLength(1)
+      expect(lastUndo()).toBe('Modify Annotation')
+      enter('fillStop1Position', '60')
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(
+        'lingrad(0,0;1,0;0,-16711936;0.6,-52429)',
+      )
+      expect(undos()).toHaveLength(2)
+      undo()
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(written)
+    })
+
+    it('None removes fillColor; Colour writes an ARGB int; each is one undo entry', () => {
+      openFixtureGradient()
+      chooseMode('Colour')
+      // The colour is the gradient's first stop.
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(-1)
+      expect(undos()).toHaveLength(1)
+      pickColor('fillColor', '#0000ff')
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(
+        hexToColor('#0000ff'),
+      )
+      chooseMode('None')
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBeUndefined()
+      expect(undos()).toHaveLength(3)
+    })
+
+    it('Linear from a colour makes a two-stop gradient; Radial keeps the stops', () => {
+      render(<AnnotationPropertiesPanel networkId={NET} />)
+      createShape()
+      expect(shown('fillMode')).toBe('Colour')
+      chooseMode('Linear gradient')
+      expect(only().fields['fillColor']).toBe('lingrad(0,0;1,0;0,-65536;1,-1)')
+      chooseMode('Radial gradient')
+      expect(only().fields['fillColor']).toBe(
+        'radgrad(0.5,0.5;0.5,0.5;0.5;0,-65536;1,-1)',
+      )
+      pickColor('fillStop1Color', '#00ff00')
+      expect(only().fields['fillColor']).toBe(
+        'radgrad(0.5,0.5;0.5,0.5;0.5;0,-65536;1,-16711936)',
+      )
+      chooseMode('None')
+      expect(only().fields['fillColor']).toBeUndefined()
+      expect(shown('fillMode')).toBe('None')
+      chooseMode('Colour')
+      expect(only().fields['fillColor']).toBe(hexToColor('#c0c0c0'))
+    })
+
+    it('adds and removes stops; positions stay strictly increasing', () => {
+      openFixtureGradient()
+      fireEvent.click(screen.getByTestId('annotation-prop-fillStopAdd'))
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(
+        'lingrad(0,0;1,0;0,-1;0.5,-52429;1,-52429)',
+      )
+      enter('fillStop2Position', '0')
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(
+        'lingrad(0,0;1,0;0,-1;0.001,-52429;0.5,-52429)',
+      )
+      fireEvent.click(screen.getByTestId('annotation-prop-fillStop1Remove'))
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(
+        'lingrad(0,0;1,0;0,-1;0.5,-52429)',
+      )
+      // Two stops is the floor.
+      expect(screen.queryByTestId('annotation-prop-fillStop1Remove')).toBeNull()
+    })
+
+    it('a direction rewrites the linear end points', () => {
+      openFixtureGradient()
+      expect(shown('fillDirection')).toBe('Left to right')
+      choose('fillDirection', 'Top to bottom')
+      expect(byUuid(GRADIENT_UUID).fields['fillColor']).toBe(
+        'lingrad(0,0;0,1;0,-1;1,-52429)',
+      )
+    })
+
+    describe('pre-3.8 fillType=LinearGradient', () => {
+      const LEGACY_UUID = '11111111-2222-4333-8444-555555555555'
+      const LEGACY = [
+        [
+          `uuid=${LEGACY_UUID}`,
+          'type=org.cytoscape.view.presentation.annotations.ShapeAnnotation',
+          'canvas=foreground',
+          'name=Old',
+          'x=0',
+          'y=0',
+          'z=0',
+          'width=100',
+          'height=50',
+          'shapeType=RECTANGLE',
+          'fillType=LinearGradient',
+          'orientation=vertical',
+          'color1=-65536',
+          'position1=0.0',
+          'color2=-16776961',
+          'position2=1.0',
+          'fillColor=-16711936',
+        ].join('|'),
+      ]
+      const LEGACY_KEYS = [
+        'fillType',
+        'orientation',
+        'color1',
+        'position1',
+        'color2',
+        'position2',
+      ]
+
+      it('shows as Linear and opening it writes nothing', () => {
+        openOn(LEGACY, LEGACY_UUID)
+        expect(shown('fillMode')).toBe('Linear gradient')
+        expect(shown('fillDirection')).toBe('Top to bottom')
+        fireEvent.click(screen.getByTestId('annotation-properties-close'))
+        expect(byUuid(LEGACY_UUID).fields['fillType']).toBe('LinearGradient')
+        expect(undos()).toHaveLength(0)
+      })
+
+      it.each([
+        [
+          'a colour pick',
+          () => {
+            chooseMode('Colour')
+            pickColor('fillColor', '#00ff00')
+          },
+          hexToColor('#00ff00'),
+          2,
+        ],
+        [
+          'a stop edit',
+          () => pickColor('fillStop0Color', '#00ff00'),
+          'lingrad(0,0;0,1;0,-16711936;1,-16776961)',
+          1,
+        ],
+        [
+          'a name edit',
+          () => {
+            const name = screen.getByTestId('annotation-prop-name')
+            fireEvent.change(name, { target: { value: 'New' } })
+            fireEvent.blur(name)
+          },
+          'lingrad(0,0;0,1;0,-65536;1,-16776961)',
+          1,
+        ],
+      ])(
+        '%s converts to lingrad and drops fillType, color*, position*',
+        (_label, edit, fill, entries) => {
+          openOn(LEGACY, LEGACY_UUID)
+          edit()
+          const fields = byUuid(LEGACY_UUID).fields
+          expect(fields['fillColor']).toBe(fill)
+          for (const key of LEGACY_KEYS) expect(fields[key]).toBeUndefined()
+          expect(undos()).toHaveLength(entries)
+        },
+      )
+    })
   })
 
   it('a colour writes once, when the picker closes', () => {

@@ -91,7 +91,11 @@ Annotations are edited in the network view. There is no mode to turn on:
 - Double-click a Text or Bounded Text annotation to edit its text where it
   is. Enter keeps the text, Shift+Enter starts a new line and Esc cancels.
 - Double-click a shape, image or arrow to open its properties panel. There
-  you change its font, colors, border, size and rotation. An image also
+  you change its font, colors, border, size and rotation. A shape's **Fill**
+  is None, Colour, Linear gradient or Radial gradient. A gradient has a
+  color and a position (0-100) for each stop, **Add stop**, and a direction
+  when it is linear; a gradient from Cytoscape Desktop opens there
+  unchanged until you edit it. An image also
   has brightness and contrast, each from -100 to 100. An arrow has a line
   opacity, and a color and opacity for each head; a head with no color of
   its own shows the line color until you pick one. The panel closes

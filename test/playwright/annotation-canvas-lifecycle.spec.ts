@@ -844,13 +844,26 @@ test.describe('Annotation canvas lifecycle', () => {
     await expect(page.locator('[data-testid="annotate-button"]')).toHaveCount(0)
     // Its fields work while the network tab is inactive (NetworkTab lets a
     // role="dialog" through); a committed field writes at once.
-    await page.locator('[data-testid="annotation-prop-fill"]').click()
-    await expect(
-      page.locator('[data-testid="annotation-prop-fillColor"]'),
-    ).toBeVisible()
+    // Fill mode Linear gradient: grey to white; then a stop edit turns the
+    // second stop green. Export and re-import below keep the text.
+    await page.locator('[data-testid="annotation-prop-fillMode"]').click()
+    // The menu renders inside the panel (disablePortal), which the open
+    // menu marks aria-hidden.
+    await page
+      .getByRole('option', { name: 'Linear gradient', includeHidden: true })
+      .click()
     await expect
       .poll(async () => (await annotations())[0].raw, { timeout: 5000 })
-      .toContain('fillColor=')
+      .toContain('fillColor=lingrad(0,0;1,0;0,-4144960;1,-1)')
+    await expect(
+      page.locator('[data-testid="annotation-prop-fillColor"]'),
+    ).toHaveCount(0)
+    await page
+      .locator('[data-testid="annotation-prop-fillStop1Color"]')
+      .fill('#00ff00')
+    await expect
+      .poll(async () => (await annotations())[0].raw, { timeout: 5000 })
+      .toContain('fillColor=lingrad(0,0;1,0;0,-4144960;1,-16711936)')
     await page.locator('[data-testid="annotation-properties-close"]').click()
     await expect(
       page.locator('[data-testid="annotation-properties"]'),
@@ -998,6 +1011,9 @@ test.describe('Annotation canvas lifecycle', () => {
       .toContain('brightness=30')
     const before = (await annotations()).map((a) => a.raw)
     expect(before[2]).toContain('targetColor=-16711936')
+    expect(before[0]).toContain(
+      'fillColor=lingrad(0,0;1,0;0,-4144960;1,-16711936)',
+    )
 
     // Export, re-import: every created string comes back unchanged.
     await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
