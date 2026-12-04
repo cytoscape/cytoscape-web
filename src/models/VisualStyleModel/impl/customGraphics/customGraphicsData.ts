@@ -7,6 +7,7 @@
  * `org.cytoscape.cg.internal` package.
  */
 import { AttributeName, Column, ValueType } from '../../../TableModel'
+import { ContinuousMappingFunction } from '../../VisualMappingFunction/ContinuousMappingFunction'
 import { DiscreteMappingFunction } from '../../VisualMappingFunction/DiscreteMappingFunction'
 import { MappingFunctionType } from '../../VisualMappingFunction/MappingFunctionType'
 import { VisualProperty } from '../../VisualProperty'
@@ -70,7 +71,8 @@ export const isGradientGraphic = (value: CustomGraphicsType): boolean => {
 
 /**
  * Whether a custom graphics slot can draw a gradient on some node: its
- * default, a bypass, or a discrete mapping value is one.
+ * default, a bypass, a discrete mapping value, or a continuous mapping step
+ * value is one.
  */
 export const slotHoldsGradient = (
   slot: VisualProperty<VisualPropertyValueType>,
@@ -79,6 +81,15 @@ export const slotHoldsGradient = (
   if (slot.mapping?.type === MappingFunctionType.Discrete) {
     values.push(
       ...(slot.mapping as DiscreteMappingFunction).vpValueMap.values(),
+    )
+  } else if (slot.mapping?.type === MappingFunctionType.Continuous) {
+    const mapping = slot.mapping as ContinuousMappingFunction
+    values.push(
+      mapping.ltMinVpValue,
+      mapping.gtMaxVpValue,
+      mapping.min?.vpValue,
+      mapping.max?.vpValue,
+      ...(mapping.controlPoints ?? []).map((point) => point.vpValue),
     )
   }
   return values.some(

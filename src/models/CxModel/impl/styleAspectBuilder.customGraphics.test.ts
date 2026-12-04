@@ -272,9 +272,23 @@ describe('custom graphics CX2 round-trip', () => {
     expect(urlOf('1')).toEqual(['https://e.com/a.png'])
     expect(urlOf('2')).toEqual(['https://e.com/b.png'])
     expect(urlOf('3')).toEqual(['https://e.com/high.png'])
-    const posOf = (id: string): unknown =>
-      view.nodeViews[id].values.get('backgroundPositionX' as any)
-    expect(new Set(['0', '1', '2', '3'].map(posOf)).size).toBe(4)
+    // Compare by content: each value is a fresh array, so identity always
+    // differs. Nodes 0-3 map to anchors N, E, S, W.
+    const posOf = (id: string): { x: number; y: number } => {
+      const px = (key: string): number => {
+        const value = view.nodeViews[id].values.get(key as any) as any
+        expect(value).toHaveLength(1)
+        return parseFloat(value[0])
+      }
+      return { x: px('backgroundPositionX'), y: px('backgroundPositionY') }
+    }
+    const [n, e, s, w] = ['0', '1', '2', '3'].map(posOf)
+    expect(n.x).toBe(s.x)
+    expect(e.y).toBe(w.y)
+    expect(w.x).toBeLessThan(n.x)
+    expect(n.x).toBeLessThan(e.x)
+    expect(n.y).toBeLessThan(e.y)
+    expect(e.y).toBeLessThan(s.y)
 
     const exported = aspect(
       JSON.parse(JSON.stringify(exportCyNetworkToCx2(imported))),

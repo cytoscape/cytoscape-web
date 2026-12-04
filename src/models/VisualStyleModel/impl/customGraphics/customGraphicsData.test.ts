@@ -12,6 +12,7 @@ import {
   chartSeries,
   CHART_KINDS,
   customGraphicsKind,
+  slotHoldsGradient,
 } from './customGraphicsData'
 
 const columns: Column[] = [
@@ -24,6 +25,57 @@ const columns: Column[] = [
 
 const graphic = (name: string, type = 'chart'): CustomGraphicsType =>
   ({ type, name, properties: {} }) as CustomGraphicsType
+
+describe('slotHoldsGradient', () => {
+  const none = graphic(CustomGraphicsNameType.None)
+  const image = graphic(CustomGraphicsNameType.Image, 'image')
+  const slot = (mapping?: unknown): any => ({
+    name: 'nodeImageChart1',
+    defaultValue: none,
+    bypassMap: new Map(),
+    mapping,
+  })
+  const continuous = (vpValues: CustomGraphicsType[]): unknown => {
+    const point = (vpValue: CustomGraphicsType, value: number) => ({
+      value,
+      vpValue,
+      inclusive: true,
+    })
+    const points = vpValues.map((v, i) => point(v, i))
+    return {
+      type: 'continuous',
+      attribute: 'weight',
+      min: points[0],
+      max: points[points.length - 1],
+      controlPoints: points,
+      ltMinVpValue: vpValues[0],
+      gtMaxVpValue: vpValues[vpValues.length - 1],
+    }
+  }
+
+  it('is false when no value is a gradient', () => {
+    expect(slotHoldsGradient(slot(continuous([none, image])))).toBe(false)
+  })
+
+  it('finds a gradient in a continuous mapping', () => {
+    for (const name of [
+      CustomGraphicsNameType.LinearGradient,
+      CustomGraphicsNameType.RadialGradient,
+    ]) {
+      expect(slotHoldsGradient(slot(continuous([none, graphic(name)])))).toBe(
+        true,
+      )
+    }
+  })
+
+  it('finds a gradient below the lowest threshold of a continuous mapping', () => {
+    const mapping = {
+      ...(continuous([none, image]) as object),
+      ltMinVpValue: graphic(CustomGraphicsNameType.LinearGradient),
+    }
+    expect(slotHoldsGradient(slot(mapping))).toBe(true)
+  })
+})
 
 describe('customGraphicsKind', () => {
   it('names every Desktop custom graphics class', () => {
