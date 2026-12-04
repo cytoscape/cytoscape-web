@@ -406,9 +406,12 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       parameters: {},
     }
     let savedLayout: object
+    // What the Cell View positions worker returns
+    let workerPositions: [IdType, [number, number]][]
 
     beforeEach(() => {
       layoutApply.mockClear()
+      workerPositions = []
       savedLayout = useLayoutStore.getState()
       useLayoutStore.setState({
         layoutEngines: [
@@ -428,7 +431,9 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
           onmessage: ((event: { data: unknown }) => void) | null = null
           postMessage(): void {
             setTimeout(() =>
-              this.onmessage?.({ data: { success: true, positions: [] } }),
+              this.onmessage?.({
+                data: { success: true, positions: workerPositions },
+              }),
             )
           }
           terminate(): void {}
@@ -497,6 +502,37 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       await shown(SUB_A)
 
       expect(stylesFor(SUB_A)).toBe(1)
+    })
+
+    // Q-40: an interconnect subsystem the Cell View places opens on those
+    // positions, without the preferred layout and its overlay
+    it('skips the preferred layout when Cell View positions cover every node', async () => {
+      workerPositions = [
+        ['a1', [10, 20]],
+        ['a2', [30, 40]],
+      ]
+      followHierarchy()
+      render(<FollowsHierarchy />)
+      await shown(SUB_A)
+
+      expect(layoutApply).not.toHaveBeenCalled()
+      expect(useLayoutStore.getState().isRunning).toBe(false)
+      // The registered view, after the one beforeEach left in the store
+      const { nodeViews } = useViewModelStore
+        .getState()
+        .viewModels[SUB_A]!.at(-1)!
+      expect([nodeViews.a1.x, nodeViews.a1.y]).toEqual([10, 20])
+      expect([nodeViews.a2.x, nodeViews.a2.y]).toEqual([30, 40])
+    })
+
+    it('runs the preferred layout when Cell View positions miss a node', async () => {
+      workerPositions = [['a1', [10, 20]]]
+      followHierarchy()
+      render(<FollowsHierarchy />)
+      await shown(SUB_A)
+
+      expect(layoutApply).toHaveBeenCalledTimes(1)
+      expect(layoutApply.mock.calls[0][4]).toBe(SUB_A)
     })
   })
 

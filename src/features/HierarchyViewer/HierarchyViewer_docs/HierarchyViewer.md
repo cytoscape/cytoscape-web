@@ -120,7 +120,19 @@ Displays the interaction network associated with a selected subsystem.
 
 - Fetches interaction network data via NDEx query API using the `HCX::interactionNetworkUUID` from the HCX network
 - Registers fetched networks to the global network store
-- Applies circle packing layout positioning to nodes based on hierarchy positions
+- Places nodes at their leaf circles' centres in the Cell View (`applyCpLayout` in
+  `hierarchyUtil.ts`, run in `cpLayoutWorker.ts`). A node matches a leaf by name
+  first. A node no name matches, matches a protein ring by member id: MuSIC's
+  `HCX::members` are numeric ids, and the interconnect query returns nodes with
+  those ids and gene-symbol names. Padded members (`'0189'`) match node `189`
+- Initial layout:
+  - A subsystem with `HCX::interactionNetworkUUID` never runs the preferred layout.
+  - An interconnect query result whose every node has a Cell View position opens on
+    those positions, grouped by circle. No preferred layout runs, so no
+    "Applying layout..." overlay covers the canvas; the renderer's framed-load card
+    shows edge progress. Any layout still runs from the toolbar.
+  - An interconnect query result with a node the Cell View does not place runs the
+    preferred layout (G6 gForce by default) through `runInitialLayoutWhenIdle`.
 - Handles filter configuration from interaction network aspects (not from HCX network)
 - Synchronizes selection between hierarchy and interaction network
 - Draws the interaction network's annotations. The subnetwork has no summary, so its
@@ -377,6 +389,7 @@ The HierarchyViewer integrates with the following stores and services:
    - `HCX::interactionNetworkHost` (optional)
 
    `useHierarchyViewerManager`, always mounted in `WorkspaceEditor`, does the same check to register the Cell View renderer, which brings the Tree View and Cell View tabs. It registers it for a hierarchy whose edges all have one interaction type (#630) and removes it otherwise, whichever tab the right panel shows: `MainPanel` is unmounted while an app tab is selected (#946).
+
 2. **Hierarchy Building**: CirclePackingPanel builds D3 hierarchy from network data using nodes with `HCX::members` attributes, once the network summary has loaded, and looks protein names up in the interaction network named by `HCX::interactionNetworkUUID` / `HCX::interactionNetworkHost`
 3. **Subsystem Selection**: User selects subsystem in Circle Packing view
 4. **Query Generation**: MainPanel extracts member nodes from `HCX::members` attribute and interaction network UUID from `HCX::interactionNetworkUUID`

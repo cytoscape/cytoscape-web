@@ -279,3 +279,27 @@ Against Q-35, the kept option on `mouse`: longest 4,017 → 2,036 (−49%), p95 
 - Edge frames run as `MessageChannel` tasks: they draw nothing, so they need not wait for an animation frame.
 - `blocked` stays near 11 s on `mouse`: edge tasks still run past 50 ms. Suspected: the step itself or the progress bar's React render per frame. Not profiled.
 - The last task (about 2 s on `mouse`) is the first draw of every edge: endpoints, sort and paint.
+
+## Interconnect subsystems open on Cell View positions (Q-40, headless)
+
+- `applyCpLayout` matches a protein ring to a node by member id when no name matches.
+  MuSIC's members are numeric ids, so before this every root node got (0, 0).
+- `SubNetworkPanel` skips the preferred layout (G6 gForce) when the Cell View positions cover every node.
+  The full-canvas "Applying layout..." overlay no longer shows; the framed-load card shows edge progress.
+
+Medians of 3 runs, `loop bench --runs 3 --headless`, 2026-12-03, on `next-perf`.
+"Before" is the same build with the preferred layout forced on (`--only root`); "after" ran `--only root,mouse`.
+
+| Scenario      | visible      | done         | settled | blocked      | p95 | max   | longest    | fetch |
+| ------------- | ------------ | ------------ | ------- | ------------ | --- | ----- | ---------- | ----- |
+| root (before) | 4,511        | 6,652        | 6,900   | 4,252        | 50  | 3,050 | 3,057      | 592   |
+| root (after)  | 1,348 (−70%) | 3,524 (−47%) | 3,763   | 1,158 (−73%) | 50  | 433   | 403 (−87%) | 517   |
+| mouse (after) | 7,574        | 20,770       | 22,038  | 11,515       | 58  | 2,126 | 2,093      | 575   |
+
+| Scenario | style  | cell   | move  | delete | add   |
+| -------- | ------ | ------ | ----- | ------ | ----- |
+| mouse    | 12,277 | 15,365 | 2,511 | 16,802 | 8,789 |
+
+- `root` draws its nodes 3.2 s sooner; the 3 s gForce task is gone.
+- `mouse` loads no hierarchy, so this change does not run on it.
+  Against Q-39's kept row, `done` is 19,830 → 20,770 (+4.7%) and `longest` 2,036 → 2,093. Suspected cause: run-to-run spread; not re-measured.

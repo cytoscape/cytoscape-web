@@ -92,6 +92,7 @@ Only one layout runs at a time, across all networks (#982). Two layouts on the s
 
 - When the active view is an HCX cell view, layout operations are disabled to avoid breaking hierarchical visualizations.
 - In this case, the menu renders disabled items (core and app rows alike) wrapped in a tooltip explaining why layouts are not available.
+- The Sub Network Viewer does not run the preferred layout on an interconnect subsystem whose every node has a Cell View position. It opens on those positions, grouped by circle. It runs the preferred layout only when a node lacks one. A subsystem with `HCX::interactionNetworkUUID` never runs it. The menu stays enabled on the subnetwork, so any layout runs from there.
 
 ## Design Decisions
 

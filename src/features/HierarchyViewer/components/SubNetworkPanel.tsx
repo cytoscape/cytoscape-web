@@ -683,8 +683,18 @@ export const SubNetworkPanel = ({
     addFetchedStyle(newNetworkId, data?.visualStyle)
     await yieldToUI()
 
-    // Step 6: Apply default layout if needed
-    if (interactionNetworkId === undefined || interactionNetworkId === '') {
+    // Step 6: Apply the preferred layout to an interconnect query result
+    // the Cell View positions do not place. A subsystem with its own
+    // interaction network (HCX::interactionNetworkUUID) never runs it. An
+    // interconnect result whose every node has a Cell View position opens
+    // on those positions: the force layout would block the first draw
+    // behind the "Applying layout..." overlay (Q-40).
+    const isInterconnect: boolean =
+      interactionNetworkId === undefined || interactionNetworkId === ''
+    const cpPositionsCoverNodes: boolean = network.nodes.every((node) =>
+      newPositions.has(node.id),
+    )
+    if (isInterconnect && !cpPositionsCoverNodes) {
       setProcessingStage('Applying layout...')
 
       // Make layout application async. A throwing or rejecting engine

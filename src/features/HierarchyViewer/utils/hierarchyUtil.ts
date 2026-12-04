@@ -91,7 +91,7 @@ export const isHCX = (summary: NetworkSummary): boolean => {
 const findAllDescendants = (
   root: HierarchyNode<D3TreeNode>,
   targetNodeId: string,
-): string[] => {
+): HierarchyNode<D3TreeNode>[] => {
   let queue: HierarchyNode<D3TreeNode>[] = [root]
   // Find the target node
 
@@ -110,15 +110,15 @@ const findAllDescendants = (
       queue.push(...children)
     }
   }
-  // Collect all descendants' IDs
+  // Collect all descendants
   queue = [targetNode as HierarchyNode<D3TreeNode>]
-  const descendants: string[] = []
+  const descendants: HierarchyNode<D3TreeNode>[] = []
   while (queue.length > 0) {
     const node = queue.shift()
     if (node === undefined) {
       continue
     }
-    descendants.push(node.data.id)
+    descendants.push(node)
     if (node.children) {
       const children = node.children as HierarchyNode<D3TreeNode>[]
       queue.push(...children)
@@ -129,6 +129,27 @@ const findAllDescendants = (
 
 const SCALING_FACTOR = 40
 
+/**
+ * Canonical decimal form of a member id: `HCX::members` may hold numbers or
+ * padded strings (`'0189'`), while node ids are decimal strings (`'189'`).
+ * Stripped as text, since going through Number would round a large id.
+ */
+const memberNodeId = (member: string | number): IdType =>
+  String(member).replace(/^0+(?=\d)/, '')
+
+/**
+ * Positions for the nodes of a subsystem's interaction network, at the
+ * centres of its leaf circles in the Cell View, scaled to network
+ * coordinates.
+ *
+ * A node matches a leaf by name first. A node no name matches, matches a
+ * protein ring by member id: when `HCX::members` are numeric ids (MuSIC), the
+ * interconnect query returns nodes with those ids and gene-symbol names, so
+ * no name matches. Nodes that match neither get no position.
+ *
+ * Walks `children` rather than calling d3 methods, so `cpViewModel` may be a
+ * structured clone posted to a Web Worker.
+ */
 export const applyCpLayout = (
   cpViewModel: CirclePackingView,
   subsystemNodeId: string,
@@ -147,10 +168,11 @@ export const applyCpLayout = (
     return new Map()
   }
 
-  const allDescendants: string[] = findAllDescendants(
+  const descendantNodes: HierarchyNode<D3TreeNode>[] = findAllDescendants(
     hierarchy,
     subsystemNodeId,
   )
+  const allDescendants: string[] = descendantNodes.map((node) => node.data.id)
 
   // Filter to get only the leaf nodes
   const leavesInCircle = allDescendants.filter(
@@ -196,6 +218,31 @@ export const applyCpLayout = (
         cpNodeView.y * SCALING_FACTOR,
       ])
     }
+  })
+
+  // Nodes no name matched: match protein rings by member id
+  descendantNodes.forEach((node) => {
+    const { id, originalId, isMember } = node.data
+    // Typed string, but numeric HCX::members arrive as numbers
+    if (isMember !== true || originalId === undefined) {
+      return
+    }
+    const nodeId: IdType = memberNodeId(originalId)
+    if (
+      positionMap.has(nodeId) ||
+      nodeViews[nodeId] === undefined ||
+      !rows.has(nodeId)
+    ) {
+      return
+    }
+    const cpNodeView = cpNodeViews[id]
+    if (cpNodeView === undefined) {
+      return
+    }
+    positionMap.set(nodeId, [
+      cpNodeView.x * SCALING_FACTOR,
+      cpNodeView.y * SCALING_FACTOR,
+    ])
   })
 
   return positionMap
