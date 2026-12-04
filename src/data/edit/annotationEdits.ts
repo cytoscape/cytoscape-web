@@ -28,6 +28,7 @@ import {
 import type { IdType } from '../../models/IdType'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
+import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 
 /** Desktop's undo labels (desktop-audit §2.10). */
 export const AnnotationEditLabel = {
@@ -162,6 +163,9 @@ export const createAnnotation = (
     return undefined
   }
   const store = useAnnotationStore.getState()
+  if (spec.type === 'Arrow' && spec.target.kind === 'node') {
+    store.setArrowNode(networkId, uuid, spec.target.nodeId)
+  }
   rememberStyle(getAnnotation(store.get(networkId), uuid))
   store.setSelected(networkId, [uuid])
   store.setPropertiesOpen(true)
@@ -663,6 +667,11 @@ export const replayAnnotationSnapshot = (params: any[]): void => {
   const result = store.replace(networkId, strings)
   if (!result.ok) {
     throw new Error(result.diagnostics.map((d) => d.message).join('; '))
+  }
+  const views = useViewModelStore.getState().viewModels[networkId]
+  const view = views?.find((v) => v.type !== 'circlePacking') ?? views?.[0]
+  if (view !== undefined) {
+    store.retargetNodeArrows(networkId, view)
   }
   store.setSelected(networkId, [])
 }

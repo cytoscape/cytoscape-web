@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { readAnnotations } from '../../../../models/AnnotationModel'
+import {
+  readAnnotations,
+  retargetNodeArrows,
+  serializeAnnotations,
+} from '../../../../models/AnnotationModel'
 import { createAnnotationLayers } from './annotationLayers'
 
 /**
@@ -257,5 +261,27 @@ describe('createAnnotationLayers', () => {
     node.x = 2000
     cy.trigger('render')
     expect(lineEnd()).toEqual([1990, 1000])
+  })
+
+  it('draws a retargeted node arrow on a fresh canvas after reload', () => {
+    const moved = { id: 'n1', x: 2000, y: 1000 }
+    const initial = readAnnotations([
+      SHAPE_ANNOTATION,
+      ARROW_TO_NODE,
+    ]).annotations
+    const retargeted = retargetNodeArrows(
+      initial,
+      (id) => (id === 'n1' ? { x: moved.x, y: moved.y } : undefined),
+      () => 'n1',
+    )
+
+    // Fresh Cytoscape instance + fresh layers, simulating a reload.
+    const reloadedCy = createFakeCy([moved])
+    const reloadedLayers = createAnnotationLayers(reloadedCy)
+    simulateRender(reloadedCy, reloadedLayers, serializeAnnotations(retargeted))
+
+    const lines = allCalls(reloadedCy).filter((c) => c.op === 'lineTo')
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines[lines.length - 1].args).toEqual([1990, 1000])
   })
 })

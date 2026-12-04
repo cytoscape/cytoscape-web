@@ -64,7 +64,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 - Fields: the type's `DEFAULT_STYLES`, then the style passed (style keys only, `STYLE_KEYS`), then placement. Position, size, name, text, URL and arrow ends are never taken from a style.
 - Shape, Text and Bounded Text sit with their top-left at the point; an Image is centred on it.
 - Names: `<Type> N`, one past the highest N in use. Text types are named by their first line.
-- Arrows: a new one has an open head at the target and none at the source, sizes 1, as Desktop. Exactly one of `targetAnnotation`, `targetNode` (`x,y` of the node centre), `targetPoint` is written.
+- Arrows: a new one has an open head at the target and none at the source, sizes 1, as Desktop. Exactly one of `targetAnnotation`, `targetNode` (`x,y` of the node centre), `targetPoint` is written. `retargetNodeArrows` (`impl/arrowNodes.ts`) rewrites `targetNode` to each bound node's current centre when nodes move while leaving unresolved arrows and all other fields untouched.
 - `fontSize` is rounded to an int: Desktop saves it as one.
 - Numbers are written as JavaScript prints them (`100`, not `100.0`); Desktop parses both.
 - `create.test.ts` exports every created type to CX2, validates it, imports it, and checks the `__Annotations` strings are byte-identical.

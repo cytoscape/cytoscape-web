@@ -24,8 +24,12 @@ import {
   moveToBack,
   moveToCanvas,
   moveToFront,
+  nodeAtPoint,
+  type NodeBox,
+  nodeTargetOf,
   readAnnotations,
   reorderAnnotation,
+  retargetNodeArrows as retargetNodeArrowsModel,
   serializeAnnotations,
   updateAnnotation,
   updateAnnotations,
@@ -34,8 +38,32 @@ import { IdType } from '../../../models/IdType'
 import type { NetworkProperty } from '../../../models/NetworkSummaryModel'
 import type { AnnotationStoreModel } from '../../../models/StoreModel/AnnotationStoreModel'
 import { ValueTypeName } from '../../../models/TableModel/ValueTypeName'
+import type { NetworkView } from '../../../models/ViewModel'
 import { useNetworkSummaryStore } from './NetworkSummaryStore'
 import { useWorkspaceStore } from './WorkspaceStore'
+
+const nodeBoxesOf = (view: NetworkView | undefined): NodeBox[] => {
+  if (view === undefined) return []
+  const boxes: NodeBox[] = []
+  for (const nv of Object.values(view.nodeViews)) {
+    const w = nv.values?.get('nodeWidth')
+    const h = nv.values?.get('nodeHeight')
+    boxes.push({
+      id: nv.id,
+      x: nv.x,
+      y: nv.y,
+      width: typeof w === 'number' && Number.isFinite(w) ? w : 0,
+      height: typeof h === 'number' && Number.isFinite(h) ? h : 0,
+    })
+  }
+  return boxes
+}
+
+const touchesArrowTarget = (fields?: Record<string, unknown>): boolean =>
+  fields !== undefined &&
+  ('targetNode' in fields ||
+    'targetPoint' in fields ||
+    'targetAnnotation' in fields)
 
 const summaryValue = (
   networkId: IdType,
@@ -131,6 +159,7 @@ export const useAnnotationStore = create(
       lastStyles: {},
       propertiesOpen: false,
       clipboard: undefined,
+      arrowNodes: {},
 
       get(networkId) {
         const state = get()
@@ -147,6 +176,7 @@ export const useAnnotationStore = create(
             set((draft) => {
               delete draft.annotations[networkId]
               delete draft.sources[networkId]
+              delete draft.arrowNodes[networkId]
             })
           }
           return []
@@ -166,6 +196,7 @@ export const useAnnotationStore = create(
           draft.annotations[networkId] = annotations
           draft.sources[networkId] = value
           delete draft.detached[networkId]
+          delete draft.arrowNodes[networkId]
         })
         return get().annotations[networkId]
       },
@@ -176,6 +207,7 @@ export const useAnnotationStore = create(
           state.annotations[networkId] = annotations
           state.sources[networkId] = value
           state.detached[networkId] = true
+          delete state.arrowNodes[networkId]
         })
       },
 
@@ -183,10 +215,38 @@ export const useAnnotationStore = create(
         commit(networkId, (list) => addAnnotation(list, input)),
       addMany: (networkId, inputs) =>
         commit(networkId, (list) => addAnnotations(list, inputs)),
-      update: (networkId, uuid, patch) =>
-        commit(networkId, (list) => updateAnnotation(list, uuid, patch)),
-      updateMany: (networkId, updates) =>
-        commit(networkId, (list) => updateAnnotations(list, updates)),
+      update: (networkId, uuid, patch) => {
+        const result = commit(networkId, (list) =>
+          updateAnnotation(list, uuid, patch),
+        )
+        if (result.ok && touchesArrowTarget(patch.fields)) {
+          set((state) => {
+            delete state.arrowNodes[networkId]?.[uuid.toLowerCase()]
+          })
+        }
+        return result
+      },
+      updateMany: (networkId, updates) => {
+        const result = commit(networkId, (list) =>
+          updateAnnotations(list, updates),
+        )
+        if (result.ok) {
+          const cleared = updates.filter((u) =>
+            touchesArrowTarget(u.patch.fields),
+          )
+          if (cleared.length > 0) {
+            set((state) => {
+              const map = state.arrowNodes[networkId]
+              if (map !== undefined) {
+                for (const u of cleared) {
+                  delete map[u.uuid.toLowerCase()]
+                }
+              }
+            })
+          }
+        }
+        return result
+      },
       delete: (networkId, uuid) =>
         commit(networkId, (list) => deleteAnnotations(list, [uuid])),
       deleteMany: (networkId, uuids) =>
@@ -272,12 +332,87 @@ export const useAnnotationStore = create(
         })
       },
 
+      setArrowNode(networkId, arrowUuid, nodeId) {
+        set((state) => {
+          const map = (state.arrowNodes[networkId] ??= {})
+          map[arrowUuid.toLowerCase()] = nodeId
+        })
+      },
+
+      resolveArrowNodes(networkId, view) {
+        const list = get().get(networkId)
+        const existing = get().arrowNodes[networkId] ?? {}
+        if (view === undefined) {
+          return existing
+        }
+        const unresolved: Array<{ key: string; x: number; y: number }> = []
+        for (const a of list) {
+          const saved = nodeTargetOf(a)
+          if (saved === undefined) continue
+          const key = a.uuid.toLowerCase()
+          if (existing[key] === undefined) {
+            unresolved.push({ key, x: saved.x, y: saved.y })
+          }
+        }
+        if (unresolved.length === 0) {
+          return existing
+        }
+        const boxes = nodeBoxesOf(view)
+        const resolved: Record<string, string> = {}
+        let found = false
+        for (const u of unresolved) {
+          const nodeId = nodeAtPoint(boxes, u)
+          if (nodeId !== undefined) {
+            resolved[u.key] = nodeId
+            found = true
+          }
+        }
+        if (found) {
+          set((state) => {
+            state.arrowNodes[networkId] = {
+              ...state.arrowNodes[networkId],
+              ...resolved,
+            }
+          })
+        }
+        return get().arrowNodes[networkId] ?? {}
+      },
+
+      retargetNodeArrows(networkId, view, resolveFrom) {
+        if (view === undefined) {
+          return
+        }
+        const list = get().get(networkId)
+        if (!list.some((a) => nodeTargetOf(a) !== undefined)) {
+          return
+        }
+        const map = get().resolveArrowNodes(networkId, resolveFrom ?? view)
+        const next = retargetNodeArrowsModel(
+          list,
+          (nodeId) => {
+            const nv = view.nodeViews[nodeId]
+            return nv === undefined ? undefined : { x: nv.x, y: nv.y }
+          },
+          (uuid) => map[uuid.toLowerCase()],
+        )
+        if (next === list) {
+          return
+        }
+        commit(networkId, () => ({
+          ok: true,
+          value: undefined,
+          annotations: next,
+          diagnostics: [],
+        }))
+      },
+
       remove(networkId) {
         set((state) => {
           delete state.annotations[networkId]
           delete state.sources[networkId]
           delete state.detached[networkId]
           delete state.selected[networkId]
+          delete state.arrowNodes[networkId]
         })
       },
     }

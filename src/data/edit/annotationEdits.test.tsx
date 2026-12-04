@@ -18,10 +18,12 @@ import {
 import { createNetworkSummary } from '../../models/NetworkSummaryModel/impl/networkSummaryImpl'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { ValueTypeName } from '../../models/TableModel/ValueTypeName'
+import type { NetworkView } from '../../models/ViewModel'
 import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
 import { useNetworkSummaryStore } from '../hooks/stores/NetworkSummaryStore'
 import { useUiStateStore } from '../hooks/stores/UiStateStore'
 import { useUndoStore } from '../hooks/stores/UndoStore'
+import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 import { useWorkspaceStore } from '../hooks/stores/WorkspaceStore'
 import { useUndoStack } from '../hooks/useUndoStack'
 import {
@@ -109,6 +111,7 @@ describe('annotation canvas edits', () => {
     act(() => {
       useUndoStore.getState().deleteAllStacks()
       useNetworkSummaryStore.getState().deleteAll()
+      useViewModelStore.getState().deleteAll()
       useAnnotationStore.getState().remove(NET)
       useAnnotationStore.getState().setSelected(NET, [])
       useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
@@ -293,6 +296,7 @@ describe('annotation create', () => {
     act(() => {
       useUndoStore.getState().deleteAllStacks()
       useNetworkSummaryStore.getState().deleteAll()
+      useViewModelStore.getState().deleteAll()
       useAnnotationStore.getState().remove(NET)
       useAnnotationStore.setState({
         lastStyles: {},
@@ -403,6 +407,7 @@ describe('annotation panel edits', () => {
     act(() => {
       useUndoStore.getState().deleteAllStacks()
       useNetworkSummaryStore.getState().deleteAll()
+      useViewModelStore.getState().deleteAll()
       useAnnotationStore.getState().remove(NET)
       useAnnotationStore.getState().setSelected(NET, [])
       useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
@@ -572,6 +577,119 @@ describe('annotation panel edits', () => {
     expect(stack().undoStack[0].description).toBe('Rename Annotation')
     expect(renameAnnotation(NET, UUID_A, '   ')).toBe(false)
     expect(stack().undoStack).toHaveLength(1)
+  })
+
+  describe('node-target arrows across MOVE_NODES and SET_ANNOTATIONS undo/redo', () => {
+    const seedView = (x: number, y: number): void => {
+      const view: NetworkView = {
+        id: NET,
+        type: 'nodeLink',
+        viewId: `${NET}-nodeLink-1`,
+        nodeViews: {
+          n1: {
+            id: 'n1',
+            x,
+            y,
+            values: new Map([
+              ['nodeWidth', 40],
+              ['nodeHeight', 40],
+            ]),
+          },
+        },
+        edgeViews: {},
+        selectedNodes: [],
+        selectedEdges: [],
+        values: new Map(),
+      }
+      act(() => {
+        useViewModelStore.getState().add(NET, view)
+      })
+    }
+
+    it('undo of MOVE_NODES restores the arrow targetNode to the old centre', () => {
+      seed([shape()])
+      seedView(10, 20)
+      let arrowUuid: string | undefined
+      act(() => {
+        arrowUuid = createAnnotation(NET, {
+          type: 'Arrow',
+          x: 0,
+          y: 0,
+          source: UUID_A,
+          target: { kind: 'node', nodeId: 'n1', x: 10, y: 20 },
+        })
+      })
+      expect(arrowUuid).toBeDefined()
+
+      const { result } = renderHook(() => useUndoStack())
+      const from = new Map<string, [number, number]>([['n1', [10, 20]]])
+      const to = new Map<string, [number, number]>([['n1', [180, 240]]])
+      act(() => {
+        useViewModelStore.getState().updateNodePositions(NET, to)
+        result.current.postEdit(
+          UndoCommandType.MOVE_NODES,
+          'Move Nodes',
+          [NET, from],
+          [NET, to],
+          NET,
+        )
+      })
+      expect(byUuid(arrowUuid!)?.fields['targetNode']).toBe('180,240')
+
+      act(() => {
+        result.current.undoLastEdit()
+      })
+      expect(byUuid(arrowUuid!)?.fields['targetNode']).toBe('10,20')
+
+      act(() => {
+        result.current.redoLastEdit()
+      })
+      expect(byUuid(arrowUuid!)?.fields['targetNode']).toBe('180,240')
+    })
+
+    it('undo and redo of SET_ANNOTATIONS after a node move keep targetNode at the current centre', () => {
+      seed([shape()])
+      seedView(10, 20)
+      let arrowUuid: string | undefined
+      act(() => {
+        arrowUuid = createAnnotation(NET, {
+          type: 'Arrow',
+          x: 0,
+          y: 0,
+          source: UUID_A,
+          target: { kind: 'node', nodeId: 'n1', x: 10, y: 20 },
+        })
+      })
+      expect(arrowUuid).toBeDefined()
+
+      // Edit an annotation while n1 is at (10, 20), snapshotting targetNode=10,20.
+      act(() => {
+        renameAnnotation(NET, UUID_A, 'Renamed')
+      })
+
+      // Move n1 afterwards (no undo entry for the arrow rewrite).
+      act(() => {
+        useViewModelStore
+          .getState()
+          .updateNodePositions(NET, new Map([['n1', [320, 440]]]))
+      })
+      expect(byUuid(arrowUuid!)?.fields['targetNode']).toBe('320,440')
+
+      // Undo and redo SET_ANNOTATIONS: both snapshots had 10,20, yet
+      // targetNode must stay at n1's current centre (320,440).
+      const { result } = renderHook(() => useUndoStack())
+      act(() => {
+        result.current.undoLastEdit()
+      })
+      expect(byUuid(UUID_A)?.fields['name']).toBe('Rectangle')
+      expect(byUuid(arrowUuid!)?.fields['targetNode']).toBe('320,440')
+
+      act(() => {
+        result.current.redoLastEdit()
+      })
+      expect(byUuid(UUID_A)?.fields['name']).toBe('Renamed')
+      expect(byUuid(arrowUuid!)?.fields['targetNode']).toBe('320,440')
+    })
   })
 })
 

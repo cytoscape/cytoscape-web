@@ -9,6 +9,7 @@ import type {
   CreatableAnnotationType,
 } from '../AnnotationModel'
 import type { IdType } from '../IdType'
+import type { NetworkView } from '../ViewModel'
 
 export interface AnnotationState {
   /** Typed annotations per network, in `__Annotations` list order. */
@@ -49,6 +50,13 @@ export interface AnnotationState {
    * never persisted and never written to the system clipboard.
    */
   readonly clipboard: AnnotationClipboard | undefined
+  /**
+   * Non-persisted map per network from lower-cased arrow uuid to target node
+   * id. Resolved lazily against `NetworkView` positions and set directly when
+   * creating an arrow to a node, so `targetNode` follows node moves across
+   * save and reload.
+   */
+  readonly arrowNodes: Record<IdType, Record<string, string>>
 }
 
 export interface AnnotationClipboard {
@@ -150,6 +158,27 @@ export interface AnnotationActions {
   setClipboard: (clipboard: AnnotationClipboard | undefined) => void
   /** Counts one paste into `networkId` for the next paste's offset. */
   notePaste: (networkId: IdType) => void
+  /** Records the target node id for an arrow created against a node. */
+  setArrowNode: (networkId: IdType, arrowUuid: string, nodeId: string) => void
+  /**
+   * Lazily resolves any unresolved node-target arrows for `networkId` against
+   * `view` and returns the network's arrow-uuid -> node-id map.
+   */
+  resolveArrowNodes: (
+    networkId: IdType,
+    view: NetworkView | undefined,
+  ) => Readonly<Record<string, string>>
+  /**
+   * Rewrites every node arrow's `targetNode` to its node's centre in `view`
+   * and writes `__Annotations` back without posting an undo entry. When
+   * `resolveFrom` is given, unresolved arrows are matched against it first
+   * (e.g. the pre-move view before a position update).
+   */
+  retargetNodeArrows: (
+    networkId: IdType,
+    view: NetworkView | undefined,
+    resolveFrom?: NetworkView,
+  ) => void
   /** Drops a network's annotations from memory; the summary is untouched. */
   remove: (networkId: IdType) => void
 }

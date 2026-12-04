@@ -9,13 +9,18 @@ import {
 } from '../../../models/AnnotationModel/impl/testFixtures'
 import { createNetworkSummary } from '../../../models/NetworkSummaryModel/impl/networkSummaryImpl'
 import { ValueTypeName } from '../../../models/TableModel/ValueTypeName'
+import type { NetworkView } from '../../../models/ViewModel'
 import { useAnnotationStore } from './AnnotationStore'
 import { useNetworkSummaryStore } from './NetworkSummaryStore'
+import { useViewModelStore } from './ViewModelStore'
 import { useWorkspaceStore } from './WorkspaceStore'
 
 vi.mock('../../db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../db')>()),
   putNetworkSummaryToDb: vi.fn().mockResolvedValue(undefined),
+  putNetworkViewsToDb: vi.fn().mockResolvedValue(undefined),
+  deleteNetworkViewsFromDb: vi.fn().mockResolvedValue(undefined),
+  clearNetworkViewsFromDb: vi.fn().mockResolvedValue(undefined),
 }))
 
 const NET = 'net-1'
@@ -66,6 +71,7 @@ describe('AnnotationStore', () => {
   beforeEach(() => {
     act(() => {
       useNetworkSummaryStore.getState().deleteAll()
+      useViewModelStore.getState().deleteAll()
       useAnnotationStore.getState().remove(NET)
       useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
     })
@@ -254,5 +260,111 @@ describe('AnnotationStore', () => {
     addSummary()
     expect(useAnnotationStore.getState().get(NET)).toEqual([])
     expect(useAnnotationStore.getState().detached[NET]).toBeUndefined()
+  })
+
+  describe('arrow targetNode retargeting on node move', () => {
+    const addView = (
+      nodes: Record<string, { x: number; y: number; w?: number; h?: number }>,
+    ): void => {
+      const nodeViews: NetworkView['nodeViews'] = {}
+      for (const [id, n] of Object.entries(nodes)) {
+        const values = new Map()
+        if (n.w !== undefined) values.set('nodeWidth', n.w)
+        if (n.h !== undefined) values.set('nodeHeight', n.h)
+        nodeViews[id] = { id, x: n.x, y: n.y, values }
+      }
+      act(() => {
+        useViewModelStore.getState().add(NET, {
+          id: NET,
+          type: 'nodeLink',
+          viewId: `${NET}-nodeLink-1`,
+          nodeViews,
+          edgeViews: {},
+          selectedNodes: [],
+          selectedEdges: [],
+          values: new Map(),
+        })
+      })
+    }
+
+    const nodeArrow = (xy: string) =>
+      arrow({ targetPoint: undefined, targetNode: xy })
+
+    it('rewrites targetNode in __Annotations on updateNodePositions and resolves to the same node on reload', () => {
+      addSummary([shape(), nodeArrow('10,20')])
+      addView({ n1: { x: 10, y: 20, w: 40, h: 40 }, n2: { x: 200, y: 200 } })
+
+      act(() => {
+        useViewModelStore
+          .getState()
+          .updateNodePositions(NET, new Map([['n1', [150, 260]]]))
+      })
+
+      const strings = summaryAnnotations() as string[]
+      expect(strings[1]).toContain('targetNode=150,260')
+      expect(useAnnotationStore.getState().get(NET)[1].fields['targetNode']).toBe(
+        '150,260',
+      )
+
+      // A fresh store reading that summary resolves the arrow back to n1.
+      act(() => {
+        useAnnotationStore.getState().remove(NET)
+      })
+      act(() => {
+        useViewModelStore
+          .getState()
+          .updateNodePositions(NET, new Map([['n1', [300, 400]]]))
+      })
+      const afterReload = summaryAnnotations() as string[]
+      expect(afterReload[1]).toContain('targetNode=300,400')
+    })
+
+    it('rewrites targetNode on setNodePosition', () => {
+      addSummary([shape(), nodeArrow('10,20')])
+      addView({ n1: { x: 10, y: 20, w: 40, h: 40 } })
+
+      act(() => {
+        useViewModelStore.getState().setNodePosition(NET, 'n1', [75, -25])
+      })
+
+      const strings = summaryAnnotations() as string[]
+      expect(strings[1]).toContain('targetNode=75,-25')
+    })
+
+    it('does not write __Annotations when no arrow node moved', () => {
+      addSummary([shape(), nodeArrow('10,20')])
+      addView({ n1: { x: 10, y: 20, w: 40, h: 40 }, n2: { x: 200, y: 200 } })
+      const beforeSummary = useNetworkSummaryStore.getState().summaries[NET]
+
+      act(() => {
+        useViewModelStore
+          .getState()
+          .updateNodePositions(NET, new Map([['n2', [500, 500]]]))
+      })
+
+      expect(useNetworkSummaryStore.getState().summaries[NET]).toBe(
+        beforeSummary,
+      )
+      expect(
+        useWorkspaceStore.getState().workspace.networkModified[NET],
+      ).toBeUndefined()
+    })
+
+    it('handles a network with no summary (HCX subnetwork) without throwing', () => {
+      act(() => {
+        useAnnotationStore.getState().load(NET, [shape(), nodeArrow('10,20')])
+      })
+      addView({ n1: { x: 10, y: 20, w: 40, h: 40 } })
+
+      act(() => {
+        useViewModelStore
+          .getState()
+          .updateNodePositions(NET, new Map([['n1', [90, 110]]]))
+      })
+
+      expect(useAnnotationStore.getState().get(NET)[1].fields['targetNode']).toBe(
+        '90,110',
+      )
+    })
   })
 })

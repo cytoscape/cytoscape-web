@@ -138,7 +138,7 @@ Status values:
 | --------------------------- | -------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Shapes                      | 12 types + CUSTOM path                                         | done    | `annotationPainter.ts:357-430`                                                                                                                                                                                                                                           |
 | Arrow heads                 | 9 head types by ordinal                                        | done    | `annotationPainter.ts:737-830`; offered `AnnotationPropertiesPanel.tsx:50-60`                                                                                                                                                                                            |
-| Arrow to a node             | Saves the node centre; re-finds the node by position on load   | partial | Follows the node in memory, `annotationLayers.ts:100-124`. `targetNode` is written once at create (`models/AnnotationModel/impl/create.ts:284`) and never rewritten. Suspected, not reproduced: move the node, save, reload, and the arrow finds no node and disappears. |
+| Arrow to a node             | Saves the node centre; re-finds the node by position on load   | done    | Follows the node in memory (`annotationLayers.ts:100-124`) and rewrites `targetNode` to the node's new centre on `ViewModelStore.updateNodePositions` / `setNodePosition` (`AnnotationStore.ts`, `models/AnnotationModel/impl/arrowNodes.ts`). Preserved across save, export and reload (e2e `annotation-canvas-lifecycle.spec.ts`). |
 | Image sources               | Image Manager library, local file, any URL                     | partial | `http(s)` and `data:` URL only, `AnnotationImageDialog.tsx`. No local file. `file:` URLs draw a placeholder, `annotationPainter.ts:945-968`.                                                                                                                             |
 | Fonts                       | Any system font; Java logical names                            | done    | Mapping `JavaLogicalFonts.ts`, `CommonFonts.ts`; editor list limited (see Properties)                                                                                                                                                                                    |
 | Font style, multi-line text | Bitmask; `\n` lines                                            | done    | `annotationPainter.ts:540-625`                                                                                                                                                                                                                                           |
@@ -154,15 +154,10 @@ no Desktop equivalent.
 
 ### 1. Arrows to nodes keep their node
 
-- Problem: an arrow to a node stores only the node's centre. After the node moves and the
-  network is saved, the saved point no longer lies on the node. On reload, in cw5 or Desktop,
-  the arrow resolves to nothing and is not drawn (suspected, not reproduced).
-- Change: resolve `targetNode` to a node id on load. Rewrite the `x,y` from that node's
-  current centre whenever annotations are written or the network is exported. Beats Desktop:
-  Desktop loses the arrow on any layout between save and load.
-- Files: `NetworkPanel/CyjsRenderer/annotations/annotationLayers.ts`,
-  `data/hooks/stores/AnnotationStore.ts`, `models/AnnotationModel/impl/serialize.ts`, the CX2
-  export path.
+- Done. `AnnotationStore` keeps a non-persisted `arrow uuid -> node id` map per network (set directly on create via `ArrowEnd.nodeId` and lazily resolved against `NetworkView` positions on first read).
+- `ViewModelStore.updateNodePositions` and `setNodePosition` call `AnnotationStore.retargetNodeArrows`, which rewrites each moved node arrow's `targetNode` via `retargetNodeArrows` (`models/AnnotationModel/impl/arrowNodes.ts`) and writes `__Annotations` back without posting an undo entry. `SET_ANNOTATIONS` undo/redo also retargets restored arrows to current node centres.
+- Beats Desktop: `targetNode` stays in Desktop's `x,y` wire format, so exported CX2 files still open in Desktop and keep the arrow after moves and layouts.
+- Files: `models/AnnotationModel/impl/arrowNodes.ts`, `models/AnnotationModel/impl/create.ts`, `data/hooks/stores/AnnotationStore.ts`, `data/hooks/stores/ViewModelStore.ts`, `data/edit/annotationEdits.ts`, `NetworkPanel/CyjsRenderer/annotations/annotationEditor.ts`.
 
 ### 2. Fit to view includes annotations
 

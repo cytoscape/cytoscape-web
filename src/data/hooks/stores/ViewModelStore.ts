@@ -20,9 +20,15 @@ import {
   putNetworkViewsToDb,
   putViewSelectionToDb,
 } from '../../db'
+import { useAnnotationStore } from './AnnotationStore'
 import { isHydrating } from './hydrationContext'
 import { persistNetworkSlices } from './persistNetworkSlices'
 import { scheduleWrite } from './persistenceScheduler'
+
+const primaryView = (
+  views: readonly NetworkView[] | undefined,
+): NetworkView | undefined =>
+  views?.find((v) => v.type !== 'circlePacking') ?? views?.[0]
 
 // Re-export for compatibility
 export const DEF_VIEW_TYPE = ViewModelImpl.DEF_VIEW_TYPE
@@ -331,6 +337,9 @@ export const useViewModelStore = create(
           persistSelection(networkId)
         },
         setNodePosition(networkId, eleId, position) {
+          const beforeView = primaryView(
+            useViewModelStore.getState().viewModels[networkId],
+          )
           set((state) => {
             const viewList: NetworkView[] | undefined =
               state.viewModels[networkId]
@@ -344,8 +353,19 @@ export const useViewModelStore = create(
             )
             return state
           })
+          const afterView = primaryView(
+            useViewModelStore.getState().viewModels[networkId],
+          )
+          if (afterView !== undefined) {
+            useAnnotationStore
+              .getState()
+              .retargetNodeArrows(networkId, afterView, beforeView)
+          }
         },
         updateNodePositions(networkId, positions) {
+          const beforeView = primaryView(
+            useViewModelStore.getState().viewModels[networkId],
+          )
           set((state) => {
             const viewList: NetworkView[] | undefined =
               state.viewModels[networkId]
@@ -359,6 +379,14 @@ export const useViewModelStore = create(
             )
             return state
           })
+          const afterView = primaryView(
+            useViewModelStore.getState().viewModels[networkId],
+          )
+          if (afterView !== undefined) {
+            useAnnotationStore
+              .getState()
+              .retargetNodeArrows(networkId, afterView, beforeView)
+          }
         },
         deleteObjects(networkId, ids) {
           set((state) => {

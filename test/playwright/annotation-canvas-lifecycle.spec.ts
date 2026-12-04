@@ -970,4 +970,200 @@ test.describe('Annotation canvas lifecycle', () => {
       })
       .toEqual(before)
   })
+
+  test('arrow to a node keeps its node across drag, export and re-import', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120000)
+
+    await gotoAndWaitReady(page)
+    await importNetworkFile(page, EDIT_CX2)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(1)
+    await waitForRenderedNetwork(page)
+
+    const box = await page
+      .locator('#cy-container')
+      .boundingBox({ timeout: 10000 })
+    if (box === null) throw new Error('no renderer on screen')
+
+    /** Screen coordinates of the background shape centre and the single node. */
+    const targets = async (): Promise<{
+      nodeId: string
+      nodeModel: [number, number]
+      nodeScreen: { x: number; y: number }
+      shapeScreen: { x: number; y: number }
+    } | null> =>
+      page.evaluate(() => {
+        const container = document.getElementById('cy-container')
+        const canvas = Array.from(
+          document.querySelectorAll<HTMLCanvasElement>('#cy-container canvas'),
+        ).find((c) => c.style.zIndex === '-1')
+        const t = canvas?.getContext('2d')?.getTransform()
+        if (container === null || t === undefined) return null
+        const rect = container.getBoundingClientRect()
+        const ratio = window.devicePixelRatio || 1
+        const zoom = t.a / ratio
+        const panX = t.e / ratio
+        const panY = t.f / ratio
+        const toScreen = (mx: number, my: number) => ({
+          x: rect.left + mx * zoom + panX,
+          y: rect.top + my * zoom + panY,
+        })
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const current = api.workspace.getCurrentNetworkId()
+        if (!current.success) return null
+        const networkId = current.data.networkId
+        const posRes = api.viewport.getNodePositions(networkId)
+        const listRes = api.annotation.listAnnotations(networkId)
+        if (!posRes.success || !listRes.success) return null
+        const entries = Object.entries(posRes.data.positions) as Array<
+          [string, [number, number]]
+        >
+        const shape = listRes.data.find((a: any) => a.type === 'Shape')
+        if (entries.length === 0 || shape === undefined) return null
+        const [nodeId, nodeModel] = entries[0]
+        const sx = Number(shape.fields.x) + Number(shape.fields.width) / 2
+        const sy = Number(shape.fields.y) + Number(shape.fields.height) / 2
+        return {
+          nodeId,
+          nodeModel,
+          nodeScreen: toScreen(nodeModel[0], nodeModel[1]),
+          shapeScreen: toScreen(sx, sy),
+        }
+      })
+
+    // Wait for the background shape to paint so the initial fit transform is settled.
+    await expect
+      .poll(async () => (await canvasSignatures(page))['-1'], { timeout: 15000 })
+      .not.toBe(BLANK_SIGNATURE)
+
+    const annotations = (): Promise<
+      { type: string; raw: string; fields: Record<string, unknown> }[]
+    > =>
+      page.evaluate(() => {
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const current = api.workspace.getCurrentNetworkId()
+        if (!current.success) return []
+        const listed = api.annotation.listAnnotations(current.data.networkId)
+        return listed.success ? listed.data : []
+      })
+
+    // Create an Arrow from the background shape to the node.
+    await page.locator('[data-testid="add-annotation-button"]').click()
+    await page.locator('[data-testid="add-annotation-Arrow"]').click()
+    await expect(
+      page.locator('[data-testid="add-annotation-menu"]'),
+    ).toBeHidden()
+    await expect(
+      page.locator('[data-testid="annotation-create-hint"]'),
+    ).toBeVisible()
+
+    const initial = await targets()
+    if (initial === null) throw new Error('could not locate shape and node')
+
+    await page.mouse.click(initial.shapeScreen.x, initial.shapeScreen.y)
+    const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
+    await expect(
+      overlay.locator(`rect[data-arrow-source="${EDIT_UUID}"]`),
+    ).toBeAttached()
+    await page.mouse.click(initial.nodeScreen.x, initial.nodeScreen.y)
+    await expect
+      .poll(async () => (await annotations()).map((a) => a.type), {
+        timeout: 10000,
+      })
+      .toEqual(['Shape', 'Arrow'])
+    expect((await annotations())[1].raw).toContain('targetNode=')
+
+    // Close the properties editor and clear annotation selection before dragging the node.
+    await page.locator('[data-testid="annotation-properties-close"]').click()
+    await page.mouse.click(box.x + 15, box.y + 15)
+    await expect(overlay).toHaveAttribute('data-selected', '')
+
+    // Drag the node to a new position.
+    const dragTo = {
+      x: initial.nodeScreen.x + 120,
+      y: initial.nodeScreen.y - 60,
+    }
+    await page.mouse.move(initial.nodeScreen.x, initial.nodeScreen.y)
+    await page.mouse.down()
+    await page.mouse.move(dragTo.x, dragTo.y, { steps: 10 })
+    await page.mouse.up()
+
+    // Wait for both the node position and the arrow's saved targetNode to update.
+    await expect
+      .poll(
+        async () => {
+          const cur = await targets()
+          if (cur === null) return false
+          return (
+            Math.hypot(
+              cur.nodeModel[0] - initial.nodeModel[0],
+              cur.nodeModel[1] - initial.nodeModel[1],
+            ) > 10
+          )
+        },
+        { timeout: 10000 },
+      )
+      .toBe(true)
+
+    const moved = await targets()
+    if (moved === null) throw new Error('lost node after drag')
+    const parseXY = (raw: unknown): [number, number] | null => {
+      if (typeof raw !== 'string') return null
+      const [x, y] = raw.split(',').map(Number)
+      return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null
+    }
+    await expect
+      .poll(
+        async () => {
+          const arrow = (await annotations()).find((a) => a.type === 'Arrow')
+          const xy = parseXY(arrow?.fields['targetNode'])
+          if (xy === null) return Infinity
+          return Math.hypot(
+            xy[0] - moved.nodeModel[0],
+            xy[1] - moved.nodeModel[1],
+          )
+        },
+        { timeout: 10000 },
+      )
+      .toBeLessThan(1e-3)
+
+    // Export to CX2 and re-import as a new network.
+    await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
+    await page.getByRole('menuitem', { name: 'Export' }).click()
+    const downloading = page.waitForEvent('download')
+    await page
+      .getByRole('menuitem', { name: 'Download Network File (.cx2)' })
+      .click()
+    const download = await downloading
+    const file = testInfo.outputPath('node-arrow-moved.cx2')
+    await download.saveAs(file)
+    await page.keyboard.press('Escape')
+
+    await importNetworkFile(page, file)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(2)
+    await waitForRenderedNetwork(page)
+
+    const reloaded = await targets()
+    if (reloaded === null) throw new Error('lost node after re-import')
+    const reloadedArrow = (await annotations()).find((a) => a.type === 'Arrow')
+    const reloadedXY = parseXY(reloadedArrow?.fields['targetNode'])
+    expect(reloadedXY).not.toBeNull()
+    expect(
+      Math.hypot(
+        reloadedXY![0] - reloaded.nodeModel[0],
+        reloadedXY![1] - reloaded.nodeModel[1],
+      ),
+    ).toBeLessThan(1e-3)
+
+    // The foreground annotation canvas (z-index 1) holds only the Arrow; it
+    // must be painted after reload, not blank.
+    await expect
+      .poll(async () => (await canvasSignatures(page))['1'], { timeout: 10000 })
+      .not.toBe(BLANK_SIGNATURE)
+  })
 })

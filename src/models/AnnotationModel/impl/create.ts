@@ -151,7 +151,13 @@ export const styleOf = (annotation: Annotation): AnnotationStyle => {
 /** Where an arrow ends (desktop-audit §1.8): another annotation, a node, a point. */
 export type ArrowEnd =
   | { readonly kind: 'annotation'; readonly uuid: string }
-  | { readonly kind: 'node' | 'point'; readonly x: number; readonly y: number }
+  | {
+      readonly kind: 'node'
+      readonly nodeId: string
+      readonly x: number
+      readonly y: number
+    }
+  | { readonly kind: 'point'; readonly x: number; readonly y: number }
 
 /**
  * What a create writes. Shape, Text and Bounded Text sit with their top-left

@@ -106,6 +106,7 @@ describe('annotation create mode', () => {
       })
     })
     const node = {
+      id: () => 'n1',
       isNode: () => true,
       position: () => ({ x: NODE.x, y: NODE.y }),
     }
@@ -254,6 +255,11 @@ describe('annotation create mode', () => {
       press(50, 50)
       press(410, 390)
       expect(created()[0].fields['targetNode']).toBe('400,400')
+      expect(
+        useAnnotationStore.getState().arrowNodes[NET]?.[
+          created()[0].uuid.toLowerCase()
+        ],
+      ).toBe('n1')
     })
 
     it('ends on a free point', () => {

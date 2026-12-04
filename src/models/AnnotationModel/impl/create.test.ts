@@ -139,7 +139,7 @@ describe('newAnnotationInput', () => {
 
     const node = create({
       ...(specs.Arrow as Extract<NewAnnotation, { type: 'Arrow' }>),
-      target: { kind: 'node', x: 7.5, y: -3 },
+      target: { kind: 'node', nodeId: 'n1', x: 7.5, y: -3 },
     }).added
     expect(node.fields['targetNode']).toBe('7.5,-3')
     expect(node.fields['targetPoint']).toBeUndefined()

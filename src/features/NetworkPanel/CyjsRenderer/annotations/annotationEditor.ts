@@ -240,13 +240,15 @@ export const createAnnotationEditor = ({
     y: b.y + b.height / 2,
   })
 
-  /** The centre of the node under `p`, or `undefined`. */
-  const nodeCentreAt = (p: Point): Point | undefined => {
+  /** The centre and id of the node under `p`, or `undefined`. */
+  const nodeCentreAt = (
+    p: Point,
+  ): { nodeId: string; x: number; y: number } | undefined => {
     const renderer = (cy as any).renderer?.()
     if (typeof renderer?.findNearestElement === 'function') {
       const el = renderer.findNearestElement(p.x, p.y, true, false)
       if (el != null && typeof el.isNode === 'function' && el.isNode()) {
-        return { ...el.position() }
+        return { nodeId: el.id(), ...el.position() }
       }
       return undefined
     }
@@ -255,7 +257,9 @@ export const createAnnotationEditor = ({
       return p.x >= b.x1 && p.x <= b.x2 && p.y >= b.y1 && p.y <= b.y2
     })
     const top = nodes[nodes.length - 1]
-    return top === undefined ? undefined : { ...top.position() }
+    return top === undefined
+      ? undefined
+      : { nodeId: top.id(), ...top.position() }
   }
 
   /**
