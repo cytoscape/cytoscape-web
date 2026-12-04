@@ -80,6 +80,42 @@ describe('useTableDisplayConfiguration', () => {
     ])
   })
 
+  // Successive creations with no Table Browser edit in between: each new
+  // column comes after the ones before it
+  it('lists successively created columns last, in creation order', () => {
+    const { result } = renderHook(() => useTableDisplayConfiguration(NET))
+
+    act(() => {
+      const { createColumn } = useTableStore.getState()
+      createColumn(NET, 'node', 'A', ValueTypeName.Integer, 0)
+      createColumn(NET, 'node', 'B', ValueTypeName.Integer, 0)
+    })
+
+    expect(listedNodeColumns(result.current)).toEqual([
+      { attributeName: 'name', visible: true },
+      { attributeName: 'A', visible: true },
+      { attributeName: 'B', visible: true },
+    ])
+  })
+
+  it('lists created columns last when no configuration is stored', () => {
+    useUiStateStore.setState((state) => ({
+      ui: { ...state.ui, visualStyleOptions: {} },
+    }))
+    const { result } = renderHook(() => useTableDisplayConfiguration(NET))
+
+    act(() => {
+      useTableStore
+        .getState()
+        .createColumn(NET, 'node', 'A', ValueTypeName.Integer, 0)
+    })
+
+    expect(listedNodeColumns(result.current)).toEqual([
+      { attributeName: 'name', visible: true },
+      { attributeName: 'A', visible: true },
+    ])
+  })
+
   // Undoing a column delete restores the table only, never the entry the
   // delete removed from the configuration
   it('lists a deleted column again once undo restores it', () => {
