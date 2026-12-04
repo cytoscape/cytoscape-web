@@ -411,6 +411,142 @@ test.describe('Annotation canvas lifecycle', () => {
     await expect.poll(annotationX, { timeout: 30000 }).toBe(movedX)
   })
 
+  test('reorders the selected annotation with Ctrl/⌘+] and [, with Shift for front and back, and undo restores the order', async ({
+    page,
+  }) => {
+    test.setTimeout(120000)
+
+    await gotoAndWaitReady(page)
+    await importNetworkFile(page, PLAIN_CX2)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(1)
+    await waitForRenderedNetwork(page)
+
+    const box = await page
+      .locator('#cy-container')
+      .boundingBox({ timeout: 10000 })
+    if (box === null) throw new Error('no renderer on screen')
+
+    // Two foreground shapes, B overlapping the right half of A, added through
+    // the App API in view coordinates read from the annotation canvas's
+    // transform (pan and zoom × pixel ratio). B is added last, so it paints
+    // in front.
+    const added = await page.evaluate(() => {
+      const container = document.querySelector('#cy-container')
+      const canvas = Array.from(
+        document.querySelectorAll<HTMLCanvasElement>('#cy-container canvas'),
+      ).find((c) => c.style.zIndex === '1')
+      const t = canvas?.getContext('2d')?.getTransform()
+      if (container === null || t === undefined) return undefined
+      const ratio = window.devicePixelRatio || 1
+      const zoom = t.a / ratio
+      const left = -t.e / ratio / zoom
+      const top = -t.f / ratio / zoom
+      const width = container.clientWidth / zoom
+      const height = container.clientHeight / zoom
+      const api = (window as unknown as { CyWebApi: any }).CyWebApi
+      const networkId = api.workspace.getCurrentNetworkId().data.networkId
+      const shape = (name: string, x: number) => ({
+        type: 'Shape',
+        canvas: 'foreground',
+        fields: {
+          name,
+          x: Math.round(left + width * x),
+          y: Math.round(top + height * 0.3),
+          width: Math.round(width * 0.25),
+          height: Math.round(height * 0.25),
+          shapeType: 'RECTANGLE',
+        },
+      })
+      const a = api.annotation.addAnnotation(networkId, shape('A', 0.1))
+      const b = api.annotation.addAnnotation(networkId, shape('B', 0.22))
+      return a.success && b.success
+        ? { a: a.data.uuid as string, b: b.data.uuid as string }
+        : undefined
+    })
+    if (added === undefined) throw new Error('could not add the shapes')
+
+    /** The current network's annotation uuids, back-most first. */
+    const order = (): Promise<string[]> =>
+      page.evaluate(() => {
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const current = api.workspace.getCurrentNetworkId()
+        if (!current.success) return []
+        const painted = api.annotation.getPaintOrder(
+          current.data.networkId,
+          'foreground',
+        )
+        return painted.success ? painted.data : []
+      })
+    const backToFront = [added.a, added.b]
+    const frontToBack = [added.b, added.a]
+    /** Presses `key` (if any) and waits for the paint order to become `want`. */
+    const pressAndExpect = async (
+      key: string | undefined,
+      want: string[],
+    ): Promise<void> => {
+      if (key !== undefined) await page.keyboard.press(key)
+      await expect
+        .poll(order, { timeout: 10000, message: `order after ${key}` })
+        .toEqual(want)
+    }
+    await pressAndExpect(undefined, backToFront)
+
+    // Select A by a click on the part B does not cover.
+    const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
+    const selectA = async (): Promise<void> => {
+      await page.mouse.click(
+        box.x + box.width * 0.15,
+        box.y + box.height * 0.42,
+      )
+      await expect(overlay).toHaveAttribute('data-selected', added.a)
+    }
+    await selectA()
+
+    // Record the bracket keydowns the page receives: a browser may keep
+    // Ctrl/⌘+Shift+[ and ] for tab switching.
+    await page.evaluate(() => {
+      const w = window as unknown as { bracketKeys: string[] }
+      w.bracketKeys = []
+      window.addEventListener('keydown', (e) => {
+        if (e.code.startsWith('Bracket')) {
+          w.bracketKeys.push(`${e.shiftKey ? 'Shift+' : ''}${e.code}`)
+        }
+      })
+    })
+
+    // Bring Forward, then one Undo restores the order.
+    await pressAndExpect('ControlOrMeta+BracketRight', frontToBack)
+    await pressAndExpect('ControlOrMeta+z', backToFront)
+    // Undo clears the annotation selection (as Desktop does); select A again.
+    await selectA()
+
+    // Shift for front and back; Ctrl/⌘+[ sends it backward.
+    await pressAndExpect('ControlOrMeta+Shift+BracketRight', frontToBack)
+    await pressAndExpect('ControlOrMeta+BracketLeft', backToFront)
+    await pressAndExpect('ControlOrMeta+BracketRight', frontToBack)
+    await pressAndExpect('ControlOrMeta+Shift+BracketLeft', backToFront)
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { bracketKeys: string[] }).bracketKeys,
+      ),
+    ).toEqual([
+      'BracketRight',
+      'Shift+BracketRight',
+      'BracketLeft',
+      'BracketRight',
+      'Shift+BracketLeft',
+    ])
+
+    // With nothing selected the keys reorder nothing.
+    await page.mouse.click(box.x + box.width * 0.9, box.y + box.height * 0.9)
+    await expect(overlay).toHaveAttribute('data-selected', '')
+    await page.keyboard.press('ControlOrMeta+BracketRight')
+    await page.waitForTimeout(300)
+    expect(await order()).toEqual(backToFront)
+  })
+
   test('creates Shape, Bounded Text, Arrow and Image annotations from the toolbar and context menu, edits text in place, and keeps them through export and re-import', async ({
     page,
   }, testInfo) => {

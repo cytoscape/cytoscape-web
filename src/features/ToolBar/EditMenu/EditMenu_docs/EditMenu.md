@@ -23,6 +23,7 @@ These operations are context-aware and integrate closely with the network, view 
 - **Keyboard Shortcuts**
   - `useUndoRedoShortcuts.ts`: the Undo and Redo shortcuts, installed by `EditMenu`, and the labels the two rows show.
   - `useDeleteSelectionShortcut.ts`: Delete and Backspace, installed by `EditMenu`. The command is `src/data/edit/deleteSelection.ts`.
+  - `useAnnotationShortcuts.ts`: keys on the selected annotations, installed by `EditMenu`. Ctrl/⌘+] and [ reorder them; the command is `reorderSelectedAnnotations` in `src/data/edit/annotationEdits.ts`. It also supplies the key text the annotation context menu shows.
 
 Each menu item is a thin wrapper that invokes the appropriate store actions and records undo/redo commands.
 
@@ -56,6 +57,13 @@ Each menu item is a thin wrapper that invokes the appropriate store actions and 
 - While the canvas has the key, the shortcut always prevents its default action, even when it deletes nothing: an engine that still maps Backspace to Back (Playwright's WebKit does) would otherwise leave the page.
 - It deletes nothing with nothing selected, for a held key's repeats (one press, one deletion), while a Hierarchy Viewer subnetwork view is active (like Delete Selected Nodes), or while an edge is being drawn ("Create Edge from this Node"), whose source node it would otherwise delete. The renderer marks its container with `data-edge-creation="true"` during that mode (`EDGE_CREATION_ATTR` and `isEdgeCreationActive` in `NetworkPanel/CyjsRenderer/edgeCreationMode.ts`).
 
+### Annotation Shortcuts
+
+- Ctrl/⌘+] brings the selected annotations forward one step, Ctrl/⌘+[ sends them backward; with Shift they go to the front or back. Each press is one "Reorder Annotations" undo entry. A held key's repeats reorder nothing.
+- The keys match `event.code` (`BracketRight`, `BracketLeft`): Shift changes `event.key` (']' becomes '}' on a US layout). Ctrl and ⌘ both work on every platform; the annotation context menu shows the platform's form (`⌘]`, `Ctrl+]`).
+- They act only while the network canvas has the keyboard, no modal is open, and the current network has a selected annotation; then they prevent the default action. With no annotation selected every key keeps its browser default (⌘[ is Back, ⌘D is Bookmark).
+- Some browsers keep Ctrl/⌘+Shift+[ and ] for switching tabs, so the page never receives them; the context menu rows remain. Playwright's Chromium delivers all four.
+
 ### Undo and Redo Shortcuts
 
 - Ctrl+Z or ⌘Z runs Undo. Ctrl+Shift+Z, ⌘⇧Z or Ctrl+Y runs Redo. Every form works on every platform (platform detection is unreliable, see `isApplePlatform`); the rows show the platform's usual form: `⌘Z` and `⇧⌘Z` on macOS, `Ctrl+Z` and `Ctrl+Y` elsewhere. Ctrl+Y is Cytoscape Desktop's Redo on every OS. ⌘Y is not a shortcut: on macOS it is the browser's History.
@@ -82,6 +90,7 @@ Each menu item is a thin wrapper that invokes the appropriate store actions and 
 
 - `useUndoRedoShortcuts.test.ts` — the key matching, the labels, where the shortcuts act, the target stack.
 - `useDeleteSelectionShortcut.test.ts`, `src/data/edit/deleteSelection.test.tsx` — the Delete key: where it acts, and the command with its one-step undo and redo.
+- `useAnnotationShortcuts.test.ts` — the reorder keys: matching, labels, where they act. `test/playwright/annotation-canvas-lifecycle.spec.ts` covers them end to end.
 - `test/playwright/undo-redo.spec.ts`, `test/playwright/delete-selection-shortcut.spec.ts` — the menu rows and the shortcuts, end to end.
 
 ## Future Improvements

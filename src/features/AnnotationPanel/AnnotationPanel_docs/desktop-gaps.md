@@ -117,7 +117,7 @@ Status values:
 | Delete, Backspace                | Delete        | done    | `useDeleteSelectionShortcut.ts:70-71` |
 | Esc                              | Cancel create | done    | `annotationEditor.ts:640-645`         |
 | Cmd+D                            | Duplicate     | missing | —                                     |
-| Cmd+] / [ and Shift variants     | Z-order       | missing | —                                     |
+| Cmd+] / [ and Shift variants     | Z-order       | done    | `useAnnotationShortcuts.ts`; Ctrl too |
 | Cmd+C / X / V                    | Clipboard     | missing | —                                     |
 | Space, F2, double-click on a row | Rename        | done    | `AnnotationPanel.tsx:113-119`         |
 

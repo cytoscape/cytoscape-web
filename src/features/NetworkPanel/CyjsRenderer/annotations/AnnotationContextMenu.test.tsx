@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { AnnotationContextMenu } from './AnnotationContextMenu'
 
@@ -47,5 +47,47 @@ describe('AnnotationContextMenu', () => {
     )
     fireEvent.mouseDown(getByTestId('annotation-menu-front'))
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  describe('order rows', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const shortcuts = (): Record<string, string | null> => {
+      const { getByTestId } = render(
+        <AnnotationContextMenu
+          anchor={{ top: 10, left: 10 }}
+          networkId="n1"
+          onClose={vi.fn()}
+        />,
+      )
+      return Object.fromEntries(
+        ['front', 'forward', 'backward', 'back'].map((kind) => [
+          kind,
+          getByTestId(`annotation-menu-${kind}-shortcut`).textContent,
+        ]),
+      )
+    }
+
+    it('show the macOS key text', () => {
+      vi.stubGlobal('navigator', { platform: 'MacIntel' })
+      expect(shortcuts()).toEqual({
+        front: '⇧⌘]',
+        forward: '⌘]',
+        backward: '⌘[',
+        back: '⇧⌘[',
+      })
+    })
+
+    it('show the Ctrl key text elsewhere', () => {
+      vi.stubGlobal('navigator', { platform: 'Win32' })
+      expect(shortcuts()).toEqual({
+        front: 'Ctrl+Shift+]',
+        forward: 'Ctrl+]',
+        backward: 'Ctrl+[',
+        back: 'Ctrl+Shift+[',
+      })
+    })
   })
 })

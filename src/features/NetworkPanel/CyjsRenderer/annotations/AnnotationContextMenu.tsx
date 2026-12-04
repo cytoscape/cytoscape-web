@@ -1,14 +1,33 @@
-import { Divider, Menu, MenuItem } from '@mui/material'
+import {
+  Divider,
+  ListItemText,
+  Menu,
+  MenuItem,
+  Typography,
+} from '@mui/material'
 import type { MouseEvent } from 'react'
 
+import {
+  annotationReorderKeyShortcuts,
+  annotationReorderShortcutLabel,
+} from '@/features/ToolBar/EditMenu/useAnnotationShortcuts'
 import {
   deleteSelectedAnnotations,
   moveSelectedToCanvas,
   reorderSelectedAnnotations,
+  type ReorderKind,
 } from '../../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../../data/hooks/stores/AnnotationStore'
 import { AnnotationType } from '../../../../models/AnnotationModel'
 import type { IdType } from '../../../../models/IdType'
+
+/** The order rows, front-most command first, as Desktop lists them */
+const REORDER_ROWS: readonly { kind: ReorderKind; label: string }[] = [
+  { kind: 'front', label: 'Bring Annotations to Front' },
+  { kind: 'forward', label: 'Bring Annotations Forward' },
+  { kind: 'backward', label: 'Send Annotations Backward' },
+  { kind: 'back', label: 'Send Annotations to Back' },
+]
 
 const isBackdrop = (target: EventTarget): boolean =>
   target instanceof HTMLElement &&
@@ -70,30 +89,23 @@ export const AnnotationContextMenu = ({
         },
       }}
     >
-      <MenuItem
-        data-testid="annotation-menu-front"
-        onClick={run(() => reorderSelectedAnnotations(networkId, 'front'))}
-      >
-        Bring Annotations to Front
-      </MenuItem>
-      <MenuItem
-        data-testid="annotation-menu-forward"
-        onClick={run(() => reorderSelectedAnnotations(networkId, 'forward'))}
-      >
-        Bring Annotations Forward
-      </MenuItem>
-      <MenuItem
-        data-testid="annotation-menu-backward"
-        onClick={run(() => reorderSelectedAnnotations(networkId, 'backward'))}
-      >
-        Send Annotations Backward
-      </MenuItem>
-      <MenuItem
-        data-testid="annotation-menu-back"
-        onClick={run(() => reorderSelectedAnnotations(networkId, 'back'))}
-      >
-        Send Annotations to Back
-      </MenuItem>
+      {REORDER_ROWS.map(({ kind, label }) => (
+        <MenuItem
+          key={kind}
+          data-testid={`annotation-menu-${kind}`}
+          aria-keyshortcuts={annotationReorderKeyShortcuts(kind)}
+          onClick={run(() => reorderSelectedAnnotations(networkId, kind))}
+        >
+          <ListItemText>{label}</ListItemText>
+          <Typography
+            data-testid={`annotation-menu-${kind}-shortcut`}
+            variant="body2"
+            sx={{ ml: 3, color: 'text.secondary' }}
+          >
+            {annotationReorderShortcutLabel(kind)}
+          </Typography>
+        </MenuItem>
+      ))}
       <Divider />
       <MenuItem
         data-testid="annotation-menu-foreground"
