@@ -753,6 +753,27 @@ describe('chart labels', () => {
     )
     expect(texts(svg)).toEqual(['1E-30', '1.1E-30'])
   })
+
+  it.each([
+    [{ cy_orientation: 'HORIZONTAL' }, [[0, Number.MIN_VALUE]]],
+    [
+      { cy_orientation: 'HORIZONTAL' },
+      [[Number.MIN_VALUE, 2 * Number.MIN_VALUE]],
+    ],
+    [{ cy_orientation: 'HORIZONTAL', cy_range: [0, 1e-321] }, [[0]]],
+    [{ cy_type: 'HEAT_STRIPS' }, [[0, 1e-321]]],
+  ])('does not throw on a denormal value span %#', (properties, values) => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', { cy_showRangeAxis: true, ...properties }),
+      values,
+      40,
+      40,
+    )
+    expect(typeof svg).toBe('string')
+    for (const tick of texts(svg)) {
+      expect(tick).not.toMatch(/NaN|Infinity/)
+    }
+  })
 })
 
 describe('data URLs', () => {

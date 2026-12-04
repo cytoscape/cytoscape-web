@@ -364,7 +364,7 @@ const MAX_FRACTION_DIGITS = 20
 
 /**
  * A grouped `en-US` number format, made once per decimals pair and
- * notation. Digits are clamped to 0–20.
+ * notation. Digits are clamped to 0–20; a non-finite count reads as 0.
  */
 function numberFormat(
   min: number,
@@ -372,7 +372,9 @@ function numberFormat(
   scientific = false,
 ): Intl.NumberFormat {
   const clamp = (digits: number): number =>
-    Math.min(MAX_FRACTION_DIGITS, Math.max(0, digits))
+    Number.isFinite(digits)
+      ? Math.min(MAX_FRACTION_DIGITS, Math.max(0, digits))
+      : 0
   const key = `${clamp(min)}:${clamp(max)}:${scientific}`
   let format = numberFormats.get(key)
   if (format === undefined) {
@@ -542,9 +544,17 @@ function rangeTickElements(
   ) {
     for (const mantissa of TICK_MANTISSAS) {
       const unit = mantissa * 10 ** exponent
+      // A span near Number.MIN_VALUE underflows small units to 0.
+      if (!Number.isFinite(unit) || !(unit > 0)) {
+        continue
+      }
       const first = Math.ceil(lower / unit - 1e-9)
       const last = Math.floor(upper / unit + 1e-9)
-      if (last - first + 1 > MAX_TICKS) {
+      if (
+        !Number.isFinite(first) ||
+        !Number.isFinite(last) ||
+        last - first + 1 > MAX_TICKS
+      ) {
         continue
       }
       const extra = mantissa === 2.5 ? 1 : 0
