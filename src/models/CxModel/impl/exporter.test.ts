@@ -717,6 +717,43 @@ describe('exporter', () => {
         }
       })
 
+      it.each([
+        ['an unknown image class', { data: 'abc' }],
+        ['an unknown image class with a non-string url', { url: 42 }],
+      ])('exports %s unchanged', (_label, properties) => {
+        const networkId = 'test-network-custom-graphics-unknown-image'
+        const network: Network = NetworkFn.createNetwork(networkId)
+        const unknownImage = {
+          type: 'image',
+          name: 'org.example.CustomImage',
+          properties,
+        } as unknown as CustomGraphicsType
+        const visualStyle = setDefault(
+          VisualStyleFn.createVisualStyle(),
+          'nodeImageChart1',
+          unknownImage,
+        )
+        const cyNetwork: CyNetwork = {
+          network,
+          nodeTable: createTable(`${networkId}-nodes`),
+          edgeTable: createTable(`${networkId}-edges`),
+          visualStyle,
+          networkViews: [createViewModel(network)],
+          networkAttributes: { id: networkId, attributes: {} },
+          undoRedoStack: { undoStack: [], redoStack: [] },
+        }
+
+        const cx2 = exportCyNetworkToCx2(cyNetwork)
+
+        const visualPropertiesAspect: any = cx2.find((aspect: any) =>
+          Object.prototype.hasOwnProperty.call(aspect, 'visualProperties'),
+        )
+        expect(
+          visualPropertiesAspect.visualProperties[0].default.node
+            .NODE_CUSTOMGRAPHICS_1,
+        ).toEqual(unknownImage)
+      })
+
       it('should include custom graphics with mappings in mappings', () => {
         const networkId = 'test-network-custom-graphics-mapping'
         const network: Network = NetworkFn.createNetwork(networkId)

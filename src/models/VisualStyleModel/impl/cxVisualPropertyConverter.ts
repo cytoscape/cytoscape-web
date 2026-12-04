@@ -24,6 +24,7 @@ import {
   CustomGraphicsNameType,
   CustomGraphicsPositionType,
   ImagePropertiesType,
+  isImageCustomGraphicsName,
   isSvgImageUrl,
 } from '../VisualPropertyValue/CustomGraphicsType'
 import {
@@ -140,11 +141,14 @@ export const vpToCX = (
 
   // Cytoscape Desktop throws a NullPointerException during view creation if an image Custom Graphic
   // is missing the 'tag' or 'id' properties. We inject them here to ensure compatibility.
+  // Only the two image classes this build knows are rewritten; any other class (e.g. one a
+  // Desktop app registers) exports unchanged, as the App API validation promises.
   if (isCustomGraphicVpName(vpName)) {
     const cg = vpValue as CustomGraphicsType
-    if (cg.type === 'image') {
+    if (cg.type === 'image' && isImageCustomGraphicsName(cg.name)) {
       const imgProps = cg.properties as ImagePropertiesType
-      const url = imgProps.url || ''
+      // A malformed stored value may carry a non-string url; treat it as absent.
+      const url = typeof imgProps.url === 'string' ? imgProps.url : ''
       // Desktop uses different custom-graphics factories for vector vs. raster images;
       // labeling SVG content as the bitmap class makes Desktop raster-decode it and draw
       // a "?" placeholder. Pick the class (and its conventional tag) from the URL content.

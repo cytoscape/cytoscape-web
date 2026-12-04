@@ -92,6 +92,28 @@ describe('cxVisualPropertyConverter', () => {
       )
       expect(result.properties.tag).toBe('vector image')
     })
+
+    it('exports an image custom graphic of an unknown class unchanged', () => {
+      const cg = {
+        type: 'image',
+        name: 'org.example.CustomImage',
+        properties: { data: 'abc' },
+      }
+      expect(vpToCX('nodeImageChart1', cg as any)).toEqual(cg)
+    })
+
+    it('does not throw on a known image class with a non-string url', () => {
+      const cg = {
+        type: 'image',
+        name: 'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+        properties: { url: 42 },
+      }
+      const result = vpToCX('nodeImageChart1', cg as any) as any
+      expect(result.name).toBe(
+        'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+      )
+      expect(result.properties.tag).toBe('bitmap image')
+    })
   })
 
   describe('convertPassthroughMappingToCX', () => {
