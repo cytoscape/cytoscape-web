@@ -15,6 +15,8 @@ export function valueMatchesType(
   type: ValueTypeName,
   delimiterArg?: DelimiterType,
 ): boolean {
+  // A row shorter than the header leaves its last cells undefined
+  if (typeof value !== 'string') return false
   const delimiter = delimiterArg ?? DelimiterType.Comma
   switch (type) {
     case ValueTypeName.String:

@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 
 import { ValueTypeName } from '../../../models/TableModel'
 import { DelimiterType } from '../model/DelimiterType'
-import { valueMatchesType } from '../model/impl/ParseValues'
+import {
+  generateInferredColumnAppend,
+  generateInferredColumnAssignment,
+  valueMatchesType,
+} from '../model/impl/ParseValues'
 
 describe('valueMatchesType', () => {
   it('returns true for string value and ValueTypeName.String', () => {
@@ -106,5 +110,35 @@ describe('valueMatchesType', () => {
         DelimiterType.Comma,
       ),
     ).toBe(true)
+  })
+})
+
+// A row shorter than the header leaves its last cells undefined, and type
+// inference checks them against every type (#1041 review)
+describe('a missing cell', () => {
+  it.each(Object.values(ValueTypeName))('does not match %s', (type) => {
+    expect(valueMatchesType(undefined as unknown as string, type)).toBe(false)
+  })
+
+  it('does not stop type inference', () => {
+    const rows = [
+      { name: 'a', score: '1.5', ok: 'true' },
+      { name: 'b', score: '2.5' },
+    ]
+
+    expect(
+      generateInferredColumnAppend(rows).map((c) => [c.name, c.dataType]),
+    ).toEqual([
+      ['name', ValueTypeName.String],
+      ['score', ValueTypeName.Double],
+      ['ok', ValueTypeName.Boolean],
+    ])
+    expect(
+      generateInferredColumnAssignment(rows).map((c) => c.dataType),
+    ).toEqual([
+      ValueTypeName.String,
+      ValueTypeName.Double,
+      ValueTypeName.Boolean,
+    ])
   })
 })
