@@ -84,6 +84,40 @@ describe('resolveTableConfig', () => {
     ])
   })
 
+  it('keeps columns whose names differ only by case apart', () => {
+    const result = resolveTableConfig(
+      {
+        columnConfiguration: [
+          { attributeName: 'Score', visible: true, columnWidth: 70 },
+          { attributeName: 'name', visible: true },
+        ],
+      },
+      cols('name', 'score', 'Score'),
+    )
+
+    expect(result.columnConfiguration).toEqual([
+      { attributeName: 'Score', visible: true, columnWidth: 70 },
+      { attributeName: 'name', visible: true },
+      { attributeName: 'score', visible: true, columnWidth: undefined },
+    ])
+  })
+
+  it('matches no column when a name fits several ignoring case', () => {
+    const result = resolveTableConfig(
+      {
+        columnConfiguration: [
+          { attributeName: 'SCORE', visible: false, columnWidth: 70 },
+        ],
+      },
+      cols('score', 'Score'),
+    )
+
+    expect(result.columnConfiguration).toEqual([
+      { attributeName: 'score', visible: true, columnWidth: undefined },
+      { attributeName: 'Score', visible: true, columnWidth: undefined },
+    ])
+  })
+
   it('keeps only the first entry of a column listed twice', () => {
     const result = resolveTableConfig(
       {

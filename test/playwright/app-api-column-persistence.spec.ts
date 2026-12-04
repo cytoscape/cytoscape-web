@@ -183,38 +183,50 @@ const reloadWhenDurable = async (
 }
 
 /**
- * Is a column with this name in the node Table Browser? Headers are painted
- * into the grid's canvas, so walk the header row and read the header tooltip
- * (see table-browser-header-tooltip.spec.ts) until it names the column.
+ * The last column header of the node Table Browser. Headers are painted into
+ * the grid's canvas, so walk the header row and read the header tooltip (see
+ * table-browser-header-tooltip.spec.ts). Returns undefined when no header
+ * opens a tooltip.
+ *
+ * The tooltip opens only after the pointer rests on one header for
+ * HEADER_TOOLTIP_DELAY_MS, and a move to another header hides it first. So
+ * each step leaves the grid, waits for the tooltip to close, hovers the next
+ * spot and waits for it to open before reading the title. The walk ends at
+ * the first spot where none opens: the empty space past the last column.
  */
-const nodeTableShowsColumn = async (
-  page: Page,
-  columnName: string,
-): Promise<boolean> => {
+const lastNodeTableHeader = async (page: Page): Promise<string | undefined> => {
   const consent = page.locator('[data-testid="cookie-consent-accept-button"]')
   if (await consent.isVisible()) await consent.click()
 
   const grid = page.locator('[data-testid="table-browser-node-editor"]')
   await expect(grid).toBeVisible()
   const width = (await grid.boundingBox())?.width ?? 0
+  const outside = page.locator('[data-testid="table-browser-nodes-tab"]')
   const title = page.locator('[data-testid="table-header-tooltip-title"]')
-  // Start past the row markers (35px) and the ID column (120px)
-  for (let x = 170; x < width; x += 30) {
+  let last: string | undefined
+  // Start past the row markers (35px) and the ID column (120px). A column is
+  // at least 80px wide (MIN_COLUMN_WIDTH), so a 60px step hits every one.
+  for (let x = 170; x < width; x += 60) {
+    await outside.hover()
+    await expect(title).toBeHidden()
     await grid.hover({ position: { x, y: 15 } })
-    if (
-      (await title.isVisible()) &&
-      (await title.innerText()).trim() === columnName
-    ) {
-      return true
+    try {
+      await title.waitFor({ state: 'visible', timeout: 2000 })
+    } catch {
+      break
     }
+    last = (await title.innerText()).trim()
   }
-  return false
+  return last
 }
 
 test.describe('App API column shows in the Table Browser across a reload', () => {
-  test('a CyWebApi-created column is listed before and after reload', async ({
+  test('a CyWebApi-created column is listed last, before and after reload', async ({
     page,
   }) => {
+    // An import, two reloads and two header walks of ~400ms per column
+    test.slow()
+
     await gotoAndWaitReady(page)
 
     // Import the CX2 fixture through Data ▸ Import ▸ Network from File...
@@ -263,19 +275,15 @@ test.describe('App API column shows in the Table Browser across a reload', () =>
     expect(created).toEqual(expect.objectContaining({ success: true }))
 
     await expect
-      .poll(async () => await nodeTableShowsColumn(page, NEW_COLUMN), {
-        timeout: 15000,
-      })
-      .toBe(true)
+      .poll(async () => await lastNodeTableHeader(page), { timeout: 45000 })
+      .toBe(NEW_COLUMN)
 
     // The load path on the way back up lists it again, from the table alone:
     // the stored configuration never named it.
     await reloadWhenDurable(page, networkId)
     await expect
-      .poll(async () => await nodeTableShowsColumn(page, NEW_COLUMN), {
-        timeout: 15000,
-      })
-      .toBe(true)
+      .poll(async () => await lastNodeTableHeader(page), { timeout: 45000 })
+      .toBe(NEW_COLUMN)
     expect(await persistedNodeColumns(page, networkId)).not.toContain(
       NEW_COLUMN,
     )

@@ -31,20 +31,33 @@ const isEntry = (entry: unknown): entry is ColumnConfiguration =>
 /**
  * Resolve one table's configuration against its columns.
  *
- * Names match ignoring case, as column names do everywhere (#951), and a
- * kept entry takes the table's spelling. Returns `config` itself when it
- * already lists exactly the table's columns.
+ * An entry names a column by its exact spelling. Failing that, it matches
+ * ignoring case (#951) when exactly one column has that name in any case,
+ * and takes the table's spelling. A table loaded from a saved network can
+ * hold columns whose names differ only by case (`score` and `Score`): each
+ * one is its own column, and an entry matching both ignoring case matches
+ * neither. Returns `config` itself when it already lists exactly the table's
+ * columns.
  */
 export const resolveTableConfig = (
   config: TableConfig | undefined,
   columns: readonly NamedColumn[],
 ): TableConfig => {
   // Column names come from files: key by name in a Map, never an object
-  const columnByName = new Map<string, NamedColumn>()
+  const columnByExactName = new Map<string, NamedColumn>()
+  const columnsByKey = new Map<string, NamedColumn[]>()
   columns.forEach((column) => {
+    if (columnByExactName.has(column.name)) return
+    columnByExactName.set(column.name, column)
     const key = normalizeColumnName(column.name)
-    if (!columnByName.has(key)) columnByName.set(key, column)
+    columnsByKey.set(key, [...(columnsByKey.get(key) ?? []), column])
   })
+  const findColumn = (name: string): NamedColumn | undefined => {
+    const exact = columnByExactName.get(name)
+    if (exact !== undefined) return exact
+    const candidates = columnsByKey.get(normalizeColumnName(name)) ?? []
+    return candidates.length === 1 ? candidates[0] : undefined
+  }
 
   const stored: unknown[] = Array.isArray(config?.columnConfiguration)
     ? config.columnConfiguration
@@ -53,18 +66,17 @@ export const resolveTableConfig = (
   const resolved: ColumnConfiguration[] = []
   stored.forEach((entry) => {
     if (!isEntry(entry)) return
-    const key = normalizeColumnName(entry.attributeName)
-    const column = columnByName.get(key)
-    if (column === undefined || listed.has(key)) return
-    listed.add(key)
+    const column = findColumn(entry.attributeName)
+    if (column === undefined || listed.has(column.name)) return
+    listed.add(column.name)
     resolved.push(
       entry.attributeName === column.name
         ? entry
         : { ...entry, attributeName: column.name },
     )
   })
-  columnByName.forEach((column, key) => {
-    if (listed.has(key)) return
+  columnByExactName.forEach((column, name) => {
+    if (listed.has(name)) return
     resolved.push({
       attributeName: column.name,
       visible: true,
