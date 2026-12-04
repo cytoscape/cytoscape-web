@@ -13,6 +13,7 @@
  * Each tab decides for itself instead: keep the camera unless the graph has left
  * the viewport entirely. No cross-tab message, no ordering contract.
  */
+import type { Box } from './annotations/annotationPainter'
 
 export interface Extent {
   x1: number
@@ -54,8 +55,46 @@ export const positionExtent = (points: Iterable<Point>): Extent | null => {
 }
 
 /**
- * True when any node position in `positions` falls inside the current
- * viewport.
+ * The fit target: the rectangle spanning the node extent and the annotation
+ * box, both in model coordinates. Every fit of the network view frames this
+ * (networkFit.ts), as Cytoscape Desktop's fit includes annotations
+ * (CyAnnotator.java:147-171). Without annotations it is the node extent
+ * itself; null when there are neither nodes nor annotations.
+ */
+export const fitTarget = (
+  nodes: Extent | null,
+  annotations: Box | undefined,
+): Extent | null => {
+  const box =
+    annotations !== undefined &&
+    [annotations.x, annotations.y, annotations.width, annotations.height].every(
+      Number.isFinite,
+    )
+      ? {
+          x1: annotations.x,
+          y1: annotations.y,
+          x2: annotations.x + annotations.width,
+          y2: annotations.y + annotations.height,
+        }
+      : null
+  if (box === null) {
+    return nodes
+  }
+  if (nodes === null) {
+    return box
+  }
+  return {
+    x1: Math.min(nodes.x1, box.x1),
+    y1: Math.min(nodes.y1, box.y1),
+    x2: Math.max(nodes.x2, box.x2),
+    y2: Math.max(nodes.y2, box.y2),
+  }
+}
+
+/**
+ * True when any node position in `positions`, or the `annotations` box, falls
+ * inside the current viewport. A view showing only annotations counts as
+ * visible, so it is not refitted away from them.
  *
  * The graph extent comes from node positions, not
  * `cy.elements().boundingBox()`: that measures every node, edge and label,
@@ -69,13 +108,14 @@ export const positionExtent = (points: Iterable<Point>): Extent | null => {
 export const isGraphVisible = (
   cy: any,
   positions: Iterable<Point>,
+  annotations?: Box,
 ): boolean => {
   try {
     if (cy === null || cy === undefined) {
       return true
     }
 
-    const graph = positionExtent(positions)
+    const graph = fitTarget(positionExtent(positions), annotations)
     if (graph === null) {
       return true
     }

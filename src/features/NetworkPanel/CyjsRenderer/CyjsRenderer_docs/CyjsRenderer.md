@@ -136,14 +136,28 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
 7. **Viewport handling**
    - Restore saved viewport from `RendererStore` when available
    - Otherwise, perform a fit on first render (`forceFit`), but avoid subsequent fits when the user has moved nodes
-   - Every fit measures the nodes only: `cy.fit(cy.nodes())`. Node sizes and labels stay in
-     frame; edges and their curves are not measured. The fit after a layout does the same.
+   - Every fit goes through `networkFit.ts` and frames the fit target: the union of the node
+     extent and the annotation bounds (`layers.bounds()`), in model coordinates (`fitTarget`
+     in `viewportRecovery.ts`). Cytoscape Desktop's fit includes annotations too. A network
+     without annotations fits exactly as before.
+   - `fitNetwork` measures the nodes, not the edges: without annotations it is
+     `cy.fit(cy.nodes())`. Node sizes and labels stay in frame; edges and their curves are
+     not measured. The load fit, the refit after new positions and the registered `fit` use it.
+   - Callers of the registered `fit`: the Fit button, `CyWebApi.viewport.fit`, the layout API,
+     the Layout menu, `ApplyLayoutButton`, layout completion, undo/redo, and network load.
+   - `networkFit.test.ts` fails on a raw `cy.fit(` or `cy.viewport({ zoom` under
+     `src/features/NetworkPanel` outside `networkFit.ts`.
+   - Not covered: the style preview (`renderStylePreview.ts`, no annotations) and the Cell
+     View's circle packing (`fitCircleToViewport`, not Cytoscape.js).
    - A framed load fits the node coordinates instead (`fitToNodePositions`): no element is drawn yet
    - A position fit (`fitToPositions`, `fitToNodePositions`) on a canvas below `MIN_FIT_SIZE`
      (a tab loaded in the background, 24 px wide or 0 x 0) records a redo with `recordFit`.
      `useCenterAnchoredResize` runs it on the first resize to a laid-out size, from the same
-     positions, unless the camera changed since. `cancelPendingFit` drops it. This is the rule
-     the `cy.fit()` wrapper follows. `viewportTrace` records position fits as cause `fit`.
+     positions and annotations, unless the camera changed since. `cancelPendingFit` drops it.
+     This is the rule the `cy.fit()` wrapper follows; `fitNetwork` with annotations records
+     its own redo. `viewportTrace` records position fits as cause `fit`.
+   - After new positions, a saved camera is kept while it shows any node position or the
+     annotation box (`isGraphVisible`), so a view of only annotations is not refitted.
    - Listen for zoom/pan events and update global viewport state
 
 8. **Interaction event handlers**
@@ -223,8 +237,8 @@ Cytoscape.js has styled, measured and drawn all of them. On the mouse network (1
   but a release, so each runs in a new task (`MessageChannel`).
 - A lower-left card (`cyjs-load-progress`) names the phase and count ("Drawing nodes n/N", then "Drawing edges n/N") above a 4 px `LinearProgress` bar.
 - After the last node: node graphics are applied, and when `renderNetwork` fitted the node
-  coordinates and the camera has not moved since, `cy.fit(cy.nodes())` refits the nodes with
-  their sizes and labels. No edge is measured for a fit. The refit is skipped while a position
+  coordinates and the camera has not moved since, `fitNetwork` refits the nodes with
+  their sizes and labels, and the annotations. No edge is measured for a fit. The refit is skipped while a position
   fit made on a canvas not laid out waits to be redone (`hasPendingFit`).
 - A new `renderNetwork` for another network or instance, or unmount, cancels the load. A
   `renderNetwork` for the network being loaded returns early instead of restarting it.

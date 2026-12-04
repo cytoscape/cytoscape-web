@@ -93,13 +93,18 @@ import {
   EDGE_RELEASES,
   FRAMED_LOAD_MIN_ELEMENTS,
   type FramedLoad,
-  fitToNodePositions,
-  fitToPositions,
   type LoadProgress,
   startFramedLoad,
   STREAMED_EDGES,
 } from './framedLoad'
 import { ContextMenuState, NetworkContextMenu } from './NetworkContextMenu'
+import {
+  type AnnotationExtent,
+  FIT_PADDING,
+  fitNetwork,
+  fitToNodePositions,
+  fitToPositions,
+} from './networkFit'
 import { listenForNodeDrags } from './nodeDragUndo'
 import { applyNodeGraphics, resetNodeGraphics } from './nodeGraphicsApply'
 import { registerCyExtensions } from './registerCyExtensions'
@@ -167,6 +172,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // render: `cyCanvas()` appends a new canvas on every call, so creating them
   // per render left a frozen copy behind each time (issue #675).
   const annotationLayersRef = useRef<AnnotationLayers | null>(null)
+  // The box every fit adds to the node extent (networkFit.ts): the annotations
+  // the layers paint now, in model coordinates.
+  const annotationExtent: AnnotationExtent = () =>
+    annotationLayersRef.current?.bounds()
 
   // Cytoscape instance and container ref
   const [cy, setCy] = useState<any>(null)
@@ -581,7 +590,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           pan.x === fittedTo.pan.x &&
           pan.y === fittedTo.pan.y
         ) {
-          cy.fit(cy.nodes())
+          fitNetwork(cy, annotationExtent)
         }
       },
       onFrame: (progress) => {
@@ -1135,13 +1144,13 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         // No element is drawn yet: fit the node coordinates. On a canvas not
         // laid out yet the fit waits for its size. Without an extent (one
         // node) the camera is left alone, and the refit once the nodes are
-        // in fits it.
-        fitToNodePositions(cy, nodes)
+        // in fits it. paintAnnotations() above set the annotations.
+        fitToNodePositions(cy, nodes, FIT_PADDING, annotationExtent)
       } else {
-        // The nodes with their sizes and labels. Edges are not measured:
-        // computing every curve was most of the load of a network of many
-        // parallel edges.
-        cy.fit(cy.nodes())
+        // The nodes with their sizes and labels, and the annotations. Edges
+        // are not measured: computing every curve was most of the load of a
+        // network of many parallel edges.
+        fitNetwork(cy, annotationExtent)
       }
     }
 
@@ -1502,12 +1511,16 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         // Both read node positions: measuring every element after a restyle
         // cost about 6 s per edit at 18k nodes.
         const savedViewport = getViewport('cyjs', id)
+        // A view showing only annotations counts as visible.
         const positions = Object.values(nodeViews)
-        if (!savedViewport || !isGraphVisible(cy, positions)) {
+        if (
+          !savedViewport ||
+          !isGraphVisible(cy, positions, annotationExtent())
+        ) {
           // On a canvas not laid out yet (a hidden tab) the position fit is
           // redone once it is. A lone node has no extent: fit it with its size.
-          if (!fitToPositions(cy, positions)) {
-            cy.fit(cy.nodes())
+          if (!fitToPositions(cy, positions, FIT_PADDING, annotationExtent)) {
+            fitNetwork(cy, annotationExtent)
           }
         }
       }
@@ -1727,8 +1740,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
               // registered or called (e.g. a layout completing after the view
               // was remounted): fitting it would throw.
               if (!cy.destroyed()) {
-                // Nodes only: measuring every edge curve is slow at scale
-                cy.fit(cy.nodes())
+                // Nodes and annotations: measuring every edge curve is slow
+                // at scale
+                fitNetwork(cy, annotationExtent)
               }
             })
           })

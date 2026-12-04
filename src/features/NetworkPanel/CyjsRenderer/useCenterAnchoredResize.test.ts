@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react'
 import type { Core } from 'cytoscape'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fitToNodePositions, fitToPositions } from './framedLoad'
+import { fitToNodePositions, fitToPositions } from './networkFit'
 import {
   cancelPendingFit,
   panReferenceSize,
@@ -650,6 +650,20 @@ describe('useCenterAnchoredResize', () => {
         resizeTo(cy, 800, 600)
 
         expect(cy.camera.zoom).toBeCloseTo(fitted.zoom)
+      })
+
+      it('redoes the same target, annotations included', () => {
+        const cy = createFittableCy({ width: 0, height: 0 })
+        renderWith(cy)
+        const annotation = { x: 300, y: 0, width: 100, height: 100 }
+
+        fitToNodePositions(asCore(cy), nodes, 30, () => annotation)
+        resizeTo(cy, 800, 600)
+
+        // Target 0..400 x 0..100: min(740 / 400, 540 / 100) = 1.85
+        expect(cy.camera.zoom).toBeCloseTo(1.85)
+        expect(cy.camera.pan.x).toBeCloseTo(400 - 1.85 * 200)
+        expect(cy.camera.pan.y).toBeCloseTo(300 - 1.85 * 50)
       })
     })
 

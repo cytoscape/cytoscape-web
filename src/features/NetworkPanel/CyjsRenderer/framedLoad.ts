@@ -26,13 +26,10 @@
  * mark `EDGES_SHOWN_MARK`; `scripts/bench-full-app.mjs` reports it.
  *
  * The viewport is set from the node coordinates before anything is drawn
- * (`fitToNodePositions`), so no fit has to measure every element first.
+ * (`fitToNodePositions` in networkFit.ts), so no fit has to measure every
+ * element first.
  */
 import type { Core, ElementDefinition } from 'cytoscape'
-
-import { recordFit } from './useCenterAnchoredResize'
-import { type Point, positionExtent } from './viewportRecovery'
-import { traceAsFit } from './viewportTrace'
 
 /** Networks with more nodes and edges than this load in frames. */
 export const FRAMED_LOAD_MIN_ELEMENTS = 20_000
@@ -96,9 +93,6 @@ interface PendingStyle {
 
 /** Elements per `cy.add`. The clock is read between two of them. */
 export const LOAD_STEP = 250
-
-/** Pixels between the fitted node coordinates and the canvas edge. */
-export const FIT_PADDING = 30
 
 export interface LoadProgress {
   readonly added: number
@@ -345,71 +339,4 @@ export const startFramedLoad = (
       cancelled = true
     },
   }
-}
-
-/**
- * Sets the viewport so every node position in `nodes` fits the canvas, with
- * `padding` pixels to spare. Node sizes and labels are not counted, so no
- * element has to be measured.
- *
- * On a canvas below MIN_FIT_SIZE (a tab loaded in the background, 24 px wide
- * or 0 x 0) the fit is redone from the same positions on the first resize to a
- * laid-out size, unless the camera moved since (recordFit), and this returns
- * true. Returns false, leaving the viewport alone, when the nodes have no
- * extent (one node, or all at one point) or a laid-out canvas is smaller than
- * the padding.
- */
-export const fitToNodePositions = (
-  cy: Core,
-  nodes: readonly ElementDefinition[],
-  padding: number = FIT_PADDING,
-): boolean =>
-  fitToPositions(
-    cy,
-    nodes.map((node) => node.position ?? { x: 0, y: 0 }),
-    padding,
-  )
-
-/**
- * `fitToNodePositions` for bare positions, such as a view model's nodeViews.
- * Non-finite positions are skipped.
- */
-export const fitToPositions = (
-  cy: Core,
-  positions: Iterable<Point>,
-  padding: number = FIT_PADDING,
-): boolean => {
-  // Kept for the redo: the iterable may be single-use
-  const points = Array.from(positions)
-  const extent = positionExtent(points)
-  // No node, or every node at one point
-  if (extent === null || !(extent.x2 > extent.x1 || extent.y2 > extent.y1)) {
-    return false
-  }
-  const { x1: minX, y1: minY, x2: maxX, y2: maxY } = extent
-  const width = cy.width()
-  const height = cy.height()
-  const fitted = Math.min(
-    (width - 2 * padding) / (maxX - minX),
-    (height - 2 * padding) / (maxY - minY),
-    cy.maxZoom(),
-  )
-  // False for no canvas, or a canvas smaller than the padding
-  const applied = Number.isFinite(fitted) && fitted > 0
-  if (applied) {
-    const zoom = Math.max(fitted, cy.minZoom())
-    traceAsFit(cy, () =>
-      cy.viewport({
-        zoom,
-        pan: {
-          x: width / 2 - (zoom * (minX + maxX)) / 2,
-          y: height / 2 - (zoom * (minY + maxY)) / 2,
-        },
-      }),
-    )
-  }
-  const deferred = recordFit(cy, () => {
-    fitToPositions(cy, points, padding)
-  })
-  return applied || deferred
 }

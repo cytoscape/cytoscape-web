@@ -5,10 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   EDGE_RELEASE_MARK,
   EDGES_SHOWN_MARK,
-  fitToNodePositions,
   type LoadProgress,
   startFramedLoad,
 } from './framedLoad'
+import { fitToNodePositions } from './networkFit'
 import { hasPendingFit } from './useCenterAnchoredResize'
 
 const nodeDefs = (count: number): ElementDefinition[] =>

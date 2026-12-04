@@ -6,6 +6,7 @@ import { AppConfigContext, defaultAppConfig } from '@/AppConfigContext'
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
 import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
 import { useRendererFunctionStore } from '@/data/hooks/stores/RendererFunctionStore'
+import { useRendererStore } from '@/data/hooks/stores/RendererStore'
 import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
@@ -44,6 +45,12 @@ const released = vi.hoisted(() => ({ alive: [] as boolean[] }))
 const cancelPendingFit = vi.hoisted(() => vi.fn())
 /** Every list handed to the annotation layers, in order. */
 const painted = vi.hoisted(() => ({ lists: [] as unknown[][] }))
+/** What the annotation layers report as the box around their annotations. */
+const annotationBox = vi.hoisted(() => ({
+  current: undefined as
+    | { x: number; y: number; width: number; height: number }
+    | undefined,
+}))
 
 vi.mock('cytoscape', async (importOriginal) => {
   // `export =` module: its namespace's `default` is the factory itself.
@@ -83,8 +90,8 @@ vi.mock('./annotations/annotationLayers', () => ({
     setBackgroundColor: () => {},
     redraw: () => {},
     dispose: () => {},
-    // No annotations to draw into an export
-    bounds: () => undefined,
+    // No annotations unless a test sets them
+    bounds: () => annotationBox.current,
   }),
 }))
 vi.mock('./useCenterAnchoredResize', () => ({
@@ -476,6 +483,120 @@ describe('CyjsRenderer fits to the nodes', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+// Every fit frames the nodes and the annotations, as Cytoscape Desktop's
+// does: an annotation outside the node extent stayed off-screen after a load,
+// the Fit button, a layout or an undo.
+describe('CyjsRenderer fits the annotations too', () => {
+  const FAR = { x: 900, y: 600, width: 100, height: 50 }
+
+  beforeEach(() => {
+    created.instances.length = 0
+    useNetworkStore.setState({
+      networks: new Map(),
+      topologyVersions: new Map(),
+    } as any)
+    useTableStore.setState({ tables: {} } as any)
+    useVisualStyleStore.setState({ visualStyles: {} } as any)
+    useViewModelStore.setState({ viewModels: {} } as any)
+    annotationBox.current = undefined
+    // A saved viewport is restored instead of fitted
+    useRendererStore.setState({ viewports: {} } as any)
+    // Headless Cytoscape.js has no canvas size; a fit needs one
+    const core = Object.getPrototypeOf(cytoscape({ headless: true }))
+    vi.spyOn(core, 'width').mockReturnValue(400)
+    vi.spyOn(core, 'height').mockReturnValue(300)
+    return () => {
+      vi.restoreAllMocks()
+      annotationBox.current = undefined
+    }
+  })
+
+  const shows = (cy: Core, box: typeof FAR): boolean => {
+    const e = cy.extent()
+    return (
+      box.x >= e.x1 &&
+      box.y >= e.y1 &&
+      box.x + box.width <= e.x2 &&
+      box.y + box.height <= e.y2
+    )
+  }
+
+  it('shows an annotation outside the nodes after a load', async () => {
+    annotationBox.current = FAR
+    const { cy } = await mount(seed())
+    expect(shows(cy, FAR)).toBe(true)
+  })
+
+  it('shows it after the registered fit (Fit button, layout, undo)', async () => {
+    const { cy } = await mount(seed())
+    annotationBox.current = FAR
+    let queued: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      queued.push(callback)
+      return queued.length
+    })
+    try {
+      const fit = useRendererFunctionStore
+        .getState()
+        .getFunction('cyjs', 'fit', NETWORK_ID) as () => void
+      fit()
+      for (let i = 0; i < 2; i++) {
+        const frame = queued
+        queued = []
+        frame.forEach((callback) => callback(0))
+      }
+      expect(shows(cy, FAR)).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  const moveNodesFarAway = (): void => {
+    act(() => {
+      useViewModelStore.getState().updateNodePositions(
+        NETWORK_ID,
+        new Map([
+          ['n1', [90_000, 90_000]],
+          ['n2', [90_100, 90_050]],
+        ]),
+      )
+    })
+  }
+
+  it('shows it after new positions move the nodes off-screen', async () => {
+    // A layout or an undo writes positions; the graph left the viewport
+    const { cy } = await mount(seed())
+    setDefault(VisualPropertyName.NodeWidth, 40)
+    annotationBox.current = FAR
+    expect(shows(cy, FAR)).toBe(false)
+    moveNodesFarAway()
+    expect(shows(cy, FAR)).toBe(true)
+    expect(shows(cy, { x: 90_000, y: 90_000, width: 100, height: 50 })).toBe(
+      true,
+    )
+  })
+
+  it('keeps a view that shows only annotations', async () => {
+    annotationBox.current = FAR
+    const { cy } = await mount(seed())
+    setDefault(VisualPropertyName.NodeWidth, 40)
+    // A copy: cy.pan() is Cytoscape.js's own object, which the store freezes
+    const before = { zoom: cy.zoom(), pan: { ...cy.pan() } }
+    // The camera the user left: without one, an edit always refits
+    act(() => {
+      useRendererStore
+        .getState()
+        .setViewport('cyjs', NETWORK_ID, { ...before, pan: { ...before.pan } })
+    })
+    moveNodesFarAway()
+    // The nodes left the view; the annotation it shows did not
+    expect(shows(cy, { x: 90_000, y: 90_000, width: 100, height: 50 })).toBe(
+      false,
+    )
+    expect({ zoom: cy.zoom(), pan: cy.pan() }).toEqual(before)
   })
 })
 

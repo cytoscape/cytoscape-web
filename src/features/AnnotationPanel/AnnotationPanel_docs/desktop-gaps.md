@@ -144,7 +144,7 @@ Status values:
 | Font style, multi-line text | Bitmask; `\n` lines                                            | done    | `annotationPainter.ts:540-625`                                                                                                                                                                                                                                           |
 | Bounded text layout         | Centred block of left-aligned lines; no wrap                   | done    | `annotationPainter.ts:1031-1046`                                                                                                                                                                                                                                         |
 | Rotation                    | About the box centre                                           | done    | `annotationPainter.ts:1010-1016`                                                                                                                                                                                                                                         |
-| Fit to content              | Fit includes annotation bounds (`CA/CyAnnotator.java:147-171`) | missing | Every fit is `cy.fit(cy.nodes())`, `CyjsRenderer.tsx:559`, `:1118`, `:1482`, `:1703`. `layers.bounds()` exists, `annotationLayers.ts:221-223`.                                                                                                                           |
+| Fit to content              | Fit includes annotation bounds (`CA/CyAnnotator.java:147-171`) | done    | Every fit frames the nodes and `layers.bounds()`: `networkFit.ts` (`fitNetwork`, `fitToPositions`); scan test `networkFit.test.ts`. See CyjsRenderer.md, "Viewport handling".                                                                                            |
 | Image export                | Annotations in PNG/SVG/PDF                                     | done    | `annotationExport.ts`; e2e `annotation-image-export.spec.ts`                                                                                                                                                                                                             |
 
 ## UI/UX improvements
@@ -166,11 +166,15 @@ no Desktop equivalent.
 
 ### 2. Fit to view includes annotations
 
-- Problem: Fit frames the nodes only. A title or legend outside the nodes is cut off on load
-  and after Fit.
-- Change: union `layers.bounds()` with the node bounds before fitting.
-- Files: `NetworkPanel/CyjsRenderer/CyjsRenderer.tsx` (four `cy.fit(cy.nodes())` calls),
-  `annotations/annotationLayers.ts`.
+- Done. Every fit frames the union of the node extent and `layers.bounds()`, in model
+  coordinates: the load fit, the framed-load refit, the refit after new positions, and the
+  registered `fit` (Fit button, `CyWebApi.viewport.fit`, layouts, undo/redo, network load).
+- A view that shows only annotations counts as visible, so new positions do not refit away
+  from it.
+- Out of scope: the style preview (`Vizmapper/StyleManager/preview/renderStylePreview.ts`,
+  no annotations) and the Cell View's circle packing (`fitCircleToViewport`, not Cytoscape.js).
+- Files: `NetworkPanel/CyjsRenderer/networkFit.ts`, `viewportRecovery.ts` (`fitTarget`,
+  `isGraphVisible`), `CyjsRenderer.tsx`.
 
 ### 3. Keyboard: nudge, duplicate, z-order
 

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeCywebSessionStorage } from '@/data/db/browserStorageInventory'
 import { registerDebugTool } from '@/debug'
 
-import { fitToPositions } from './framedLoad'
+import { fitToPositions } from './networkFit'
 import {
   classifyZoomCause,
   clearViewportTrace,

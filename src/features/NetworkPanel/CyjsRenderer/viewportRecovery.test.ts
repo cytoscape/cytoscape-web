@@ -34,6 +34,26 @@ const square = (x1: number, y1: number, x2: number, y2: number): Point[] => [
   { x: x2, y: y2 },
 ]
 
+describe('isGraphVisible with annotations', () => {
+  const viewport = { x1: 900, y1: 600, x2: 1100, y2: 700 }
+  const nodes = square(0, 0, 200, 100)
+
+  it('counts a view showing only annotations as visible', () => {
+    const annotation = { x: 950, y: 620, width: 50, height: 20 }
+    expect(
+      isGraphVisible(fakeCy({ extent: viewport }), nodes, annotation),
+    ).toBe(true)
+  })
+
+  it('still refits a view showing neither', () => {
+    expect(isGraphVisible(fakeCy({ extent: viewport }), nodes)).toBe(false)
+    const elsewhere = { x: -500, y: -500, width: 10, height: 10 }
+    expect(isGraphVisible(fakeCy({ extent: viewport }), nodes, elsewhere)).toBe(
+      false,
+    )
+  })
+})
+
 describe('intersects', () => {
   it('detects overlapping rectangles', () => {
     expect(
