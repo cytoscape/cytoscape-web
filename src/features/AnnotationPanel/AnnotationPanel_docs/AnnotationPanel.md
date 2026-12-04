@@ -42,11 +42,12 @@ structural commands on them. Behaviour follows Desktop's annotation panel.
 
 Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboardShortcuts.ts`):
 
-| Key      | Effect                                                                                                                                                     | Undo label          |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Ctrl/⌘+C | Copies the selection, groups with their members, to `AnnotationStore.clipboard`. In memory only; never `navigator.clipboard`.                              | —                   |
-| Ctrl/⌘+X | Copies, then removes as Delete does.                                                                                                                       | Cut Annotation(s)   |
-| Ctrl/⌘+V | Adds `cloneAnnotations` copies to the current network and selects them. Each repeated paste into one network moves +15,+15; a copy's first paste does too. | Paste Annotation(s) |
+| Key      | Effect                                                                                                                                                                      | Undo label              |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Ctrl/⌘+C | Copies the selection, groups with their members, to `AnnotationStore.clipboard`. In memory only; never `navigator.clipboard`.                                               | —                       |
+| Ctrl/⌘+X | Copies, then removes as Delete does.                                                                                                                                        | Cut Annotation(s)       |
+| Ctrl/⌘+V | Adds `cloneAnnotations` copies to the current network and selects them. Each repeated paste into one network moves +15,+15; a copy's first paste does too.                  | Paste Annotation(s)     |
+| Ctrl/⌘+D | Adds `cloneAnnotations` copies of the selection, groups with their members, at +15,+15 in front, and selects them. Leaves the clipboard alone. `useAnnotationShortcuts.ts`. | Duplicate Annotation(s) |
 
 - The keys act only while the canvas has the keyboard, no modal is open and no Hierarchy
   subnetwork is shown. Copy and cut need a selected annotation, paste a filled clipboard;

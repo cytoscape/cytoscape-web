@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 import {
+  duplicateSelectedAnnotations,
   nudgeAnnotations,
   reorderSelectedAnnotations,
   type ReorderKind,
@@ -56,6 +57,17 @@ export const annotationReorderKeyShortcuts = (kind: ReorderKind): string => {
   const modifiers = shift ? '+Shift' : ''
   return `Control${modifiers}+${key} Meta${modifiers}+${key}`
 }
+
+/**
+ * Whether a keydown is Ctrl/⌘+D, Duplicate. It matches `event.code`, the
+ * physical key, so a non-Latin layout still duplicates.
+ */
+export const isAnnotationDuplicateShortcut = (event: KeyboardEvent): boolean =>
+  !event.altKey &&
+  !event.shiftKey &&
+  event.metaKey !== event.ctrlKey &&
+  // A `keydown` can be a plain `Event` with no `code` (#849); `===` is safe.
+  event.code === 'KeyD'
 
 /** Desktop's nudge steps, in screen pixels: 2, and 15 with Shift */
 const NUDGE_STEP = 2
@@ -120,10 +132,11 @@ const hasSelectedAnnotation = (networkId: string): boolean =>
  * Ctrl/⌘+] and [ bring them forward and send them backward one step, and
  * with Shift to the front and back, each as one "Reorder Annotations" undo
  * entry. The arrow keys nudge them 2 screen pixels, 15 with Shift; a burst
- * of nudges is one "Move Annotation(s)" entry (`nudgeAnnotations`). They act
- * only while the network canvas has the keyboard and no modal is open. With
- * no annotation selected every key keeps its browser default (⌘[ is Back in
- * Chrome and Safari).
+ * of nudges is one "Move Annotation(s)" entry (`nudgeAnnotations`). Ctrl/⌘+D
+ * duplicates them as one "Duplicate Annotation(s)" entry. They act only
+ * while the network canvas has the keyboard and no modal is open. With no
+ * annotation selected every key keeps its browser default (⌘[ is Back and
+ * ⌘D is Bookmark in Chrome and Safari).
  */
 export const useAnnotationShortcuts = (): void => {
   useEffect(() => {
@@ -138,6 +151,19 @@ export const useAnnotationShortcuts = (): void => {
         event.preventDefault()
         // Key repeats keep moving; the burst stays one undo entry
         nudgeSelection(networkId, step)
+        return
+      }
+      if (isAnnotationDuplicateShortcut(event)) {
+        if (!isCanvasFocused() || isModalOpen()) return
+        const networkId =
+          useWorkspaceStore.getState().workspace.currentNetworkId
+        if (networkId === '' || !hasSelectedAnnotation(networkId)) return
+        // ⌘D is the browser's Bookmark
+        event.preventDefault()
+        // One press, one duplicate
+        if (event.repeat) return
+        if (!duplicateSelectedAnnotations(networkId)) return
+        logUi.info(`[useAnnotationShortcuts]: duplicate in ${networkId}`)
         return
       }
       const kind = annotationReorderShortcut(event)

@@ -95,7 +95,7 @@ Status values:
 
 | Feature            | Desktop behaviour                                              | cw5     | Evidence                                                                                                 |
 | ------------------ | -------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
-| Duplicate          | Cmd+D; +15 offset; brought to front                            | missing | No path (grep `duplicate`)                                                                               |
+| Duplicate          | Cmd+D; +15 offset; brought to front                            | done    | `duplicateSelectedAnnotations` `annotationEdits.ts` via `cloneAnnotations`; Ctrl too                     |
 | Copy / cut / paste | Cmd+C/X/V with nodes and edges; arrows re-target pasted copies | partial | Annotations only: `useAnnotationClipboardShortcuts.ts`, `cloneAnnotations`. Node/edge copy-paste missing |
 | Delete key         | Deletes selected annotations and nodes/edges in one task       | partial | `ToolBar/EditMenu/useDeleteSelectionShortcut.ts:70-71` deletes annotations first as their own undo step  |
 | Delete from menus  | Context menu, Edit → Remove Selected Annotations               | partial | Annotation context menu `AnnotationContextMenu.tsx:132-137`; panel Remove. No Edit menu row.             |
@@ -116,7 +116,7 @@ Status values:
 | Arrow / Shift+Arrow              | Nudge         | done    | `useAnnotationShortcuts.ts`           |
 | Delete, Backspace                | Delete        | done    | `useDeleteSelectionShortcut.ts:70-71` |
 | Esc                              | Cancel create | done    | `annotationEditor.ts:640-645`         |
-| Cmd+D                            | Duplicate     | missing | —                                     |
+| Cmd+D                            | Duplicate     | done    | `useAnnotationShortcuts.ts`; Ctrl too |
 | Cmd+] / [ and Shift variants     | Z-order       | done    | `useAnnotationShortcuts.ts`; Ctrl too |
 | Cmd+C / X / V                    | Clipboard     | partial | Annotations only; Ctrl too            |
 | Space, F2, double-click on a row | Rename        | done    | `AnnotationPanel.tsx:113-119`         |

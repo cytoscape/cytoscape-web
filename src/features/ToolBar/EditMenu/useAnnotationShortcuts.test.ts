@@ -14,9 +14,12 @@ import {
 const reorderSelectedAnnotations = vi.fn()
 const nudgeAnnotations = vi.fn()
 const moveUpdates = vi.fn()
+const duplicateSelectedAnnotations = vi.fn()
 
 vi.mock('@/data/edit/annotationEdits', () => ({
   AnnotationEditLabel: { Move: 'Move Annotation(s)' },
+  duplicateSelectedAnnotations: (networkId: string) =>
+    duplicateSelectedAnnotations(networkId),
   reorderSelectedAnnotations: (networkId: string, kind: string) =>
     reorderSelectedAnnotations(networkId, kind),
   nudgeAnnotations: (networkId: string, updates: unknown) =>
@@ -320,6 +323,66 @@ describe('useAnnotationShortcuts', () => {
       document.body.innerHTML = '<div class="MuiModal-root"></div>'
       expect(press({ key: 'ArrowLeft' }).defaultPrevented).toBe(false)
       expect(nudgeAnnotations).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Ctrl/⌘+D duplicate', () => {
+    const DUPLICATE: KeyboardEventInit = {
+      code: 'KeyD',
+      key: 'd',
+      metaKey: true,
+    }
+
+    beforeEach(() => {
+      duplicateSelectedAnnotations.mockReset()
+      duplicateSelectedAnnotations.mockReturnValue(true)
+    })
+
+    it('duplicates the selection and keeps the key from the browser', () => {
+      renderHook(() => useAnnotationShortcuts())
+      expect(press(DUPLICATE).defaultPrevented).toBe(true)
+      expect(duplicateSelectedAnnotations).toHaveBeenLastCalledWith(NET)
+      press({ code: 'KeyD', key: 'd', ctrlKey: true })
+      expect(duplicateSelectedAnnotations).toHaveBeenCalledTimes(2)
+      // A held key duplicates once
+      expect(press({ ...DUPLICATE, repeat: true }).defaultPrevented).toBe(true)
+      expect(duplicateSelectedAnnotations).toHaveBeenCalledTimes(2)
+      expect(reorderSelectedAnnotations).not.toHaveBeenCalled()
+    })
+
+    it('rejects other modifiers', () => {
+      renderHook(() => useAnnotationShortcuts())
+      ;[
+        { code: 'KeyD', key: 'd' },
+        { code: 'KeyD', key: 'D', metaKey: true, shiftKey: true },
+        { code: 'KeyD', key: 'd', metaKey: true, altKey: true },
+        { code: 'KeyD', key: 'd', metaKey: true, ctrlKey: true },
+      ].forEach((init) => expect(press(init).defaultPrevented).toBe(false))
+      expect(duplicateSelectedAnnotations).not.toHaveBeenCalled()
+    })
+
+    it('leaves ⌘D to the browser with no annotation selected', () => {
+      select([])
+      renderHook(() => useAnnotationShortcuts())
+      expect(press(DUPLICATE).defaultPrevented).toBe(false)
+      expect(duplicateSelectedAnnotations).not.toHaveBeenCalled()
+    })
+
+    it('stays out of text fields, the table browser, menus and modals', () => {
+      renderHook(() => useAnnotationShortcuts())
+      ;[
+        '<input id="x" />',
+        '<div id="x" tabindex="0"></div>',
+        '<div role="menu"><div id="x" role="menuitem" tabindex="0"></div></div>',
+        '<div data-testid="cyjs-renderer"><textarea id="x"></textarea></div>',
+      ].forEach((html) => {
+        document.body.innerHTML = html
+        document.getElementById('x')!.focus()
+        expect(press(DUPLICATE).defaultPrevented).toBe(false)
+      })
+      document.body.innerHTML = '<div class="MuiModal-root"></div>'
+      expect(press(DUPLICATE).defaultPrevented).toBe(false)
+      expect(duplicateSelectedAnnotations).not.toHaveBeenCalled()
     })
   })
 

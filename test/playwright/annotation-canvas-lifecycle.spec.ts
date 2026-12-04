@@ -598,7 +598,7 @@ test.describe('Annotation canvas lifecycle', () => {
     expect(await order()).toEqual(backToFront)
   })
 
-  test('copies a shape pair and its arrow with Ctrl/⌘+C, pastes with Ctrl/⌘+V as one undo step, and keeps the pasted arrow on the pasted shape through export and re-import', async ({
+  test('copies a shape pair and its arrow with Ctrl/⌘+C, pastes with Ctrl/⌘+V as one undo step, duplicates with Ctrl/⌘+D, and keeps each copied arrow on its copied shapes through export and re-import', async ({
     page,
   }, testInfo) => {
     test.setTimeout(120000)
@@ -753,7 +753,23 @@ test.describe('Annotation canvas lifecycle', () => {
       { source: 'A', target: 'B', copy: true },
     ])
 
-    // Export, re-import: both sets come back, each arrow on its own pair.
+    // Ctrl/⌘+D duplicates the pasted set, which is still selected; one undo
+    // removes every duplicate.
+    const pasted = (await overlay.getAttribute('data-selected')) ?? ''
+    expect(pasted.split(',')).toHaveLength(3)
+    await page.keyboard.press('ControlOrMeta+d')
+    await expect.poll(count, { timeout: 10000 }).toBe(9)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(count, { timeout: 10000 }).toBe(6)
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect.poll(count, { timeout: 10000 }).toBe(9)
+    expect(await arrows(originals)).toEqual([
+      { source: 'A', target: 'B', copy: false },
+      { source: 'A', target: 'B', copy: true },
+      { source: 'A', target: 'B', copy: true },
+    ])
+
+    // Export, re-import: all three sets come back, each arrow on its own pair.
     await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
     await page.getByRole('menuitem', { name: 'Export' }).click()
     const downloading = page.waitForEvent('download')
@@ -769,9 +785,10 @@ test.describe('Annotation canvas lifecycle', () => {
     await expect
       .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
       .toBe(2)
-    await expect.poll(count, { timeout: 30000 }).toBe(6)
+    await expect.poll(count, { timeout: 30000 }).toBe(9)
     expect(await arrows(originals)).toEqual([
       { source: 'A', target: 'B', copy: false },
+      { source: 'A', target: 'B', copy: true },
       { source: 'A', target: 'B', copy: true },
     ])
   })

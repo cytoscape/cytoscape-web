@@ -50,6 +50,8 @@ export const AnnotationEditLabel = {
   // Desktop has no annotation copy, cut or paste.
   Cut: 'Cut Annotation(s)',
   Paste: 'Paste Annotation(s)',
+  // Desktop says "Duplicate Selected Annotations"; this matches Paste.
+  Duplicate: 'Duplicate Annotation(s)',
 } as const
 
 /** How far each repeated paste into one network moves the copies. */
@@ -417,6 +419,43 @@ export const pasteAnnotations = (networkId: IdType): boolean => {
       networkId,
       clipboard.selected
         .map((uuid) => uuids.get(lower(uuid)))
+        .filter((uuid): uuid is string => uuid !== undefined),
+    )
+  }
+  return true
+}
+
+/**
+ * Adds copies of the selected annotations, each selected group with its
+ * members, `PASTE_OFFSET` right and down, in front on their canvases, as one
+ * "Duplicate Annotation(s)" undo entry, and selects the copies of the selected
+ * ones (Desktop `DuplicateAnnotationsTask.java:49-150`). An arrow is copied
+ * only with its source. The clipboard is untouched. Returns whether an
+ * annotation was selected.
+ */
+export const duplicateSelectedAnnotations = (networkId: IdType): boolean => {
+  const selected = selectedOf(networkId)
+  if (selected.length === 0) {
+    return false
+  }
+  const list = useAnnotationStore.getState().get(networkId)
+  const copied = new Set(withGroupMembers(list, selected))
+  let uuids: ReadonlyMap<string, string> = new Map()
+  const done = editAnnotations(networkId, AnnotationEditLabel.Duplicate, () => {
+    const store = useAnnotationStore.getState()
+    const cloned = cloneAnnotations(
+      list.filter((a) => copied.has(a.uuid)),
+      { x: PASTE_OFFSET, y: PASTE_OFFSET },
+      store.get(networkId),
+    )
+    uuids = cloned.uuids
+    return succeeded(store.addMany(networkId, cloned.inputs))
+  })
+  if (done) {
+    useAnnotationStore.getState().setSelected(
+      networkId,
+      selected
+        .map((a) => uuids.get(lower(a.uuid)))
         .filter((uuid): uuid is string => uuid !== undefined),
     )
   }

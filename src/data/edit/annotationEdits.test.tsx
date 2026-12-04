@@ -35,6 +35,7 @@ import {
   createAnnotation,
   cutSelectedAnnotations,
   deleteSelectedAnnotations,
+  duplicateSelectedAnnotations,
   groupSelectedAnnotations,
   modifyAnnotation,
   moveSelectedToCanvas,
@@ -940,6 +941,139 @@ describe('annotation copy, cut and paste', () => {
     })
     expect(useAnnotationStore.getState().get(OTHER)).toHaveLength(0)
     expect(list()).toHaveLength(3)
+  })
+})
+
+describe('annotation duplicate', () => {
+  /** An arrow from A to C */
+  const pointing = arrow({ targetAnnotation: UUID_C, targetPoint: undefined })
+  const target = shape({ uuid: UUID_C, name: 'C', x: '0.0', y: '0.0', z: '2' })
+  const byUuid = (uuid: string) => list().find((a) => a.uuid === uuid)
+  const selection = () => useAnnotationStore.getState().selected[NET]
+
+  const select = (uuids: string[]): void => {
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, uuids)
+    })
+  }
+
+  const duplicate = (): boolean => {
+    let done = false
+    act(() => {
+      done = duplicateSelectedAnnotations(NET)
+    })
+    return done
+  }
+
+  const undoRedo = () => renderHook(() => useUndoStack()).result
+
+  beforeEach(() => {
+    act(() => {
+      useUndoStore.getState().deleteAllStacks()
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+      useAnnotationStore.getState().setSelected(NET, [])
+      useAnnotationStore.getState().setClipboard(undefined)
+      useWorkspaceStore.getState().setCurrentNetworkId(NET)
+      useUiStateStore.getState().setActiveNetworkView('')
+    })
+  })
+
+  it('with nothing selected duplicates nothing', () => {
+    seed([shape()])
+    expect(duplicate()).toBe(false)
+    expect(list()).toHaveLength(1)
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
+  })
+
+  it('a shape: +15,+15, in front, selected, one undo entry', () => {
+    seed([shape(), second])
+    select([UUID_A])
+    expect(duplicate()).toBe(true)
+    expect(list()).toHaveLength(3)
+    const [copyUuid] = selection()
+    expect(selection()).toHaveLength(1)
+    expect(copyUuid).not.toBe(UUID_A)
+    const copy = byUuid(copyUuid)!
+    expect(copy.fields['x']).toBe(315)
+    expect(copy.fields['y']).toBe(665.5)
+    expect(copy.canvas).toBe(byUuid(UUID_A)!.canvas)
+    // In front of everything on its canvas
+    const zs = list()
+      .filter((a) => a.canvas === copy.canvas)
+      .map((a) => Number(a.fields['z']))
+    expect(Number(copy.fields['z'])).toBe(Math.min(...zs))
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0]).toMatchObject({
+      undoCommand: UndoCommandType.SET_ANNOTATIONS,
+      description: 'Duplicate Annotation(s)',
+    })
+    // The clipboard is untouched
+    expect(useAnnotationStore.getState().clipboard).toBeUndefined()
+
+    const undo = undoRedo()
+    act(() => {
+      undo.current.undoLastEdit()
+    })
+    expect(list()).toHaveLength(2)
+    expect(byUuid(copyUuid)).toBeUndefined()
+  })
+
+  it('a group: copies its members and remaps memberUUIDs', () => {
+    seed([shape(), second, group])
+    select([UUID_C])
+    expect(duplicate()).toBe(true)
+    expect(list()).toHaveLength(6)
+    const [groupCopy] = selection()
+    expect(selection()).toHaveLength(1)
+    const members = String(byUuid(groupCopy)!.fields['memberUUIDs'])
+      .split(',')
+      .filter((m) => m !== '')
+    expect(members).toHaveLength(2)
+    members.forEach((m) => {
+      expect([UUID_A, UUID_B]).not.toContain(m)
+      expect(byUuid(m)).toBeDefined()
+    })
+    // The original group keeps its own members
+    expect(byUuid(UUID_C)!.fields['memberUUIDs']).toBe(`${UUID_A},${UUID_B}`)
+
+    const undo = undoRedo()
+    act(() => {
+      undo.current.undoLastEdit()
+    })
+    expect(list()).toHaveLength(3)
+  })
+
+  it('an arrow between two selected annotations points at the copies', () => {
+    seed([shape(), pointing, target])
+    select([UUID_A, UUID_B, UUID_C])
+    expect(duplicate()).toBe(true)
+    expect(list()).toHaveLength(6)
+    const copies = new Set(selection())
+    expect(copies.size).toBe(3)
+    const arrowCopy = [...copies]
+      .map((u) => byUuid(u)!)
+      .find((a) => a.type === 'Arrow')!
+    expect(copies.has(String(arrowCopy.fields['sourceAnnotation']))).toBe(true)
+    expect(copies.has(String(arrowCopy.fields['targetAnnotation']))).toBe(true)
+
+    const undo = undoRedo()
+    act(() => {
+      undo.current.undoLastEdit()
+    })
+    expect(list()).toHaveLength(3)
+  })
+
+  it('an arrow whose source was not selected is not duplicated', () => {
+    seed([shape(), pointing, target])
+    select([UUID_B, UUID_C])
+    expect(duplicate()).toBe(true)
+    // Only C is copied, as in Desktop
+    expect(list()).toHaveLength(4)
+    expect(selection()).toHaveLength(1)
+    const copy = byUuid(selection()[0])!
+    expect(copy.fields['name']).toBe('C')
+    expect(list().filter((a) => a.type === 'Arrow')).toHaveLength(1)
   })
 })
 
