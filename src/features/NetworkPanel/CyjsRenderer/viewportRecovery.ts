@@ -21,41 +21,69 @@ export interface Extent {
   y2: number
 }
 
+/** A node position in model coordinates. */
+export interface Point {
+  readonly x: number
+  readonly y: number
+}
+
 /** Do two axis-aligned rectangles overlap at all? */
 export const intersects = (a: Extent, b: Extent): boolean =>
   a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
 
 /**
- * True when any part of the graph falls inside the current viewport.
+ * The rectangle spanning `points`. Non-finite points are skipped; null when
+ * none is finite. Node sizes and labels are not counted, so nothing is
+ * measured: one pass over the positions.
+ */
+export const positionExtent = (points: Iterable<Point>): Extent | null => {
+  let x1 = Infinity
+  let y1 = Infinity
+  let x2 = -Infinity
+  let y2 = -Infinity
+  for (const { x, y } of points) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      continue
+    }
+    if (x < x1) x1 = x
+    if (x > x2) x2 = x
+    if (y < y1) y1 = y
+    if (y > y2) y2 = y
+  }
+  return x1 <= x2 ? { x1, y1, x2, y2 } : null
+}
+
+/**
+ * True when any node position in `positions` falls inside the current
+ * viewport.
+ *
+ * The graph extent comes from node positions, not
+ * `cy.elements().boundingBox()`: that measures every node, edge and label,
+ * about 6 s after a restyle at 18k nodes (Q-42). A node whose centre is just
+ * off-screen but whose body shows counts as off-screen; the cost is a re-fit.
  *
  * Returns true for an empty graph and whenever the renderer cannot report
  * geometry: the fallback must be "leave the camera alone", since an unwanted fit
  * is more disruptive than a missed one.
  */
-export const isGraphVisible = (cy: any): boolean => {
+export const isGraphVisible = (
+  cy: any,
+  positions: Iterable<Point>,
+): boolean => {
   try {
-    if (cy === null || cy === undefined || cy.elements().length === 0) {
+    if (cy === null || cy === undefined) {
       return true
     }
 
-    const graph = cy.elements().boundingBox() as Extent & {
-      w: number
-      h: number
+    const graph = positionExtent(positions)
+    if (graph === null) {
+      return true
     }
     const viewport = cy.extent() as Extent
 
     // Every bound matters: a non-finite y would make `intersects` compare NaN,
     // which is always false, and so trigger a spurious re-fit.
-    const bounds = [
-      graph.x1,
-      graph.x2,
-      graph.y1,
-      graph.y2,
-      viewport.x1,
-      viewport.x2,
-      viewport.y1,
-      viewport.y2,
-    ]
+    const bounds = [viewport.x1, viewport.x2, viewport.y1, viewport.y2]
     if (!bounds.every((value) => Number.isFinite(value))) {
       return true
     }

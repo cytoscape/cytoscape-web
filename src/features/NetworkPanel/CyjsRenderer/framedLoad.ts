@@ -23,6 +23,8 @@
  */
 import type { Core, ElementDefinition } from 'cytoscape'
 
+import { type Point, positionExtent } from './viewportRecovery'
+
 /** Networks with more nodes and edges than this load in frames. */
 export const FRAMED_LOAD_MIN_ELEMENTS = 20_000
 
@@ -211,25 +213,30 @@ export const fitToNodePositions = (
   cy: Core,
   nodes: readonly ElementDefinition[],
   padding: number = FIT_PADDING,
+): boolean =>
+  fitToPositions(
+    cy,
+    nodes.map((node) => node.position ?? { x: 0, y: 0 }),
+    padding,
+  )
+
+/**
+ * `fitToNodePositions` for bare positions, such as a view model's nodeViews.
+ * Non-finite positions are skipped.
+ */
+export const fitToPositions = (
+  cy: Core,
+  positions: Iterable<Point>,
+  padding: number = FIT_PADDING,
 ): boolean => {
-  let minX = Infinity
-  let maxX = -Infinity
-  let minY = Infinity
-  let maxY = -Infinity
-  for (const node of nodes) {
-    const x = node.position?.x ?? 0
-    const y = node.position?.y ?? 0
-    minX = Math.min(minX, x)
-    maxX = Math.max(maxX, x)
-    minY = Math.min(minY, y)
-    maxY = Math.max(maxY, y)
-  }
-  const width = cy.width()
-  const height = cy.height()
+  const extent = positionExtent(positions)
   // No node, or every node at one point
-  if (!(maxX > minX || maxY > minY)) {
+  if (extent === null || !(extent.x2 > extent.x1 || extent.y2 > extent.y1)) {
     return false
   }
+  const { x1: minX, y1: minY, x2: maxX, y2: maxY } = extent
+  const width = cy.width()
+  const height = cy.height()
   const fitted = Math.min(
     (width - 2 * padding) / (maxX - minX),
     (height - 2 * padding) / (maxY - minY),

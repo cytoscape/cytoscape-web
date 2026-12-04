@@ -437,6 +437,40 @@ describe('CyjsRenderer position sync and box selection', () => {
     expect(startBatch).toHaveBeenCalled()
   })
 
+  // Q-42: the visibility check after a nodeViews change measured every node,
+  // edge and label (cy.elements().boundingBox()), about 6 s per edit at 18k
+  // nodes. It now reads node positions.
+  it('checks visibility after an edit without measuring elements', async () => {
+    const { cy } = await mount(seed())
+    // Headless Cytoscape.js has no canvas size; a fit needs one
+    vi.spyOn(cy, 'width').mockReturnValue(400)
+    vi.spyOn(cy, 'height').mockReturnValue(300)
+    const collection = Object.getPrototypeOf(cy.elements())
+    const boundingBox = vi.spyOn(collection, 'boundingBox')
+    try {
+      setDefault(VisualPropertyName.NodeWidth, 40)
+      act(() => {
+        useViewModelStore.getState().updateNodePositions(
+          NETWORK_ID,
+          new Map([
+            ['n1', [90_000, 90_000]],
+            ['n2', [90_100, 90_050]],
+          ]),
+        )
+      })
+      expect(boundingBox).not.toHaveBeenCalled()
+    } finally {
+      boundingBox.mockRestore()
+    }
+    // The graph left the viewport, so the camera follows it
+    const extent = cy.extent()
+    const { x, y } = cy.getElementById('n1').position()
+    expect(x).toBeGreaterThanOrEqual(extent.x1)
+    expect(x).toBeLessThanOrEqual(extent.x2)
+    expect(y).toBeGreaterThanOrEqual(extent.y1)
+    expect(y).toBeLessThanOrEqual(extent.y2)
+  })
+
   it('writes a box selection to the store 100 ms after it ends', async () => {
     const { cy } = await mount(seed())
     const selected = (): IdType[] | undefined =>

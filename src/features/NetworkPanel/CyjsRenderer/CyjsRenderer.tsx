@@ -87,6 +87,7 @@ import {
   FRAMED_LOAD_MIN_ELEMENTS,
   type FramedLoad,
   fitToNodePositions,
+  fitToPositions,
   type LoadProgress,
   startFramedLoad,
 } from './framedLoad'
@@ -1460,9 +1461,16 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         // viewport — unless the new positions have moved the graph completely
         // out of frame, which is the one case where holding the camera still
         // leaves the user staring at blank canvas.
+        // Both read node positions: measuring every element after a restyle
+        // cost about 6 s per edit at 18k nodes (Q-42).
         const savedViewport = getViewport('cyjs', id)
-        if (!savedViewport || !isGraphVisible(cy)) {
-          cy.fit()
+        const positions = Object.values(nodeViews)
+        if (!savedViewport || !isGraphVisible(cy, positions)) {
+          // A lone node, or a canvas too small to fit in (a hidden tab):
+          // cy.fit, which useCenterAnchoredResize redoes once it is shown
+          if (!fitToPositions(cy, positions)) {
+            cy.fit()
+          }
         }
       }
     },

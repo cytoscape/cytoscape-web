@@ -364,3 +364,31 @@ Cytoplasm `visible` 2,101 (`next` at `391d6edf`) → 1,127 (−46%), `longest` 1
 - In the "before" row that gForce ran after `pipeline` ended and outside `blocked`: suspected to finish after `done`, moving nodes already drawn. Not confirmed.
 - What remains of cytoplasm's ~980 ms after `ready` is Cytoscape.js element creation, style and first draw (CPU profile, one run).
 - `p95` and cytoplasm's `blocked` rose (42 → 58, 763 → 840). Not investigated.
+
+## Visibility check from node positions (Q-42, headless)
+
+After each nodeViews change, `onNodePositionAndNodeDeletion` checks that the graph is still in the viewport.
+It called `cy.elements().boundingBox()`; a profile of `mouse` put 6.0–6.4 s of each style, cell and delete edit there.
+`isGraphVisible` now takes the extent of the view model's node positions (`positionExtent`).
+The no-saved-viewport fit uses `fitToPositions`, and falls back to `cy.fit()` only for one node or a canvas below the padding.
+
+Medians of 3 runs, `loop bench --runs 3 --headless --only mouse`, 2026-12-03, on `next-perf`.
+"Before" is the Q-40 `mouse (after)` row.
+
+| Scenario       | visible | done   | settled | blocked | p95 | max   | longest | fetch |
+| -------------- | ------- | ------ | ------- | ------- | --- | ----- | ------- | ----- |
+| mouse (before) | 7,574   | 20,770 | 22,038  | 11,515  | 58  | 2,126 | 2,093   | 575   |
+| mouse (after)  | 7,195   | 21,015 | 22,433  | 11,717  | 58  | 2,292 | 2,229   | 608   |
+
+| Scenario       | style  | cell   | move  | delete | add   |
+| -------------- | ------ | ------ | ----- | ------ | ----- |
+| mouse (before) | 12,277 | 15,365 | 2,511 | 16,802 | 8,789 |
+| mouse (after)  | 13,363 | 17,167 | 2,579 | 19,157 | 8,786 |
+
+- The edits did not get faster: style +1.1 s, cell +1.8 s, delete +2.4 s. The ticket's target was −4 s each.
+- Suspected cause: the 6 s was Cytoscape.js's deferred restyle, not the measurement.
+  `boundingBox()` calls `recalculateRenderedStyle` on every dirty element.
+  Without it, the next draw does the same work in `updateEleCalcs` (`cleanStyle`, then `recalculateRenderedStyle`, in `cytoscape.esm.mjs`).
+  The bench times an edit to the end of its last long task, so the cost moves and still counts. Not confirmed by a profile.
+- The rise may be run-to-run spread; "before" and "after" ran in different sessions. Not re-measured.
+- Restyling fewer elements per edit is the lever, not skipping the measurement.
