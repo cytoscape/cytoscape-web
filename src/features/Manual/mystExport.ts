@@ -179,7 +179,8 @@ export const mdxToMyst = (
   )
   s = s.replace(/<UiIcon [^>]*\/>/g, icon)
   s = s.replace(
-    /(!?)\[([^\]]*)\]\(([^)\s]+)\)/g,
+    // Link text holds no "[": a lone "[" in the text starts no link
+    /(!?)\[([^[\]]*)\]\(([^)\s]+)\)/g,
     (_m, bang: string, text: string, target: string) =>
       bang === '!' ? `![${text}](${asset(target)})` : link(text, target),
   )
