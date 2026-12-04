@@ -50,7 +50,6 @@ describe('startFramedLoad (Q-35)', () => {
     startFramedLoad(cy, nodeDefs(5), edgeDefs(4, 5), {
       step: 2,
       frameBudgetMs: 0,
-      loadGrowth: 0,
       nextFrame: f.nextFrame,
       onFrame: () =>
         seen.push({ nodes: cy.nodes().length, edges: cy.edges().length }),
@@ -75,7 +74,6 @@ describe('startFramedLoad (Q-35)', () => {
     startFramedLoad(cy, nodeDefs(10), [], {
       step: 1,
       frameBudgetMs: 3,
-      loadGrowth: 0,
       // Each step costs 1 ms
       now: () => clock++,
       nextFrame: f.nextFrame,
@@ -85,20 +83,32 @@ describe('startFramedLoad (Q-35)', () => {
     expect(f.pending).toBe(1)
   })
 
-  it('adds at least the growth share of the elements already drawn', () => {
+  it('tells the renderer of each node step, and of the edges once, at the end (Q-39)', () => {
     const cy = headless()
     const f = frames()
-    const progress: number[] = []
-    startFramedLoad(cy, nodeDefs(20), [], {
-      step: 1,
+    // The headless renderer counts what it is told
+    const renderer = (
+      cy as unknown as { renderer(): { notifications: number } }
+    ).renderer()
+    const told: string[] = []
+    let last = renderer.notifications
+    const record = (label: string): void => {
+      told.push(`${label}:${renderer.notifications > last ? 'told' : '-'}`)
+      last = renderer.notifications
+    }
+    startFramedLoad(cy, nodeDefs(3), edgeDefs(4, 3), {
+      step: 2,
       frameBudgetMs: 0,
-      loadGrowth: 1,
       nextFrame: f.nextFrame,
-      onFrame: (p) => progress.push(p.added),
+      onFrame: (p) => record(String(p.added)),
+      onDone: () => record('done'),
     })
     f.runAll()
-    // Each frame doubles what is drawn
-    expect(progress).toEqual([1, 2, 4, 8, 16, 20])
+    expect(told).toEqual(['2:told', '3:told', '5:-', '7:-', 'done:told'])
+    // Styled when added, not when the renderer draws
+    const edge = cy.getElementById('e0')
+    expect(edge.style('display')).toBe('element')
+    expect(cy.edges().length).toBe(4)
   })
 
   it('reports the last node once, before the edges, and the end once', () => {
@@ -108,7 +118,6 @@ describe('startFramedLoad (Q-35)', () => {
     startFramedLoad(cy, nodeDefs(3), edgeDefs(3, 3), {
       step: 2,
       frameBudgetMs: 0,
-      loadGrowth: 0,
       nextFrame: f.nextFrame,
       onNodesAdded: () => events.push(`nodes:${cy.edges().length}`),
       onFrame: (p) => events.push(`frame:${p.added}`),
@@ -132,7 +141,6 @@ describe('startFramedLoad (Q-35)', () => {
     const load = startFramedLoad(cy, nodeDefs(4), [], {
       step: 1,
       frameBudgetMs: 0,
-      loadGrowth: 0,
       nextFrame: f.nextFrame,
       onDone,
     })
@@ -144,7 +152,6 @@ describe('startFramedLoad (Q-35)', () => {
     startFramedLoad(other, nodeDefs(4), [], {
       step: 1,
       frameBudgetMs: 0,
-      loadGrowth: 0,
       nextFrame: f.nextFrame,
       onDone,
     })

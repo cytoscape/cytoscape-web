@@ -191,11 +191,15 @@ Cytoscape.js has styled, measured and drawn all of them. On the mouse network (1
 
 - A step is one `cy.add` of at most `LOAD_STEP` (250) elements in its own `cy.batch`. Steps add
   every node, then every edge.
-- A frame runs steps until it has spent `FRAME_BUDGET_MS` (12) and added `LOAD_GROWTH` (0.5)
-  times the elements already drawn. Cytoscape.js redraws every element after each frame that adds
-  some, so frames of a fixed size would cost a number of full draws that grows with the network.
-- The first frame runs inside `renderNetwork`; each later one in `requestAnimationFrame`, which
-  does not run in a hidden tab.
+- A frame runs steps until it has spent `FRAME_BUDGET_MS` (12).
+- Edge steps run with Cytoscape.js renderer notifications off, and style their edges
+  (`cleanStyle`). After the last edge, one `notify('add')` makes the renderer re-sort and draw
+  every element once. Until then it draws and hit-tests the nodes only, which stay pannable,
+  zoomable and selectable. A notified add re-sorts and redraws every element in the next frame,
+  so each frame of a notified load costs more than the last (Q-39).
+- The first frame runs inside `renderNetwork`. Node frames run in `requestAnimationFrame`, which
+  does not run in a hidden tab. Edge frames draw nothing, so each runs in a new task
+  (`MessageChannel`).
 - A `LinearProgress` bar (`cyjs-load-progress`) shows the share added.
 - After the last node: node graphics are applied, and when `renderNetwork` fitted the node
   coordinates and the camera has not moved since, `cy.fit()` refits the nodes with their sizes

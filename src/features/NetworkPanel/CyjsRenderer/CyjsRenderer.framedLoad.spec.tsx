@@ -66,7 +66,6 @@ vi.mock('./framedLoad', async (importOriginal) => {
         ...options,
         step: 1,
         frameBudgetMs: 0,
-        loadGrowth: 0,
         nextFrame: (run) => frames.queue.push(run),
       }),
   }
@@ -197,6 +196,34 @@ describe('CyjsRenderer framed load (Q-35)', () => {
     }
     expect(seen).toEqual(['1/0', '2/0', '3/0', '4/0', '4/1', '4/2', '4/3'])
     expect(screen.queryByTestId('cyjs-load-progress')).toBeNull()
+  })
+
+  it('draws no edge until the last one is in, then every edge (Q-39)', async () => {
+    const { cy } = await mount(seedPath('held-net'))
+    // The headless renderer counts what it is told
+    const renderer = (
+      cy as unknown as { renderer(): { notifications: number } }
+    ).renderer()
+    while (cy.nodes().length < 4) {
+      runFrame()
+    }
+    const before = renderer.notifications
+    // Two of the three edges: the renderer is not told
+    runFrame()
+    runFrame()
+    expect(cy.edges().length).toBe(2)
+    expect(renderer.notifications).toBe(before)
+    // The last one: told once, the load ends
+    runFrame()
+    expect(cy.edges().length).toBe(3)
+    expect(renderer.notifications).toBeGreaterThan(before)
+    expect(frames.queue.length).toBe(0)
+
+    // On screen: the selection sync reaches an edge
+    act(() => {
+      useViewModelStore.getState().exclusiveSelect('held-net', [], ['e2'])
+    })
+    expect(cy.getElementById('e2').selected()).toBe(true)
   })
 
   it('fits before any edge is drawn, never on the whole graph', async () => {

@@ -245,3 +245,37 @@ Percentages compare with "Baseline with `mouse` and edits".
   c2w measured the same trade (`docs/spec/renderer.md`, "Load, measured").
 - `p95` rises because the load now spans many long frames instead of one task. A frame still runs past 50 ms.
 - The edits are not compared: the baseline predates Q-34, which changed `delete` and `add`.
+
+## Edges added without redraws (Q-39, headless)
+
+Q-35 frames grew because each notified `cy.add` made Cytoscape.js re-sort (`getCachedZSortedEles`) and redraw every element in the next frame.
+Q-39 holds those redraws until the last edge is in. `LOAD_GROWTH` is gone; this supersedes decision D-4.
+
+Medians of 3 runs, `loop bench --runs 3 --headless --only sars2,mouse`, 2026-12-03, on `next-perf`.
+Each row is one option tried, in order.
+
+| Option                                                    | Scenario | visible | done   | settled | blocked | p95 | max   | longest |
+| --------------------------------------------------------- | -------- | ------- | ------ | ------- | ------- | --- | ----- | ------- |
+| (a) edges hidden by a `display: none` class, shown at end | sars2    | 2,812   | 8,131  | 8,493   | 6,909   | 174 | 1,492 | 1,493   |
+|                                                           | mouse    | 7,235   | 55,061 | 57,388  | 55,980  | 533 | 8,267 | 8,263   |
+| (c) renderer not notified; per step style and endpoints   | sars2    | 2,541   | 5,209  | 5,428   | 2,433   | 41  | 817   | 526     |
+|                                                           | mouse    | 7,295   | 22,129 | 23,583  | 11,667  | 50  | 2,033 | 2,040   |
+| (c), edge frames as tasks                                 | sars2    | 2,922   | 5,266  | 5,444   | 2,250   | 25  | 767   | 488     |
+|                                                           | mouse    | 7,220   | 21,715 | 23,144  | 11,254  | 43  | 2,042 | 2,013   |
+| (c), tasks, per step style only (kept)                    | sars2    | 2,514   | 4,928  | 5,105   | 2,248   | 50  | 792   | 497     |
+|                                                           | mouse    | 7,193   | 19,830 | 21,154  | 11,113  | 58  | 2,108 | 2,036   |
+
+| Scenario | style  | cell   | move  | delete | add   |
+| -------- | ------ | ------ | ----- | ------ | ----- |
+| sars2    | 2,367  | 2,957  | 463   | 3,177  | 1,388 |
+| mouse    | 12,528 | 15,039 | 2,625 | 16,581 | 8,304 |
+
+Against Q-35, the kept option on `mouse`: longest 4,017 → 2,036 (−49%), p95 1,141 → 58, `done` 19,792 → 19,830 (+0.2%, within run spread).
+
+- (a) A hidden edge is still in the sorted list, so every frame re-sorts and walks all elements. Removing the class restyles every edge in one 8.3 s task.
+- (b) `cy.startBatch()` across frames was not built. A batch also holds `viewport` and `select` notifications, so pan, zoom and selection would not redraw during the load. Not measured.
+- (c) `cy.notifications(false)` around each edge `cy.add`, then one `cy.notify('add')`. The renderer keeps its sorted list of nodes, so it draws and hit-tests the nodes only.
+- Endpoints computed per step (`recalculateRenderedStyle`) were wasted: an added edge marks its nodes changed, so the first draw recomputes every edge of those nodes.
+- Edge frames run as `MessageChannel` tasks: they draw nothing, so they need not wait for an animation frame.
+- `blocked` stays near 11 s on `mouse`: edge tasks still run past 50 ms. Suspected: the step itself or the progress bar's React render per frame. Not profiled.
+- The last task (about 2 s on `mouse`) is the first draw of every edge: endpoints, sort and paint.

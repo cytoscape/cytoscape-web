@@ -7,11 +7,16 @@
  * thread until the whole network is styled, measured and drawn: 9.2 s for
  * `cy.fit` alone on the mouse network (c2w, `docs/spec/renderer.md`). A framed
  * load adds every node first, then the edges, in steps of `LOAD_STEP`
- * elements. Each frame spends at least `FRAME_BUDGET_MS` adding, and adds at
- * least `LOAD_GROWTH` times the elements already drawn: Cytoscape.js redraws
- * every element after each frame that adds some, so fixed-size frames cost a
- * number of full draws that grows with the network. c2w measured 12 ms frames
- * with no growth share at 146.2 s for the mouse load, 20.7 s with it.
+ * elements. Each frame spends `FRAME_BUDGET_MS` adding.
+ *
+ * Edges are added without notifying the renderer, and it is notified once,
+ * after the last edge (Q-39). A notified add makes Cytoscape.js re-sort and
+ * redraw every element in the next frame, so each frame cost more than the
+ * last. Until that notification the renderer draws and hit-tests the nodes
+ * only. Each step styles its edges inside the budget, so the one draw at the
+ * end does not have to. Edge endpoints are left to that draw: adding an edge
+ * marks its nodes changed, and the renderer then recomputes every edge of a
+ * changed node, so endpoints computed in a step would be computed twice.
  *
  * The viewport is set from the node coordinates before anything is drawn
  * (`fitToNodePositions`), so no fit has to measure every element first.
@@ -21,11 +26,21 @@ import type { Core, ElementDefinition } from 'cytoscape'
 /** Networks with more nodes and edges than this load in frames. */
 export const FRAMED_LOAD_MIN_ELEMENTS = 20_000
 
-/** Milliseconds of `cy.add` per frame. `LOAD_GROWTH` can make a frame longer. */
+/** Milliseconds of `cy.add` per frame. */
 export const FRAME_BUDGET_MS = 12
 
-/** A frame adds at least this share of the elements already drawn. */
-export const LOAD_GROWTH = 0.5
+/** Cytoscape.js 3.34 methods missing from its type definitions. */
+interface CoreNotifications {
+  /** Turns renderer notifications on or off. */
+  notifications(enabled: boolean): void
+  /** Tells the renderer that `eventName` happened. */
+  notify(eventName: string): void
+}
+
+interface PendingStyle {
+  /** Applies the stylesheet to the elements whose style is out of date. */
+  cleanStyle(): void
+}
 
 /** Elements per `cy.add`. The clock is read between two of them. */
 export const LOAD_STEP = 250
@@ -41,11 +56,12 @@ export interface LoadProgress {
 export interface FramedLoadOptions {
   /** Replaces `FRAME_BUDGET_MS`. */
   readonly frameBudgetMs?: number
-  /** Replaces `LOAD_GROWTH`. */
-  readonly loadGrowth?: number
   /** Replaces `LOAD_STEP`. */
   readonly step?: number
-  /** Runs `run` in the next frame. The default is `requestAnimationFrame`. */
+  /**
+   * Runs `run` in the next frame. The default is `requestAnimationFrame`
+   * while nodes remain, then a new task (`nextTask`).
+   */
   readonly nextFrame?: (run: () => void) => void
   /** The clock. The default is `performance.now`. */
   readonly now?: () => number
@@ -71,6 +87,30 @@ const defaultNextFrame = (run: () => void): void => {
 }
 
 /**
+ * Runs `run` in a new task, without `setTimeout`'s 4 ms floor once nested.
+ * An edge frame draws nothing, so it need not wait for an animation frame:
+ * a 12 ms frame per 16.7 ms animation frame leaves the main thread idle
+ * for a quarter of the load. The browser still handles input and draws
+ * between two tasks.
+ */
+const nextTask = (() => {
+  if (typeof MessageChannel !== 'function') {
+    return (run: () => void): void => {
+      setTimeout(run, 0)
+    }
+  }
+  const channel = new MessageChannel()
+  const queue: (() => void)[] = []
+  channel.port1.onmessage = () => {
+    queue.shift()?.()
+  }
+  return (run: () => void): void => {
+    queue.push(run)
+    channel.port2.postMessage(null)
+  }
+})()
+
+/**
  * Adds `nodes`, then `edges`, to `cy`. The first frame runs before this
  * returns; each later frame runs in `nextFrame`. A load ends when it is
  * cancelled or `cy` is destroyed.
@@ -82,9 +122,11 @@ export const startFramedLoad = (
   options: FramedLoadOptions = {},
 ): FramedLoad => {
   const frameBudgetMs = options.frameBudgetMs ?? FRAME_BUDGET_MS
-  const loadGrowth = options.loadGrowth ?? LOAD_GROWTH
   const step = Math.max(1, options.step ?? LOAD_STEP)
-  const nextFrame = options.nextFrame ?? defaultNextFrame
+  const nextFrame =
+    options.nextFrame ??
+    ((run: () => void) =>
+      added < nodes.length ? defaultNextFrame(run) : nextTask(run))
   const now = options.now ?? (() => performance.now())
   const total = nodes.length + edges.length
   let added = 0
@@ -98,11 +140,31 @@ export const startFramedLoad = (
             added - nodes.length,
             Math.min(added - nodes.length + step, edges.length),
           )
-    // One batch per step, so the budget includes the styling that ends it
-    cy.batch(() => {
-      cy.add(slice as ElementDefinition[])
-    })
+    if (added < nodes.length) {
+      // One batch per step: the renderer is notified once per step
+      cy.batch(() => {
+        cy.add(slice as ElementDefinition[])
+      })
+    } else {
+      // Not `cy.batch`: `endBatch` notifies the renderer whether or not
+      // notifications are on
+      const core = cy as unknown as CoreNotifications
+      core.notifications(false)
+      try {
+        const eles = cy.add(slice as ElementDefinition[])
+        ;(eles as unknown as PendingStyle).cleanStyle()
+      } finally {
+        core.notifications(true)
+      }
+    }
     added += slice.length
+  }
+
+  /** The renderer re-sorts, and draws every element once. */
+  const showEdges = (): void => {
+    if (edges.length > 0) {
+      ;(cy as unknown as CoreNotifications).notify('add')
+    }
   }
 
   const runFrame = (): void => {
@@ -111,10 +173,9 @@ export const startFramedLoad = (
     }
     const hadNodes = added >= nodes.length
     const start = now()
-    const atLeast = added * (1 + loadGrowth)
     while (added < total) {
       addStep()
-      if (added >= atLeast && now() - start >= frameBudgetMs) {
+      if (now() - start >= frameBudgetMs) {
         break
       }
     }
@@ -125,6 +186,7 @@ export const startFramedLoad = (
     if (added < total) {
       nextFrame(runFrame)
     } else {
+      showEdges()
       options.onDone?.()
     }
   }
