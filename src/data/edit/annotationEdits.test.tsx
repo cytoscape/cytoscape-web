@@ -7,6 +7,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  arrow,
   CLASS,
   pipe,
   shape,
@@ -26,11 +27,14 @@ import { useUndoStack } from '../hooks/useUndoStack'
 import {
   AnnotationEditLabel,
   applyAnnotationUpdates,
+  copySelectedAnnotations,
   createAnnotation,
+  cutSelectedAnnotations,
   deleteSelectedAnnotations,
   groupSelectedAnnotations,
   modifyAnnotation,
   moveSelectedToCanvas,
+  pasteAnnotations,
   renameAnnotation,
   reorderSelectedAnnotations,
   ungroupSelectedAnnotations,
@@ -568,5 +572,167 @@ describe('annotation panel edits', () => {
     expect(stack().undoStack[0].description).toBe('Rename Annotation')
     expect(renameAnnotation(NET, UUID_A, '   ')).toBe(false)
     expect(stack().undoStack).toHaveLength(1)
+  })
+})
+
+describe('annotation copy, cut and paste', () => {
+  const OTHER = 'annotation-edit-other'
+  /** An arrow from A to C */
+  const pointing = arrow({ targetAnnotation: UUID_C, targetPoint: undefined })
+  const target = shape({ uuid: UUID_C, name: 'C', x: '0.0', y: '0.0', z: '2' })
+  const byUuid = (uuid: string, networkId = NET) =>
+    useAnnotationStore
+      .getState()
+      .get(networkId)
+      .find((a) => a.uuid === uuid)
+
+  const select = (uuids: string[]): void => {
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, uuids)
+    })
+  }
+
+  const undoRedo = () => renderHook(() => useUndoStack()).result
+
+  beforeEach(() => {
+    act(() => {
+      useUndoStore.getState().deleteAllStacks()
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+      useAnnotationStore.getState().remove(OTHER)
+      useAnnotationStore.getState().setSelected(NET, [])
+      useAnnotationStore.getState().setClipboard(undefined)
+      useWorkspaceStore.getState().setCurrentNetworkId(NET)
+      useUiStateStore.getState().setActiveNetworkView('')
+    })
+  })
+
+  it('copy with nothing selected copies nothing', () => {
+    seed([shape()])
+    expect(copySelectedAnnotations(NET)).toBe(false)
+    expect(useAnnotationStore.getState().clipboard).toBeUndefined()
+    expect(pasteAnnotations(NET)).toBe(false)
+  })
+
+  it('paste is one undo entry, offset per paste, selecting the copies', () => {
+    seed([shape(), target, pointing])
+    select([UUID_A, UUID_B])
+    expect(copySelectedAnnotations(NET)).toBe(true)
+    // The copy itself is no edit
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
+
+    act(() => {
+      pasteAnnotations(NET)
+    })
+    expect(list()).toHaveLength(5)
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0]).toMatchObject({
+      undoCommand: UndoCommandType.SET_ANNOTATIONS,
+      description: 'Paste Annotation(s)',
+    })
+    const pasted = useAnnotationStore.getState().selected[NET]
+    expect(pasted).toHaveLength(2)
+    expect(pasted).not.toContain(UUID_A)
+    const [shapeCopy, arrowCopy] = pasted.map((uuid) => byUuid(uuid)!)
+    expect(shapeCopy.fields['x']).toBe(315)
+    expect(shapeCopy.fields['y']).toBe(665.5)
+    // C was not copied: the arrow copy runs from A's copy to C itself.
+    expect(arrowCopy.type).toBe('Arrow')
+    expect(arrowCopy.fields['sourceAnnotation']).toBe(shapeCopy.uuid)
+    expect(arrowCopy.fields['targetAnnotation']).toBe(UUID_C)
+
+    act(() => {
+      pasteAnnotations(NET)
+    })
+    const again = byUuid(useAnnotationStore.getState().selected[NET][0])!
+    expect(again.fields['x']).toBe(330)
+
+    const undo = undoRedo()
+    act(() => {
+      undo.current.undoLastEdit()
+    })
+    expect(list()).toHaveLength(5)
+    act(() => {
+      undo.current.undoLastEdit()
+    })
+    expect(list()).toHaveLength(3)
+    act(() => {
+      undo.current.redoLastEdit()
+    })
+    expect(list()).toHaveLength(5)
+  })
+
+  it('cut removes as one undo entry; undo restores the originals', () => {
+    seed([shape(), second, group])
+    const before = summaryValue()
+    select([UUID_C])
+    act(() => {
+      expect(cutSelectedAnnotations(NET)).toBe(true)
+    })
+    expect(list()).toHaveLength(0)
+    expect(useAnnotationStore.getState().selected[NET]).toEqual([])
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0].description).toBe('Cut Annotation(s)')
+
+    // The first paste after a cut lands where the originals were.
+    act(() => {
+      pasteAnnotations(NET)
+    })
+    expect(list()).toHaveLength(3)
+    const [groupCopy] = useAnnotationStore.getState().selected[NET]
+    expect(byUuid(groupCopy)?.type).toBe('Group')
+    expect(
+      list().find((a) => a.fields['name'] === 'Rectangle')?.fields['x'],
+    ).toBe(300)
+
+    const undo = undoRedo()
+    act(() => {
+      undo.current.undoLastEdit()
+      undo.current.undoLastEdit()
+    })
+    expect(summaryValue()).toEqual(before)
+    act(() => {
+      undo.current.redoLastEdit()
+    })
+    expect(list()).toHaveLength(0)
+  })
+
+  it('pastes into another network, keeping arrows between the copies', () => {
+    seed([shape(), pointing, target])
+    act(() => {
+      useNetworkSummaryStore.getState().add(
+        OTHER,
+        createNetworkSummary({
+          networkId: OTHER,
+          name: 'other',
+          nodeCount: 0,
+          edgeCount: 0,
+          properties: [],
+        }),
+      )
+    })
+    select([UUID_A, UUID_B, UUID_C])
+    copySelectedAnnotations(NET)
+    act(() => {
+      useWorkspaceStore.getState().setCurrentNetworkId(OTHER)
+      pasteAnnotations(OTHER)
+    })
+    const pasted = useAnnotationStore.getState().get(OTHER)
+    expect(pasted).toHaveLength(3)
+    const copies = new Set(pasted.map((a) => a.uuid))
+    const arrowCopy = pasted.find((a) => a.type === 'Arrow')!
+    expect(copies.has(String(arrowCopy.fields['sourceAnnotation']))).toBe(true)
+    expect(copies.has(String(arrowCopy.fields['targetAnnotation']))).toBe(true)
+    // No offset for the first paste into another network
+    expect(
+      pasted.find((a) => a.fields['name'] === 'Rectangle')?.fields['x'],
+    ).toBe(300)
+
+    const undo = undoRedo()
+    act(() => {
+      undo.current.undoLastEdit()
+    })
+    expect(useAnnotationStore.getState().get(OTHER)).toHaveLength(0)
+    expect(list()).toHaveLength(3)
   })
 })

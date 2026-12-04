@@ -22,6 +22,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 | `impl/parse.ts`           | `readAnnotations`: typed list plus diagnostics. Ported from cx2 `checkAnnotations.ts`                                                                                  |
 | `impl/serialize.ts`       | `buildAnnotation` (canonical order), `serializeAnnotations`                                                                                                            |
 | `impl/crud.ts`            | `get`, `list`, `add`, `update`, `delete` (one or a batch), reorder, canvas moves                                                                                       |
+| `impl/clone.ts`           | `cloneAnnotations`: copies for a paste, fresh uuids, references remapped to the copies, offset, ordered for `addAnnotations`                                           |
 | `impl/create.ts`          | New annotations: `newAnnotationInput` (defaults, inherited style, placement, `<Type> N` names, one arrow target key), `styleOf`, `DEFAULT_STYLES`, ARGB ↔ hex colours |
 
 ## Types

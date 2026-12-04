@@ -15,6 +15,7 @@ export type {
   AnnotationResult,
 } from './AnnotationDiagnostic'
 export { AnnotationReadCode, AnnotationWriteCode } from './AnnotationDiagnostic'
+export * from './impl/clone'
 export * from './impl/create'
 export * from './impl/crud'
 export { groupParents, memberUuidsOf } from './impl/groups'

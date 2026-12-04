@@ -547,6 +547,184 @@ test.describe('Annotation canvas lifecycle', () => {
     expect(await order()).toEqual(backToFront)
   })
 
+  test('copies a shape pair and its arrow with Ctrl/⌘+C, pastes with Ctrl/⌘+V as one undo step, and keeps the pasted arrow on the pasted shape through export and re-import', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120000)
+
+    await gotoAndWaitReady(page)
+    await importNetworkFile(page, PLAIN_CX2)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(1)
+    await waitForRenderedNetwork(page)
+
+    const box = await page
+      .locator('#cy-container')
+      .boundingBox({ timeout: 10000 })
+    if (box === null) throw new Error('no renderer on screen')
+
+    // Nodes to the lower-right corner, then shapes A and B in the upper-left
+    // and an arrow from A to B, in view coordinates read from the annotation
+    // canvas's transform (pan and zoom × pixel ratio).
+    const added = await page.evaluate(() => {
+      const container = document.querySelector('#cy-container')
+      const canvas = Array.from(
+        document.querySelectorAll<HTMLCanvasElement>('#cy-container canvas'),
+      ).find((c) => c.style.zIndex === '1')
+      const t = canvas?.getContext('2d')?.getTransform()
+      if (container === null || t === undefined) return undefined
+      const ratio = window.devicePixelRatio || 1
+      const zoom = t.a / ratio
+      const left = -t.e / ratio / zoom
+      const top = -t.f / ratio / zoom
+      const width = container.clientWidth / zoom
+      const height = container.clientHeight / zoom
+      const api = (window as unknown as { CyWebApi: any }).CyWebApi
+      const networkId = api.workspace.getCurrentNetworkId().data.networkId
+      const nodes = api.viewport.getNodePositions(networkId)
+      if (!nodes.success) return undefined
+      const away: Record<string, [number, number]> = {}
+      for (const nodeId of Object.keys(nodes.data.positions)) {
+        away[nodeId] = [left + width * 0.95, top + height * 0.95]
+      }
+      if (!api.viewport.updateNodePositions(networkId, away).success) {
+        return undefined
+      }
+      const shape = (name: string, x: number) => ({
+        type: 'Shape',
+        canvas: 'foreground',
+        fields: {
+          name,
+          x: Math.round(left + width * x),
+          y: Math.round(top + height * 0.1),
+          width: Math.round(width * 0.1),
+          height: Math.round(height * 0.1),
+          shapeType: 'RECTANGLE',
+        },
+      })
+      const a = api.annotation.addAnnotation(networkId, shape('A', 0.08))
+      const b = api.annotation.addAnnotation(networkId, shape('B', 0.3))
+      if (!a.success || !b.success) return undefined
+      const arrow = api.annotation.addAnnotation(networkId, {
+        type: 'Arrow',
+        canvas: 'foreground',
+        fields: {
+          name: 'A to B',
+          x: Math.round(left + width * 0.18),
+          y: Math.round(top + height * 0.15),
+          sourceAnnotation: a.data.uuid,
+          targetAnnotation: b.data.uuid,
+        },
+      })
+      return arrow.success
+        ? [a.data.uuid, b.data.uuid, arrow.data.uuid].sort()
+        : undefined
+    })
+    if (added === undefined) throw new Error('could not add the annotations')
+
+    interface Listed {
+      uuid: string
+      type: string
+      fields: Record<string, unknown>
+    }
+    /** The current network's annotations. */
+    const annotations = (): Promise<Listed[]> =>
+      page.evaluate(() => {
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const current = api.workspace.getCurrentNetworkId()
+        if (!current.success) return []
+        const listed = api.annotation.listAnnotations(current.data.networkId)
+        return listed.success
+          ? listed.data.map((a: Listed) => ({
+              uuid: a.uuid,
+              type: a.type,
+              fields: { ...a.fields },
+            }))
+          : []
+      })
+    const count = async (): Promise<number> => (await annotations()).length
+    await expect.poll(count, { timeout: 10000 }).toBe(3)
+
+    // Shift-drag a rubber band over the upper-left: it selects all three.
+    const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
+    await page.mouse.move(box.x + box.width * 0.02, box.y + box.height * 0.02)
+    await page.keyboard.down('Shift')
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3, {
+      steps: 4,
+    })
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, {
+      steps: 4,
+    })
+    await page.mouse.up()
+    await page.keyboard.up('Shift')
+    await expect
+      .poll(async () =>
+        ((await overlay.getAttribute('data-selected')) ?? '').split(',').sort(),
+      )
+      .toEqual(added)
+
+    // Copy, paste; one undo removes the paste; paste again.
+    await page.keyboard.press('ControlOrMeta+c')
+    await page.keyboard.press('ControlOrMeta+v')
+    await expect.poll(count, { timeout: 10000 }).toBe(6)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(count, { timeout: 10000 }).toBe(3)
+    await page.keyboard.press('ControlOrMeta+v')
+    await expect.poll(count, { timeout: 10000 }).toBe(6)
+
+    /** Each arrow's source and target names, and whether all three are copies. */
+    const arrows = async (originals: Set<string> | undefined) => {
+      const list = await annotations()
+      const byUuid = new Map(list.map((a) => [a.uuid.toLowerCase(), a]))
+      const named = (ref: unknown) =>
+        byUuid.get(String(ref).toLowerCase())?.fields['name']
+      return list
+        .filter((a) => a.type === 'Arrow')
+        .map((a) => ({
+          source: named(a.fields['sourceAnnotation']),
+          target: named(a.fields['targetAnnotation']),
+          copy:
+            originals === undefined
+              ? undefined
+              : [
+                  a.uuid,
+                  String(a.fields['sourceAnnotation']),
+                  String(a.fields['targetAnnotation']),
+                ].every((u) => !originals.has(u.toLowerCase())),
+        }))
+        .sort((x, y) => Number(x.copy) - Number(y.copy))
+    }
+    const originals = new Set(added.map((u) => u.toLowerCase()))
+    expect(await arrows(originals)).toEqual([
+      { source: 'A', target: 'B', copy: false },
+      { source: 'A', target: 'B', copy: true },
+    ])
+
+    // Export, re-import: both sets come back, each arrow on its own pair.
+    await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
+    await page.getByRole('menuitem', { name: 'Export' }).click()
+    const downloading = page.waitForEvent('download')
+    await page
+      .getByRole('menuitem', { name: 'Download Network File (.cx2)' })
+      .click()
+    const download = await downloading
+    const file = testInfo.outputPath('pasted-annotations.cx2')
+    await download.saveAs(file)
+    await page.keyboard.press('Escape')
+
+    await importNetworkFile(page, file)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(2)
+    await expect.poll(count, { timeout: 30000 }).toBe(6)
+    expect(await arrows(originals)).toEqual([
+      { source: 'A', target: 'B', copy: false },
+      { source: 'A', target: 'B', copy: true },
+    ])
+  })
+
   test('creates Shape, Bounded Text, Arrow and Image annotations from the toolbar and context menu, edits text in place, and keeps them through export and re-import', async ({
     page,
   }, testInfo) => {

@@ -23,6 +23,7 @@ These operations are context-aware and integrate closely with the network, view 
 - **Keyboard Shortcuts**
   - `useUndoRedoShortcuts.ts`: the Undo and Redo shortcuts, installed by `EditMenu`, and the labels the two rows show.
   - `useDeleteSelectionShortcut.ts`: Delete and Backspace, installed by `EditMenu`. The command is `src/data/edit/deleteSelection.ts`.
+  - `useAnnotationClipboardShortcuts.ts`: Ctrl/⌘+C, X and V copy, cut and paste annotations, installed by `EditMenu`.
   - `useAnnotationShortcuts.ts`: keys on the selected annotations, installed by `EditMenu`. Ctrl/⌘+] and [ reorder them; the command is `reorderSelectedAnnotations` in `src/data/edit/annotationEdits.ts`. It also supplies the key text the annotation context menu shows.
 
 Each menu item is a thin wrapper that invokes the appropriate store actions and records undo/redo commands.
@@ -64,6 +65,13 @@ Each menu item is a thin wrapper that invokes the appropriate store actions and 
 - They act only while the network canvas has the keyboard, no modal is open, and the current network has a selected annotation; then they prevent the default action. With no annotation selected every key keeps its browser default (⌘[ is Back, ⌘D is Bookmark).
 - Some browsers keep Ctrl/⌘+Shift+[ and ] for switching tabs, so the page never receives them; the context menu rows remain. Playwright's Chromium delivers all four.
 
+### Annotation Clipboard Shortcuts
+
+- `useAnnotationClipboardShortcuts.ts`: Ctrl/⌘+C copies the selected annotations (groups with their members) to `AnnotationStore.clipboard`; Ctrl/⌘+X copies, then removes them as one "Cut Annotation(s)" entry; Ctrl/⌘+V adds copies (`cloneAnnotations`) as one "Paste Annotation(s)" entry and selects them. Commands: `copySelectedAnnotations`, `cutSelectedAnnotations`, `pasteAnnotations` in `src/data/edit/annotationEdits.ts`.
+- The clipboard is in memory: never persisted, never `navigator.clipboard`. Nodes and edges have no copy-paste.
+- Each repeated paste into one network moves +15,+15. A copy counts its own network once, so its first paste there does not cover the originals; a cut does not.
+- Gated like Delete: the canvas has the keyboard, no modal is open, no Hierarchy Viewer subnetwork is shown, not composing. Copy and cut act only with an annotation selected, paste only with a filled clipboard; otherwise the key keeps its browser default. A held key's repeats do nothing.
+
 ### Undo and Redo Shortcuts
 
 - Ctrl+Z or ⌘Z runs Undo. Ctrl+Shift+Z, ⌘⇧Z or Ctrl+Y runs Redo. Every form works on every platform (platform detection is unreliable, see `isApplePlatform`); the rows show the platform's usual form: `⌘Z` and `⇧⌘Z` on macOS, `Ctrl+Z` and `Ctrl+Y` elsewhere. Ctrl+Y is Cytoscape Desktop's Redo on every OS. ⌘Y is not a shortcut: on macOS it is the browser's History.
@@ -91,6 +99,7 @@ Each menu item is a thin wrapper that invokes the appropriate store actions and 
 - `useUndoRedoShortcuts.test.ts` — the key matching, the labels, where the shortcuts act, the target stack.
 - `useDeleteSelectionShortcut.test.ts`, `src/data/edit/deleteSelection.test.tsx` — the Delete key: where it acts, and the command with its one-step undo and redo.
 - `useAnnotationShortcuts.test.ts` — the reorder keys: matching, labels, where they act. `test/playwright/annotation-canvas-lifecycle.spec.ts` covers them end to end.
+- `useAnnotationClipboardShortcuts.test.ts` — the clipboard keys: matching and where they act. `annotationEdits.test.tsx` covers the commands and their undo; `annotation-canvas-lifecycle.spec.ts` covers copy, paste, undo and export end to end.
 - `test/playwright/undo-redo.spec.ts`, `test/playwright/delete-selection-shortcut.spec.ts` — the menu rows and the shortcuts, end to end.
 
 ## Future Improvements

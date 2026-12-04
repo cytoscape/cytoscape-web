@@ -93,13 +93,13 @@ Status values:
 
 ### Copy, paste, duplicate, delete
 
-| Feature            | Desktop behaviour                                              | cw5     | Evidence                                                                                                |
-| ------------------ | -------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| Duplicate          | Cmd+D; +15 offset; brought to front                            | missing | No path (grep `duplicate`)                                                                              |
-| Copy / cut / paste | Cmd+C/X/V with nodes and edges; arrows re-target pasted copies | missing | No annotation clipboard (grep `clipboard`)                                                              |
-| Delete key         | Deletes selected annotations and nodes/edges in one task       | partial | `ToolBar/EditMenu/useDeleteSelectionShortcut.ts:70-71` deletes annotations first as their own undo step |
-| Delete from menus  | Context menu, Edit → Remove Selected Annotations               | partial | Annotation context menu `AnnotationContextMenu.tsx:132-137`; panel Remove. No Edit menu row.            |
-| Arrow cascade      | Source arrows deleted; target arrows left drawing nothing      | done    | Both cascade, `crud.ts:503-518`                                                                         |
+| Feature            | Desktop behaviour                                              | cw5     | Evidence                                                                                                 |
+| ------------------ | -------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| Duplicate          | Cmd+D; +15 offset; brought to front                            | missing | No path (grep `duplicate`)                                                                               |
+| Copy / cut / paste | Cmd+C/X/V with nodes and edges; arrows re-target pasted copies | partial | Annotations only: `useAnnotationClipboardShortcuts.ts`, `cloneAnnotations`. Node/edge copy-paste missing |
+| Delete key         | Deletes selected annotations and nodes/edges in one task       | partial | `ToolBar/EditMenu/useDeleteSelectionShortcut.ts:70-71` deletes annotations first as their own undo step  |
+| Delete from menus  | Context menu, Edit → Remove Selected Annotations               | partial | Annotation context menu `AnnotationContextMenu.tsx:132-137`; panel Remove. No Edit menu row.             |
+| Arrow cascade      | Source arrows deleted; target arrows left drawing nothing      | done    | Both cascade, `crud.ts:503-518`                                                                          |
 
 ### Undo
 
@@ -118,7 +118,7 @@ Status values:
 | Esc                              | Cancel create | done    | `annotationEditor.ts:640-645`         |
 | Cmd+D                            | Duplicate     | missing | —                                     |
 | Cmd+] / [ and Shift variants     | Z-order       | done    | `useAnnotationShortcuts.ts`; Ctrl too |
-| Cmd+C / X / V                    | Clipboard     | missing | —                                     |
+| Cmd+C / X / V                    | Clipboard     | partial | Annotations only; Ctrl too            |
 | Space, F2, double-click on a row | Rename        | done    | `AnnotationPanel.tsx:113-119`         |
 
 ### Annotation panel
@@ -190,11 +190,15 @@ no Desktop equivalent.
 
 - Problem: repeating a labelled box means re-creating and re-styling it by hand. No way to
   move annotations between networks.
-- Change: Cmd+C / Cmd+X / Cmd+V copy annotations, with arrows re-targeted to pasted copies.
-  "Copy Annotation Style" / "Paste Annotation Style" in the context menu. Beats Desktop: paste
-  across networks keeps arrows between pasted annotations.
-- Files: `data/edit/annotationEdits.ts`, `models/AnnotationModel/impl/create.ts` (style
-  split), `annotations/AnnotationContextMenu.tsx`, `ToolBar/EditMenu/`.
+- Done for annotations: Cmd/Ctrl+C, X and V copy, cut and paste through an in-memory
+  clipboard in `AnnotationStore`. Arrows re-target pasted copies; each repeated paste moves
+  +15,+15. Paste across networks keeps arrows between pasted annotations (beats Desktop).
+  Files: `models/AnnotationModel/impl/clone.ts`, `data/edit/annotationEdits.ts`,
+  `ToolBar/EditMenu/useAnnotationClipboardShortcuts.ts`.
+- Still missing: node and edge copy-paste (cw5 copies neither), annotations pasted together
+  with nodes, and the Edit menu rows.
+- Open: "Copy Annotation Style" / "Paste Annotation Style" in the context menu
+  (`models/AnnotationModel/impl/create.ts` style split, `annotations/AnnotationContextMenu.tsx`).
 
 ### 5. Complete the properties panel; edit several at once
 

@@ -40,6 +40,20 @@ structural commands on them. Behaviour follows Desktop's annotation panel.
 | Push to Background / Pull to Foreground | Moves the selection to the front of the other layer.                                                                                   | Reorder Annotations  |
 | Double-click, Space or F2 on a row      | Renames that row in place. Enter or leaving the field commits; Esc cancels; a blank name is ignored.                                   | Rename Annotation    |
 
+Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboardShortcuts.ts`):
+
+| Key      | Effect                                                                                                                                                     | Undo label          |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Ctrl/⌘+C | Copies the selection, groups with their members, to `AnnotationStore.clipboard`. In memory only; never `navigator.clipboard`.                              | —                   |
+| Ctrl/⌘+X | Copies, then removes as Delete does.                                                                                                                       | Cut Annotation(s)   |
+| Ctrl/⌘+V | Adds `cloneAnnotations` copies to the current network and selects them. Each repeated paste into one network moves +15,+15; a copy's first paste does too. | Paste Annotation(s) |
+
+- The keys act only while the canvas has the keyboard, no modal is open and no Hierarchy
+  subnetwork is shown. Copy and cut need a selected annotation, paste a filled clipboard;
+  otherwise the browser keeps the key.
+- `cloneAnnotations` (`models/AnnotationModel/impl/clone.ts`) remaps `sourceAnnotation`,
+  `targetAnnotation`, `memberUUIDs` and `parent` to the copies. It drops an arrow whose source
+  was not copied, and one whose uncopied target is not in the destination network.
 - Desktop records no undo entry for a rename (unverified). cw5 records one so every panel
   action is undoable.
 - Group writes `memberUUIDs` on the group and `parent` on each member, as Desktop does.

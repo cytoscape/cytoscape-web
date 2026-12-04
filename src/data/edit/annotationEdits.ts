@@ -13,6 +13,7 @@ import {
   ANNOTATION_TYPE_LABELS,
   AnnotationType,
   type AnnotationUpdate,
+  cloneAnnotations,
   type CreatableAnnotationType,
   CREATABLE_TYPES,
   getAnnotation,
@@ -42,7 +43,13 @@ export const AnnotationEditLabel = {
   Ungroup: 'Ungroup Annotations',
   // Not in Desktop's list: its tree rename posts no undo edit (unverified).
   Rename: 'Rename Annotation',
+  // Desktop has no annotation copy, cut or paste.
+  Cut: 'Cut Annotation(s)',
+  Paste: 'Paste Annotation(s)',
 } as const
+
+/** How far each repeated paste into one network moves the copies. */
+export const PASTE_OFFSET = 15
 
 /** Desktop's create label, "Create <Type> Annotation". */
 export type CreateAnnotationLabel = `Create ${string} Annotation`
@@ -262,6 +269,94 @@ export const deleteSelectedAnnotations = (networkId: IdType): boolean => {
   )
   if (done) {
     useAnnotationStore.getState().setSelected(networkId, [])
+  }
+  return true
+}
+
+/**
+ * Copies the selected annotations, each selected group with its members, to
+ * the in-memory annotation clipboard. `pastesHere` is how many pastes the
+ * network already counts. Returns the copied uuids, or `undefined` when no
+ * annotation is selected.
+ */
+const copyToClipboard = (
+  networkId: IdType,
+  pastesHere: number,
+): string[] | undefined => {
+  const selected = selectedOf(networkId)
+  if (selected.length === 0) {
+    return undefined
+  }
+  const list = useAnnotationStore.getState().get(networkId)
+  const uuids = withGroupMembers(list, selected)
+  const copied = new Set(uuids)
+  useAnnotationStore.getState().setClipboard({
+    annotations: list.filter((a) => copied.has(a.uuid)),
+    selected: selected.map((a) => a.uuid),
+    pastes: pastesHere > 0 ? { [networkId]: pastesHere } : {},
+  })
+  return uuids
+}
+
+/**
+ * Copies the selected annotations to the annotation clipboard. The first
+ * paste into the same network lands one offset away from them. Returns
+ * whether an annotation was selected.
+ */
+export const copySelectedAnnotations = (networkId: IdType): boolean =>
+  copyToClipboard(networkId, 1) !== undefined
+
+/**
+ * Copies the selected annotations to the annotation clipboard, then removes
+ * them as one "Cut Annotation(s)" undo entry, as Delete does. Returns whether
+ * an annotation was selected.
+ */
+export const cutSelectedAnnotations = (networkId: IdType): boolean => {
+  const uuids = copyToClipboard(networkId, 0)
+  if (uuids === undefined) {
+    return false
+  }
+  const done = editAnnotations(networkId, AnnotationEditLabel.Cut, () =>
+    succeeded(useAnnotationStore.getState().deleteMany(networkId, uuids)),
+  )
+  if (done) {
+    useAnnotationStore.getState().setSelected(networkId, [])
+  }
+  return true
+}
+
+/**
+ * Adds copies of the clipboard's annotations to the network as one "Paste
+ * Annotation(s)" undo entry and selects the copies of the ones that were
+ * selected. Each repeated paste into one network moves `PASTE_OFFSET`
+ * further. Returns whether the clipboard held annotations.
+ */
+export const pasteAnnotations = (networkId: IdType): boolean => {
+  const clipboard = useAnnotationStore.getState().clipboard
+  if (clipboard === undefined || clipboard.annotations.length === 0) {
+    return false
+  }
+  const step = PASTE_OFFSET * (clipboard.pastes[networkId] ?? 0)
+  let uuids: ReadonlyMap<string, string> = new Map()
+  const done = editAnnotations(networkId, AnnotationEditLabel.Paste, () => {
+    const store = useAnnotationStore.getState()
+    const cloned = cloneAnnotations(
+      clipboard.annotations,
+      { x: step, y: step },
+      store.get(networkId),
+    )
+    uuids = cloned.uuids
+    return succeeded(store.addMany(networkId, cloned.inputs))
+  })
+  if (done) {
+    const store = useAnnotationStore.getState()
+    store.notePaste(networkId)
+    store.setSelected(
+      networkId,
+      clipboard.selected
+        .map((uuid) => uuids.get(lower(uuid)))
+        .filter((uuid): uuid is string => uuid !== undefined),
+    )
   }
   return true
 }

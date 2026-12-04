@@ -44,6 +44,24 @@ export interface AnnotationState {
    * `setSelected` resets it when the selection is not exactly one annotation.
    */
   readonly propertiesOpen: boolean
+  /**
+   * The annotations Ctrl/⌘+C or X copied, for Ctrl/⌘+V. In memory only:
+   * never persisted and never written to the system clipboard.
+   */
+  readonly clipboard: AnnotationClipboard | undefined
+}
+
+export interface AnnotationClipboard {
+  /** The copied annotations, groups with their members, in list order. */
+  readonly annotations: readonly Annotation[]
+  /** The uuids that were selected; their copies are selected after a paste. */
+  readonly selected: readonly string[]
+  /**
+   * Pastes so far per network; the next paste there moves by 15 × this.
+   * A copy counts its own network once, so its first paste does not cover
+   * the originals; a cut does not, as its originals are gone.
+   */
+  readonly pastes: Readonly<Record<IdType, number>>
 }
 
 export interface AnnotationCreateMode {
@@ -128,6 +146,10 @@ export interface AnnotationActions {
   setCreating: (mode: AnnotationCreateMode | undefined) => void
   setLastStyle: (type: CreatableAnnotationType, style: AnnotationStyle) => void
   setPropertiesOpen: (open: boolean) => void
+  /** Replaces the clipboard, or empties it with `undefined`. */
+  setClipboard: (clipboard: AnnotationClipboard | undefined) => void
+  /** Counts one paste into `networkId` for the next paste's offset. */
+  notePaste: (networkId: IdType) => void
   /** Drops a network's annotations from memory; the summary is untouched. */
   remove: (networkId: IdType) => void
 }

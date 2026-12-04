@@ -130,6 +130,7 @@ export const useAnnotationStore = create(
       creating: undefined,
       lastStyles: {},
       propertiesOpen: false,
+      clipboard: undefined,
 
       get(networkId) {
         const state = get()
@@ -226,6 +227,27 @@ export const useAnnotationStore = create(
       setPropertiesOpen(open) {
         set((state) => {
           state.propertiesOpen = open
+        })
+      },
+
+      setClipboard(clipboard) {
+        set((state) => {
+          state.clipboard =
+            clipboard === undefined
+              ? undefined
+              : {
+                  annotations: [...clipboard.annotations] as Annotation[],
+                  selected: [...clipboard.selected],
+                  pastes: { ...clipboard.pastes },
+                }
+        })
+      },
+
+      notePaste(networkId) {
+        set((state) => {
+          if (state.clipboard === undefined) return
+          state.clipboard.pastes[networkId] =
+            (state.clipboard.pastes[networkId] ?? 0) + 1
         })
       },
 

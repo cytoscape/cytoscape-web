@@ -75,6 +75,16 @@ Annotations are edited in the network view. There is no mode to turn on:
   on a Mac) for switching tabs; there, use the right-click menu instead.
   With no annotation selected, the keys do what the browser does (⌘[ goes
   back a page).
+- Press Ctrl+C (⌘C on a Mac) to copy the selected annotations, or Ctrl+X
+  (⌘X) to cut them. A selected group is copied with its members. Press
+  Ctrl+V (⌘V) to paste the copies, selected, into the network on screen;
+  that network can be a different one. Each further paste into the same
+  network lands a little lower and to the right. An arrow is pasted only
+  with the annotation it starts from, and points at the pasted copy of its
+  target when that was copied too. Undo removes a paste in one step.
+  Nodes and edges are not copied, and the copies stay inside Cytoscape Web:
+  they do not reach the system clipboard. With no annotation selected,
+  Ctrl+C and Ctrl+X do what the browser does.
 - Double-click a Text or Bounded Text annotation to edit its text where it
   is. Enter keeps the text, Shift+Enter starts a new line and Esc cancels.
 - Double-click a shape, image or arrow to open its properties panel. There

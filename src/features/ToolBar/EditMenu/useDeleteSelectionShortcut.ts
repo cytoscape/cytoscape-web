@@ -24,9 +24,10 @@ export const isDeleteSelectionShortcut = (event: KeyboardEvent): boolean =>
 /**
  * The network the shortcut deletes from: the current network, and none while
  * a Hierarchy Viewer subnetwork view is active (its elements are derived from
- * the hierarchy), as Delete Selected Nodes does
+ * the hierarchy), as Delete Selected Nodes does. The annotation clipboard
+ * shortcuts edit the same network.
  */
-const getDeleteTargetNetworkId = (): string => {
+export const getDeleteTargetNetworkId = (): string => {
   const currentNetworkId =
     useWorkspaceStore.getState().workspace.currentNetworkId
   const activeNetworkView = useUiStateStore.getState().ui.activeNetworkView
