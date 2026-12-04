@@ -288,11 +288,11 @@ Holding every edge until the last one is in showed no edge until the end of the 
 The framed load now draws the first `STREAMED_EDGES` edges as it adds them (notified steps in animation frames), then holds the rest for one draw at the end (`framedLoad.ts`).
 `edges` is the new bench metric: the User Timing mark `cyweb:framed-load:edges-shown`, set by the first frame that draws edges.
 
-Medians of 3 runs, 2026-12-04, Apple M4, other loop tickets possibly sharing the machine:
-`loop bench --runs 3 --headless --gpu --only sars2,mouse --stream-edges <n>`, with `--webgl-min 0` for the canvas and `--webgl-min 10000` for WebGL.
+Medians of 3 runs, 2026-12-04, Apple M4, other runs possibly sharing the machine.
+Scenarios `sars2` and `mouse` in headless Chromium with the GPU, streamed-edge threshold `<n>`.
+Canvas rows set `webglMinElements` to 0; WebGL rows set it to 10,000.
 Row 0 holds every edge (the edges-without-redraws behaviour), measured in the same session.
 Percentages compare `done` with row 0 of the same renderer.
-JSON per run is under the run directory (`bench-<renderer>-<n>.json`).
 
 | Renderer | Streamed | Scenario | edges  | done          | longest | p95 | blocked |
 | -------- | -------- | -------- | ------ | ------------- | ------- | --- | ------- |
@@ -482,15 +482,14 @@ The framed-load refit after the last node skips while that redo is pending, so t
   A coalescing of resize work per animation frame cannot cut a single 1 s draw. Drawing a texture of the viewport during the drag is the remaining lever. Not tried.
 - Clearing the render loop's `requestedFrame` after the synchronous draw was tried and measured no gain: the loop's second pass finds no dirty layer. Reverted.
 
-## WebGL from 10,000 elements, hover without React state (Q-44, headless GPU)
+## WebGL from 10,000 elements, hover without React state (headless GPU)
 
 `config.json` sets `webglMinElements` to 10,000, so `das` (12,249 elements), `root` (22,582) and `mouse` (117,095) draw with WebGL.
 Hover listeners set the `hover` class themselves; the `hoveredElement` state and its effect are gone.
 
-Medians of 3 runs, 2026-12-03, on `t/Q-44`, Apple M4:
-`loop bench --runs 3 --headless --gpu --only <scenarios>`, with `--webgl-min 0` for the canvas rows.
-`--gpu` launches full Chromium with ANGLE on Metal. Plain `--headless` draws WebGL in SwiftShader: a first try measured 3,902 ms per pan step and 5,123 ms per hover step, numbers no user sees.
-JSON per run is under the run directory (`bench-*.json`).
+Medians of 3 runs, 2026-12-03, Apple M4, headless Chromium with the GPU.
+Canvas rows set `webglMinElements` to 0.
+The GPU run uses full Chromium with ANGLE on Metal. Plain headless Chromium draws WebGL in SwiftShader: a first try measured 3,902 ms per pan step and 5,123 ms per hover step, numbers no user sees.
 
 | Scenario | Renderer              | stepMedian | stepMax | total  | blocked |
 | -------- | --------------------- | ---------- | ------- | ------ | ------- |
@@ -519,7 +518,7 @@ JSON per run is under the run directory (`bench-*.json`).
 
 ### Screenshots
 
-Saved under the run directory, `shots-canvas/` and `shots-webgl/`, after load: `das.png`, `root.png` (whole page: MuSIC v1 Cell View and Sub Network Viewer), `mouse.png`.
+Screenshots after load, canvas and WebGL: `das.png`, `root.png` (whole page: MuSIC v1 Cell View and Sub Network Viewer), `mouse.png`.
 
 - `das`: WebGL draws node borders black and thicker; label text is smaller and blurred. Edges are thinner and look dotted where the canvas draws solid grey lines.
 - `root`: edges in the Sub Network Viewer turn from smooth translucent purple into speckled dots; node labels at this zoom are near invisible on both.
