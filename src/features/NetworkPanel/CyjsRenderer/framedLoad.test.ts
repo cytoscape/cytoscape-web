@@ -3,6 +3,7 @@ import cytoscape, { type Core, type ElementDefinition } from 'cytoscape'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  EDGES_SHOWN_MARK,
   fitToNodePositions,
   type LoadProgress,
   startFramedLoad,
@@ -110,6 +111,89 @@ describe('startFramedLoad', () => {
     const edge = cy.getElementById('e0')
     expect(edge.style('display')).toBe('element')
     expect(cy.edges().length).toBe(4)
+  })
+
+  it('draws edges as they come up to streamedEdges, then holds the rest', () => {
+    const cy = headless()
+    const f = frames()
+    const renderer = (
+      cy as unknown as { renderer(): { notifications: number } }
+    ).renderer()
+    const told: string[] = []
+    let last = renderer.notifications
+    const record = (label: string): void => {
+      told.push(`${label}:${renderer.notifications > last ? 'told' : '-'}`)
+      last = renderer.notifications
+    }
+    performance.clearMarks(EDGES_SHOWN_MARK)
+    startFramedLoad(cy, nodeDefs(3), edgeDefs(5, 3), {
+      step: 2,
+      frameBudgetMs: 0,
+      streamedEdges: 3,
+      nextFrame: f.nextFrame,
+      onFrame: (p) => record(String(p.added)),
+      onDone: () => record('done'),
+    })
+    f.runAll()
+    // 2 edges, then 1 to reach 3, then the last 2 held until the end
+    expect(told).toEqual([
+      '2:told',
+      '3:told',
+      '5:told',
+      '6:told',
+      '8:-',
+      'done:told',
+    ])
+    // Marked once, in the frame that showed the first edges
+    expect(performance.getEntriesByName(EDGES_SHOWN_MARK).length).toBe(1)
+  })
+
+  it('marks the edges shown at the end when none stream', () => {
+    const cy = headless()
+    const f = frames()
+    performance.clearMarks(EDGES_SHOWN_MARK)
+    let marksBeforeDone = -1
+    startFramedLoad(cy, nodeDefs(2), edgeDefs(2, 2), {
+      step: 1,
+      frameBudgetMs: 0,
+      streamedEdges: 0,
+      nextFrame: f.nextFrame,
+      onFrame: (p) => {
+        if (p.added === p.total) {
+          marksBeforeDone =
+            performance.getEntriesByName(EDGES_SHOWN_MARK).length
+        }
+      },
+    })
+    f.runAll()
+    expect(marksBeforeDone).toBe(0)
+    expect(performance.getEntriesByName(EDGES_SHOWN_MARK).length).toBe(1)
+  })
+
+  it('waits for an animation frame while edges stream, then runs tasks', () => {
+    const cy = headless()
+    const rafs: (() => void)[] = []
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => {
+      rafs.push(run)
+      return rafs.length
+    })
+    try {
+      const done = vi.fn()
+      startFramedLoad(cy, nodeDefs(1), edgeDefs(4, 1), {
+        step: 1,
+        frameBudgetMs: 0,
+        streamedEdges: 2,
+        onDone: done,
+      })
+      // Node, then 2 streamed edges: each frame waits for a draw
+      rafs.shift()?.()
+      rafs.shift()?.()
+      expect(cy.edges().length).toBe(2)
+      // The held edges run as tasks, not animation frames
+      expect(rafs.length).toBe(0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('reports the last node once, before the edges, and the end once', () => {

@@ -25,6 +25,8 @@ import { CyjsRenderer } from './CyjsRenderer'
 
 const created = vi.hoisted(() => ({ instances: [] as Core[] }))
 const frames = vi.hoisted(() => ({ queue: [] as (() => void)[] }))
+/** Replaces the renderer's streamedEdges when set. */
+const stream = vi.hoisted(() => ({ edges: undefined as number | undefined }))
 /** Edges on screen at each `cy.fit` call. */
 const fits = vi.hoisted(() => ({ edges: [] as number[] }))
 
@@ -64,6 +66,7 @@ vi.mock('./framedLoad', async (importOriginal) => {
     ) =>
       actual.startFramedLoad(cy, nodes, edges, {
         ...options,
+        streamedEdges: stream.edges ?? options?.streamedEdges,
         step: 1,
         frameBudgetMs: 0,
         nextFrame: (run) => frames.queue.push(run),
@@ -178,6 +181,7 @@ describe('CyjsRenderer framed load', () => {
     created.instances.length = 0
     frames.queue.length = 0
     fits.edges.length = 0
+    stream.edges = 0
     useNetworkStore.setState({
       networks: new Map(),
       topologyVersions: new Map(),
@@ -226,6 +230,60 @@ describe('CyjsRenderer framed load', () => {
       useViewModelStore.getState().exclusiveSelect('held-net', [], ['e2'])
     })
     expect(cy.getElementById('e2').selected()).toBe(true)
+  })
+
+  it('draws edges up to streamedEdges as they come; nodes respond meanwhile', async () => {
+    stream.edges = 2
+    const { cy } = await mount(seedPath('stream-net'))
+    const renderer = (
+      cy as unknown as { renderer(): { notifications: number } }
+    ).renderer()
+    while (cy.nodes().length < 4) {
+      runFrame()
+    }
+    // The fit ran on the nodes, before any edge
+    expect(fits.edges).toEqual([0])
+
+    // Two streamed edges: the renderer is told of each
+    let before = renderer.notifications
+    runFrame()
+    expect(cy.edges().length).toBe(1)
+    expect(renderer.notifications).toBeGreaterThan(before)
+    before = renderer.notifications
+    runFrame()
+    expect(cy.edges().length).toBe(2)
+    expect(renderer.notifications).toBeGreaterThan(before)
+
+    // A node tapped while edges load is selected in the store
+    act(() => {
+      cy.getElementById('n2').emit({
+        type: 'tap',
+        originalEvent: { shiftKey: false, metaKey: false },
+      } as any)
+    })
+    expect(
+      useViewModelStore.getState().getViewModel('stream-net')?.selectedNodes,
+    ).toEqual(['n2'])
+    // A selection made during the load reaches the edges once it ends
+    act(() => {
+      useViewModelStore.getState().exclusiveSelect('stream-net', [], ['e3'])
+    })
+
+    // The last edge is held, then shown at the end
+    before = renderer.notifications
+    runFrame()
+    expect(cy.edges().length).toBe(3)
+    expect(renderer.notifications).toBeGreaterThan(before)
+    expect(frames.queue.length).toBe(0)
+    expect(cy.getElementById('e3').selected()).toBe(true)
+    expect(screen.queryByTestId('cyjs-load-progress')).toBeNull()
+
+    // On screen (renderedRef): a later change is applied in place
+    act(() => {
+      useViewModelStore.getState().exclusiveSelect('stream-net', [], ['e1'])
+    })
+    expect(cy.getElementById('e1').selected()).toBe(true)
+    expect(cy.getElementById('e3').selected()).toBe(false)
   })
 
   it('fits before any edge is drawn, never on the whole graph', async () => {

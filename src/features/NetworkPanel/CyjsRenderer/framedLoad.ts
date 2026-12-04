@@ -9,14 +9,21 @@
  * load adds every node first, then the edges, in steps of `LOAD_STEP`
  * elements. Each frame spends `FRAME_BUDGET_MS` adding.
  *
- * Edges are added without notifying the renderer, and it is notified once,
- * after the last edge. A notified add makes Cytoscape.js re-sort and
- * redraw every element in the next frame, so each frame cost more than the
- * last. Until that notification the renderer draws and hit-tests the nodes
- * only. Each step styles its edges inside the budget, so the one draw at the
- * end does not have to. Edge endpoints are left to that draw: adding an edge
- * marks its nodes changed, and the renderer then recomputes every edge of a
- * changed node, so endpoints computed in a step would be computed twice.
+ * The first `streamedEdges` edges are added like the nodes: each step
+ * notifies the renderer, and each frame waits for an animation frame, so
+ * they appear as they come. The rest are added without notifying the
+ * renderer, and it is notified once, after the last edge. A notified add
+ * makes Cytoscape.js re-sort and redraw every element in the next frame, so
+ * each notified frame costs more than the last. Until the final
+ * notification the renderer draws and hit-tests the nodes and the streamed
+ * edges only. Each step styles its held edges inside the budget, so the one
+ * draw at the end does not have to. Edge endpoints are left to that draw:
+ * adding an edge marks its nodes changed, and the renderer then recomputes
+ * every edge of a changed node, so endpoints computed in a step would be
+ * computed twice.
+ *
+ * The frame that first notifies the renderer of edges sets the User Timing
+ * mark `EDGES_SHOWN_MARK`; `scripts/bench-full-app.mjs` reports it.
  *
  * The viewport is set from the node coordinates before anything is drawn
  * (`fitToNodePositions`), so no fit has to measure every element first.
@@ -32,6 +39,20 @@ export const FRAMED_LOAD_MIN_ELEMENTS = 20_000
 
 /** Milliseconds of `cy.add` per frame. */
 export const FRAME_BUDGET_MS = 12
+
+/**
+ * `streamedEdges` per renderer: edges drawn as they are added during a
+ * framed load. config.json's `framedLoadStreamedEdges` replaces both.
+ * Chosen by measurement (CyjsRenderer_docs/performance.md, "Edges drawn
+ * during the load"): the largest of those measured that kept `done` and
+ * the longest task within 10% of holding every edge, on sars2 and mouse.
+ * First edges appear 2 s sooner on sars2, 11 s on mouse. The canvas at 5,000 cost sars2 11%
+ * more `done`; WebGL at 20,000 cost it 22%.
+ */
+export const STREAMED_EDGES = { canvas: 2_000, webgl: 5_000 } as const
+
+/** User Timing mark: the first frame whose edges the renderer draws. */
+export const EDGES_SHOWN_MARK = 'cyweb:framed-load:edges-shown'
 
 /** Cytoscape.js 3.34 methods missing from its type definitions. */
 interface CoreNotifications {
@@ -65,8 +86,13 @@ export interface FramedLoadOptions {
   /** Replaces `LOAD_STEP`. */
   readonly step?: number
   /**
+   * Edges drawn as they are added, before the rest are held for one draw at
+   * the end. The default, 0, holds every edge.
+   */
+  readonly streamedEdges?: number
+  /**
    * Runs `run` in the next frame. The default is `requestAnimationFrame`
-   * while nodes remain, then a new task (`nextTask`).
+   * while nodes or streamed edges remain, then a new task (`nextTask`).
    */
   readonly nextFrame?: (run: () => void) => void
   /** The clock. The default is `performance.now`. */
@@ -129,28 +155,46 @@ export const startFramedLoad = (
 ): FramedLoad => {
   const frameBudgetMs = options.frameBudgetMs ?? FRAME_BUDGET_MS
   const step = Math.max(1, options.step ?? LOAD_STEP)
+  const total = nodes.length + edges.length
+  // Elements added before the first held edge
+  const notifiedEnd = Math.min(
+    total,
+    nodes.length + Math.max(0, Math.floor(options.streamedEdges ?? 0)),
+  )
   const nextFrame =
     options.nextFrame ??
     ((run: () => void) =>
-      added < nodes.length ? defaultNextFrame(run) : nextTask(run))
+      added < notifiedEnd ? defaultNextFrame(run) : nextTask(run))
   const now = options.now ?? (() => performance.now())
-  const total = nodes.length + edges.length
   let added = 0
   let cancelled = false
+  let edgesShown = false
+
+  const markEdgesShown = (): void => {
+    if (edgesShown) return
+    edgesShown = true
+    if (typeof performance.mark === 'function') {
+      performance.mark(EDGES_SHOWN_MARK)
+    }
+  }
 
   const addStep = (): void => {
+    const notified = added < notifiedEnd
+    // A step ends at the last node and at the last streamed edge
+    const end = Math.min(
+      added + step,
+      added < nodes.length ? nodes.length : notified ? notifiedEnd : total,
+    )
     const slice =
       added < nodes.length
-        ? nodes.slice(added, Math.min(added + step, nodes.length))
-        : edges.slice(
-            added - nodes.length,
-            Math.min(added - nodes.length + step, edges.length),
-          )
-    if (added < nodes.length) {
+        ? nodes.slice(added, end)
+        : edges.slice(added - nodes.length, end - nodes.length)
+    if (notified) {
       // One batch per step: the renderer is notified once per step
       cy.batch(() => {
         cy.add(slice as ElementDefinition[])
       })
+      if (added >= nodes.length) markEdgesShown()
     } else {
       // Not `cy.batch`: `endBatch` notifies the renderer whether or not
       // notifications are on
@@ -168,8 +212,9 @@ export const startFramedLoad = (
 
   /** The renderer re-sorts, and draws every element once. */
   const showEdges = (): void => {
-    if (edges.length > 0) {
+    if (total > notifiedEnd) {
       ;(cy as unknown as CoreNotifications).notify('add')
+      markEdgesShown()
     }
   }
 

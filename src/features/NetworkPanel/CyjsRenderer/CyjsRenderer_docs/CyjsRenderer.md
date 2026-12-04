@@ -203,14 +203,18 @@ Cytoscape.js has styled, measured and drawn all of them. On the mouse network (1
 - A step is one `cy.add` of at most `LOAD_STEP` (250) elements in its own `cy.batch`. Steps add
   every node, then every edge.
 - A frame runs steps until it has spent `FRAME_BUDGET_MS` (12).
-- Edge steps run with Cytoscape.js renderer notifications off, and style their edges
-  (`cleanStyle`). After the last edge, one `notify('add')` makes the renderer re-sort and draw
-  every element once. Until then it draws and hit-tests the nodes only, which stay pannable,
-  zoomable and selectable. A notified add re-sorts and redraws every element in the next frame,
-  so each frame of a notified load costs more than the last.
-- The first frame runs inside `renderNetwork`. Node frames run in `requestAnimationFrame`, which
-  does not run in a hidden tab. Edge frames draw nothing, so each runs in a new task
-  (`MessageChannel`).
+- The first `STREAMED_EDGES` edges (2,000 on the canvas, 5,000 on WebGL) are added like the
+  nodes, notified, so they appear as they come. `config.json`'s `framedLoadStreamedEdges`
+  replaces both values.
+- The remaining edge steps run with Cytoscape.js renderer notifications off, and style their
+  edges (`cleanStyle`). After the last edge, one `notify('add')` makes the renderer re-sort and
+  draw every element once. Until then it draws and hit-tests the nodes and the streamed edges
+  only; nodes stay pannable, zoomable and selectable. A notified add re-sorts and redraws every
+  element in the next frame, so each frame of a notified load costs more than the last.
+- The first frame that draws edges sets the User Timing mark `cyweb:framed-load:edges-shown`.
+- The first frame runs inside `renderNetwork`. Node and streamed-edge frames run in
+  `requestAnimationFrame`, which does not run in a hidden tab. Held edge frames draw nothing, so
+  each runs in a new task (`MessageChannel`).
 - A lower-left card (`cyjs-load-progress`) names the phase and count ("Drawing nodes n/N", then "Drawing edges n/N") above a 4 px `LinearProgress` bar.
 - After the last node: node graphics are applied, and when `renderNetwork` fitted the node
   coordinates and the camera has not moved since, `cy.fit(cy.nodes())` refits the nodes with

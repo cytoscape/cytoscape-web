@@ -96,6 +96,7 @@ import {
   fitToPositions,
   type LoadProgress,
   startFramedLoad,
+  STREAMED_EDGES,
 } from './framedLoad'
 import { ContextMenuState, NetworkContextMenu } from './NetworkContextMenu'
 import { listenForNodeDrags } from './nodeDragUndo'
@@ -396,7 +397,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // (cyjsWebgl.ts). The renderer is chosen when the instance is created, so
   // crossing the threshold, or a renderer choice in the debug menu
   // (DebugIndicator), recreates it.
-  const { webglMinElements } = useContext(AppConfigContext)
+  const { webglMinElements, framedLoadStreamedEdges } =
+    useContext(AppConfigContext)
   const rendererOverride = useRendererOverride()
   const elementCount: number = useMemo(
     () =>
@@ -560,6 +562,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     const isCurrent = (): boolean => loadRef.current === entry
 
     entry.load = startFramedLoad(cy, nodes, edges, {
+      streamedEdges:
+        framedLoadStreamedEdges ??
+        (webgl ? STREAMED_EDGES.webgl : STREAMED_EDGES.canvas),
       onNodesAdded: () => {
         if (!isCurrent()) return
         resetNodeGraphics(cy)

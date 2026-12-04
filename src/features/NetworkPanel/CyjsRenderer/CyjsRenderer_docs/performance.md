@@ -282,6 +282,42 @@ Against the framed-load row, the kept option on `mouse`: longest 4,017 → 2,036
 - `blocked` stays near 11 s on `mouse`: edge tasks still run past 50 ms. Suspected: the step itself or the progress bar's React render per frame. Not profiled.
 - The last task (about 2 s on `mouse`) is the first draw of every edge: endpoints, sort and paint.
 
+## Edges drawn during the load (headless GPU)
+
+Holding every edge until the last one is in showed no edge until the end of the load.
+The framed load now draws the first `STREAMED_EDGES` edges as it adds them (notified steps in animation frames), then holds the rest for one draw at the end (`framedLoad.ts`).
+`edges` is the new bench metric: the User Timing mark `cyweb:framed-load:edges-shown`, set by the first frame that draws edges.
+
+Medians of 3 runs, 2026-12-04, Apple M4, other loop tickets possibly sharing the machine:
+`loop bench --runs 3 --headless --gpu --only sars2,mouse --stream-edges <n>`, with `--webgl-min 0` for the canvas and `--webgl-min 10000` for WebGL.
+Row 0 holds every edge (the edges-without-redraws behaviour), measured in the same session.
+Percentages compare `done` with row 0 of the same renderer.
+JSON per run is under the run directory (`bench-<renderer>-<n>.json`).
+
+| Renderer | Streamed | Scenario | edges  | done          | longest | p95 | blocked |
+| -------- | -------- | -------- | ------ | ------------- | ------- | --- | ------- |
+| canvas   | 0        | sars2    | 4,560  | 4,916         | 500     | 59  | 2,243   |
+|          |          | mouse    | 18,349 | 20,141        | 2,051   | 59  | 10,950  |
+| canvas   | 2,000    | sars2    | 2,685  | 5,055 (+3%)   | 480     | 75  | 2,489   |
+|          | (kept)   | mouse    | 7,245  | 19,831 (−2%)  | 1,996   | 59  | 10,877  |
+| canvas   | 5,000    | sars2    | 2,747  | 5,469 (+11%)  | 456     | 133 | 2,985   |
+|          |          | mouse    | 7,157  | 20,353 (+1%)  | 2,054   | 67  | 11,617  |
+| canvas   | 20,000   | sars2    | 2,636  | 7,871 (+60%)  | 474     | 225 | 6,595   |
+|          |          | mouse    | 7,107  | 23,628 (+17%) | 1,988   | 350 | 15,316  |
+| WebGL    | 0        | sars2    | 4,390  | 4,493         | 471     | 42  | 1,673   |
+|          |          | mouse    | 17,912 | 18,462        | 1,994   | 58  | 7,851   |
+| WebGL    | 5,000    | sars2    | 2,347  | 4,532 (+1%)   | 457     | 84  | 2,139   |
+|          | (kept)   | mouse    | 6,932  | 19,010 (+3%)  | 2,012   | 60  | 8,660   |
+| WebGL    | 20,000   | sars2    | 2,591  | 5,460 (+22%)  | 469     | 117 | 4,108   |
+|          |          | mouse    | 7,187  | 19,701 (+7%)  | 2,015   | 216 | 10,779  |
+
+- Any threshold above 0 draws the first edges with the last nodes: about 2.0 s sooner on `sars2` and 11 s sooner on `mouse`.
+  The threshold sets how many edges appear before the hold, not when the first appear.
+- The rule kept the largest threshold whose `done` and `longest` stay within 10% of row 0 on both networks: 2,000 on the canvas, 5,000 on WebGL.
+- Each streamed frame redraws every element already drawn, so `done` and `p95` grow with the threshold. `sars2` pays first: it holds 19,488 edges, so 20,000 streams all of them.
+- `longest` does not change: it is the final draw of the held edges (about 2 s on `mouse`), or a node frame.
+- Canvas at 5,000 missed the rule by 1 point on `sars2` (+11%); the difference from 2,000 may be run-to-run spread. Not re-measured.
+
 ## Interconnect subsystems open on Cell View positions (headless)
 
 - `applyCpLayout` matches a protein ring to a node by member id when no name matches.
@@ -493,7 +529,6 @@ Saved under the run directory, `shots-canvas/` and `shots-webgl/`, after load: `
 ### Annotations
 
 `CyjsRenderer.spec.tsx` paints a shape annotation on a WebGL instance. The annotation layers are separate canvases created by `createAnnotationLayers`, so drawing and editing do not depend on the renderer. Editing on WebGL was not checked by hand.
-
 
 ### Pan with edges shown and no cached image
 

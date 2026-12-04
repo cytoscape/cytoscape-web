@@ -36,6 +36,9 @@
 //
 // `--webgl-min n` overrides config.json's webglMinElements: 0 keeps every
 // network on the canvas renderer, to compare it against WebGL.
+// `--stream-edges n` overrides the edges a framed load draws as it adds them
+// (framedLoad.ts STREAMED_EDGES); 0 holds every edge until the end.
+// `edges` is when a framed load first drew edges (EDGES_SHOWN_MARK).
 // `--gpu` launches full Chromium with ANGLE on Metal, so a headless run
 // draws WebGL on the GPU; the script prints the WebGL backend it got.
 //
@@ -89,6 +92,7 @@ const jsonOut = option('--json')
 const shotsDir = option('--shots')
 const profile = args.includes('--profile')
 const webglMin = option('--webgl-min')
+const streamEdges = option('--stream-edges')
 const gpu = args.includes('--gpu')
 const profileDir = option(
   '--profile-dir',
@@ -784,10 +788,16 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
   })
   if (scenario.fixture) await routeMouse(context, fixture)
   const page = await context.newPage()
+  const overrides = {
+    ...(webglMin === undefined ? {} : { webglMinElements: Number(webglMin) }),
+    ...(streamEdges === undefined
+      ? {}
+      : { framedLoadStreamedEdges: Number(streamEdges) }),
+  }
   const limits =
-    webglMin === undefined
+    Object.keys(overrides).length === 0
       ? scenario.limits
-      : { ...scenario.limits, webglMinElements: Number(webglMin) }
+      : { ...scenario.limits, ...overrides }
   if (scenario.debugTools) {
     // window.debug.cy exists only with debugging on; a namespace no logger
     // uses keeps the logs silent
@@ -882,7 +892,12 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
         stages[stage] = e.duration
         if (stage === 'pipeline') stages.ready = e.startTime + e.duration - from
       }
+      // A framed load's first drawn edges (framedLoad.ts EDGES_SHOWN_MARK)
+      const shown = performance
+        .getEntriesByName('cyweb:framed-load:edges-shown')
+        .find((e) => e.startTime >= from)
       return {
+        ...(shown ? { edges: shown.startTime - from } : {}),
         blocked,
         p95: frames[Math.floor(frames.length * 0.95)] ?? 0,
         max: frames[frames.length - 1] ?? 0,

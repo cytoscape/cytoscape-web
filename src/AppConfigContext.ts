@@ -29,6 +29,12 @@ export interface AppConfig {
    * Unset or 0 never uses WebGL.
    */
   webglMinElements?: number
+  /**
+   * Edges a framed load draws as they are added, before it holds the rest
+   * for one draw at the end (CyjsRenderer/framedLoad.ts). Unset: the
+   * measured `STREAMED_EDGES` for the instance's renderer.
+   */
+  framedLoadStreamedEdges?: number
   testNetworks: IdType[]
   urlBaseName: string
   openAIAPIKey: string
