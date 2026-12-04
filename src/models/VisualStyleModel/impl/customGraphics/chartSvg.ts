@@ -7,8 +7,12 @@ import { color as d3Color } from 'd3-color'
 // Charts are ported from cx2 `src/cytoscape3/chartSvg.ts`. Geometry follows
 // Desktop's `BarLayer`, `BoxLayer`, `HeatMapLayer`, `LineLayer` and
 // `PieLayer` (cytoscape-impl `develop`, `custom-graphics-internal/.../charts`),
-// which draw through JFreeChart 1.0.13. Axis tick labels and item labels are
-// not drawn.
+// which draw through JFreeChart 1.0.13.
+//
+// Bar and Line charts draw item labels and domain labels; Bar, Box and Line
+// charts draw range tick labels. JFreeChart reserves space for axis labels
+// outside the data area; here the document is the node box, so labels sit
+// inside its edges, over the data. The Heat map draws no labels.
 //
 // Every document states its pixel `width` and `height`, and every number is
 // rounded to 2 decimals. Equal geometry gives equal text, so equal graphics
@@ -23,6 +27,16 @@ export interface CustomGraphicValue {
 }
 
 type Properties = CustomGraphicValue['properties']
+
+/**
+ * Labels read from node columns (`cy_itemLabelsColumn`,
+ * `cy_domainLabelsColumn`). A non-empty list replaces the matching list
+ * property, `cy_itemLabels` or `cy_domainLabels`.
+ */
+export interface ChartLabels {
+  readonly itemLabels?: readonly string[]
+  readonly domainLabels?: readonly string[]
+}
 
 /** Channels from 0 to 255, not rounded. */
 interface Rgb {
@@ -203,6 +217,8 @@ export function svgDataUrl(svg: string): string {
  *
  * - `values` are the data series, as `chartSeries` reads them. Gradients
  *   ignore them.
+ * - `labels` are label lists read from node columns, as `chartLabels`
+ *   reads them.
  * - Pie, ring, bar, box, heat map and line charts, and linear and radial
  *   gradients are drawn. Any other graphic, a size that is not positive, or
  *   nothing to draw gives `undefined`.
@@ -212,6 +228,7 @@ export function customGraphicSvg(
   values: readonly (readonly number[])[],
   width: number,
   height: number,
+  labels: ChartLabels = {},
 ): string | undefined {
   if (!(width > 0) || !(height > 0)) {
     return undefined
@@ -229,13 +246,13 @@ export function customGraphicSvg(
         numberProperty(properties, 'cy_holeSize') ?? DEFAULT_HOLE_SIZE,
       )
     case 'bar':
-      return barSvg(properties, values, width, height)
+      return barSvg(properties, values, width, height, labels)
     case 'box':
       return boxSvg(properties, values, width, height)
     case 'heatMap':
       return heatMapSvg(properties, values, width, height)
     case 'line':
-      return lineSvg(properties, values, width, height)
+      return lineSvg(properties, values, width, height, labels)
     case 'linearGradient':
       return linearGradientSvg(properties, width, height)
     case 'radialGradient':
@@ -251,9 +268,304 @@ export function customGraphicSvgUrl(
   values: readonly (readonly number[])[],
   width: number,
   height: number,
+  labels: ChartLabels = {},
 ): string | undefined {
-  const svg = customGraphicSvg(graphic, values, width, height)
+  const svg = customGraphicSvg(graphic, values, width, height, labels)
   return svg === undefined ? undefined : svgDataUrl(svg)
+}
+
+// ---- Labels ----
+
+/** Desktop's `cy_itemLabelFontSize` and `cy_axisLabelFontSize` default. */
+const DEFAULT_LABEL_FONT_SIZE = 1
+
+/** Space between a label and the node edge, or its bar or point. */
+const LABEL_GAP = 1 * STROKE_SCALE
+
+/** JFreeChart's tick label insets, 2 above and below, 4 left and right. */
+const TICK_LABEL_INSET_Y = 2
+const TICK_LABEL_INSET_X = 4
+
+/** A label's line height, and a glyph's width, as fractions of its size. */
+const LINE_HEIGHT = 1.2
+const GLYPH_WIDTH = 0.6
+
+/** JFreeChart's standard tick unit mantissas, each times a power of 10. */
+const TICK_MANTISSAS = [1, 2, 2.5, 5]
+
+/** At most this many ticks on a range axis. */
+const MAX_TICKS = 100
+
+const TEXT_ESCAPES: Readonly<Record<string, string>> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&apos;',
+}
+
+/** Text escaped for SVG character data and attribute values. */
+function escapeText(text: string): string {
+  return text.replace(/[&<>"']/g, (character) => TEXT_ESCAPES[character])
+}
+
+type TextAnchor = 'start' | 'middle' | 'end'
+
+interface TextStyle {
+  /** Font size on the node. */
+  readonly size: number
+  readonly fill: string
+  readonly anchor: TextAnchor
+  /** `true` centres the text on `y`; else `y` is its baseline. */
+  readonly central?: boolean
+  /** Degrees clockwise about the anchor point. */
+  readonly angle?: number
+}
+
+function textElement(
+  x: number,
+  y: number,
+  label: string,
+  style: TextStyle,
+): string {
+  const baseline = style.central === true ? ' dominant-baseline="central"' : ''
+  const turn =
+    style.angle === undefined
+      ? ''
+      : ` transform="rotate(${style.angle} ${num(x)} ${num(y)})"`
+  return `<text x="${num(x)}" y="${num(y)}" font-family="sans-serif" font-size="${num(style.size)}" fill="${style.fill}" text-anchor="${style.anchor}"${baseline}${turn}>${escapeText(label)}</text>`
+}
+
+/** A Desktop font size property, as a size on the node. */
+function fontSize(properties: Properties, key: string): number {
+  return (
+    (numberProperty(properties, key) ?? DEFAULT_LABEL_FONT_SIZE) * STROKE_SCALE
+  )
+}
+
+/** The column labels when there are any, else the list property. */
+function labelList(
+  properties: Properties,
+  key: string,
+  fromColumn: readonly string[] | undefined,
+): readonly string[] {
+  return fromColumn !== undefined && fromColumn.length > 0
+    ? fromColumn
+    : stringsProperty(properties, key)
+}
+
+const numberFormats = new Map<string, Intl.NumberFormat>()
+
+/** A grouped `en-US` number format, made once per decimals pair. */
+function numberFormat(min: number, max: number): Intl.NumberFormat {
+  const key = `${min}:${max}`
+  let format = numberFormats.get(key)
+  if (format === undefined) {
+    format = new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: min,
+      maximumFractionDigits: max,
+    })
+    numberFormats.set(key, format)
+  }
+  return format
+}
+
+/** Java's `NumberFormat.getInstance()`: grouped, up to 3 decimals. */
+function formatValue(value: number): string {
+  return numberFormat(0, 3).format(value)
+}
+
+/**
+ * Item labels, when `cy_showItemLabels` is `true`: the text of item `index`
+ * is its label, or else its value (`CustomCategoryItemLabelGenerator`).
+ */
+function itemLabels(
+  properties: Properties,
+  labels: ChartLabels,
+):
+  | { readonly size: number; text(value: number, index: number): string }
+  | undefined {
+  if (properties['cy_showItemLabels'] !== true) {
+    return undefined
+  }
+  const list = labelList(properties, 'cy_itemLabels', labels.itemLabels)
+  return {
+    size: fontSize(properties, 'cy_itemLabelFontSize'),
+    text: (value, index) => list[index] ?? formatValue(value),
+  }
+}
+
+/** `CategoryLabelPositions`: the turn and anchor of a bottom domain label. */
+const DOMAIN_LABEL_POSITIONS: Readonly<
+  Record<string, { readonly angle: number; readonly anchor: TextAnchor }>
+> = {
+  UP_45: { angle: -45, anchor: 'start' },
+  DOWN_45: { angle: 45, anchor: 'end' },
+  UP_90: { angle: -90, anchor: 'start' },
+  DOWN_90: { angle: 90, anchor: 'end' },
+}
+
+/**
+ * Domain labels at category centres, when `cy_showDomainAxis` is `true`.
+ * Along the bottom edge they follow `cy_domainLabelPosition` (`STANDARD`
+ * when absent or unknown); along the left edge they read across.
+ */
+function domainLabelElements(
+  properties: Properties,
+  labels: ChartLabels,
+  centres: readonly number[],
+  edge: 'bottom' | 'left',
+  height: number,
+  fill: string,
+): string[] {
+  if (properties['cy_showDomainAxis'] !== true) {
+    return []
+  }
+  const list = labelList(properties, 'cy_domainLabels', labels.domainLabels)
+  const size = fontSize(properties, 'cy_axisLabelFontSize')
+  const position =
+    DOMAIN_LABEL_POSITIONS[
+      stringProperty(properties, 'cy_domainLabelPosition') ?? ''
+    ]
+  const elements: string[] = []
+  centres.forEach((centre, at) => {
+    const label = list[at]
+    if (label === undefined) {
+      return
+    }
+    if (edge === 'left') {
+      elements.push(
+        textElement(LABEL_GAP, centre, label, {
+          size,
+          fill,
+          anchor: 'start',
+          central: true,
+        }),
+      )
+      return
+    }
+    const y = height - LABEL_GAP
+    elements.push(
+      position === undefined
+        ? textElement(centre, y, label, { size, fill, anchor: 'middle' })
+        : textElement(centre, y, label, {
+            size,
+            fill,
+            anchor: position.anchor,
+            central: true,
+            angle: position.angle,
+          }),
+    )
+  })
+  return elements
+}
+
+/** A tick unit and the ticks `first * unit` to `last * unit` it gives. */
+interface TickUnit {
+  readonly unit: number
+  readonly decimals: number
+  readonly first: number
+  readonly last: number
+}
+
+/** Tick `k` of a unit: its value, and its text at the unit's decimals. */
+function tickAt(
+  { unit, decimals }: TickUnit,
+  k: number,
+): { value: number; text: string } {
+  // `|| 0` turns -0 into 0.
+  const value = k * unit || 0
+  return { value, text: numberFormat(decimals, decimals).format(value) }
+}
+
+/**
+ * Range tick labels, when `cy_showRangeAxis` is `true`, as
+ * `NumberAxis.selectAutoTickUnit` spaces them: the smallest standard unit
+ * whose labels, with their insets, do not overlap. `toAxis` places a value
+ * along the axis. A left axis reads across inside the left edge; a bottom
+ * axis is centred on each tick inside the bottom edge.
+ */
+function rangeTickElements(
+  properties: Properties,
+  lower: number,
+  upper: number,
+  axisLength: number,
+  toAxis: (value: number) => number,
+  edge: 'bottom' | 'left',
+  height: number,
+  fill: string,
+): string[] {
+  const span = upper - lower
+  if (
+    properties['cy_showRangeAxis'] !== true ||
+    !Number.isFinite(span) ||
+    !(span > 0) ||
+    !(axisLength > 0)
+  ) {
+    return []
+  }
+  const desktopSize =
+    numberProperty(properties, 'cy_axisLabelFontSize') ??
+    DEFAULT_LABEL_FONT_SIZE
+  const size = desktopSize * STROKE_SCALE
+  let chosen: TickUnit | undefined
+  const firstExponent = Math.floor(Math.log10(span)) - 3
+  search: for (
+    let exponent = firstExponent;
+    exponent < firstExponent + 8;
+    exponent++
+  ) {
+    for (const mantissa of TICK_MANTISSAS) {
+      const unit = mantissa * 10 ** exponent
+      const first = Math.ceil(lower / unit - 1e-9)
+      const last = Math.floor(upper / unit + 1e-9)
+      if (last - first + 1 > MAX_TICKS) {
+        continue
+      }
+      chosen = {
+        unit,
+        decimals: Math.max(0, -exponent + (mantissa === 2.5 ? 1 : 0)),
+        first,
+        last,
+      }
+      // Desktop sizes at twice the node size. The end ticks hold the
+      // longest text.
+      const need =
+        edge === 'left'
+          ? desktopSize * LINE_HEIGHT + 2 * TICK_LABEL_INSET_Y
+          : Math.max(
+              tickAt(chosen, first).text.length,
+              tickAt(chosen, last).text.length,
+            ) *
+              desktopSize *
+              GLYPH_WIDTH +
+            2 * TICK_LABEL_INSET_X
+      if ((unit / span) * axisLength >= need * STROKE_SCALE) {
+        break search
+      }
+    }
+  }
+  if (chosen === undefined) {
+    return []
+  }
+  const ticks: { value: number; text: string }[] = []
+  for (let k = chosen.first; k <= chosen.last; k++) {
+    ticks.push(tickAt(chosen, k))
+  }
+  return ticks.map((tick) =>
+    edge === 'left'
+      ? textElement(LABEL_GAP, toAxis(tick.value), tick.text, {
+          size,
+          fill,
+          anchor: 'start',
+          central: true,
+        })
+      : textElement(toAxis(tick.value), height - LABEL_GAP, tick.text, {
+          size,
+          fill,
+          anchor: 'middle',
+        }),
+  )
 }
 
 // ---- Pie and ring ----
@@ -446,12 +758,15 @@ function barRange(
  * - `HEAT_STRIPS` colours each bar on the scale down–zero–up from
  *   `cy_colors`; `UP_DOWN` colours it up or down by its sign.
  * - A value outside the range is clamped to the node edge; NaN is skipped.
+ * - Item labels are centred in their bar, read upward in a vertical chart.
+ *   Domain and range labels sit along the axis each belongs to.
  */
 function barSvg(
   properties: Properties,
   series: readonly (readonly number[])[],
   width: number,
   height: number,
+  labels: ChartLabels,
 ): string | undefined {
   const type = barType(properties)
   const stacked = type === 'STACKED'
@@ -556,6 +871,8 @@ function barSvg(
     shapes.push(baseline.replace('/>', ` stroke-dasharray="${dash} ${dash}"/>`))
   }
 
+  const items = itemLabels(properties, labels)
+  const texts: string[] = []
   const stackUp = new Map<number, number>()
   const stackDown = new Map<number, number>()
   for (const bar of bars) {
@@ -584,9 +901,49 @@ function barSvg(
     shapes.push(
       `<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" fill="${fillOf(bar)}"${outline}/>`,
     )
+    if (items !== undefined) {
+      const index = listIsSeries ? bar.column : bar.row
+      texts.push(
+        textElement(x + w / 2, y + h / 2, items.text(bar.value, index), {
+          size: items.size,
+          fill: BLACK,
+          anchor: 'middle',
+          central: true,
+          angle: vertical ? -90 : undefined,
+        }),
+      )
+    }
   }
 
-  return svgDocument(width, height, shapes.join(''))
+  const centres = Array.from(
+    { length: categories },
+    (_, column) =>
+      domainLength * DOMAIN_MARGIN +
+      column * (categoryWidth + categoryGap) +
+      categoryWidth / 2,
+  )
+  texts.push(
+    ...domainLabelElements(
+      properties,
+      labels,
+      centres,
+      vertical ? 'bottom' : 'left',
+      height,
+      axisColor,
+    ),
+    ...rangeTickElements(
+      properties,
+      lower,
+      upper,
+      rangeLength,
+      (value) => (vertical ? height - toRange(value) : toRange(value)),
+      vertical ? 'left' : 'bottom',
+      height,
+      axisColor,
+    ),
+  )
+
+  return svgDocument(width, height, shapes.join('') + texts.join(''))
 }
 
 // ---- Box ----
@@ -982,6 +1339,20 @@ function boxSvg(
       }
     }
   })
+  // `BoxAndWhiskerRenderer` draws no item labels, and Desktop's box chart
+  // has one unlabelled category.
+  shapes.push(
+    ...rangeTickElements(
+      properties,
+      lower,
+      upper,
+      rangeLength,
+      (value) => (vertical ? height - toRange(value) : toRange(value)),
+      vertical ? 'left' : 'bottom',
+      height,
+      axisColor,
+    ),
+  )
   return svgDocument(width, height, shapes.join(''))
 }
 
@@ -1185,12 +1556,15 @@ function lineRange(
  *   are clipped to it; the axes sit on the node's bottom and left edges.
  * - Segments draw category by category, series in order within each, as
  *   `CategoryPlot.render` calls `drawItem`.
+ * - Item labels sit above their point, kept inside the node. Domain labels
+ *   sit along the bottom edge, range labels along the left.
  */
 function lineSvg(
   properties: Properties,
   series: readonly (readonly number[])[],
   width: number,
   height: number,
+  labels: ChartLabels,
 ): string | undefined {
   const categories = Math.max(0, ...series.map((values) => values.length))
   const x0 = LINE_AXIS_OFFSET
@@ -1293,7 +1667,45 @@ function lineSvg(
       )
     })
   }
-  if (axes.length === 0 && clipped.length === 0) {
+  axes.push(
+    ...domainLabelElements(
+      properties,
+      labels,
+      Array.from({ length: categories }, (_, column) => middle(column)),
+      'bottom',
+      height,
+      axisColor,
+    ),
+    ...rangeTickElements(
+      properties,
+      lower,
+      upper,
+      y1 - y0,
+      toY,
+      'left',
+      height,
+      axisColor,
+    ),
+  )
+  const texts: string[] = []
+  const items = itemLabels(properties, labels)
+  if (items !== undefined) {
+    for (const values of series) {
+      values.forEach((value, column) => {
+        if (Number.isFinite(value)) {
+          texts.push(
+            textElement(
+              middle(column),
+              Math.max(toY(value) - LABEL_GAP, items.size),
+              items.text(value, column),
+              { size: items.size, fill: BLACK, anchor: 'middle' },
+            ),
+          )
+        }
+      })
+    }
+  }
+  if (axes.length === 0 && clipped.length === 0 && texts.length === 0) {
     return undefined
   }
   // `CategoryPlot.draw` clips the baseline and the renderer to the data area.
@@ -1301,7 +1713,7 @@ function lineSvg(
   return svgDocument(
     width,
     height,
-    `${axes.join('')}${clip}<g clip-path="url(#a)">${clipped.join('')}</g>`,
+    `${axes.join('')}${clip}<g clip-path="url(#a)">${clipped.join('')}</g>${texts.join('')}`,
   )
 }
 

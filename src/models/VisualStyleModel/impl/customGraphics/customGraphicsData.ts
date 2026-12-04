@@ -12,6 +12,7 @@ import {
   CustomGraphicsType,
   CustomGraphicsTypeType,
 } from '../../VisualPropertyValue/CustomGraphicsType'
+import type { ChartLabels } from './chartSvg'
 
 /** What a custom graphics value draws, read from its `name`. */
 export type CustomGraphicsKind =
@@ -171,3 +172,40 @@ export const chartSeries = (
   }
   return series
 }
+
+/**
+ * The labels in a list column named by `key`, as Desktop's
+ * `AbstractChart.getLabelsFromColumn` reads them. `undefined` when the
+ * property is absent or the column is missing or not a list.
+ */
+const columnLabels = (
+  properties: Properties,
+  key: string,
+  columns: readonly Column[],
+  row: Readonly<Record<AttributeName, ValueType>>,
+): string[] | undefined => {
+  const name = stringProperty(properties, key)
+  if (name === undefined) {
+    return undefined
+  }
+  const column = columns.find((c) => c.name === name)
+  if (column === undefined || !column.type.startsWith('list_of_')) {
+    return undefined
+  }
+  const cell: unknown = row[name]
+  return Array.isArray(cell) ? cell.map((item) => String(item)) : undefined
+}
+
+/**
+ * A chart's item and domain labels for one row, from `cy_itemLabelsColumn`
+ * and `cy_domainLabelsColumn`. `customGraphicSvg` falls back to
+ * `cy_itemLabels` and `cy_domainLabels` when a list is absent or empty.
+ */
+export const chartLabels = (
+  properties: Properties,
+  columns: readonly Column[],
+  row: Readonly<Record<AttributeName, ValueType>>,
+): ChartLabels => ({
+  itemLabels: columnLabels(properties, 'cy_itemLabelsColumn', columns, row),
+  domainLabels: columnLabels(properties, 'cy_domainLabelsColumn', columns, row),
+})

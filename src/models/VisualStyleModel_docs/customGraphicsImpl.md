@@ -284,6 +284,21 @@ Custom graphics integrate with the standard visual property system:
   - Each list column is one series of its numbers.
   - Scalar number columns form one series, placed where the first of them stands. An absent cell is `NaN`.
   - Missing columns and columns of other types are skipped.
+- `chartLabels(properties, columns, row)` reads `cy_itemLabelsColumn` and `cy_domainLabelsColumn` as Desktop's `AbstractChart.getLabelsFromColumn` does: list columns only, each entry as text. `customGraphicsLayers.ts` passes the result to `customGraphicSvgUrl`.
+
+## Chart Labels
+
+`chartSvg.ts` draws chart labels as SVG `<text>`, escaped, in `sans-serif`. Font sizes are Desktop's (default 1) times one half, as strokes are.
+
+| Label      | Charts         | Shown when                    | Text                                                                                                            | Place                                                                                                                                                             |
+| ---------- | -------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Item       | Bar, Line      | `cy_showItemLabels` is `true` | `cy_itemLabelsColumn` list, else `cy_itemLabels`, else the value (up to 3 decimals)                             | Bar: centred in the bar, reading upward in a vertical chart. Line: above the point, kept inside the node.                                                         |
+| Domain     | Bar, Line      | `cy_showDomainAxis` is `true` | `cy_domainLabelsColumn` list, else `cy_domainLabels`; a category without a label has none                       | Category centres along the domain axis. Along the bottom edge, `cy_domainLabelPosition` turns them: `STANDARD` (default), `UP_45`, `DOWN_45`, `UP_90`, `DOWN_90`. |
+| Range tick | Bar, Box, Line | `cy_showRangeAxis` is `true`  | Ticks a standard unit apart (1, 2, 2.5 or 5 times a power of 10), the smallest unit whose labels do not overlap | Along the range axis.                                                                                                                                             |
+
+Domain and range labels take `cy_axisLabelFontSize` and `cy_axisColor`; item labels take `cy_itemLabelFontSize` and black.
+
+JFreeChart reserves space for axis labels outside the data area. The SVG document is the node box, so labels sit inside its edges, over the data. Labels add `<text>` elements after the shapes; they move no shape. The heat map draws no labels.
 
 ## CX2 Export of Size and Position
 

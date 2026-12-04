@@ -8,6 +8,7 @@ import {
 } from '../../VisualPropertyValue/CustomGraphicsType'
 import {
   chartColumns,
+  chartLabels,
   chartSeries,
   CHART_KINDS,
   customGraphicsKind,
@@ -136,5 +137,36 @@ describe('chartSeries', () => {
     expect(chartColumns({ cy_values: [], cy_dataColumns: ['a'] })).toEqual([
       'a',
     ])
+  })
+})
+
+describe('chartLabels', () => {
+  const labelColumns: Column[] = [
+    ...columns,
+    { name: 'names', type: 'list_of_string' },
+  ]
+
+  it('reads item and domain labels from list columns', () => {
+    expect(
+      chartLabels(
+        { cy_itemLabelsColumn: 'names', cy_domainLabelsColumn: 'counts' },
+        labelColumns,
+        { names: ['p', 'q'], counts: [1, 2] },
+      ),
+    ).toEqual({ itemLabels: ['p', 'q'], domainLabels: ['1', '2'] })
+  })
+
+  it('gives no labels for an absent property, a missing or scalar column', () => {
+    expect(
+      chartLabels(
+        { cy_itemLabelsColumn: 'nope', cy_domainLabelsColumn: 'label' },
+        labelColumns,
+        { label: 'x' },
+      ),
+    ).toEqual({ itemLabels: undefined, domainLabels: undefined })
+    expect(chartLabels({}, labelColumns, {})).toEqual({
+      itemLabels: undefined,
+      domainLabels: undefined,
+    })
   })
 })

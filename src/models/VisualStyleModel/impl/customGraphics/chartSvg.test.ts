@@ -450,6 +450,263 @@ describe('RadialGradient', () => {
   })
 })
 
+describe('chart labels', () => {
+  const texts = (svg: string | undefined): string[] =>
+    [...(svg ?? '').matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(
+      (match) => match[1],
+    )
+  const textElement = (svg: string | undefined, label: string): string =>
+    new RegExp(`<text [^>]*>${label}</text>`).exec(svg ?? '')?.[0] ?? ''
+
+  it('draws no text when no labels are set', () => {
+    const quiet = {
+      cy_colors: ['#ff0000'],
+      cy_itemLabelFontSize: 4,
+      cy_domainLabelPosition: 'DOWN_45',
+    }
+    for (const name of ['BarChart', 'BoxChart', 'LineChart']) {
+      const svg = customGraphicSvg(graphic(name, quiet), [[1, 2]], 40, 40)
+      expect(svg).not.toContain('<text')
+      expect(svg).toBe(
+        customGraphicSvg(
+          graphic(name, { cy_colors: ['#ff0000'] }),
+          [[1, 2]],
+          40,
+          40,
+        ),
+      )
+    }
+  })
+
+  it('Bar draws item labels from cy_itemLabels at cy_itemLabelFontSize', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', {
+        cy_showItemLabels: true,
+        cy_itemLabels: ['a', 'b'],
+        cy_itemLabelFontSize: 4,
+      }),
+      [[1, 2]],
+      40,
+      40,
+    )
+    expectDocument(svg, 40, 40)
+    expect(texts(svg)).toEqual(['a', 'b'])
+    const a = textElement(svg, 'a')
+    expect(attribute(a, 'font-size')).toBe(2)
+    // Centred in a vertical bar, turned to read upward.
+    expect(a).toContain('text-anchor="middle"')
+    expect(a).toMatch(/transform="rotate\(-90 /)
+  })
+
+  it('Bar falls back to the value when no label is given', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', { cy_showItemLabels: true }),
+      [[1.23456, 2, -3]],
+      40,
+      40,
+    )
+    expect(texts(svg)).toEqual(['1.235', '2', '-3'])
+  })
+
+  it('column labels passed by the caller replace cy_itemLabels', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', { cy_showItemLabels: true, cy_itemLabels: ['a'] }),
+      [[1, 2]],
+      40,
+      40,
+      { itemLabels: ['x', 'y'] },
+    )
+    expect(texts(svg)).toEqual(['x', 'y'])
+  })
+
+  it('hides item labels unless cy_showItemLabels is true', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', { cy_itemLabels: ['a', 'b'] }),
+      [[1, 2]],
+      40,
+      40,
+    )
+    expect(svg).not.toContain('<text')
+  })
+
+  it('escapes label text for SVG and keeps the data URL free of white space', () => {
+    const properties = {
+      cy_showItemLabels: true,
+      cy_itemLabels: ['<a & "b">', "it's here"],
+    }
+    const svg = customGraphicSvg(
+      graphic('BarChart', properties),
+      [[1, 2]],
+      40,
+      40,
+    )
+    expect(texts(svg)).toEqual([
+      '&lt;a &amp; &quot;b&quot;&gt;',
+      'it&apos;s here',
+    ])
+    const url = customGraphicSvgUrl(
+      graphic('BarChart', properties),
+      [[1, 2]],
+      40,
+      40,
+    )
+    expect(url).not.toMatch(/\s/)
+  })
+
+  it.each([
+    ['STANDARD', undefined, 'middle'],
+    ['UP_45', -45, 'start'],
+    ['DOWN_45', 45, 'end'],
+    ['UP_90', -90, 'start'],
+    ['DOWN_90', 90, 'end'],
+  ])('Bar draws domain labels at %s', (position, angle, anchor) => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', {
+        cy_showDomainAxis: true,
+        cy_domainLabels: ['g1', 'g2'],
+        cy_domainLabelPosition: position,
+        cy_axisLabelFontSize: 4,
+      }),
+      [[1, 2]],
+      40,
+      40,
+    )
+    expectDocument(svg, 40, 40)
+    expect(texts(svg)).toEqual(['g1', 'g2'])
+    const g1 = textElement(svg, 'g1')
+    expect(attribute(g1, 'font-size')).toBe(2)
+    expect(g1).toContain(`text-anchor="${anchor}"`)
+    if (angle === undefined) {
+      expect(g1).not.toContain('transform')
+    } else {
+      expect(g1).toMatch(new RegExp(`transform="rotate\\(${angle} `))
+    }
+    // The first category's centre, inside the node's bottom edge.
+    expect(attribute(g1, 'x')).toBeLessThan(20)
+    expect(attribute(g1, 'y')).toBeLessThanOrEqual(40)
+  })
+
+  it('domain labels from the caller replace cy_domainLabels', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', {
+        cy_showDomainAxis: true,
+        cy_domainLabels: ['g1', 'g2'],
+      }),
+      [[1, 2]],
+      40,
+      40,
+      { domainLabels: ['c1', 'c2'] },
+    )
+    expect(texts(svg)).toEqual(['c1', 'c2'])
+  })
+
+  it('hides domain labels unless the domain axis is shown', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', { cy_domainLabels: ['g1', 'g2'] }),
+      [[1, 2]],
+      40,
+      40,
+    )
+    expect(svg).not.toContain('<text')
+  })
+
+  it('Bar draws range tick labels in the axis colour', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', {
+        cy_showRangeAxis: true,
+        cy_range: [0, 10],
+        cy_axisLabelFontSize: 10,
+        cy_axisColor: '#00ff00',
+      }),
+      [[1, 2]],
+      40,
+      40,
+    )
+    expectDocument(svg, 40, 40)
+    expect(texts(svg)).toEqual(['0', '2', '4', '6', '8', '10'])
+    const two = textElement(svg, '2')
+    expect(two).toContain('fill="#00ff00"')
+    expect(two).toContain('text-anchor="start"')
+    // 2 of 0 to 10 on a 40px range axis that runs up the node.
+    expect(attribute(two, 'y')).toBe(32)
+  })
+
+  it('a horizontal Bar draws range tick labels along the bottom', () => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', {
+        cy_orientation: 'HORIZONTAL',
+        cy_showRangeAxis: true,
+        cy_range: [0, 10],
+        cy_axisLabelFontSize: 10,
+      }),
+      [[1, 2]],
+      100,
+      40,
+    )
+    const five = textElement(svg, '5')
+    expect(five).toContain('text-anchor="middle"')
+    expect(attribute(five, 'x')).toBe(50)
+  })
+
+  it('Box draws range tick labels but no item or domain labels', () => {
+    const svg = customGraphicSvg(
+      graphic('BoxChart', {
+        cy_showRangeAxis: true,
+        cy_showDomainAxis: true,
+        cy_showItemLabels: true,
+        cy_itemLabels: ['a'],
+        cy_domainLabels: ['g1'],
+        cy_range: [0, 10],
+        cy_axisLabelFontSize: 10,
+      }),
+      [[1, 2, 3, 4]],
+      40,
+      40,
+    )
+    expectDocument(svg, 40, 40)
+    expect(texts(svg)).toEqual(['0', '2', '4', '6', '8', '10'])
+  })
+
+  it('Line draws item labels above each point and domain labels', () => {
+    const svg = customGraphicSvg(
+      graphic('LineChart', {
+        cy_showItemLabels: true,
+        cy_showDomainAxis: true,
+        cy_domainLabels: ['g1', 'g2'],
+        cy_domainLabelPosition: 'UP_90',
+      }),
+      [[1, 2]],
+      40,
+      40,
+    )
+    expectDocument(svg, 40, 40)
+    expect(texts(svg)).toEqual(['g1', 'g2', '1', '2'])
+    const g2 = textElement(svg, 'g2')
+    expect(g2).toMatch(/transform="rotate\(-90 /)
+    const two = textElement(svg, '2')
+    expect(two).toContain('text-anchor="middle"')
+    // Value 2 is the top of the range: the label sits at the data area top.
+    expect(attribute(two, 'y')).toBeLessThanOrEqual(0.5)
+  })
+
+  it('Line draws range tick labels on the left', () => {
+    const svg = customGraphicSvg(
+      graphic('LineChart', {
+        cy_showRangeAxis: true,
+        cy_range: [0, 10],
+        cy_axisLabelFontSize: 10,
+      }),
+      [[1, 2]],
+      40,
+      40,
+    )
+    // `cy_range` times 1.1 is 0 to 11; on a 39px axis a unit of 2 is too
+    // close, so the unit is 2.5, one decimal as JFreeChart formats it.
+    expect(texts(svg)).toEqual(['0.0', '2.5', '5.0', '7.5', '10.0'])
+    expect(textElement(svg, '5\\.0')).toContain('text-anchor="start"')
+  })
+})
+
 describe('data URLs', () => {
   it('holds no white space', () => {
     const svg = customGraphicSvg(

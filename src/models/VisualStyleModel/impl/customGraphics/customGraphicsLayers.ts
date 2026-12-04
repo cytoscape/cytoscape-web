@@ -31,6 +31,7 @@ import { normalizeImageSource, wrapSvgDataUriForSize } from '../imageSourceImpl'
 import { customGraphicSvgUrl } from './chartSvg'
 import {
   CHART_KINDS,
+  chartLabels,
   chartSeries,
   customGraphicsKind,
   numberProperty,
@@ -368,6 +369,7 @@ export const computeNodeCustomGraphics = ({
             values,
             boxWidth,
             boxHeight,
+            chart ? chartLabels(properties, columns, row) : undefined,
           )
     if (url === undefined) continue
     layers.push({ url, box, containment: pieClaimed ? 'over' : 'inside' })
