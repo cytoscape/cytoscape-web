@@ -51,7 +51,7 @@ Status values:
 | Feature             | Desktop behaviour                                                   | cw5     | Evidence                                                                                                                      |
 | ------------------- | ------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Move by drag        | Moves selected annotations and selected nodes together              | partial | `annotationEditor.ts:955-957` moves annotations only. Selected nodes stay put.                                                |
-| Nudge               | Arrow keys 2 px, Shift 15 px; one merged undo step                  | missing | No arrow-key handler under `NetworkPanel/CyjsRenderer/annotations/` (grep)                                                    |
+| Nudge               | Arrow keys 2 px, Shift 15 px; one merged undo step                  | done    | `useAnnotationShortcuts.ts` (2 / zoom, 15 / zoom model units); burst merged by `nudgeAnnotations` `annotationEdits.ts`        |
 | Resize              | 8 handles on the selection's union box; all selected scale together | done    | `annotationEditor.ts:929-938`; `resizeUpdates` `annotationEditing.ts:390`                                                     |
 | Resize, keep aspect | Shift + corner handle                                               | done    | `resizedBox(..., event.shiftKey)` `annotationEditor.ts:755`                                                                   |
 | Text resize         | Scales font size                                                    | done    | Manual "Editing Annotations"; `resizeUpdates`                                                                                 |
@@ -113,7 +113,7 @@ Status values:
 
 | Key                              | Desktop       | cw5     | Evidence                              |
 | -------------------------------- | ------------- | ------- | ------------------------------------- |
-| Arrow / Shift+Arrow              | Nudge         | missing | —                                     |
+| Arrow / Shift+Arrow              | Nudge         | done    | `useAnnotationShortcuts.ts`           |
 | Delete, Backspace                | Delete        | done    | `useDeleteSelectionShortcut.ts:70-71` |
 | Esc                              | Cancel create | done    | `annotationEditor.ts:640-645`         |
 | Cmd+D                            | Duplicate     | missing | —                                     |
@@ -175,8 +175,12 @@ no Desktop equivalent.
 
 - Problem: precise placement needs a mouse drag. Layout work in Desktop relies on arrow-key
   nudge, Cmd+D and Cmd+] / Cmd+[.
-- Change: arrow keys move the selection 2 screen px (Shift: 15), merged into one undo entry
-  per burst. Cmd+D duplicates with a +15 offset. Cmd+] / Cmd+[ and Shift variants reorder.
+- Nudge done: arrow keys move the selection 2 screen px (Shift: 15), merged into one undo
+  entry per burst. A burst ends at any other edit, undo or redo on the network: the merge
+  checks that the network's `undoStack` array is the one the last nudge left
+  (`nudgeAnnotations`, `coreAmendLastEdit` in `app-api/core/undo.ts`). The zoom comes from
+  the renderer's registered `zoom` function.
+- Change: Cmd+D duplicates with a +15 offset. Cmd+] / Cmd+[ and Shift variants reorder.
   Show the accelerators in the context menu.
 - Files: `annotations/annotationEditor.ts`, `data/edit/annotationEdits.ts`,
   `annotations/AnnotationContextMenu.tsx`, `ToolBar/EditMenu/`.

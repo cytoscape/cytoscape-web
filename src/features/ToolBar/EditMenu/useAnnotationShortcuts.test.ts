@@ -2,22 +2,89 @@ import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
+import { useRendererFunctionStore } from '@/data/hooks/stores/RendererFunctionStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import {
+  annotationNudgeShortcut,
   annotationReorderShortcut,
   annotationReorderShortcutLabel,
   useAnnotationShortcuts,
 } from './useAnnotationShortcuts'
 
 const reorderSelectedAnnotations = vi.fn()
+const nudgeAnnotations = vi.fn()
+const moveUpdates = vi.fn()
 
 vi.mock('@/data/edit/annotationEdits', () => ({
+  AnnotationEditLabel: { Move: 'Move Annotation(s)' },
   reorderSelectedAnnotations: (networkId: string, kind: string) =>
     reorderSelectedAnnotations(networkId, kind),
+  nudgeAnnotations: (networkId: string, updates: unknown) =>
+    nudgeAnnotations(networkId, updates),
 }))
+
+vi.mock(
+  '@/features/NetworkPanel/CyjsRenderer/annotations/annotationEditing',
+  () => ({
+    moveUpdates: (...args: unknown[]) => moveUpdates(...args),
+  }),
+)
 
 const keydown = (init: KeyboardEventInit): KeyboardEvent =>
   new KeyboardEvent('keydown', { cancelable: true, ...init })
+
+describe('annotationNudgeShortcut', () => {
+  it('maps the arrow keys to 2 px steps, 15 px with Shift', () => {
+    const cases: [KeyboardEventInit, { dx: number; dy: number }][] = [
+      [{ key: 'ArrowUp' }, { dx: 0, dy: -2 }],
+      [{ key: 'ArrowDown' }, { dx: 0, dy: 2 }],
+      [{ key: 'ArrowLeft' }, { dx: -2, dy: 0 }],
+      [{ key: 'ArrowRight' }, { dx: 2, dy: 0 }],
+      [
+        { key: 'ArrowUp', shiftKey: true },
+        { dx: 0, dy: -15 },
+      ],
+      [
+        { key: 'ArrowDown', shiftKey: true },
+        { dx: 0, dy: 15 },
+      ],
+      [
+        { key: 'ArrowLeft', shiftKey: true },
+        { dx: -15, dy: 0 },
+      ],
+      [
+        { key: 'ArrowRight', shiftKey: true },
+        { dx: 15, dy: 0 },
+      ],
+      [
+        { key: 'ArrowRight', repeat: true },
+        { dx: 2, dy: 0 },
+      ],
+    ]
+    cases.forEach(([init, step]) =>
+      expect(annotationNudgeShortcut(keydown(init))).toEqual(step),
+    )
+  })
+
+  it('rejects other keys and modifiers', () => {
+    const cases: KeyboardEventInit[] = [
+      { key: 'ArrowUp', ctrlKey: true },
+      { key: 'ArrowUp', metaKey: true },
+      { key: 'ArrowUp', altKey: true },
+      { key: 'ArrowLeft', shiftKey: true, metaKey: true },
+      { key: 'Up' },
+      { key: 'a' },
+      { key: 'Delete' },
+      { key: 'Escape' },
+    ]
+    cases.forEach((init) =>
+      expect(annotationNudgeShortcut(keydown(init))).toBeUndefined(),
+    )
+    expect(
+      annotationNudgeShortcut(new Event('keydown') as KeyboardEvent),
+    ).toBeUndefined()
+  })
+})
 
 describe('annotationReorderShortcut', () => {
   it('maps Ctrl/⌘ with ] and [, and Shift for front and back', () => {
@@ -191,6 +258,69 @@ describe('useAnnotationShortcuts', () => {
     document.body.innerHTML = '<div class="MuiModal-root"></div>'
     expect(press().defaultPrevented).toBe(false)
     expect(reorderSelectedAnnotations).not.toHaveBeenCalled()
+  })
+
+  describe('arrow-key nudge', () => {
+    const UPDATES = [{ uuid: 'a1', patch: { fields: { x: 1, y: 0 } } }]
+
+    beforeEach(() => {
+      moveUpdates.mockReset()
+      moveUpdates.mockReturnValue(UPDATES)
+      nudgeAnnotations.mockReset()
+      nudgeAnnotations.mockReturnValue(true)
+      useRendererFunctionStore
+        .getState()
+        .setFunction('cyjs', 'zoom', () => 4, NET)
+    })
+
+    it('moves the selection by screen pixels over the zoom', () => {
+      renderHook(() => useAnnotationShortcuts())
+      expect(press({ key: 'ArrowRight' }).defaultPrevented).toBe(true)
+      expect(moveUpdates).toHaveBeenLastCalledWith(
+        expect.anything(),
+        ['a1'],
+        0.5,
+        0,
+      )
+      expect(nudgeAnnotations).toHaveBeenLastCalledWith(NET, UPDATES)
+      press({ key: 'ArrowUp', shiftKey: true })
+      expect(moveUpdates).toHaveBeenLastCalledWith(
+        expect.anything(),
+        ['a1'],
+        0,
+        -3.75,
+      )
+      // Key repeats keep moving; the edit store merges the burst
+      expect(press({ key: 'ArrowUp', repeat: true }).defaultPrevented).toBe(
+        true,
+      )
+      expect(nudgeAnnotations).toHaveBeenCalledTimes(3)
+      expect(reorderSelectedAnnotations).not.toHaveBeenCalled()
+    })
+
+    it('leaves arrow keys to the browser with no annotation selected', () => {
+      select([])
+      renderHook(() => useAnnotationShortcuts())
+      expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(false)
+      expect(nudgeAnnotations).not.toHaveBeenCalled()
+    })
+
+    it('stays out of text fields, the table browser, menus and modals', () => {
+      renderHook(() => useAnnotationShortcuts())
+      ;[
+        '<input id="x" />',
+        '<div id="x" tabindex="0"></div>',
+        '<div role="menu"><div id="x" role="menuitem" tabindex="0"></div></div>',
+        '<div data-testid="cyjs-renderer"><textarea id="x"></textarea></div>',
+      ].forEach((html) => {
+        document.body.innerHTML = html
+        document.getElementById('x')!.focus()
+        expect(press({ key: 'ArrowLeft' }).defaultPrevented).toBe(false)
+      })
+      document.body.innerHTML = '<div class="MuiModal-root"></div>'
+      expect(press({ key: 'ArrowLeft' }).defaultPrevented).toBe(false)
+      expect(nudgeAnnotations).not.toHaveBeenCalled()
+    })
   })
 
   it('acts while the focus is inside the network renderer', () => {

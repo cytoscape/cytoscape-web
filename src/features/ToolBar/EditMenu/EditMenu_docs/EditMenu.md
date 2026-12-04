@@ -24,7 +24,7 @@ These operations are context-aware and integrate closely with the network, view 
   - `useUndoRedoShortcuts.ts`: the Undo and Redo shortcuts, installed by `EditMenu`, and the labels the two rows show.
   - `useDeleteSelectionShortcut.ts`: Delete and Backspace, installed by `EditMenu`. The command is `src/data/edit/deleteSelection.ts`.
   - `useAnnotationClipboardShortcuts.ts`: Ctrl/⌘+C, X and V copy, cut and paste annotations, installed by `EditMenu`.
-  - `useAnnotationShortcuts.ts`: keys on the selected annotations, installed by `EditMenu`. Ctrl/⌘+] and [ reorder them; the command is `reorderSelectedAnnotations` in `src/data/edit/annotationEdits.ts`. It also supplies the key text the annotation context menu shows.
+  - `useAnnotationShortcuts.ts`: keys on the selected annotations, installed by `EditMenu`. Ctrl/⌘+] and [ reorder them (`reorderSelectedAnnotations`), and the arrow keys nudge them (`nudgeAnnotations`), both in `src/data/edit/annotationEdits.ts`. It also supplies the key text the annotation context menu shows.
 
 Each menu item is a thin wrapper that invokes the appropriate store actions and records undo/redo commands.
 
@@ -61,7 +61,8 @@ Each menu item is a thin wrapper that invokes the appropriate store actions and 
 ### Annotation Shortcuts
 
 - Ctrl/⌘+] brings the selected annotations forward one step, Ctrl/⌘+[ sends them backward; with Shift they go to the front or back. Each press is one "Reorder Annotations" undo entry. A held key's repeats reorder nothing.
-- The keys match `event.code` (`BracketRight`, `BracketLeft`): Shift changes `event.key` (']' becomes '}' on a US layout). Ctrl and ⌘ both work on every platform; the annotation context menu shows the platform's form (`⌘]`, `Ctrl+]`).
+- ArrowUp, Down, Left and Right, with no Ctrl, ⌘ or Alt, move the selected annotations (group members included) 2 screen pixels, 15 with Shift: `2 / zoom` model units, the zoom read from the renderer's registered `cyjs` `zoom` function (1 with no renderer). Key repeats keep moving. The command is `nudgeAnnotations` in `src/data/edit/annotationEdits.ts`: a burst of nudges with no other edit, undo or redo on that network in between is one "Move Annotation(s)" entry, so one undo returns to where the burst started. It detects the burst by finding the same `undoStack` array the last nudge left, and folds later nudges in with `coreAmendLastEdit` (`src/app-api/core/undo.ts`).
+- The bracket keys match `event.code` (`BracketRight`, `BracketLeft`): Shift changes `event.key` (']' becomes '}' on a US layout). Ctrl and ⌘ both work on every platform; the annotation context menu shows the platform's form (`⌘]`, `Ctrl+]`).
 - They act only while the network canvas has the keyboard, no modal is open, and the current network has a selected annotation; then they prevent the default action. With no annotation selected every key keeps its browser default (⌘[ is Back, ⌘D is Bookmark).
 - Some browsers keep Ctrl/⌘+Shift+[ and ] for switching tabs, so the page never receives them; the context menu rows remain. Playwright's Chromium delivers all four.
 
@@ -98,7 +99,7 @@ Each menu item is a thin wrapper that invokes the appropriate store actions and 
 
 - `useUndoRedoShortcuts.test.ts` — the key matching, the labels, where the shortcuts act, the target stack.
 - `useDeleteSelectionShortcut.test.ts`, `src/data/edit/deleteSelection.test.tsx` — the Delete key: where it acts, and the command with its one-step undo and redo.
-- `useAnnotationShortcuts.test.ts` — the reorder keys: matching, labels, where they act. `test/playwright/annotation-canvas-lifecycle.spec.ts` covers them end to end.
+- `useAnnotationShortcuts.test.ts` — the reorder and nudge keys: matching, labels, where they act. `annotationEdits.test.tsx` covers the nudge burst's undo merge. `test/playwright/annotation-canvas-lifecycle.spec.ts` covers them end to end.
 - `useAnnotationClipboardShortcuts.test.ts` — the clipboard keys: matching and where they act. `annotationEdits.test.tsx` covers the commands and their undo; `annotation-canvas-lifecycle.spec.ts` covers copy, paste, undo and export end to end.
 - `test/playwright/undo-redo.spec.ts`, `test/playwright/delete-selection-shortcut.spec.ts` — the menu rows and the shortcuts, end to end.
 

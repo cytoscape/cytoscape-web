@@ -3,7 +3,7 @@
 // (annotation design decision 8; Desktop `AnnotationEdit.java:25-48`). Plain
 // functions over the stores, with no React.
 
-import { corePostEdit } from '../../app-api/core/undo'
+import { coreAmendLastEdit, corePostEdit } from '../../app-api/core/undo'
 import { logStore } from '../../debug'
 import {
   type Annotation,
@@ -30,6 +30,7 @@ import type { IdType } from '../../models/IdType'
 import type { AnnotationStyleClipboard } from '../../models/StoreModel/AnnotationStoreModel'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
+import { useUndoStore } from '../hooks/stores/UndoStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 
 /** Desktop's undo labels (desktop-audit §2.10). */
@@ -120,6 +121,61 @@ export const applyAnnotationUpdates = (
   editAnnotations(networkId, label, () =>
     succeeded(useAnnotationStore.getState().updateMany(networkId, updates)),
   )
+
+/**
+ * The undo stack the last nudge left behind. The stores replace a network's
+ * `undoStack` array on every post, undo and redo, so finding the same array
+ * again means nothing else touched that stack since.
+ */
+let nudgeBurst: { networkId: IdType; undoStack: unknown } | undefined
+
+const undoStackOf = (networkId: IdType): unknown =>
+  useUndoStore.getState().undoRedoStacks[networkId]?.undoStack
+
+/**
+ * Applies an arrow-key nudge. A burst of nudges with no other edit, undo or
+ * redo on the network in between is one "Move Annotation(s)" entry (Desktop
+ * merges them too): the first posts it, each later one moves its redo side,
+ * so one undo returns to where the burst started.
+ */
+export const nudgeAnnotations = (
+  networkId: IdType,
+  updates: readonly AnnotationUpdate[],
+): boolean => {
+  const current = undoStackOf(networkId)
+  const merge =
+    nudgeBurst !== undefined &&
+    nudgeBurst.networkId === networkId &&
+    current !== undefined &&
+    nudgeBurst.undoStack === current
+  if (!merge) {
+    const moved = applyAnnotationUpdates(
+      networkId,
+      AnnotationEditLabel.Move,
+      updates,
+    )
+    if (moved) nudgeBurst = { networkId, undoStack: undoStackOf(networkId) }
+    return moved
+  }
+  if (updates.length === 0) return false
+  const store = useAnnotationStore.getState()
+  const before = serializeAnnotations(store.get(networkId))
+  const ok = succeeded(store.updateMany(networkId, updates))
+  const after = serializeAnnotations(
+    useAnnotationStore.getState().get(networkId),
+  )
+  if (!ok) {
+    if (!sameStrings(before, after)) {
+      useAnnotationStore.getState().replace(networkId, before)
+    }
+    return false
+  }
+  if (sameStrings(before, after)) return false
+  coreAmendLastEdit(networkId, [networkId, after])
+  nudgeBurst = { networkId, undoStack: undoStackOf(networkId) }
+  logStore.info(`[nudgeAnnotations]: merged into the move on ${networkId}`)
+  return true
+}
 
 /** Keeps `annotation`'s style for the next one of its type. */
 const rememberStyle = (annotation: Annotation | undefined): void => {

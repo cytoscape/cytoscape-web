@@ -1863,6 +1863,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         }
       }
 
+      // The annotation arrow-key nudge steps in screen pixels
+      const zoomFunction = (): number => (cy !== null ? cy.zoom() : 1)
+
       // Register all renderer functions for the current network id
       setRendererFunction('cyjs', 'fit', fitFunction, id)
       setRendererFunction('cyjs', 'exportPng', exportPngFunction, id)
@@ -1870,6 +1873,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       setRendererFunction('cyjs', 'exportSvg', exportSvgFunction, id)
       setRendererFunction('cyjs', 'width', widthFunction, id)
       setRendererFunction('cyjs', 'height', heightFunction, id)
+      setRendererFunction('cyjs', 'zoom', zoomFunction, id)
     },
     [cy, id, setRendererFunction, bgColor],
   )

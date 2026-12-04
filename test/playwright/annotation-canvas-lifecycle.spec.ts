@@ -270,7 +270,7 @@ test.describe('Annotation canvas lifecycle', () => {
       .toEqual([])
   })
 
-  test('selects an annotation by a click with no Annotate toggle, moves it, undoes it, and keeps the move through export and re-import', async ({
+  test('selects an annotation by a click with no Annotate toggle, moves it, undoes it, nudges it with the arrow keys, and keeps the move through export and re-import', async ({
     page,
   }, testInfo) => {
     test.setTimeout(120000)
@@ -392,7 +392,58 @@ test.describe('Annotation canvas lifecycle', () => {
     await page.keyboard.press('ControlOrMeta+Shift+z')
     await expect.poll(annotationX, { timeout: 10000 }).toBe(movedX)
 
-    // Export, re-import: the copy keeps the moved position.
+    // Arrow keys nudge 2 screen px, 15 with Shift; the burst is one undo.
+    const zoom = await page.evaluate(() => {
+      const canvas = Array.from(
+        document.querySelectorAll<HTMLCanvasElement>('#cy-container canvas'),
+      ).find((c) => c.style.zIndex === '-1')
+      const t = canvas?.getContext('2d')?.getTransform()
+      return t === undefined ? undefined : t.a / (window.devicePixelRatio || 1)
+    })
+    if (zoom === undefined) throw new Error('no annotation canvas')
+    /** Selects the shape by a click on its centre (undo clears selection). */
+    const selectShape = async (): Promise<void> => {
+      const centre = await page.evaluate((uuid) => {
+        const canvas = Array.from(
+          document.querySelectorAll<HTMLCanvasElement>('#cy-container canvas'),
+        ).find((c) => c.style.zIndex === '-1')
+        const t = canvas?.getContext('2d')?.getTransform()
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const networkId = api.workspace.getCurrentNetworkId().data.networkId
+        const found = api.annotation.getAnnotation(networkId, uuid)
+        if (t === undefined || !found.success) return undefined
+        const ratio = window.devicePixelRatio || 1
+        const f = found.data.fields
+        const mx = Number(f.x) + Number(f.width) / 2
+        const my = Number(f.y) + Number(f.height) / 2
+        return { x: (t.a * mx + t.e) / ratio, y: (t.d * my + t.f) / ratio }
+      }, EDIT_UUID)
+      if (centre === undefined) throw new Error('no shape to select')
+      await page.mouse.click(box.x + centre.x, box.y + centre.y)
+      await expect(overlay).toHaveAttribute('data-selected', EDIT_UUID)
+    }
+    await selectShape()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Shift+ArrowRight')
+    await expect
+      .poll(async () => ((await annotationX()) as number) - movedX, {
+        timeout: 10000,
+      })
+      .toBeCloseTo(19 / zoom, 3)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(annotationX, { timeout: 10000 }).toBe(movedX)
+    await selectShape()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await expect
+      .poll(async () => ((await annotationX()) as number) - movedX, {
+        timeout: 10000,
+      })
+      .toBeCloseTo(-4 / zoom, 3)
+    const nudgedX = (await annotationX()) as number
+
+    // Export, re-import: the copy keeps the nudged position.
     await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
     await page.getByRole('menuitem', { name: 'Export' }).click()
     const downloading = page.waitForEvent('download')
@@ -408,7 +459,7 @@ test.describe('Annotation canvas lifecycle', () => {
     await expect
       .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
       .toBe(2)
-    await expect.poll(annotationX, { timeout: 30000 }).toBe(movedX)
+    await expect.poll(annotationX, { timeout: 30000 }).toBe(nudgedX)
   })
 
   test('reorders the selected annotation with Ctrl/⌘+] and [, with Shift for front and back, and undo restores the order', async ({
@@ -1036,7 +1087,9 @@ test.describe('Annotation canvas lifecycle', () => {
 
     // Wait for the background shape to paint so the initial fit transform is settled.
     await expect
-      .poll(async () => (await canvasSignatures(page))['-1'], { timeout: 15000 })
+      .poll(async () => (await canvasSignatures(page))['-1'], {
+        timeout: 15000,
+      })
       .not.toBe(BLANK_SIGNATURE)
 
     const annotations = (): Promise<

@@ -38,6 +38,7 @@ import {
   groupSelectedAnnotations,
   modifyAnnotation,
   moveSelectedToCanvas,
+  nudgeAnnotations,
   pasteAnnotations,
   pasteAnnotationStyle,
   renameAnnotation,
@@ -163,6 +164,90 @@ describe('annotation canvas edits', () => {
       ])
     })
     expect(stack()?.undoStack ?? []).toHaveLength(0)
+  })
+
+  const nudgeA = (x: number): boolean =>
+    nudgeAnnotations(NET, [{ uuid: UUID_A, patch: { fields: { x } } }])
+
+  it('a burst of nudges is one undo entry; undo returns to its start', () => {
+    seed([shape(), second])
+    act(() => {
+      useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
+    })
+    const before = summaryValue()
+    act(() => {
+      expect(nudgeA(302)).toBe(true)
+      expect(nudgeA(304)).toBe(true)
+      expect(nudgeA(306)).toBe(true)
+    })
+    expect(list()[0].fields['x']).toBe(306)
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0]).toMatchObject({
+      undoCommand: UndoCommandType.SET_ANNOTATIONS,
+      description: 'Move Annotation(s)',
+    })
+    expect(useWorkspaceStore.getState().workspace.networkModified[NET]).toBe(
+      true,
+    )
+
+    const { result } = renderHook(() => useUndoStack())
+    act(() => {
+      result.current.undoLastEdit()
+    })
+    expect(summaryValue()).toEqual(before)
+    expect(stack().undoStack).toHaveLength(0)
+    act(() => {
+      result.current.redoLastEdit()
+    })
+    expect(list()[0].fields['x']).toBe(306)
+  })
+
+  it('another edit, an undo or a redo ends a nudge burst', () => {
+    seed([shape(), second])
+    act(() => {
+      nudgeA(302)
+      applyAnnotationUpdates(NET, AnnotationEditLabel.Move, [
+        { uuid: UUID_B, patch: { fields: { x: 10 } } },
+      ])
+      nudgeA(304)
+    })
+    expect(stack().undoStack).toHaveLength(3)
+
+    const { result } = renderHook(() => useUndoStack())
+    act(() => {
+      result.current.undoLastEdit()
+      result.current.redoLastEdit()
+    })
+    act(() => {
+      nudgeA(306)
+    })
+    expect(stack().undoStack).toHaveLength(4)
+    act(() => {
+      result.current.undoLastEdit()
+    })
+    expect(list()[0].fields['x']).toBe(304)
+
+    act(() => {
+      nudgeA(308)
+    })
+    expect(stack().undoStack).toHaveLength(4)
+    act(() => {
+      result.current.undoLastEdit()
+    })
+    expect(list()[0].fields['x']).toBe(304)
+  })
+
+  it('a nudge burst stays on its own network', () => {
+    seed([shape(), second])
+    act(() => {
+      nudgeA(302)
+      useUndoStore.getState().setUndoStack('other', [])
+      nudgeA(304)
+    })
+    expect(stack().undoStack).toHaveLength(1)
+    expect(useUndoStore.getState().undoRedoStacks['other'].undoStack).toEqual(
+      [],
+    )
   })
 
   it('Delete removes the selection, with a group its members, as one entry', () => {
