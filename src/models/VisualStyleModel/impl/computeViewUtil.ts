@@ -30,7 +30,9 @@ import {
 } from '../VisualStyleOptions'
 import {
   computeNodeCustomGraphics,
+  CustomGraphicsPair,
   MAX_CHART_NODES,
+  NodeCustomGraphicsInput,
 } from './customGraphics/customGraphicsLayers'
 import {
   getCustomGraphicNodeVps,
@@ -84,7 +86,15 @@ const buildMappers = (vs: VisualStyle): Map<VisualPropertyName, Mapper> => {
 export interface NetworkViewOptions {
   readonly visualEditorProperties?: Partial<VisualEditorProperties>
   /** See `NetworkViewSources.onChartsHidden`. */
-  readonly onChartsHidden?: (nodeCount: number) => void
+  readonly onChartsHidden?: (chartNodeCount: number) => void
+}
+
+/** A node whose chart layers wait on the count of nodes with a chart. */
+interface ChartNode {
+  readonly input: NodeCustomGraphicsInput
+  readonly values: Map<VisualPropertyName, VisualPropertyValueType>
+  /** The pairs computed without chart layers. */
+  readonly pairs: readonly CustomGraphicsPair[]
 }
 
 /** What every node's custom graphics computation shares. */
@@ -92,33 +102,64 @@ interface CustomGraphicsContext {
   readonly columns: Table['columns']
   readonly fitted: boolean
   readonly sizeLocked: boolean
-  readonly chartsHidden: boolean
-  /** Nodes that left out at least one chart layer. */
+  /** Nodes that resolve at least one chart layer. */
+  readonly chartNodes: ChartNode[]
+  /** Nodes that left out chart layers: above `MAX_CHART_NODES`, all of them. */
   hiddenChartNodes: number
 }
 
 const customGraphicsContext = (
-  nodeCount: number,
   nodeTable: Table,
   options: NetworkViewOptions,
 ): CustomGraphicsContext => ({
   columns: nodeTable.columns,
   fitted: customGraphicsSizeSync(options.visualEditorProperties),
   sizeLocked: options.visualEditorProperties?.nodeSizeLocked === true,
-  chartsHidden: nodeCount > MAX_CHART_NODES,
+  chartNodes: [],
   hiddenChartNodes: 0,
 })
 
+const setPairs = (
+  values: Map<VisualPropertyName, VisualPropertyValueType>,
+  pairs: readonly CustomGraphicsPair[],
+): void => {
+  pairs.forEach(([name, value]) => {
+    values.set(
+      name as VisualPropertyName,
+      value as unknown as VisualPropertyValueType,
+    )
+  })
+}
+
+/**
+ * Draw the chart layers of every node that has one, unless more than
+ * `MAX_CHART_NODES` nodes do. Nodes without a chart do not count, so a large
+ * network with charts on a few nodes still draws them.
+ */
+const drawChartLayers = (context: CustomGraphicsContext): void => {
+  const { chartNodes } = context
+  if (chartNodes.length > MAX_CHART_NODES) {
+    context.hiddenChartNodes = chartNodes.length
+    return
+  }
+  for (const { input, values, pairs } of chartNodes) {
+    pairs.forEach(([name]) => values.delete(name as VisualPropertyName))
+    setPairs(
+      values,
+      computeNodeCustomGraphics({ ...input, chartsHidden: false }).pairs,
+    )
+  }
+}
+
 const reportHiddenCharts = (
   context: CustomGraphicsContext,
-  nodeCount: number,
   options: NetworkViewOptions,
 ): void => {
   if (context.hiddenChartNodes === 0) return
   logUi.warn(
-    `[computeView]: ${nodeCount} nodes is above ${MAX_CHART_NODES}; chart custom graphics are hidden on ${context.hiddenChartNodes} nodes`,
+    `[computeView]: ${context.hiddenChartNodes} nodes have a chart, above ${MAX_CHART_NODES}; chart custom graphics are hidden`,
   )
-  options.onChartsHidden?.(nodeCount)
+  options.onChartsHidden?.(context.hiddenChartNodes)
 }
 
 /**
@@ -136,11 +177,7 @@ export const createNewNetworkView = (
   options: NetworkViewOptions = {},
 ): NetworkView => {
   const mappers = buildMappers(vs)
-  const context = customGraphicsContext(
-    network.nodes.length,
-    nodeTable,
-    options,
-  )
+  const context = customGraphicsContext(nodeTable, options)
   const view: NetworkView = {
     id: network.id,
     values: new Map<VisualPropertyName, VisualPropertyValueType>(),
@@ -160,7 +197,7 @@ export const createNewNetworkView = (
     selectedNodes: [],
     selectedEdges: [],
   }
-  reportHiddenCharts(context, network.nodes.length, options)
+  reportHiddenCharts(context, options)
   return view
 }
 export const updateNetworkView = (
@@ -174,11 +211,7 @@ export const updateNetworkView = (
   // Extract positions from the existing network view
   const { nodeViews } = networkView
   const mappers = buildMappers(vs)
-  const context = customGraphicsContext(
-    network.nodes.length,
-    nodeTable,
-    options,
-  )
+  const context = customGraphicsContext(nodeTable, options)
 
   const nodeViewCount = Object.keys(nodeViews).length
   const nodeCount = network.nodes.length
@@ -216,7 +249,7 @@ export const updateNetworkView = (
     ...(networkView.viewId !== undefined && { viewId: networkView.viewId }),
   }
 
-  reportHiddenCharts(context, network.nodes.length, options)
+  reportHiddenCharts(context, options)
   return nextView
 }
 
@@ -262,6 +295,7 @@ const nodeViewBuilder = (
     }
     result[nv.id] = nv
   }
+  drawChartLayers(context)
   return result
 }
 
@@ -484,8 +518,10 @@ export const nodeSizeResolver = (
 
 /**
  * Add the view model pairs that draw the node's nine custom graphics slots
- * (customGraphicsLayers.ts). Reads the node's computed width and height,
- * with `nodeSizeLocked` applied as viewToCyData applies it.
+ * (customGraphicsLayers.ts), without chart layers. A node with a chart layer
+ * joins `context.chartNodes`; `drawChartLayers` adds its charts once every
+ * node is counted. Reads the node's computed width and height, with
+ * `nodeSizeLocked` applied as viewToCyData applies it.
  */
 const addCustomGraphics = (
   id: IdType,
@@ -499,7 +535,7 @@ const addCustomGraphics = (
   const width = context.sizeLocked
     ? height
     : Number(values.get(NodeVisualPropertyName.NodeWidth))
-  const { pairs, hiddenCharts } = computeNodeCustomGraphics({
+  const input: NodeCustomGraphicsInput = {
     slots: slots.map(({ graphic, size, position }) => ({
       graphic: resolveValue(id, graphic, mappers, row) as CustomGraphicsType,
       size: Number(
@@ -519,15 +555,11 @@ const addCustomGraphics = (
     width,
     height,
     fitted: context.fitted,
-    chartsHidden: context.chartsHidden,
+    chartsHidden: true,
     columns: context.columns,
     row,
-  })
-  if (hiddenCharts > 0) context.hiddenChartNodes++
-  pairs.forEach(([name, value]) => {
-    values.set(
-      name as VisualPropertyName,
-      value as unknown as VisualPropertyValueType,
-    )
-  })
+  }
+  const { pairs, hiddenCharts } = computeNodeCustomGraphics(input)
+  if (hiddenCharts > 0) context.chartNodes.push({ input, values, pairs })
+  setPairs(values, pairs)
 }

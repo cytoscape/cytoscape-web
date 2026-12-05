@@ -473,8 +473,9 @@ but never written back.
 - A layer off the node's box draws at a px size and place, unclipped. Its
   overhang becomes `bounds-expansion`, so the viewport and `full` PNG/SVG/PDF
   exports include it.
-- Above `MAX_CHART_NODES` (1,000) nodes, chart layers are left out. Images,
-  gradients and the native pie still draw. `onChartsHidden` shows one warning
+- When more than `MAX_CHART_NODES` (1,000) nodes have a chart layer, chart
+  layers are left out. Nodes without one do not count. Images, gradients and
+  the native pie still draw. `onChartsHidden` shows one warning
   per network (`chartLimitWarning.ts`).
 - A render hook image (`nodeGraphicsApply.ts`) bypasses the layer lists with
   one layer: `auto` size, `50%` position, zero offset, `node` clip.

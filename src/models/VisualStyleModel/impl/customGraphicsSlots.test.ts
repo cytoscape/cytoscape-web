@@ -217,4 +217,45 @@ describe('nine custom graphics slots in the view', () => {
     expect(reports).toEqual([])
     expect(valueOf(view, SpecialPropertyName.BackgroundImage)).toHaveLength(1)
   })
+
+  it('counts only nodes that carry a chart against MAX_CHART_NODES', () => {
+    const vs = createVisualStyle()
+    vs.nodeImageChart2.defaultValue = image
+    for (const id of ['n0', 'n1', 'n2']) {
+      vs.nodeImageChart1.bypassMap.set(id, bar)
+    }
+    const reports: number[] = []
+    const view = createNewNetworkView(
+      networkOf(5000),
+      vs,
+      createTable('nodes'),
+      createTable('edges'),
+      { onChartsHidden: (count) => reports.push(count) },
+    )
+    expect(reports).toEqual([])
+    const images = valueOf(view, SpecialPropertyName.BackgroundImage)
+    expect(images).toHaveLength(2)
+    expect(images[1]).toBe('https://example.com/a.png')
+    expect(
+      view.nodeViews.n4999.values.get(
+        SpecialPropertyName.BackgroundImage as VisualPropertyName,
+      ),
+    ).toEqual(['https://example.com/a.png'])
+  })
+
+  it('reports the number of nodes that carry a chart', () => {
+    const vs = createVisualStyle()
+    for (let at = 0; at < 1001; at++) {
+      vs.nodeImageChart1.bypassMap.set(`n${at}`, bar)
+    }
+    const reports: number[] = []
+    createNewNetworkView(
+      networkOf(3000),
+      vs,
+      createTable('nodes'),
+      createTable('edges'),
+      { onChartsHidden: (count) => reports.push(count) },
+    )
+    expect(reports).toEqual([1001])
+  })
 })

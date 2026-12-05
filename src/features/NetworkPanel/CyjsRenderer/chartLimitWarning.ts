@@ -2,12 +2,13 @@ import { IdType } from '../../../models/IdType'
 import { Message, MessageSeverity } from '../../../models/MessageModel/Message'
 import { MAX_CHART_NODES } from '../../../models/VisualStyleModel/impl/customGraphics/customGraphicsLayers'
 
-/** The warning shown when a network is too large to draw chart graphics. */
-export const chartLimitMessage = (nodeCount: number): Message => ({
+/** The warning shown when too many nodes have a chart to draw them. */
+export const chartLimitMessage = (chartNodeCount: number): Message => ({
   message:
-    `Charts are hidden: this network has ${nodeCount.toLocaleString()} nodes, ` +
-    `above the ${MAX_CHART_NODES.toLocaleString()}-node limit for chart ` +
-    'custom graphics. Images, gradients and pie charts still draw.',
+    `Charts are hidden: ${chartNodeCount.toLocaleString()} nodes have a ` +
+    `chart, above the ${MAX_CHART_NODES.toLocaleString()}-node limit for ` +
+    'chart custom graphics. Images, gradients, and the first pie or donut ' +
+    'centered on a node with up to 16 slices still draw.',
   severity: MessageSeverity.WARNING,
 })
 
@@ -22,8 +23,8 @@ export const chartLimitWarner =
     warned: Set<IdType>,
     addMessage: (message: Message) => void,
   ) =>
-  (nodeCount: number): void => {
+  (chartNodeCount: number): void => {
     if (warned.has(networkId)) return
     warned.add(networkId)
-    addMessage(chartLimitMessage(nodeCount))
+    addMessage(chartLimitMessage(chartNodeCount))
   }

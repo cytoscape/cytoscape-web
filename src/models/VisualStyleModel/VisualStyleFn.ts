@@ -27,10 +27,10 @@ export interface NetworkViewSources {
   visualEditorProperties?: Partial<VisualEditorProperties>
 
   /**
-   * Called once when the network is above `MAX_CHART_NODES` and chart custom
-   * graphics were left out, with the node count.
+   * Called once when more than `MAX_CHART_NODES` nodes have a chart layer and
+   * chart custom graphics were left out, with the count of those nodes.
    */
-  onChartsHidden?: (nodeCount: number) => void
+  onChartsHidden?: (chartNodeCount: number) => void
 }
 
 export interface VisualStyleFn {

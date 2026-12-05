@@ -10,8 +10,8 @@
  *   draws as the native Cytoscape.js `pie-*` properties.
  * - Every other chart, every gradient and every image draws as one
  *   `background-image` layer, in slot order. A later slot is on top.
- * - Above `MAX_CHART_NODES` nodes, chart layers are left out. Images,
- *   gradients and the native pie still draw.
+ * - When more than `MAX_CHART_NODES` nodes have a chart layer, chart layers
+ *   are left out. Images, gradients and the native pie still draw.
  *
  * Pure TypeScript: no React, Zustand or Cytoscape imports.
  */
@@ -41,7 +41,8 @@ import {
 } from './customGraphicsData'
 
 /**
- * The most nodes a network may have and still draw chart layers. cx2 T32
+ * The most nodes with a chart layer that still draw chart layers. Nodes
+ * without one, or whose only chart is the native pie, do not count. cx2 T32
  * measured chart SVGs at 2.1–2.3 s first frame at 1,000 nodes, 8.3–8.5 s at
  * 2,000.
  */
@@ -82,7 +83,10 @@ export interface NodeCustomGraphicsInput {
    * each graphic is its slot's `size` square.
    */
   readonly fitted: boolean
-  /** The network is above `MAX_CHART_NODES`: chart layers are left out. */
+  /**
+   * Leave chart layers out. Set when more than `MAX_CHART_NODES` nodes have
+   * a chart layer, and for the first pass that counts them.
+   */
   readonly chartsHidden: boolean
   readonly columns: readonly Column[]
   readonly row: Readonly<Record<AttributeName, ValueType>>
