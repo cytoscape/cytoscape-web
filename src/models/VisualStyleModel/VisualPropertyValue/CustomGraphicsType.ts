@@ -123,7 +123,8 @@ export interface ChartPropertiesType {
   cy_colorScheme?: string
   cy_range?: [number, number]
   cy_autoRange?: boolean
-  cy_global_range?: boolean
+  /** `false` scales each node to its own values; absent or `true` uses `cy_range`. */
+  cy_globalRange?: boolean
   cy_orientation?: 'VERTICAL' | 'HORIZONTAL'
   cy_showRangeAxis?: boolean
   cy_showDomainAxis?: boolean

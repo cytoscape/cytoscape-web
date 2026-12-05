@@ -15,7 +15,6 @@ import { VisualPropertyValueTypeName } from '../VisualPropertyValueTypeName'
 import { createNewNetworkView } from './computeViewUtil'
 import {
   getCustomGraphicNodeVps,
-  getFirstValidCustomGraphicVp,
   getNonCustomGraphicVps,
 } from './customGraphicsImpl'
 import { cxVisualPropertyConverter } from './cxVisualPropertyConverter'
@@ -46,33 +45,6 @@ describe('getCustomGraphicNodeVps', () => {
       nodeVisualProperties(createVisualStyle()),
     ).map((vp) => vp.name)
     expect(names.some((n) => n.startsWith('nodeImageChart'))).toBe(false)
-  })
-})
-
-describe('getFirstValidCustomGraphicVp', () => {
-  it('never picks a Size or Position property with a passthrough mapping', () => {
-    const vs = createVisualStyle()
-    const image: CustomGraphicsType = {
-      type: 'image',
-      name: CustomGraphicsNameType.Image,
-      properties: { url: 'https://example.com/a.png' },
-    }
-    // Slot 1 holds an unsupported chart, so no slot is "fully valid".
-    vs.nodeImageChart1.defaultValue = {
-      type: 'chart',
-      name: CustomGraphicsNameType.LineChart,
-      properties: {},
-    }
-    vs.nodeImageChart2.bypassMap.set('n1', image)
-    vs.nodeImageChart2.defaultValue = vs.nodeImageChart1.defaultValue
-    vs.nodeImageChartSize1.mapping = {
-      type: MappingFunctionType.Passthrough,
-      attribute: 'size',
-      visualPropertyType: VisualPropertyValueTypeName.Number,
-      defaultValue: 50,
-    }
-    const picked = getFirstValidCustomGraphicVp(nodeVisualProperties(vs))
-    expect(picked?.name).not.toBe('nodeImageChartSize1')
   })
 })
 

@@ -6,7 +6,7 @@
 // Three callers, historically with three copies of this logic:
 //   1. `customGraphicPassthroughFn` (mapperFactory.ts) — a table column value
 //      passed through to a custom-graphics slot.
-//   2. `computeImageProperties` (customGraphicsImpl.ts) — a stored
+//   2. `imageUrl` (customGraphics/customGraphicsLayers.ts) — a stored
 //      `ImagePropertiesType.url` on its way to the renderer.
 //   3. `nodeGraphicsApi` — an app render hook's return value.
 //

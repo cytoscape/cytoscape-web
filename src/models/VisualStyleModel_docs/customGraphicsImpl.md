@@ -2,242 +2,70 @@
 
 ## Overview
 
-The custom graphics implementation enables rendering pie charts, ring charts (donut charts), and images on network nodes in Cytoscape.js. This module transforms user-configured custom graphics properties into Cytoscape.js style properties that control chart appearance, slice colors, sizes, and positioning.
-
-**File Location**: `src/models/VisualStyleModel/impl/customGraphicsImpl.ts`
-
-## Architecture
-
-The implementation is organized around three main concerns:
-
-1. **Property Name Management**: Maps slice indices to view model property names for colors and sizes
-2. **Visual Property Selection**: Identifies and filters custom graphics visual properties from the full set
-3. **Property Computation**: Converts custom graphics configurations into Cytoscape.js style tuples
-
-The module supports up to 16 slices per chart, with each slice having independent color and size properties.
-
-## Behavior
-
-### Custom Graphics Selection
-
-The system has 9 custom graphic slots (`nodeImageChart1` through `nodeImageChart9`). When selecting which slot to use, the system follows this priority:
-
-1. **Fully Valid Graphics**: A custom graphic is considered valid if:
-   - Its default value is a supported type (PieChart, RingChart, or Image)
-   - All bypass values are also supported types
-   - The first such graphic slot is selected
-
-2. **Empty Graphics Fallback**: If no fully valid graphics exist, the system selects the first slot with `None` type (an empty/unconfigured slot that can be safely used)
-
-3. **Data Preservation**: If all 9 slots are filled with unsupported graphics (not None, not PieChart/RingChart/Image), the system returns `undefined`
-
-**Data Preservation Rationale**: When all slots contain unsupported custom graphics (e.g., from a different system version, legacy format, or future graphic types not yet implemented), returning `undefined` prevents overwriting any existing data. The system takes no action rather than replacing unsupported graphics with None or other defaults. This ensures backward compatibility and data integrity when working with networks that have custom graphics from other sources or older versions.
-
-**Example Scenarios**:
-
-- **Scenario 1**: Slots 1-3 have PieChart, slot 4 has None → Returns slot 1 (valid graphic)
-- **Scenario 2**: All slots have None → Returns slot 1 (empty slot, safe to use)
-- **Scenario 3**: All 9 slots have unsupported graphics → Returns `undefined` (preserve all data, take no action)
-
-This behavior ensures that only properly configured custom graphics are used for rendering, while gracefully handling empty slots, and protecting existing unsupported graphics from accidental overwrites.
-
-### Pie Chart Computation
-
-When computing pie chart properties for a node:
-
-1. **Data Aggregation**: The system sums all data column values from the node's row data
-2. **Size Calculation**: Chart size is computed as the minimum of node width and height, minus 4px padding (to match Cytoscape Desktop behavior)
-3. **Slice Percentage Calculation**: Each slice's percentage is calculated as its value divided by the total value
-4. **Division by Zero Handling**: If all data values sum to zero:
-   - Slices are distributed equally (e.g., 3 slices = 33.33% each)
-   - This prevents `NaN` or `Infinity` values that would break CSS rendering
-5. **Reversed Order**: Colors and data columns are reversed to match Cytoscape.js rendering order (slices render from bottom, counter-clockwise)
-6. **Property Generation**: For each slice, the system generates:
-   - A background color property (e.g., `pie1BackgroundColor`)
-   - A background size property (e.g., `pie1BackgroundSize`) with percentage value
-
-### Ring Chart Computation
-
-Ring charts behave identically to pie charts, with one additional property:
-
-- **Hole Size**: The inner hole size is specified as a ratio (0-1) and converted to a percentage string (e.g., 0.4 → "40%")
-
-The hole size property (`pieHole`) is added to the computed properties alongside the standard pie chart properties.
-
-### Angle Conversion
-
-The system converts angles from the view model format to Cytoscape.js format:
-
-- **View Model Format**: 0° = top, clockwise rotation
-- **Cytoscape.js Format**: 0° = right, counter-clockwise rotation
-- **Conversion Formula**: `((90 - angle) % 360 + 360) % 360`
-
-This ensures that angles specified in the UI match user expectations when rendered in Cytoscape.js.
-
-### Missing Data Handling
-
-When node row data is missing attributes referenced by the custom graphics configuration:
-
-- Missing attributes are treated as `0`
-- This allows charts to render even when some data columns are absent
-- The total value calculation includes these zeros, affecting slice percentages
-
-### Invalid Slice Indices
-
-When slice indices fall outside the valid range (1-16):
-
-- The system logs a debug warning
-- Fallback property names are generated (e.g., `pie17BackgroundColor`)
-- No errors are thrown, allowing graceful degradation
-
-### Image Graphics
-
-Image graphics draw as `background-image` layers. See [Rendering All Nine Slots](#rendering-all-nine-slots).
-
-## Design Decisions
-
-### Slice Limit of 16
-
-**Decision**: Pie charts support a maximum of 16 slices.
-
-**Rationale**:
-
-- Balances visual clarity with flexibility
-- Matches Cytoscape Desktop limitations
-- Keeps property name generation manageable
-
-**Impact**: Users must aggregate data if they need more than 16 categories.
-
-### Equal Distribution for Zero Totals
-
-**Decision**: When all data values sum to zero, slices are distributed equally rather than showing empty or error states.
-
-**Rationale**:
-
-- Prevents invalid CSS values (`NaN%`, `Infinity%`) that break rendering
-- Provides a predictable visual state when data is missing
-- Allows charts to render even with incomplete data
-
-**Alternative Considered**: Showing all slices as 0% or hiding the chart entirely, but equal distribution provides better visual feedback.
-
-### Reversed Color/Column Order
-
-**Decision**: Colors and data columns are reversed before generating slice properties.
-
-**Rationale**:
-
-- Cytoscape.js renders pie slices from the bottom, counter-clockwise
-- The view model stores data in a different order
-- Reversing ensures visual consistency between configuration and rendering
-
-**Impact**: Users must be aware that the first color in the palette corresponds to the last data column in the slice order.
-
-### 4px Padding
-
-**Decision**: Chart size is reduced by 4px from the minimum of width/height.
-
-**Rationale**:
-
-- Matches Cytoscape Desktop behavior for visual consistency
-- Prevents charts from touching node borders
-- Improves visual clarity
-
-### Property Name Generation
-
-**Decision**: Property names are generated using helper functions that map slice indices to `SpecialPropertyName` constants.
-
-**Rationale**:
-
-- Centralizes property name logic
-- Ensures consistency across the codebase
-- Allows graceful fallback for invalid indices
-- Makes it easier to extend or modify property naming
-
-### Visual Property Filtering
-
-**Decision**: `getCustomGraphicNodeVps` returns only the nine slots (`nodeImageChart1..9`, matched by `isCustomGraphicSlotVpName`), in slot order. `getNonCustomGraphicVps` leaves out the slots and their paired `nodeImageChartSize<n>` and `nodeImageChartPosition<n>`.
-
-**Rationale**:
-
-- A prefix match on `nodeImageChart` also caught Size and Position, so `getFirstValidCustomGraphicVp` could pick `nodeImageChartSize1` when it had a passthrough mapping.
-- Size and Position are numbers and position records, not `CustomGraphicsType` values.
-
-### Bypass and Mapping Priority
-
-**Decision**: Size properties respect bypass values first, then mappings, then defaults.
-
-**Rationale**:
-
-- Bypasses are the most specific (element-level overrides)
-- Mappings provide data-driven values
-- Defaults are the fallback
-- This priority matches standard visual property behavior
-
-The slot value follows the same order in `computeView` (`computeViewUtil.ts`). A node whose passthrough cell is missing takes the slot default value.
-
-### Angle Format Conversion
-
-**Decision**: Angles are converted from view model format to Cytoscape.js format rather than storing both.
-
-**Rationale**:
-
-- Single source of truth for angle values
-- Conversion is straightforward and reliable
-- Keeps the view model format intuitive (0° = top)
-
-## Edge Cases
-
-### All Zero Values
-
-**Behavior**: When all data column values are zero, slices are distributed equally.
-
-**Example**: 3 slices with all zeros → each slice gets 33.33%
-
-**Rationale**: Prevents division by zero errors and provides predictable rendering.
-
-### Missing Attributes
-
-**Behavior**: Missing attributes in row data are treated as zero.
-
-**Example**: Chart configured for columns `[col1, col2, col3]` but row only has `col1` → `col2` and `col3` are treated as 0
-
-**Impact**: Charts can render with incomplete data, but slice percentages may not reflect user intent.
-
-### Invalid Slice Indices
-
-**Behavior**: Indices outside 1-16 range generate fallback property names and log warnings.
-
-**Example**: Index 17 → generates `pie17BackgroundColor` (not a valid Cytoscape.js property)
-
-**Impact**: Invalid properties are ignored by Cytoscape.js, but no errors are thrown.
-
-### Empty Custom Graphics
-
-**Behavior**: Custom graphics with `None` type are selected as fallback when no valid graphics exist.
-
-**Rationale**: Allows the system to have a valid custom graphic slot even when not configured.
-
-## Integration Points
-
-### Cytoscape.js Rendering
-
-The computed property tuples are consumed by `cyjsRenderUtil.ts`, which applies them to Cytoscape.js element styles. Property names must match `SpecialPropertyName` constants for proper mapping.
-
-### Vizmapper UI
-
-The `CustomGraphicPicker` and `CustomGraphicDialog` components use these functions to:
-
-- Validate custom graphics configurations
-- Compute preview properties for the wizard
-- Apply changes to visual styles
-
-### Visual Property System
-
-Custom graphics integrate with the standard visual property system:
-
-- Default values are stored in visual properties
-- Bypass values override defaults per element
-- Size properties are managed separately but follow the same patterns
+A node has nine custom graphics slots, `nodeImageChart1` through `nodeImageChart9`, as in Cytoscape Desktop. Each slot has a paired `nodeImageChartSize<n>` and `nodeImageChartPosition<n>`. A slot holds a chart, a gradient, an image or `None`.
+
+| File                                                   | Role                                                                        |
+| ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `impl/computeViewUtil.ts`                              | Resolves each slot, Size and Position per node; applies the chart limit     |
+| `impl/customGraphics/customGraphicsLayers.ts`          | `computeNodeCustomGraphics`: one node's nine slots to view model pairs      |
+| `impl/customGraphics/customGraphicsData.ts`            | Classifies a graphic; builds chart series and labels                        |
+| `impl/customGraphics/chartSvg.ts`                      | Draws charts and gradients as SVG `data:` URLs                              |
+| `impl/customGraphicsImpl.ts`                           | Slot helpers and the native pie property names                              |
+| `features/NetworkPanel/CyjsRenderer/cyjsRenderUtil.ts` | Binds the view model keys to Cytoscape.js `pie-*` and `background-*` styles |
+
+## Rendering All Nine Slots
+
+`computeView` (`computeViewUtil.ts`) resolves each slot's graphic, `nodeImageChartSize<n>` and `nodeImageChartPosition<n>` per node: bypass, then mapping, then default. A node whose passthrough cell is missing takes the slot default. `computeNodeCustomGraphics` (`impl/customGraphics/customGraphicsLayers.ts`, ported from cx2 `src/cytoscape3/customGraphics.ts`) turns the nine slots into view model pairs. It walks the slots in slot order:
+
+- A slot holding `None` or an unknown graphic draws nothing.
+- The first Pie or Ring centred on the node with at most 16 slices: the native `pie*` keys (see [Native Pie](#native-pie)). A later Pie or Ring, an off-centre one, or one with more than 16 slices draws as an SVG layer.
+- A Pie or Ring with no values draws nothing.
+- Every other chart, both gradients, and every image: one entry in each `background*` layer list, in slot order. Charts and gradients are `chartSvg.ts` `data:` URLs. A layer before the native pie's slot is `inside` (drawn under the pie); a layer after it is `over`.
+- Size: `nodeCustomGraphicsSizeSync` (default true) makes each graphic the node's size. When false, each graphic is `SIZE` square, and a slot whose size is not above 0 draws nothing.
+- Position: all nine anchors plus `MARGIN_X`/`MARGIN_Y`, placed by `customGraphicBox`. A graphic off the node's box draws at a px size and place, unclipped, and `boundsExpansion` covers its overhang. A Linear or Radial gradient ignores its Position (anchors and margins) and draws centred, sized by Size: `placedSlot` swaps in a centred Position, as Desktop 3.10.5 does (render-parity fixture `gradient-positions`).
+- When more than `MAX_CHART_NODES` (1,000) nodes have a chart layer, chart layers are left out; images, gradients and the native pie still draw. Nodes without a chart layer, or whose only chart is the native pie, do not count. `computeViewUtil.ts` computes every node without chart layers first, counts the nodes that left one out, then adds their charts when the count is at most the limit. `NetworkViewSources.onChartsHidden` reports the count once per computation.
+- `NetworkViewSources.visualEditorProperties` carries `nodeCustomGraphicsSizeSync` and `nodeSizeLocked`. Callers without it get Desktop's default, `true`.
+
+### Native Pie
+
+`nativePie` (`customGraphicsLayers.ts`) writes the Cytoscape.js pie keys:
+
+- `pieSize`: the box size less 4px padding (`PIE_PADDING`). The box is `min(width, height)` when fitted, else the slot Size.
+- `pieStartAngle`: `chartStartAngle` converted with `((90 - angle) % 360 + 360) % 360` deg. Desktop measures from 3 o'clock anticlockwise; Cytoscape.js measures from 12 o'clock clockwise. A missing or non-finite `cy_startAngle` is 0 (#842).
+- `pieHole`, Ring only: `cy_holeSize` as a percentage. Absent means 0.4, Desktop's default.
+- `pie<i>BackgroundColor` and `pie<i>BackgroundSize` for each slice, `i` from 1 to 16. A slice's size is its value's share of the sum. A value that is not a finite number above 0 counts as 0. When every value counts as 0, the slices share the pie equally.
+- Slice colours come from `pieSliceColors` (`chartSvg.ts`), shared with the SVG pie. An unparsed colour is light grey `#c0c0c0`; an empty `cy_colors` makes every slice light grey.
+- Cytoscape.js draws slices clockwise. Desktop draws anticlockwise unless `cy_rotation` is `CLOCKWISE`, so the slices are reversed unless `cy_rotation` is `CLOCKWISE`.
+
+Cytoscape.js draws at most 16 pie slices (`MAX_NATIVE_PIE_SLICES`), so 16 is the native pie's limit. A pie with more slices draws as an SVG layer.
+
+### Images
+
+`imageUrl` (`customGraphicsLayers.ts`) turns an image slot's `url` into a `background-image` value:
+
+- An empty `url` draws nothing.
+- Raw `<svg>` markup becomes a `data:` URI (`normalizeImageSource`, `imageSourceImpl.ts`).
+- A URL the input policy refuses, such as `file:`, is drawn as written: stored values are not re-gated.
+- An SVG is wrapped to the layer's box (`wrapSvgDataUriForSize`) so it scales without drifting on zoom.
+- `background-image-crossorigin` is `'null'`: images load from servers without CORS headers, and such images taint the canvas for PNG export.
+
+## customGraphicsImpl.ts
+
+| Export                                                                    | Callers                                      | Role                                           |
+| ------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
+| `isCustomGraphicSlotVpName`                                               | Vizmapper                                    | `nodeImageChart1..9`, not Size or Position     |
+| `getCustomGraphicNodeVps`                                                 | `getVisibleCustomGraphicSlots`               | The nine slots, in slot order                  |
+| `isCustomGraphicSlotPopulated`                                            | `getVisibleCustomGraphicSlots`               | Default not `None`, a mapping, or a bypass     |
+| `getVisibleCustomGraphicSlots`                                            | Vizmapper                                    | Slot numbers the Style panel lists             |
+| `getNonCustomGraphicVps`                                                  | Vizmapper, renderer                          | Every property except slots, Size and Position |
+| `getPieBackgroundColorViewModelProp`, `getPieBackgroundSizeViewModelProp` | `nativePie`, renderer                        | Slice index to `pie<i>Background*` key         |
+| `getCustomGraphicsPropertyKeys`                                           | tests                                        | Every view model key a custom graphic writes   |
+| `chartStartAngle`, `DEFAULT_CHART_START_ANGLE`                            | `nativePie`, Vizmapper pie and ring previews | A chart's start angle, defaulting to 0         |
+| `VALID_PIE_CHART_SLICE_INDEX_RANGE`                                       | renderer, Vizmapper                          | `[1, 16]`                                      |
+
+`getCustomGraphicNodeVps` matches `isCustomGraphicSlotVpName`, not the `nodeImageChart` prefix: the prefix also catches Size and Position, which hold numbers and position records rather than `CustomGraphicsType` values.
+
+A slice index outside 1–16 logs through `logModel.info` and returns a fallback name such as `pie17BackgroundColor`. Cytoscape.js ignores that key.
 
 ## Model Types
 
@@ -258,21 +86,9 @@ Custom graphics integrate with the standard visual property system:
 | `none`                             | `none`                                                            |
 
 - An unlisted `name` is kept as an `UnknownCustomGraphicsName` and re-exported unchanged.
+- `ChartPropertiesType.cy_globalRange`: `false` scales each node's chart to its own values; absent or `true` uses `cy_range`. `chartSvg.ts` and the Vizmapper auto range (`withAutoRange`, `useCustomGraphicState.ts`) read it.
 - `AnchorType` has all nine Desktop anchors: `C`, `N`, `S`, `E`, `W`, `NE`, `NW`, `SE`, `SW`.
 - `VisualEditorProperties.nodeCustomGraphicsSizeSync` is Desktop's "Lock Size to Node". Absent means `true`; read it through `customGraphicsSizeSync()`. CX2 import and export carry it in `visualEditorProperties`.
-
-## Rendering All Nine Slots
-
-`computeView` (`computeViewUtil.ts`) resolves each slot's graphic, `nodeImageChartSize<n>` and `nodeImageChartPosition<n>` per node (bypass, then mapping, then default). `computeNodeCustomGraphics` (`impl/customGraphics/customGraphicsLayers.ts`, ported from cx2 `src/cytoscape3/customGraphics.ts`) turns them into view model pairs:
-
-- The first Pie or Ring centred on the node with at most 16 slices: the native `pie*` keys. Slices are each value's share of the sum; a value not above 0 counts as 0. Slice colours come from `pieSliceColors` (`chartSvg.ts`), shared with the SVG pie: an unparsed colour is light grey `#c0c0c0`, and an empty `cy_colors` makes every slice light grey.
-- Every other chart, both gradients, and every image: one entry in each `background*` layer list, in slot order. Charts and gradients are `chartSvg.ts` `data:` URLs.
-- Size: `nodeCustomGraphicsSizeSync` (default true) makes each graphic the node's size. When false, each graphic is `SIZE` square, and a slot whose size is not above 0 draws nothing.
-- Position: all nine anchors plus `MARGIN_X`/`MARGIN_Y`, placed by `customGraphicBox`. A graphic off the node's box draws at a px size and place, unclipped, and `boundsExpansion` covers its overhang. A Linear or Radial gradient ignores its Position (anchors and margins) and draws centred, sized by Size: `placedSlot` swaps in a centred Position, as Desktop 3.10.5 does (render-parity fixture `gradient-positions`).
-- When more than `MAX_CHART_NODES` (1,000) nodes have a chart layer, chart layers are left out; images, gradients and the native pie still draw. Nodes without a chart layer, or whose only chart is the native pie, do not count. `computeViewUtil.ts` computes every node without chart layers first, counts the nodes that left one out, then adds their charts when the count is at most the limit. `NetworkViewSources.onChartsHidden` reports the count once per computation.
-- `NetworkViewSources.visualEditorProperties` carries `nodeCustomGraphicsSizeSync` and `nodeSizeLocked`. Callers without it get Desktop's default, `true`.
-
-`getFirstValidCustomGraphicVp` and `computeCustomGraphicsProperties` no longer drive rendering. The Vizmapper still uses `getFirstValidCustomGraphicVp`.
 
 ## Chart Data
 
@@ -313,18 +129,14 @@ JFreeChart reserves space for axis labels outside the data area. The SVG documen
 
 Import binds `VPCustomGraphicsSizeConverter` to `NODE_CUSTOMGRAPHICS_SIZE_1..9`. It parses Cytoscape Web's `"50.0"` strings and falls back to `DEFAULT_CUSTOM_GRAPHICS_SIZE` for a missing or unparseable size.
 
-## Future Enhancements
-
-1. **Authoring**: the Vizmapper 9-slot editor and App API validation are in place.
-
-2. **Dynamic Slice Limits**: The 16-slice limit could be made configurable or removed with dynamic property generation.
-
 ## Related Files
 
 - **Type Definitions**: `src/models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType.ts`
+- **Slot Helpers**: `src/models/VisualStyleModel/impl/customGraphicsImpl.ts`
 - **Chart Data**: `src/models/VisualStyleModel/impl/customGraphics/customGraphicsData.ts`
 - **Slot Layers and Placement**: `src/models/VisualStyleModel/impl/customGraphics/customGraphicsLayers.ts`
 - **Chart and Gradient SVG**: `src/models/VisualStyleModel/impl/customGraphics/chartSvg.ts`
+- **Image Sources**: `src/models/VisualStyleModel/impl/imageSourceImpl.ts`
 - **CX2 Export**: `src/models/CxModel/impl/styleAspectBuilder.ts`
 - **Cytoscape.js Conversion**: `src/models/VisualStyleModel/impl/cyJsVisualPropertyConverter.ts`
 - **Rendering**: `src/features/NetworkPanel/CyjsRenderer/cyjsRenderUtil.ts`
