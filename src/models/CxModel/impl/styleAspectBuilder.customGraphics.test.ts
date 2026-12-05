@@ -171,7 +171,7 @@ describe('custom graphics CX2 round-trip', () => {
     ).toEqual(CORNER)
   })
 
-  // Q-70: Cytoscape Desktop maps Image/Chart n and Image/Chart Position n
+  // Cytoscape Desktop maps Image/Chart n and Image/Chart Position n
   // continuously (Tutorial 5 maps Image/Chart 2 from BetweennessCentrality).
   // Each node takes the step value of the last threshold it reaches.
   it('imports, renders and exports continuous custom graphics mappings', () => {

@@ -706,7 +706,7 @@ describe('chart labels', () => {
     expect(textElement(svg, '5\\.0')).toContain('text-anchor="start"')
   })
 
-  // Q-77: Intl.NumberFormat throws a RangeError past 100 fraction digits
+  // Intl.NumberFormat throws a RangeError past 100 fraction digits
   // (20 in older engines). Ticks never ask for more than 20.
   it.each([
     ['BarChart', {}, [[1e-105, 2e-105]]],

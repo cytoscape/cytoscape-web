@@ -504,7 +504,7 @@ describe('VisualStyleImpl', () => {
       expect(mapping.controlPoints.length).toBeGreaterThan(0)
     })
 
-    // Q-70: Image/Chart n and Image/Chart Position n start every region at
+    // Image/Chart n and Image/Chart Position n start every region at
     // the slot's default; the user picks each region's value in the editor.
     it.each([
       ['nodeImageChart2', VisualPropertyValueTypeName.CustomGraphic],

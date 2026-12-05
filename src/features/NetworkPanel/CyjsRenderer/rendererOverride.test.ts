@@ -13,7 +13,7 @@ import {
 
 // The renderer choice is a debug tool: it applies only while debug mode is
 // on, so a choice left in localStorage cannot pin a renderer for a user who
-// turned debug mode off (Q-93).
+// turned debug mode off.
 describe('rendererOverride', () => {
   let cleanup: (() => void) | undefined
 

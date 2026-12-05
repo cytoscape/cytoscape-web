@@ -455,7 +455,7 @@ describe('CyjsRenderer fits to the nodes', () => {
   })
 
   // A fit padded by 0 put the outermost node against the canvas edge, so its
-  // self-loops and edge labels were clipped (Q-95).
+  // self-loops and edge labels were clipped.
   it('pads the load fit by FIT_PADDING', async () => {
     const core = Object.getPrototypeOf(cytoscape({ headless: true }))
     const fit = vi.spyOn(core, 'fit')
@@ -498,7 +498,7 @@ describe('CyjsRenderer fits to the nodes', () => {
         }),
       ).toBe(0)
       expect(zoom).toHaveBeenCalledTimes(1)
-      // The Fit button pads as the load fit does (Q-95)
+      // The Fit button pads as the load fit does
       expect(zoom.mock.calls.map((call) => call[1])).toEqual([30])
     } finally {
       vi.unstubAllGlobals()
@@ -508,7 +508,7 @@ describe('CyjsRenderer fits to the nodes', () => {
 
 // A camera zoomed onto the labels below a row of nodes has every node centre
 // off-screen. A style or cell edit writes new node views without moving a
-// node, and refitted that camera back to the whole network (Q-92).
+// node; the renderer must not refit that camera back to the whole network.
 describe('CyjsRenderer keeps a zoomed-in camera through edits', () => {
   beforeEach(() => {
     created.instances.length = 0

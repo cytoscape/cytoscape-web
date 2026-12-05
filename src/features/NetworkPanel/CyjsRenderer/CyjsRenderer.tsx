@@ -229,7 +229,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // The nodeViews a drag wrote: cy already shows them, so the position effect
   // skips its sync and auto-fit for that object only. A ref compared by
   // identity, not a flag: a state flag set beside the store write landed a
-  // render after it and swallowed the next position change (Q-91).
+  // render after it and swallowed the next position change.
   const draggedNodeViewsRef = useRef<NetworkView['nodeViews'] | null>(null)
 
   // The debounced viewport save of the network currently rendered. Kept so a

@@ -295,7 +295,7 @@ describe('MappingFunctionImpl', () => {
       ).toBe(false)
     })
 
-    // Q-70: Desktop maps Image/Chart n and Image/Chart Position n continuously
+    // Desktop maps Image/Chart n and Image/Chart Position n continuously
     it.each([
       VisualPropertyValueTypeName.CustomGraphic,
       VisualPropertyValueTypeName.CustomGraphicPosition,

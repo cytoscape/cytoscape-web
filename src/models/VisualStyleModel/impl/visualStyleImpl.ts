@@ -458,7 +458,7 @@ export const createContinuousMapping = (
     }
   }
 
-  // Q-70: a custom graphic or its position has no fixed set of values to seed
+  // A custom graphic or its position has no fixed set of values to seed
   // from, so every region starts at the slot's default and the user picks
   // each region's value in the Continuous-Discrete editor.
   if (

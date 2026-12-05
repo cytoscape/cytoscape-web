@@ -440,7 +440,7 @@ Cytoplasm `visible` 2,101 (`next` at `391d6edf`) → 1,127 (−46%), `longest` 1
 After each nodeViews change, `onNodePositionAndNodeDeletion` checks that the graph is still in the viewport.
 It called `cy.elements().boundingBox()`; a profile of `mouse` put 6.0–6.4 s of each style, cell and delete edit there.
 `isGraphVisible` now takes the extent of the view model's node positions (`positionExtent`).
-Since Q-92 the check runs only when a node moved or was removed, so a style or cell edit skips it.
+The check runs only when a node moved or was removed, so a style or cell edit skips it.
 Its `nodeMargin` pad reads each node's size and font size once, with no label measurement.
 The no-saved-viewport fit uses `fitToPositions`, and falls back to `cy.fit()` only for one node or a canvas below the padding.
 

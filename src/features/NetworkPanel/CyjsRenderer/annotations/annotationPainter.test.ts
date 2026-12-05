@@ -314,9 +314,9 @@ describe('paintAnnotations: groups and fixtures', () => {
   })
 })
 
-// One test per row of the cw5-audit "Known bugs" table (bugs 1-15), each
-// reproducing the input the old `cyjsAnnotationRenderer.js` mishandled.
-describe('paintAnnotations: cw5-audit bugs 1-15', () => {
+// One test per bug the old `cyjsAnnotationRenderer.js` had (bugs 1-15), each
+// reproducing the input it mishandled.
+describe('paintAnnotations: old renderer bugs 1-15', () => {
   const bounded = (fields: Record<string, string | undefined>): string =>
     pipe({
       type: `${CLASS}.BoundedTextAnnotation`,

@@ -1,4 +1,4 @@
-// Q-70: a continuous mapping on Image/Chart n or Image/Chart Position n is
+// A continuous mapping on Image/Chart n or Image/Chart Position n is
 // edited in the Continuous-Discrete editor. Each region (every handle, and
 // the below-min and above-max boxes) picks its graphic in the Custom
 // Graphics dialog or its position in the Position editor.
@@ -92,7 +92,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('ContinuousDiscreteMappingForm on custom graphics (Q-70)', () => {
+describe('ContinuousDiscreteMappingForm on custom graphics', () => {
   it('picks a region position in the Position editor', () => {
     render(
       <ContinuousDiscreteMappingForm

@@ -83,7 +83,7 @@ describe('fitNetwork', () => {
   })
 
   // Padded by 0, the outermost node met the canvas edge and its self-loops
-  // and edge labels were clipped (Q-95).
+  // and edge labels were clipped.
   it('leaves FIT_PADDING around the annotations and nodes', () => {
     const cy = withNodes(sized(400, 300))
     fitNetwork(cy, () => FAR)

@@ -50,7 +50,7 @@ const valueType2BaseType: Record<
 // CW-569: continuous mappings are supported on numeric and color VPs
 // (interpolated) as well as discrete-valued VPs such as edge line type and node
 // shape (applied as a step function over the control points).
-// Q-70: Image/Chart n and Image/Chart Position n step the same way, matching
+// Image/Chart n and Image/Chart Position n step the same way, matching
 // Cytoscape Desktop's Continuous-Discrete editor.
 const CONTINUOUS_DISCRETE_VP_TYPES: Set<VisualPropertyValueTypeName> = new Set([
   VisualPropertyValueTypeName.NodeShape,
