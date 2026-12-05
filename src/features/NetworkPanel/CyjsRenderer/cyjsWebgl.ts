@@ -21,20 +21,17 @@ import type { RendererOverride } from './rendererOverride'
  * swapped renderers twice.
  *
  * `override` (the debug badge's Renderer menu, debug mode only) forces one
- * renderer for every network; `auto` applies the threshold. `zoom` applies the threshold, then
- * keeps the canvas renderer while `zoomedIn` (zoomRenderer.ts).
+ * renderer for every network; `auto` applies the threshold.
  */
 export const usesWebgl = (
   elementCount: number,
   minElements: number | undefined,
   override: RendererOverride = 'auto',
-  zoomedIn: boolean = false,
   wasLarge: boolean = false,
 ): boolean => {
   if (override === 'webgl') return true
   if (override === 'canvas') return false
-  const large = isLargeNetwork(elementCount, minElements, wasLarge)
-  return override === 'zoom' ? large && !zoomedIn : large
+  return isLargeNetwork(elementCount, minElements, wasLarge)
 }
 
 /** A large network stays large until it drops below this share of the threshold. */

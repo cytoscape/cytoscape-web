@@ -9,9 +9,6 @@ import { isDebugEnabled, subscribeDebug } from '@/debug'
  * - `auto`: networks of config.json's `webglMinElements` or more use WebGL.
  * - `webgl`: every network uses WebGL.
  * - `canvas`: every network uses the canvas renderer.
- * - `zoom` (prototype): as `auto`, except that a WebGL network switches to
- *   the canvas renderer while few of its elements are visible
- *   (zoomRenderer.ts).
  *
  * Kept in localStorage per browser. The choice applies only while debug
  * mode is on: with debug mode off every network reads `auto`, and the
@@ -19,17 +16,14 @@ import { isDebugEnabled, subscribeDebug } from '@/debug'
  * toggle, recreates the open Cytoscape.js instances, since the renderer is
  * fixed at creation.
  */
-export type RendererOverride = 'auto' | 'webgl' | 'canvas' | 'zoom'
+export type RendererOverride = 'auto' | 'webgl' | 'canvas'
 
 export const RENDERER_OVERRIDE_KEY = 'cyweb.debug.renderer'
 
 const listeners = new Set<() => void>()
 
 const isOverride = (value: unknown): value is RendererOverride =>
-  value === 'auto' ||
-  value === 'webgl' ||
-  value === 'canvas' ||
-  value === 'zoom'
+  value === 'auto' || value === 'webgl' || value === 'canvas'
 
 export const getRendererOverride = (): RendererOverride => {
   if (!isDebugEnabled()) return 'auto'

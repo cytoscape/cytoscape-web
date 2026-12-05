@@ -111,7 +111,7 @@ describe('bench-full-app.mjs', () => {
   it('prints the scenarios and options on --help', { timeout: 30000 }, () => {
     const { status, stdout } = run('--help')
     expect(status).toBe(0)
-    expect(stdout).toContain('mouse-zoom')
+    expect(stdout).toContain('mouse')
     expect(stdout).toContain('--edge-releases')
   })
 })

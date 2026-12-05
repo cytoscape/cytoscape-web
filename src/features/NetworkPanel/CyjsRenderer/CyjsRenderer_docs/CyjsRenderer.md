@@ -486,7 +486,7 @@ A network with at least `webglMinElements` nodes and edges draws with Cytoscape.
 renderer; a smaller one keeps the canvas renderer.
 
 - `config.json` sets `webglMinElements` to 10,000. Unset or 0 keeps every network on the canvas.
-- `usesWebgl(elementCount, minElements, override, zoomedIn, wasLarge)` decides. The element
+- `usesWebgl(elementCount, minElements, override, wasLarge)` decides. The element
   count re-reads on every topology version.
 - The choice has hysteresis (`isLargeNetwork`). A network switches to WebGL at
   `webglMinElements` and back to the canvas only below 90% of it (`WEBGL_EXIT_RATIO`). At
@@ -513,9 +513,7 @@ triangles. `performance.md` lists what the screenshots show.
 The debug badge's menu › Renderer (`rendererOverride.ts`, `DebugIndicator.tsx`) forces WebGL or
 the canvas for every network. The choice applies only while debug mode is on; with debug mode
 off every network follows `webglMinElements`, and the stored choice returns when debug mode
-does. Its "By zoom" choice is a prototype, off by default: a WebGL network
-switches to the canvas renderer while few of its elements are visible
-(`useZoomRendererSwitch.ts`). `renderer-by-zoom.md` records its cost and recommends dropping it.
+does.
 
 Test: `test/playwright/webgl-renderer.spec.ts` lowers `webglMinElements` to 1 through
 `window.__cywebBenchLimits` (`src/boot/benchLimits.ts`) and checks load, hover, select and PNG

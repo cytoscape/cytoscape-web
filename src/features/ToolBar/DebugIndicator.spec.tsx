@@ -7,7 +7,6 @@ import { initializeDebug } from '@/debug'
 import {
   getRendererOverride,
   RENDERER_OVERRIDE_KEY,
-  setRendererOverride,
 } from '@/features/NetworkPanel/CyjsRenderer/rendererOverride'
 
 import { DebugIndicator } from './DebugIndicator'
@@ -77,19 +76,5 @@ describe('DebugIndicator', () => {
     fireEvent.click(screen.getByTestId('debug-menu-renderer-auto'))
     expect(getRendererOverride()).toBe('auto')
     expect(localStorage.getItem(RENDERER_OVERRIDE_KEY)).toBeNull()
-  })
-
-  it('offers the By zoom renderer', () => {
-    cleanup = initializeDebug({
-      defaultEnabled: true,
-      enableRenderTracking: false,
-    })
-    render(<DebugIndicator />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Debug options' }))
-    fireEvent.click(screen.getByTestId('debug-menu-renderer-zoom'))
-    expect(getRendererOverride()).toBe('zoom')
-    expect(localStorage.getItem(RENDERER_OVERRIDE_KEY)).toBe('zoom')
-    setRendererOverride('auto')
   })
 })

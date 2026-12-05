@@ -84,7 +84,6 @@ import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
 import { isLargeNetwork, releaseWebglContext, usesWebgl } from './cyjsWebgl'
 import { useRendererOverride } from './rendererOverride'
-import { useZoomRendererSwitch } from './useZoomRendererSwitch'
 import {
   EDGE_CREATION_MODE_OFF,
   EDGE_CREATION_ATTR,
@@ -476,19 +475,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     lastLargeRef.current = { id, large }
   }, [id, large])
 
-  // "By zoom" (debug menu prototype): a WebGL network switches to the canvas
-  // renderer while few of its elements are visible (zoomRenderer.ts)
-  const zoomSwitch = useZoomRendererSwitch(
-    cy,
-    rendererOverride === 'zoom' && large,
-    webglMinElements,
-    { nodeViews: networkView?.nodeViews, edges: network?.edges },
-  )
   const webgl: boolean = usesWebgl(
     elementCount,
     webglMinElements,
     rendererOverride,
-    zoomSwitch.zoomedIn,
     wasLarge,
   )
 
@@ -1131,8 +1121,6 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     viewportChangeHandlerRef.current = viewportChangeHandler
     cy.on('viewport', viewportChangeHandler)
     traceZoomEvents(cy, id)
-    // removeAllListeners above dropped the By zoom renderer's listeners
-    zoomSwitch.attach(cy)
 
     // --- Annotation Rendering ---
     paintAnnotations()

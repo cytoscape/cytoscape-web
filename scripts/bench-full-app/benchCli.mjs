@@ -17,7 +17,7 @@ const OPTIONS = [
   ['--shots <dir>', 'Save the main pane as <scenario>.png after each run'],
   ['--profile', 'Add one run per scenario under a V8 CPU profile'],
   ['--profile-dir <dir>', 'Where --profile writes <scenario>.cpuprofile'],
-  ['--renderer <r>', 'Renderer choice: auto, webgl, canvas or zoom'],
+  ['--renderer <r>', 'Renderer choice: auto, webgl or canvas'],
   ['--webgl-min <n>', "Override config.json's webglMinElements"],
   ['--stream-edges <n>', 'Edges a framed load draws as it adds them'],
   [

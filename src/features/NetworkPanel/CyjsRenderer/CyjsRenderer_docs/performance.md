@@ -573,8 +573,3 @@ Screenshots after load, canvas and WebGL: `das.png`, `root.png` (whole page: MuS
 | WebGL    | 2,467 ms                   | 1                 | 66 ms         | 0 ms       |
 
 A canvas network just under 10,000 elements pans with a few dropped frames. Networks of 10,000+ take WebGL.
-
-## Renderer by zoom (headless GPU)
-
-`das-zoom`, `root-zoom` and `mouse-zoom` time the debug menu's "By zoom" renderer: the switch to the canvas when zoomed in, and pan and hover either side of it.
-`renderer-by-zoom.md` holds the numbers and the recommendation to drop it.

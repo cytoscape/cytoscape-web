@@ -53,13 +53,6 @@
 // stderr lists each run's releases as edges@ms/longest-frame.
 // `--gpu` launches full Chromium with ANGLE on Metal, so a headless run
 // draws WebGL on the GPU; the script prints the WebGL backend it got.
-// `--renderer r` sets the debug menu's renderer choice (auto, webgl, canvas,
-// zoom). `das-zoom`, `root-zoom` and `mouse-zoom` pan and hover at the
-// loaded zoom (overPan, overHover: step medians), zoom in to under 2,500
-// visible elements (shown), pan and hover again (inPan, inHover), then fit.
-// With `--renderer zoom`, `in` and `out` time the switch to the canvas and
-// back, from the app's switch mark to the new instance's first frame, with
-// the frames dropped (inDropped, outDropped) and the longest task meanwhile.
 //
 // Usage:
 //   npx vite build --outDir /tmp/full-bench
@@ -113,6 +106,8 @@ const headless = args.includes('--headless')
 const jsonOut = option('--json')
 const shotsDir = option('--shots')
 const profile = args.includes('--profile')
+// `--renderer r` sets the debug menu's renderer choice: auto, webgl or canvas.
+const renderer = option('--renderer')
 const webglMin = option('--webgl-min')
 const streamEdges = option('--stream-edges')
 const edgeReleasesArg = option('--edge-releases')
@@ -125,7 +120,6 @@ const edgeReleases =
         ? { everyMs: Number(edgeReleasesArg.slice('every:'.length)) }
         : edgeReleasesArg.split(',').map(Number)
 const gpu = args.includes('--gpu')
-const renderer = option('--renderer')
 const profileDir = option(
   '--profile-dir',
   path.join(os.tmpdir(), 'full-bench-profiles'),
@@ -253,49 +247,6 @@ const SCENARIOS = [
       const t = await now(page)
       return { visible: t, done: t, settled: t }
     },
-  },
-  {
-    name: 'das-zoom',
-    about: 'DAS network: pan, hover, zoom in, pan, hover, fit (zoomSwitch)',
-    url: `/bench/networks/88521140-6a12-11ef-b816-005056ae6f73`,
-    timeoutMs: 600000,
-    setup: async (page) => {
-      await waitForNetwork(page, MAIN, 336, 11913)
-      await waitForQuiet(page)
-    },
-    run: (page) => zoomSwitch(page, MAIN, 336, 11913),
-  },
-  {
-    name: 'root-zoom',
-    about: 'MuSIC v1 root: pan, hover, zoom in, pan, hover, fit (zoomSwitch)',
-    url: `/bench/networks/${HIERARCHY}`,
-    timeoutMs: 600000,
-    setup: async (page) => {
-      await openCellView(page)
-      await waitForQuiet(page)
-      const point = await page.evaluate(() => {
-        const r = document
-          .querySelector('[data-testid="circle-packing-svg"] circle')
-          .getBoundingClientRect()
-        return { x: r.x + r.width / 2, y: r.y + r.height * 0.02 }
-      })
-      await page.mouse.click(point.x, point.y)
-      await waitForNetwork(page, SIDE, 661, 21921)
-    },
-    run: (page) => zoomSwitch(page, SIDE, 661, 21921),
-  },
-  {
-    name: 'mouse-zoom',
-    about: 'mouse fixture: pan, hover, zoom in, pan, hover, fit (zoomSwitch)',
-    url: `/bench/networks/${MOUSE}`,
-    fixture: true,
-    limits: MOUSE_LIMITS,
-    timeoutMs: 1500000,
-    setup: async (page) => {
-      await waitForNetwork(page, MAIN, MOUSE_NODES, MOUSE_EDGES, 600000)
-      await waitForQuiet(page)
-    },
-    run: (page) => zoomSwitch(page, MAIN, MOUSE_NODES, MOUSE_EDGES),
   },
   {
     name: 'hierarchy',
@@ -460,63 +411,49 @@ const timedMoves = async (page, points) => {
  * Page points of the main pane's Cytoscape.js instance (`window.debug.cy`):
  * `nodes` node centres inside the pane, and `empty`, a point no node covers.
  */
-const canvasPoints = (page, nodes, sel = MAIN) =>
-  page.evaluate(
-    ([count, sel]) => {
-      const cy = document.querySelector(`${sel} [data-testid="cyjs-renderer"]`)
-        ._cyreg.cy
-      const rect = cy.container().getBoundingClientRect()
-      const inside = cy
-        .nodes()
-        .map((n) => n.renderedPosition())
-        .filter(
-          (p) =>
-            p.x > 20 &&
-            p.y > 20 &&
-            p.x < rect.width - 20 &&
-            p.y < rect.height - 20,
-        )
-      const stride = Math.max(1, Math.floor(inside.length / count))
-      const picked = inside
-        .filter((_, i) => i % stride === 0)
-        .slice(0, count)
-        .map((p) => ({ x: rect.x + p.x, y: rect.y + p.y }))
-      const boxes = cy.nodes().map((n) => n.renderedBoundingBox())
-      let empty = { x: rect.x + 10, y: rect.y + 10 }
-      search: for (let gy = 0.1; gy < 0.95; gy += 0.05) {
-        for (let gx = 0.1; gx < 0.95; gx += 0.05) {
-          const x = rect.width * gx
-          const y = rect.height * gy
-          if (
-            !boxes.some((b) => x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2)
-          ) {
-            empty = { x: rect.x + x, y: rect.y + y }
-            break search
-          }
+const canvasPoints = (page, nodes) =>
+  page.evaluate((count) => {
+    const cy = window.debug.cy
+    const rect = cy.container().getBoundingClientRect()
+    const inside = cy
+      .nodes()
+      .map((n) => n.renderedPosition())
+      .filter(
+        (p) =>
+          p.x > 20 &&
+          p.y > 20 &&
+          p.x < rect.width - 20 &&
+          p.y < rect.height - 20,
+      )
+    const stride = Math.max(1, Math.floor(inside.length / count))
+    const picked = inside
+      .filter((_, i) => i % stride === 0)
+      .slice(0, count)
+      .map((p) => ({ x: rect.x + p.x, y: rect.y + p.y }))
+    const boxes = cy.nodes().map((n) => n.renderedBoundingBox())
+    let empty = { x: rect.x + 10, y: rect.y + 10 }
+    search: for (let gy = 0.1; gy < 0.95; gy += 0.05) {
+      for (let gx = 0.1; gx < 0.95; gx += 0.05) {
+        const x = rect.width * gx
+        const y = rect.height * gy
+        if (
+          !boxes.some((b) => x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2)
+        ) {
+          empty = { x: rect.x + x, y: rect.y + y }
+          break search
         }
       }
-      return { nodes: picked, empty }
-    },
-    [nodes, sel],
-  )
-
-/** The Cytoscape.js instance under `sel`'s pan, in the page. */
-const panOf = (page, sel) =>
-  page.evaluate(
-    (sel) =>
-      document
-        .querySelector(`${sel} [data-testid="cyjs-renderer"]`)
-        ._cyreg.cy.pan(),
-    sel,
-  )
+    }
+    return { nodes: picked, empty }
+  }, nodes)
 
 /**
  * Drag the main network PAN_STEPS times, PAN_STEP_PX each, from a point no
  * node covers. Reports the longest task per step and whether the view moved.
  */
-const panDrag = async (page, sel = MAIN) => {
-  const { empty } = await canvasPoints(page, 0, sel)
-  const panBefore = await panOf(page, sel)
+const panDrag = async (page) => {
+  const { empty } = await canvasPoints(page, 0)
+  const panBefore = await page.evaluate(() => window.debug.cy.pan())
   await page.mouse.move(empty.x, empty.y)
   await page.mouse.down()
   const points = Array.from({ length: PAN_STEPS }, (_, i) => ({
@@ -525,7 +462,7 @@ const panDrag = async (page, sel = MAIN) => {
   }))
   const { steps, total } = await timedMoves(page, points)
   await page.mouse.up()
-  const panAfter = await panOf(page, sel)
+  const panAfter = await page.evaluate(() => window.debug.cy.pan())
   const end = await now(page)
   console.error(`  pan steps (longest task, ms): ${steps.map(Math.round)}`)
   return {
@@ -543,8 +480,8 @@ const panDrag = async (page, sel = MAIN) => {
  * Move the pointer over HOVER_STEPS nodes of the main network in turn.
  * Reports the longest task per step and how many moves hovered a node.
  */
-const hoverNodes = async (page, sel = MAIN) => {
-  const { nodes } = await canvasPoints(page, HOVER_STEPS, sel)
+const hoverNodes = async (page) => {
+  const { nodes } = await canvasPoints(page, HOVER_STEPS)
   const { steps, total } = await timedMoves(page, nodes)
   const end = await now(page)
   console.error(`  hover steps (longest task, ms): ${steps.map(Math.round)}`)
@@ -556,195 +493,6 @@ const hoverNodes = async (page, sel = MAIN) => {
     stepMedian: median(steps),
     total,
     moves: nodes.length,
-  }
-}
-
-/**
- * Wait for the By zoom renderer to replace the instance under `sel` after
- * the switch mark `markIndex` (zoomRenderer.ts ZOOM_SWITCH_MARK): a new
- * instance holding `nodes` and `edges`, then one frame. Resolves to
- * `{ marked, drawn, webgl, visible }`, or null when no mark comes in 2 s.
- */
-const waitForSwitch = (page, sel, markIndex, nodes, edges) =>
-  page.evaluate(
-    ([sel, markIndex, nodes, edges]) =>
-      new Promise((resolve, reject) => {
-        const old = document.querySelector(
-          `${sel} [data-testid="cyjs-renderer"]`,
-        )._cyreg.cy
-        const noMarkBy = performance.now() + 2000
-        const giveUp = performance.now() + 300000
-        const tick = () => {
-          const mark = performance.getEntriesByName(
-            'cyweb:renderer-by-zoom:switch',
-          )[markIndex]
-          if (mark === undefined && performance.now() > noMarkBy) {
-            resolve(null)
-            return
-          }
-          if (performance.now() > giveUp) {
-            reject(new Error(`${sel}: the switched instance never drew`))
-            return
-          }
-          const cy = document.querySelector(
-            `${sel} [data-testid="cyjs-renderer"]`,
-          )?._cyreg?.cy
-          if (
-            mark !== undefined &&
-            cy !== undefined &&
-            cy !== old &&
-            !cy.destroyed() &&
-            cy.nodes().length >= nodes &&
-            cy.edges().length >= edges
-          ) {
-            requestAnimationFrame(() =>
-              resolve({
-                marked: mark.startTime,
-                drawn: performance.now(),
-                webgl: Boolean(cy.renderer().webgl),
-                visible: mark.detail.visible,
-              }),
-            )
-            return
-          }
-          requestAnimationFrame(tick)
-        }
-        tick()
-      }),
-    [sel, markIndex, nodes, edges],
-  )
-
-/** Frames missed at 60 Hz and the longest task between `from` and `to`. */
-const switchCost = (page, from, to) =>
-  page.evaluate(
-    ([from, to]) => ({
-      dropped: window.__frames
-        .filter(([t]) => t > from && t <= to)
-        .reduce((sum, [, d]) => sum + Math.max(0, Math.round(d / 16.7) - 1), 0),
-      longest: Math.max(
-        0,
-        ...window.__longTasks
-          .filter(([s]) => s >= from && s <= to)
-          .map(([, d]) => d),
-      ),
-    }),
-    [from, to],
-  )
-
-/**
- * The By zoom renderer on the network under `sel` (`nodes`, `edges`):
- *
- * 1. Pan and hover at the loaded (overview) zoom.
- * 2. Zoom in 1.25 times per step, about the node nearest the centre, until
- *    fewer than ZOOM_IN_BELOW nodes and edges touching them are visible.
- *    With `--renderer zoom` the app switches to the canvas renderer there.
- * 3. Pan and hover at that zoom.
- * 4. Fit the nodes; the app switches back to WebGL.
- *
- * `in` and `out` time each switch from the app's mark to the first frame of
- * the new instance with every element; `delay` is the wait from the last
- * zoom step to the mark (ZOOM_SWITCH_DELAY_MS, 300 ms, plus the count).
- * Without a switch (any other renderer) those are -1.
- */
-const ZOOM_IN_BELOW = 2500
-const zoomSwitch = async (page, sel, nodes, edges) => {
-  const overPan = await panDrag(page, sel)
-  await waitForQuiet(page)
-  const overHover = await hoverNodes(page, sel)
-  await page.mouse.move(0, 0)
-  await waitForQuiet(page)
-  const marksBefore = await page.evaluate(
-    () => performance.getEntriesByName('cyweb:renderer-by-zoom:switch').length,
-  )
-  const zoomed = await page.evaluate(
-    async ([sel, below]) => {
-      const cy = document.querySelector(`${sel} [data-testid="cyjs-renderer"]`)
-        ._cyreg.cy
-      const centre = { x: cy.width() / 2, y: cy.height() / 2 }
-      let anchor = centre
-      let best = Infinity
-      cy.nodes().forEach((n) => {
-        const p = n.renderedPosition()
-        const d = (p.x - centre.x) ** 2 + (p.y - centre.y) ** 2
-        if (d < best) {
-          best = d
-          anchor = p
-        }
-      })
-      const visible = () => {
-        const e = cy.extent()
-        const inside = new Set()
-        cy.nodes().forEach((n) => {
-          const p = n.position()
-          if (p.x >= e.x1 && p.x <= e.x2 && p.y >= e.y1 && p.y <= e.y2) {
-            inside.add(n.id())
-          }
-        })
-        let count = inside.size
-        cy.edges().forEach((edge) => {
-          if (
-            inside.has(edge.data('source')) ||
-            inside.has(edge.data('target'))
-          ) {
-            count++
-          }
-        })
-        return count
-      }
-      let steps = 0
-      while (visible() >= below && steps < 60) {
-        cy.zoom({ level: cy.zoom() * 1.25, renderedPosition: anchor })
-        steps++
-        await new Promise((r) => requestAnimationFrame(r))
-      }
-      return { at: performance.now(), steps, visible: visible() }
-    },
-    [sel, ZOOM_IN_BELOW],
-  )
-  const into = await waitForSwitch(page, sel, marksBefore, nodes, edges)
-  const intoCost = into
-    ? await switchCost(page, into.marked, into.drawn)
-    : { dropped: -1, longest: -1 }
-  await waitForQuiet(page)
-  const inPan = await panDrag(page, sel)
-  await waitForQuiet(page)
-  const inHover = await hoverNodes(page, sel)
-  await page.mouse.move(0, 0)
-  await waitForQuiet(page)
-  await page.evaluate((sel) => {
-    const cy = document.querySelector(`${sel} [data-testid="cyjs-renderer"]`)
-      ._cyreg.cy
-    cy.fit(cy.nodes())
-  }, sel)
-  const back = into
-    ? await waitForSwitch(page, sel, marksBefore + 1, nodes, edges)
-    : null
-  const backCost = back
-    ? await switchCost(page, back.marked, back.drawn)
-    : { dropped: -1, longest: -1 }
-  const end = await now(page)
-  console.error(
-    `  zoom: ${zoomed.steps} steps to ${zoomed.visible} visible; ` +
-      `in ${into ? `${Math.round(into.drawn - into.marked)} ms, webgl ${into.webgl}` : 'no switch'}; ` +
-      `back ${back ? `${Math.round(back.drawn - back.marked)} ms, webgl ${back.webgl}` : 'no switch'}`,
-  )
-  return {
-    visible: end,
-    done: end,
-    settled: end,
-    overPan: overPan.stepMedian,
-    overHover: overHover.stepMedian,
-    inPan: inPan.stepMedian,
-    inHover: inHover.stepMedian,
-    hovered: inHover.moves,
-    shown: zoomed.visible,
-    delay: into ? into.marked - zoomed.at : -1,
-    in: into ? into.drawn - into.marked : -1,
-    inDropped: intoCost.dropped,
-    inLongest: intoCost.longest,
-    out: back ? back.drawn - back.marked : -1,
-    outDropped: backCost.dropped,
-    outLongest: backCost.longest,
   }
 }
 

@@ -24,19 +24,19 @@ describe('usesWebgl', () => {
 
 describe('usesWebgl hysteresis', () => {
   it('keeps WebGL down to 90% of the threshold once on it', () => {
-    expect(usesWebgl(9_999, 10_000, 'auto', false, true)).toBe(true)
-    expect(usesWebgl(9_000, 10_000, 'auto', false, true)).toBe(true)
-    expect(usesWebgl(8_999, 10_000, 'auto', false, true)).toBe(false)
+    expect(usesWebgl(9_999, 10_000, 'auto', true)).toBe(true)
+    expect(usesWebgl(9_000, 10_000, 'auto', true)).toBe(true)
+    expect(usesWebgl(8_999, 10_000, 'auto', true)).toBe(false)
   })
 
   it('switches up only at the threshold', () => {
-    expect(usesWebgl(9_999, 10_000, 'auto', false, false)).toBe(false)
-    expect(usesWebgl(10_000, 10_000, 'auto', false, false)).toBe(true)
+    expect(usesWebgl(9_999, 10_000, 'auto', false)).toBe(false)
+    expect(usesWebgl(10_000, 10_000, 'auto', false)).toBe(true)
   })
 
   it('never uses WebGL when the threshold is unset, whatever came before', () => {
-    expect(usesWebgl(103_556, undefined, 'auto', false, true)).toBe(false)
-    expect(usesWebgl(103_556, 0, 'auto', false, true)).toBe(false)
+    expect(usesWebgl(103_556, undefined, 'auto', true)).toBe(false)
+    expect(usesWebgl(103_556, 0, 'auto', true)).toBe(false)
   })
 })
 
