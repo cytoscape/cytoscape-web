@@ -9,6 +9,7 @@ Changes to loading or drawing compare against the baseline below.
 ```bash
 npx vite build --outDir /tmp/full-bench
 node scripts/bench-full-app.mjs --dist /tmp/full-bench --runs 3 --headless
+node scripts/bench-full-app.mjs --help   # scenarios and options
 ```
 
 - Each row is the median of 3 runs.

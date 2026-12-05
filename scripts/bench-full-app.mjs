@@ -66,6 +66,10 @@
 //   node scripts/bench-full-app.mjs --dist /tmp/full-bench [--runs 3]
 //     [--headless] [--only das,root] [--json out.json]
 //     [--profile [--profile-dir dir]] [--shots dir]
+//   node scripts/bench-full-app.mjs --help
+//
+// `--help` lists the scenarios and options. An unknown `--only` name, or a
+// `--runs` that is not a positive integer, exits 1 before the browser starts.
 //
 // `--shots dir` saves the main pane as <scenario>.png once each run ends
 // (the last run's image is kept), to compare framing between builds.
@@ -92,6 +96,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 
 import { chromium } from 'playwright'
 
+import { benchHelp, checkBenchArgs } from './bench-full-app/benchCli.mjs'
 import {
   cx2Facts,
   ndexSummary,
@@ -104,9 +109,7 @@ const option = (name, fallback) => {
   return i === -1 ? fallback : args[i + 1]
 }
 const dist = option('--dist')
-const runs = Number(option('--runs', '3'))
 const headless = args.includes('--headless')
-const only = option('--only')?.split(',')
 const jsonOut = option('--json')
 const shotsDir = option('--shots')
 const profile = args.includes('--profile')
@@ -132,11 +135,6 @@ const ORIGIN = `http://localhost:${PORT}`
 const QUIET_MS = 3000
 const MAX_SETTLE_MS = 60000
 const PROFILE_TOP = 15
-
-if (!dist || !fs.existsSync(path.join(dist, 'index.html'))) {
-  console.error('--dist must name a folder with a built index.html')
-  process.exit(1)
-}
 
 const HIERARCHY = '1366ba85-9acc-11ef-9702-005056ae6f73' // MuSIC v1, dev1
 const MAIN = '[data-testid="workspace-editor-center-pane"]'
@@ -349,6 +347,22 @@ const SCENARIOS = [
     },
   },
 ]
+
+// A bad command line ends here, before the server and the browser start
+const cli = checkBenchArgs(args, SCENARIOS)
+if (cli.help) {
+  console.log(benchHelp(SCENARIOS))
+  process.exit(0)
+}
+if (cli.error) {
+  console.error(`${cli.error}\nRun with --help for the scenarios and options.`)
+  process.exit(1)
+}
+const { runs, only } = cli
+if (!dist || !fs.existsSync(path.join(dist, 'index.html'))) {
+  console.error('--dist must name a folder with a built index.html')
+  process.exit(1)
+}
 
 /**
  * Drag the divider between the side panel and the main pane DRAG_STEPS
