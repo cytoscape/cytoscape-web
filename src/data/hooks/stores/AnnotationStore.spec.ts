@@ -195,11 +195,24 @@ describe('AnnotationStore', () => {
   })
 
   it('rejects a change when __Annotations is declared another type (AW5)', () => {
-    addSummary('x', ValueTypeName.String)
+    addSummary(['x'], ValueTypeName.ListInteger)
     const result = useAnnotationStore.getState().add(NET, shapeInput)
     expect(result.ok).toBe(false)
     expect(result.diagnostics[0].code).toBe('MALFORMED_ATTRIBUTE_DECLARATION')
-    expect(summaryAnnotations()).toBe('x')
+    expect(summaryAnnotations()).toEqual(['x'])
+  })
+
+  it('writes a string-typed (undeclared on import) __Annotations back as list_of_string', () => {
+    addSummary([shape()], ValueTypeName.String)
+    const result = useAnnotationStore.getState().add(NET, shapeInput)
+    expect(result.ok).toBe(true)
+    const property = useNetworkSummaryStore
+      .getState()
+      .summaries[
+        NET
+      ].properties.find((p) => p.predicateString === '__Annotations')
+    expect(property?.dataType).toBe(ValueTypeName.ListString)
+    expect(property?.value).toHaveLength(2)
   })
 
   it('leaves the summary and the flag alone on a rejected change', () => {

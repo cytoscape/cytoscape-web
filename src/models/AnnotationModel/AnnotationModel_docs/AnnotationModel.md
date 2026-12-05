@@ -11,6 +11,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 - Each element is one annotation: `key=value` pairs joined by `|`.
 - No escaping exists. Desktop drops a token that is not one `key=value` pair.
 - NDEx may return a single string instead of a list. `readAnnotations` reads it as a one-element list.
+- An import with no declaration types `__Annotations` as `string`. `AnnotationStore` accepts it and writes it back as `list_of_string`. Any other declared type fails the write with `MALFORMED_ATTRIBUTE_DECLARATION`.
 
 ## Files
 

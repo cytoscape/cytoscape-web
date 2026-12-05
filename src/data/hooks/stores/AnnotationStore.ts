@@ -133,9 +133,13 @@ export const useAnnotationStore = create(
       const { found, property } = summaryValue(networkId)
       if (
         property !== undefined &&
-        property.dataType !== ValueTypeName.ListString
+        property.dataType !== ValueTypeName.ListString &&
+        property.dataType !== ValueTypeName.String
       ) {
         // AW5: a declaration of another type is not ours to overwrite.
+        // `string` is what import assigns an undeclared CX2 attribute
+        // (`getNetworkProperties`), so it is read and written back as
+        // `list_of_string` below.
         return {
           ok: false,
           annotations: list,

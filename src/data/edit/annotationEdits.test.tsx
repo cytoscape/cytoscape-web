@@ -15,6 +15,8 @@ import {
   UUID_B,
   UUID_C,
 } from '../../models/AnnotationModel/impl/testFixtures'
+import type { Cx2 } from '../../models/CxModel/Cx2'
+import { getNetworkProperties } from '../../models/CxModel/impl/networkProperties'
 import { createNetworkSummary } from '../../models/NetworkSummaryModel/impl/networkSummaryImpl'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { ValueTypeName } from '../../models/TableModel/ValueTypeName'
@@ -368,7 +370,7 @@ describe('annotation canvas edits', () => {
   })
 
   it('a rejected Delete keeps the selection and still takes the key', () => {
-    seed([shape()], ValueTypeName.String)
+    seed([shape()], ValueTypeName.ListInteger)
     expect(list()).toHaveLength(1)
     act(() => {
       useAnnotationStore.getState().setSelected(NET, [UUID_A])
@@ -424,6 +426,47 @@ describe('annotation create', () => {
       result.current.undoLastEdit()
     })
     expect(summaryValue()).toEqual(before)
+  })
+
+  it('an imported __Annotations left undeclared (typed string) accepts edits and is written back as list_of_string', () => {
+    const cx2 = [
+      { CXVersion: '2.0' },
+      { networkAttributes: [{ name: 'n', __Annotations: [shape()] }] },
+    ] as unknown as Cx2
+    act(() => {
+      useNetworkSummaryStore.getState().add(
+        NET,
+        createNetworkSummary({
+          networkId: NET,
+          name: 'n',
+          nodeCount: 0,
+          edgeCount: 0,
+          properties: getNetworkProperties(cx2),
+        }),
+      )
+    })
+    const declared = () =>
+      useNetworkSummaryStore
+        .getState()
+        .summaries[
+          NET
+        ].properties.find((p) => p.predicateString === '__Annotations')
+    expect(declared()?.dataType).toBe(ValueTypeName.String)
+
+    let uuid: string | undefined
+    let renamed = false
+    act(() => {
+      uuid = createAnnotation(NET, { type: 'Shape', x: 0, y: 0 })
+    })
+    act(() => {
+      renamed = modifyAnnotation(NET, UUID_A, { name: 'renamed' })
+    })
+    expect(uuid).toBeDefined()
+    expect(renamed).toBe(true)
+    expect(list()).toHaveLength(2)
+    expect(list().find((a) => a.uuid === UUID_A)?.fields.name).toBe('renamed')
+    expect(declared()?.dataType).toBe(ValueTypeName.ListString)
+    expect(declared()?.value).toHaveLength(2)
   })
 
   it('a network with no annotations gets a declared __Annotations list', () => {
