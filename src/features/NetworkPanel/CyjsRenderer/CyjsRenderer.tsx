@@ -82,7 +82,7 @@ import { useAnnotationEditor } from './annotations/useAnnotationEditor'
 import { chartLimitWarner } from './chartLimitWarning'
 import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
-import { releaseWebglContext, usesWebgl } from './cyjsWebgl'
+import { isLargeNetwork, releaseWebglContext, usesWebgl } from './cyjsWebgl'
 import { useRendererOverride } from './rendererOverride'
 import { useZoomRendererSwitch } from './useZoomRendererSwitch'
 import {
@@ -460,12 +460,27 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const networkView: NetworkView | undefined = getViewModel(id)
   const vs: VisualStyle = visualStyles[id]
 
+  // Whether this network met the WebGL threshold at the last commit. It keeps
+  // WebGL down to 90% of the threshold, so an add and its undo at the
+  // threshold do not recreate the instance twice (cyjsWebgl.ts). Another
+  // network starts from the plain threshold.
+  const lastLargeRef = useRef<{ id: IdType; large: boolean } | null>(null)
+  const wasLarge: boolean =
+    lastLargeRef.current?.id === id && lastLargeRef.current.large
+  const large: boolean = isLargeNetwork(
+    elementCount,
+    webglMinElements,
+    wasLarge,
+  )
+  useEffect(() => {
+    lastLargeRef.current = { id, large }
+  }, [id, large])
+
   // "By zoom" (debug menu prototype): a WebGL network switches to the canvas
   // renderer while few of its elements are visible (zoomRenderer.ts)
   const zoomSwitch = useZoomRendererSwitch(
     cy,
-    rendererOverride === 'zoom' &&
-      usesWebgl(elementCount, webglMinElements, 'auto'),
+    rendererOverride === 'zoom' && large,
     webglMinElements,
     { nodeViews: networkView?.nodeViews, edges: network?.edges },
   )
@@ -474,6 +489,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     webglMinElements,
     rendererOverride,
     zoomSwitch.zoomedIn,
+    wasLarge,
   )
 
   // Painted behind the annotations. Derived rather than held in state, which

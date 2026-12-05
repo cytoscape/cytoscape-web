@@ -486,12 +486,18 @@ A network with at least `webglMinElements` nodes and edges draws with Cytoscape.
 renderer; a smaller one keeps the canvas renderer.
 
 - `config.json` sets `webglMinElements` to 10,000. Unset or 0 keeps every network on the canvas.
-- `usesWebgl(elementCount, minElements)` decides. The element count re-reads on every topology
-  version.
+- `usesWebgl(elementCount, minElements, override, zoomedIn, wasLarge)` decides. The element
+  count re-reads on every topology version.
+- The choice has hysteresis (`isLargeNetwork`). A network switches to WebGL at
+  `webglMinElements` and back to the canvas only below 90% of it (`WEBGL_EXIT_RATIO`). At
+  10,000, a WebGL network stays on WebGL down to 9,000 elements. One add and its undo at the
+  threshold therefore recreate the instance at most once.
+- The band applies to the network shown at the last commit (`lastLargeRef`). A newly shown
+  network starts from the plain threshold.
 - The renderer is fixed when the instance is created. Crossing the threshold, by switching
-  network or by adding or deleting elements, destroys the instance and creates a new one.
-  Effects that run between the destroy and `setCy` skip the destroyed instance; the new
-  instance renders the network itself.
+  network or by adding or deleting elements, destroys the instance and creates a new one. The
+  new instance restores the saved camera and the selection. Effects that run between the
+  destroy and `setCy` skip the destroyed instance; the new instance renders the network itself.
 - `releaseWebglContext` loses the WebGL context before every destroy, and right after creating
   a canvas instance: Cytoscape.js 3.34 gives every instance created after a WebGL one a WebGL
   canvas it never draws on. A browser keeps about 16 contexts.

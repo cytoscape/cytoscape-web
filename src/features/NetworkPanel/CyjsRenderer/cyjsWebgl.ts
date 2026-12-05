@@ -15,9 +15,13 @@ import type { RendererOverride } from './rendererOverride'
  * and labels differently (Cytoscape.js 3.34), so smaller networks keep the
  * canvas renderer (CyjsRenderer_docs/performance.md).
  *
+ * `wasLarge` says the network last met the threshold. It then stays large
+ * down to `WEBGL_EXIT_RATIO` of `minElements`. Switching renderers recreates
+ * the instance, so without this band one add and its undo at the threshold
+ * swapped renderers twice.
+ *
  * `override` (the debug badge's Renderer menu, debug mode only) forces one
- * renderer for every
- * network; `auto` applies the threshold. `zoom` applies the threshold, then
+ * renderer for every network; `auto` applies the threshold. `zoom` applies the threshold, then
  * keeps the canvas renderer while `zoomedIn` (zoomRenderer.ts).
  */
 export const usesWebgl = (
@@ -25,12 +29,29 @@ export const usesWebgl = (
   minElements: number | undefined,
   override: RendererOverride = 'auto',
   zoomedIn: boolean = false,
+  wasLarge: boolean = false,
 ): boolean => {
   if (override === 'webgl') return true
   if (override === 'canvas') return false
-  const large =
-    minElements !== undefined && minElements > 0 && elementCount >= minElements
+  const large = isLargeNetwork(elementCount, minElements, wasLarge)
   return override === 'zoom' ? large && !zoomedIn : large
+}
+
+/** A large network stays large until it drops below this share of the threshold. */
+export const WEBGL_EXIT_RATIO = 0.9
+
+/**
+ * Whether `elementCount` meets the WebGL threshold `minElements`: reaches it,
+ * or, when `wasLarge`, stays at or above `WEBGL_EXIT_RATIO` of it.
+ */
+export const isLargeNetwork = (
+  elementCount: number,
+  minElements: number | undefined,
+  wasLarge: boolean,
+): boolean => {
+  if (minElements === undefined || minElements <= 0) return false
+  const floor = wasLarge ? minElements * WEBGL_EXIT_RATIO : minElements
+  return elementCount >= floor
 }
 
 /**

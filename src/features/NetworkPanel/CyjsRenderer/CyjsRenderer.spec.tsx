@@ -1063,6 +1063,143 @@ describe('CyjsRenderer WebGL threshold', () => {
   })
 })
 
+// The renderer is fixed per instance, so a network sitting at the threshold
+// swapped canvas and WebGL on every add and undo. WebGL is now kept until the
+// count drops below 90% of webglMinElements (cyjsWebgl.ts).
+describe('CyjsRenderer WebGL threshold hysteresis', () => {
+  beforeEach(() => {
+    resetStores()
+    useRendererStore.setState({ viewports: {} } as any)
+  })
+
+  // Threshold 10: WebGL is kept down to 9 elements, left below that
+  const config = { ...defaultAppConfig, webglMinElements: 10 }
+
+  const renderWith = (network: Network) => (
+    <AppConfigContext.Provider value={config}>
+      <CyjsRenderer network={network} />
+    </AppConfigContext.Provider>
+  )
+
+  /** Node ids n1..n<count>; with e1 the network has count + 1 elements. */
+  const nodeIds = (count: number): IdType[] =>
+    Array.from({ length: count }, (_, i) => `n${i + 1}`)
+
+  const addNode = (nodeId: IdType): void => {
+    act(() => {
+      useNetworkStore.getState().addNode(NETWORK_ID, nodeId)
+      useViewModelStore.getState().addNodeView(NETWORK_ID, {
+        id: nodeId,
+        x: 0,
+        y: 0,
+        values: new Map(),
+      })
+    })
+  }
+
+  const deleteNode = (nodeId: IdType): void => {
+    act(() => {
+      useNetworkStore.getState().deleteNodes(NETWORK_ID, [nodeId])
+      useViewModelStore.getState().deleteNodeViews(NETWORK_ID, [nodeId])
+    })
+  }
+
+  const showsNodes = async (count: number): Promise<Core> => {
+    await waitFor(() => {
+      expect(created.instances.at(-1)?.nodes().length).toBe(count)
+    })
+    return created.instances.at(-1)!
+  }
+
+  it('crossing up by an edit keeps the camera and the selection', async () => {
+    const network = seed(NETWORK_ID, nodeIds(8))
+    render(renderWith(network))
+    const first = await showsNodes(8)
+    expect(created.options.at(-1)?.webgl).toBe(false)
+    const viewport = { zoom: 2, pan: { x: 20, y: -40 } }
+    act(() => {
+      useViewModelStore.getState().exclusiveSelect(NETWORK_ID, ['n1'], [])
+      first.viewport(viewport)
+      useRendererStore.getState().setViewport('cyjs', NETWORK_ID, viewport)
+    })
+
+    addNode('n9')
+
+    const second = await showsNodes(9)
+    const shown = {
+      recreated: second !== first,
+      webgl: created.options.at(-1)?.webgl,
+      zoom: second.zoom(),
+      pan: second.pan(),
+      n1Selected: second.getElementById('n1').selected(),
+    }
+    expect(JSON.stringify(shown)).toBe(
+      JSON.stringify({
+        recreated: true,
+        webgl: true,
+        ...viewport,
+        n1Selected: true,
+      }),
+    )
+  })
+
+  it('an add and its undo at the threshold recreate the instance once', async () => {
+    const network = seed(NETWORK_ID, nodeIds(8))
+    render(renderWith(network))
+    await showsNodes(8)
+
+    addNode('n9')
+    const webglInstance = await showsNodes(9)
+    const createdAfterAdd = created.instances.length
+    deleteNode('n9')
+    await showsNodes(8)
+
+    expect(created.instances.length).toBe(createdAfterAdd)
+    expect(webglInstance.destroyed()).toBe(false)
+    expect(created.options.at(-1)?.webgl).toBe(true)
+  })
+
+  it('a delete and its undo on a WebGL network keep the instance', async () => {
+    const network = seed(NETWORK_ID, nodeIds(9))
+    render(renderWith(network))
+    const cy = await showsNodes(9)
+    expect(created.options.at(-1)?.webgl).toBe(true)
+    const createdBefore = created.instances.length
+
+    deleteNode('n9')
+    await showsNodes(8)
+    addNode('n9')
+    await showsNodes(9)
+
+    expect(created.instances.length).toBe(createdBefore)
+    expect(cy.destroyed()).toBe(false)
+  })
+
+  it('drops to the canvas below 90% of the threshold', async () => {
+    const network = seed(NETWORK_ID, nodeIds(9))
+    render(renderWith(network))
+    await showsNodes(9)
+
+    deleteNode('n9')
+    deleteNode('n8')
+
+    await waitFor(() => {
+      expect(created.options.at(-1)?.webgl).toBe(false)
+    })
+    await showsNodes(7)
+  })
+
+  it('a newly shown network uses the threshold, not the band', async () => {
+    const view = render(renderWith(seed(NETWORK_ID, nodeIds(9))))
+    await showsNodes(9)
+
+    view.rerender(renderWith(seed('band-net', nodeIds(8))))
+
+    await showsNodes(8)
+    expect(created.options.at(-1)?.webgl).toBe(false)
+  })
+})
+
 // A hover redraws every element on the canvas renderer, so it must not also
 // re-render the component: the listeners set the class themselves.
 describe('CyjsRenderer hover', () => {
