@@ -49,24 +49,37 @@ export const loadImageSize = (
 /**
  * Why `url` cannot be an image annotation's URL, or `undefined` when it can.
  * Only `http(s)` and `data:` images draw for every reader (a browser cannot
- * read a `file:` URL, and an uploaded image would need an image store), and
- * `|` or `=` cannot be stored in `__Annotations` (Desktop has no escape).
+ * read a `file:` URL, and an uploaded image would need an image store). `|`
+ * and `=` are allowed: `imageUrlToken` percent-encodes them on insert.
  */
 export const imageUrlProblem = (url: string): string | undefined => {
   const trimmed = url.trim()
   if (trimmed === '') return 'Enter the URL of an image.'
-  if (!/^(https?:\/\/|data:image\/)/i.test(trimmed)) {
-    return 'Use an http, https or data: image URL.'
+  if (/^data:/i.test(trimmed)) {
+    if (!/^data:image\//i.test(trimmed)) {
+      return 'A data: URL must hold an image: start it with data:image/.'
+    }
+    if (!trimmed.includes(',')) {
+      return 'A data: URL needs a comma between its type and its data.'
+    }
+    return undefined
   }
-  if (/[|=]/.test(trimmed)) {
-    return 'The URL holds | or =, which Desktop annotations cannot store.'
+  if (!/^https?:\/\//i.test(trimmed)) {
+    const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(trimmed)?.[0]
+    return scheme === undefined
+      ? 'Start the URL with http://, https:// or data:image/.'
+      : `A browser cannot load "${scheme}" images here. Use an http, https or data: image URL.`
+  }
+  if (!URL.canParse(trimmed)) {
+    return 'This is not a valid web address.'
   }
   return undefined
 }
 
 /**
  * Creates an Image annotation centred on `point` at the image's natural size
- * (Desktop `AddAnnotationTask.java:121-142`).
+ * (Desktop `AddAnnotationTask.java:121-142`). The stored `URL` is
+ * `imageUrlToken(url)`: `|` and `=` percent-encoded.
  */
 export const insertImageAnnotation = async (
   networkId: IdType,

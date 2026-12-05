@@ -11,6 +11,7 @@ import {
   type AnnotationCanvas,
   AnnotationType,
   type AnnotationValue,
+  imageUrlFromToken,
 } from '../../../../models/AnnotationModel'
 import { isDrawableUrl, requestImage } from './annotationImages'
 import { COMMON_OS_FONT_STACK_MAP } from './CommonFonts'
@@ -624,7 +625,8 @@ const drawLines = (
 // --- Boxes ----------------------------------------------------------------
 
 const imageEntry = (a: Annotation, env: PaintEnv) => {
-  const url = str(a, 'URL') ?? ''
+  // The stored token percent-encodes `=` and `|`; a server needs them back.
+  const url = imageUrlFromToken(str(a, 'URL') ?? '')
   return isDrawableUrl(url)
     ? requestImage(url, env.onImageSettled)
     : ({ state: 'failed' } as const)
@@ -986,7 +988,7 @@ const paintImage = (ctx: Ctx, a: Annotation, b: Box, env: PaintEnv): void => {
     ctx.drawImage(entry.image, b.x, b.y, b.width, b.height)
     ctx.restore()
   } else if (entry.state === 'failed') {
-    paintPlaceholder(ctx, b, str(a, 'URL') ?? '')
+    paintPlaceholder(ctx, b, imageUrlFromToken(str(a, 'URL') ?? ''))
   }
   // The border is drawn over the image, as Desktop does.
   ctx.beginPath()

@@ -186,6 +186,13 @@ canvas text box and the properties panel's fields keep such text and mark
 it in red until you remove the character; nothing is saved meanwhile. In
 the properties panel, Esc restores the saved text.
 
+An image address may hold a query string (`?w=200`) or end in `=`, as
+base64 `data:` URLs often do. The network file stores `=` and `|` in an
+image address as `%3D` and `%7C`, and Cytoscape Web loads the address you
+typed. Cytoscape Desktop loads the stored form, so an `https` image with a
+query string may show the wrong image there. When the dialog refuses an
+address, it says why.
+
 An arrow starts on a text, shape or image annotation, not on a node, a
 group or another arrow. An annotation the arrow can start or end on is
 highlighted while the pointer is over it. If the first click lands

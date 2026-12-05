@@ -194,6 +194,18 @@ describe('paintAnnotations: images', () => {
     expect(valueAt(top, 'drawImage', 'globalAlpha')).toBe(0.5)
   })
 
+  it('requests the URL a percent-encoded token stands for', () => {
+    const img = { naturalWidth: 10, naturalHeight: 10 }
+    images.entries.set('https://example.org/a.png?w=200&h=100', {
+      state: 'loaded',
+      image: img,
+    })
+    const { top } = paint([
+      image({ URL: 'https://example.org/a.png?w%3D200&h%3D100' }),
+    ])
+    expect(ops(top, 'drawImage')).toHaveLength(1)
+  })
+
   it('draws a labelled placeholder for a file: URL', () => {
     const { top } = paint([image({ URL: 'file:/Users/someone/logo.png' })])
     expect(ops(top, 'drawImage')).toHaveLength(0)

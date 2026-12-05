@@ -222,6 +222,29 @@ const textName = (text: string): string =>
 const point = (x: number, y: number): string => `${x},${y}`
 
 /**
+ * `url` as an `__Annotations` `URL` value. The format has no escape for `|`
+ * or `=` (Desktop splits on both), so they become `%7C` and `%3D`. A `%`
+ * that already starts `(25)*3D` or `(25)*7C` gains a `25`, so
+ * `imageUrlFromToken` restores the exact URL. A server parses `%3D` in a
+ * query differently from `=`, so the painter loads `imageUrlFromToken`.
+ */
+export const imageUrlToken = (url: string): string =>
+  url
+    .trim()
+    .replace(/%(?=(?:25)*(?:3D|7C))/g, '%25')
+    .replace(/\|/g, '%7C')
+    .replace(/=/g, '%3D')
+
+/**
+ * The URL an `__Annotations` `URL` value names: `imageUrlToken` undone. A
+ * value without `%3D` or `%7C` (every Desktop-written URL) is returned as is.
+ */
+export const imageUrlFromToken = (token: string): string =>
+  token.replace(/%25(?=(?:25)*(?:3D|7C))|%3D|%7C/g, (m) =>
+    m === '%3D' ? '=' : m === '%7C' ? '|' : '%',
+  )
+
+/**
  * The input that creates `spec` in `list`: the type's defaults, the style
  * given over them (style keys only), then the placement. Font sizes are
  * whole: Desktop saves them as an int.
@@ -272,7 +295,7 @@ export const newAnnotationInput = (
       fields['x'] = spec.x - spec.width / 2
       fields['y'] = spec.y - spec.height / 2
       fields['rotation'] = 0
-      fields['URL'] = spec.url
+      fields['URL'] = imageUrlToken(spec.url)
       fields['width'] = spec.width
       fields['height'] = spec.height
       fields['shapeType'] = 'RECTANGLE'
