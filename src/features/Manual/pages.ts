@@ -137,6 +137,8 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
       'src/assets/config.json',
       'src/models/NetworkSummaryModel/impl/networkSizeLimit.ts',
       'src/features/ToolBar/cx2TooLargeMessage.ts',
+      'src/features/NetworkPanel/CyjsRenderer/cyjsWebgl.ts',
+      'src/features/NetworkPanel/CyjsRenderer/framedLoad.ts',
     ],
     load: () => import('./content/workspace-panels.mdx'),
   },
