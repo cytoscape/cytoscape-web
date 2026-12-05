@@ -170,7 +170,7 @@ describe('annotation editor without an Annotate toggle', () => {
       setAfterPaint: () => undefined,
       redraw: () => undefined,
       bounds: () => undefined,
-      paintExport: () => undefined,
+      paintExport: () => 0,
       dispose: () => undefined,
     }
     editor = createAnnotationEditor({

@@ -44,9 +44,10 @@ export interface AnnotationLayers {
   bounds(): Box | undefined
   /**
    * Paints one canvas's annotations onto an export context already in network
-   * units. Unreadable images draw as placeholders (see `isReadableImage`).
+   * units. Unreadable images draw as placeholders (see `isReadableImage`);
+   * returns how many did.
    */
-  paintExport(ctx: CanvasRenderingContext2D, canvas: AnnotationCanvas): void
+  paintExport(ctx: CanvasRenderingContext2D, canvas: AnnotationCanvas): number
   /** Drop the handlers and remove the canvases from the container. */
   dispose(): void
 }
@@ -222,10 +223,18 @@ export const createAnnotationLayers = (cy: CyWithCanvas): AnnotationLayers => {
       return annotationBounds(topCtx, annotations, { nodeAt })
     },
     paintExport(ctx, canvas) {
+      let replaced = 0
       paintAnnotationLayer(ctx, annotations, canvas, {
         nodeAt,
-        imageUsable: isReadableImage,
+        imageUsable: (image) => {
+          const usable = isReadableImage(image)
+          if (!usable) {
+            replaced++
+          }
+          return usable
+        },
       })
+      return replaced
     },
     dispose() {
       disposed = true

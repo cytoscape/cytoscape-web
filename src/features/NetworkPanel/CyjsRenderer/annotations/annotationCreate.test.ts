@@ -130,7 +130,7 @@ describe('annotation create mode', () => {
       setAfterPaint: () => undefined,
       redraw: () => undefined,
       bounds: () => undefined,
-      paintExport: () => undefined,
+      paintExport: () => 0,
       dispose: () => undefined,
     }
     editor = createAnnotationEditor({

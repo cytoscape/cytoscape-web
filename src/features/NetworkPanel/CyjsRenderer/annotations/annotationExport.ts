@@ -13,15 +13,32 @@
 import type { Core } from 'cytoscape'
 
 import type { AnnotationCanvas } from '../../../../models/AnnotationModel'
+import { type Message, MessageSeverity } from '../../../../models/MessageModel'
 import type { Box } from './annotationPainter'
 
 /** What an image export needs from the annotation layers. */
 export interface ExportAnnotationSource {
   /** Network-unit box around every drawn annotation; `undefined` when none. */
   bounds(): Box | undefined
-  /** Paints one canvas's annotations onto `ctx`, already in network units. */
-  paintExport(ctx: CanvasRenderingContext2D, canvas: AnnotationCanvas): void
+  /**
+   * Paints one canvas's annotations onto `ctx`, already in network units.
+   * Returns how many loaded images it drew as placeholders because their
+   * server blocks cross-origin reads.
+   */
+  paintExport(ctx: CanvasRenderingContext2D, canvas: AnnotationCanvas): number
 }
+
+/** The warning shown after an export that replaced `count` images. */
+export const replacedImagesMessage = (count: number): Message => ({
+  message:
+    (count === 1
+      ? '1 annotation image was'
+      : `${count.toLocaleString()} annotation images were`) +
+    ' exported as a placeholder: the server hosting ' +
+    (count === 1 ? 'it' : 'them') +
+    ' blocks cross-origin reads.',
+  severity: MessageSeverity.WARNING,
+})
 
 interface BoundingBox {
   x1: number
@@ -74,11 +91,15 @@ const union = (
  * drawn into it. `run` must reach `drawElements` before it returns: true of
  * `cy.png()` and `cy.svg()`, and of `cy.pdf()`, which records its drawing
  * synchronously before its promise settles.
+ *
+ * `onImagesReplaced` runs once after `run`, with the number of images drawn
+ * as placeholders, when that number is above zero.
  */
 export const exportWithAnnotations = <T>(
   cy: Core,
   source: ExportAnnotationSource | null,
   run: () => T,
+  onImagesReplaced?: (count: number) => void,
 ): T => {
   const box = source?.bounds()
   if (source === null || source === undefined || box === undefined) {
@@ -96,6 +117,7 @@ export const exportWithAnnotations = <T>(
   const eles = internal.mutableElements()
   const drawElements = renderer.drawElements
   const frame = union(eles.length > 0 ? eles.boundingBox() : undefined, box)
+  let replaced = 0
 
   const undo = [
     patch(
@@ -106,16 +128,21 @@ export const exportWithAnnotations = <T>(
         ctx: CanvasRenderingContext2D,
         zsorted: unknown,
       ) {
-        source.paintExport(ctx, 'background')
+        replaced += source.paintExport(ctx, 'background')
         drawElements.call(this, ctx, zsorted)
-        source.paintExport(ctx, 'foreground')
+        replaced += source.paintExport(ctx, 'foreground')
       },
     ),
     patch(eles, 'boundingBox', () => ({ ...frame })),
   ]
+  let result: T
   try {
-    return run()
+    result = run()
   } finally {
     undo.reverse().forEach((restore) => restore())
   }
+  if (replaced > 0) {
+    onImagesReplaced?.(replaced)
+  }
+  return result
 }

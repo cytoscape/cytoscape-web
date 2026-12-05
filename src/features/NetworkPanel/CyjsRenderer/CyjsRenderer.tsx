@@ -65,7 +65,10 @@ import type {
 import { AnnotationContextMenu } from './annotations/AnnotationContextMenu'
 import { AnnotationCreateHint } from './annotations/AnnotationCreateHint'
 import { arrowAnchorAt } from './annotations/annotationEditing'
-import { exportWithAnnotations } from './annotations/annotationExport'
+import {
+  exportWithAnnotations,
+  replacedImagesMessage,
+} from './annotations/annotationExport'
 import {
   AnnotationImageDialog,
   insertImageAnnotation,
@@ -1771,6 +1774,12 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         }
       }
 
+      // An image whose server blocks cross-origin reads exports as a
+      // placeholder; say how many did.
+      const warnReplacedImages = (count: number): void => {
+        addMessage(replacedImagesMessage(count))
+      }
+
       const exportPngFunction = (
         fullBg: boolean,
         customWidth: number,
@@ -1789,8 +1798,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
             opt.bg = bgColor
           }
 
-          return exportWithAnnotations(cy, annotationLayersRef.current, () =>
-            cy.png(opt),
+          return exportWithAnnotations(
+            cy,
+            annotationLayersRef.current,
+            () => cy.png(opt),
+            warnReplacedImages,
           )
         } else {
           return ''
@@ -1812,16 +1824,20 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           )
           registerExportExtensions()
 
-          return exportWithAnnotations(cy, annotationLayersRef.current, () =>
-            cy.pdf({
-              paperSize,
-              orientation,
-              full: fullBg,
-              margin,
-              width: customWidth,
-              height: customHeight,
-              debug: false,
-            }),
+          return exportWithAnnotations(
+            cy,
+            annotationLayersRef.current,
+            () =>
+              cy.pdf({
+                paperSize,
+                orientation,
+                full: fullBg,
+                margin,
+                width: customWidth,
+                height: customHeight,
+                debug: false,
+              }),
+            warnReplacedImages,
           )
         } else {
           return Promise.resolve(new Blob())
@@ -1845,6 +1861,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
                 full: fullBg,
                 background: 'white',
               }),
+            warnReplacedImages,
           )
 
           const svgBlob = new Blob([result], { type: 'image/svg+xml' })
@@ -1883,7 +1900,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       setRendererFunction('cyjs', 'height', heightFunction, id)
       setRendererFunction('cyjs', 'zoom', zoomFunction, id)
     },
-    [cy, id, setRendererFunction, bgColor],
+    [cy, id, setRendererFunction, bgColor, addMessage],
   )
 
   // Context menu handlers

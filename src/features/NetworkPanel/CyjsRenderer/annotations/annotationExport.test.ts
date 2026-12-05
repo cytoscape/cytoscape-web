@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   type ExportAnnotationSource,
   exportWithAnnotations,
+  replacedImagesMessage,
 } from './annotationExport'
 
 const ELEMENTS_BOX = { x1: 0, y1: 0, x2: 100, y2: 100, w: 100, h: 100 }
@@ -43,7 +44,20 @@ const source = (
   bounds: () => box,
   paintExport: (ctx: any, canvas) => {
     ctx.push(canvas)
+    return 0
   },
+})
+
+describe('replacedImagesMessage', () => {
+  it('names the count and the cross-origin cause', () => {
+    const one = replacedImagesMessage(1)
+    expect(one.severity).toBe('warning')
+    expect(one.message).toContain('1 annotation image was')
+    expect(one.message).toContain('cross-origin')
+    expect(replacedImagesMessage(3).message).toContain(
+      '3 annotation images were',
+    )
+  })
 })
 
 describe('exportWithAnnotations', () => {
@@ -79,6 +93,28 @@ describe('exportWithAnnotations', () => {
       }),
     ).toThrow('boom')
     expect(cy.png()).toEqual({ box: ELEMENTS_BOX, ctx: ['network'] })
+  })
+
+  it('reports the replaced cross-origin images once, summed over both canvases', () => {
+    const cy = createFakeCy()
+    const replaced: number[] = []
+    const counting: ExportAnnotationSource = {
+      bounds: () => ({ x: 0, y: 0, width: 1, height: 1 }),
+      paintExport: (_ctx, canvas) => (canvas === 'background' ? 1 : 2),
+    }
+    exportWithAnnotations(cy, counting, () => cy.png(), (count) => {
+      replaced.push(count)
+    })
+    expect(replaced).toEqual([3])
+  })
+
+  it('reports nothing when every image was drawn', () => {
+    const cy = createFakeCy()
+    const replaced: number[] = []
+    exportWithAnnotations(cy, source(), () => cy.png(), (count) => {
+      replaced.push(count)
+    })
+    expect(replaced).toEqual([])
   })
 
   it('leaves the export alone without layers', () => {
