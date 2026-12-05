@@ -79,18 +79,53 @@ export const createAnnotationLabel = (
 const sameStrings = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((s, i) => s === b[i])
 
+/** Hears why the store refused an edit. */
+export type OnAnnotationRejected = (
+  diagnostics: readonly AnnotationDiagnostic[],
+) => void
+
+/** The default `onRejected`: an error message naming the edit and why. */
+const reportRejected =
+  (label: AnnotationEditLabel): OnAnnotationRejected =>
+  (diagnostics) =>
+    useMessageStore.getState().addMessage({
+      message: `Could not ${label.toLowerCase()}: ${diagnostics
+        .map((d) => d.message)
+        .join('; ')}`,
+      severity: MessageSeverity.ERROR,
+      duration: 6000,
+    })
+
+/**
+ * The diagnostics of the first store write `succeeded` saw rejected during
+ * the running `editAnnotations` change.
+ */
+let rejection: readonly AnnotationDiagnostic[] | undefined
+
 /**
  * Runs `change` against the store and records one undo entry when the list
- * changed. A change that fails part way puts the list back as it was.
+ * changed. A change that fails part way puts the list back as it was. When a
+ * store write inside `change` was rejected (checked with `succeeded`),
+ * `onRejected` hears why; by default the user gets an error message.
  */
 export const editAnnotations = (
   networkId: IdType,
   label: AnnotationEditLabel,
   change: () => boolean,
+  onRejected: OnAnnotationRejected = reportRejected(label),
 ): boolean => {
   const store = useAnnotationStore.getState()
   const before = serializeAnnotations(store.get(networkId))
-  const ok = change()
+  const outer = rejection
+  rejection = undefined
+  let ok: boolean
+  let rejected: readonly AnnotationDiagnostic[] | undefined
+  try {
+    ok = change()
+  } finally {
+    rejected = rejection
+    rejection = outer
+  }
   const after = serializeAnnotations(
     useAnnotationStore.getState().get(networkId),
   )
@@ -98,6 +133,7 @@ export const editAnnotations = (
     if (!sameStrings(before, after)) {
       useAnnotationStore.getState().replace(networkId, before)
     }
+    if (rejected !== undefined) onRejected(rejected)
     return false
   }
   if (sameStrings(before, after)) {
@@ -114,33 +150,36 @@ export const editAnnotations = (
   return true
 }
 
-const succeeded = (
-  result: AnnotationResult<unknown>,
-  onRejected?: (diagnostics: readonly AnnotationDiagnostic[]) => void,
-): boolean => {
+/**
+ * Whether a store write inside an `editAnnotations` change went through. A
+ * rejected one is kept for that call's `onRejected`.
+ */
+const succeeded = (result: AnnotationResult<unknown>): boolean => {
   if (!result.ok) {
     logStore.warn('[editAnnotations]: rejected', result.diagnostics)
-    onRejected?.(result.diagnostics)
+    rejection ??= result.diagnostics
   }
   return result.ok
 }
 
 /**
  * Applies field updates (a move, resize or rotate) as one undo entry.
- * `onRejected` hears why the store refused the batch.
+ * `onRejected` hears why the store refused the batch; by default the user
+ * gets an error message.
  */
 export const applyAnnotationUpdates = (
   networkId: IdType,
   label: AnnotationEditLabel,
   updates: readonly AnnotationUpdate[],
-  onRejected?: (diagnostics: readonly AnnotationDiagnostic[]) => void,
+  onRejected?: OnAnnotationRejected,
 ): boolean =>
   updates.length > 0 &&
-  editAnnotations(networkId, label, () =>
-    succeeded(
-      useAnnotationStore.getState().updateMany(networkId, updates),
-      onRejected,
-    ),
+  editAnnotations(
+    networkId,
+    label,
+    () =>
+      succeeded(useAnnotationStore.getState().updateMany(networkId, updates)),
+    onRejected,
   )
 
 /**
@@ -181,14 +220,16 @@ export const nudgeAnnotations = (
   if (updates.length === 0) return false
   const store = useAnnotationStore.getState()
   const before = serializeAnnotations(store.get(networkId))
-  const ok = succeeded(store.updateMany(networkId, updates))
+  const result = store.updateMany(networkId, updates)
   const after = serializeAnnotations(
     useAnnotationStore.getState().get(networkId),
   )
-  if (!ok) {
+  if (!result.ok) {
+    logStore.warn('[nudgeAnnotations]: rejected', result.diagnostics)
     if (!sameStrings(before, after)) {
       useAnnotationStore.getState().replace(networkId, before)
     }
+    reportRejected(AnnotationEditLabel.Move)(result.diagnostics)
     return false
   }
   if (sameStrings(before, after)) return false

@@ -62,6 +62,10 @@ Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboa
 - Desktop records no undo entry for a rename (unverified). cw5 records one so every panel
   action is undoable.
 - Group writes `memberUUIDs` on the group and `parent` on each member, as Desktop does.
+- An edit the store rejects writes nothing and posts one error message, "Could not
+  <undo label>: <reasons>" (`editAnnotations`). Callers can pass their own `onRejected`;
+  `modifyAnnotations` does, to count the targets. App API writes return the failure and
+  post no message.
 
 ## Gaps against Desktop
 

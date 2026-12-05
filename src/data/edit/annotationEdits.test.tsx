@@ -1407,3 +1407,58 @@ describe('annotation multi-selection modify', () => {
     expect(messages[0].message).toContain('no-such-uuid')
   })
 })
+
+describe('rejected canvas edits', () => {
+  beforeEach(() => {
+    act(() => {
+      useUndoStore.getState().deleteAllStacks()
+      useNetworkSummaryStore.getState().deleteAll()
+      useAnnotationStore.getState().remove(NET)
+      useAnnotationStore.setState({ lastStyles: {} })
+      useMessageStore.getState().resetMessages()
+      useWorkspaceStore.getState().setCurrentNetworkId(NET)
+    })
+    // A `list_of_integer` `__Annotations` is read-only: every write is rejected.
+    seed([shape()], ValueTypeName.ListInteger)
+  })
+
+  const messages = () => useMessageStore.getState().messages
+
+  it('a rejected create posts one message', () => {
+    let uuid: string | undefined = 'unset'
+    act(() => {
+      uuid = createAnnotation(NET, { type: 'Shape', x: 0, y: 0 })
+    })
+    expect(uuid).toBeUndefined()
+    expect(messages()).toHaveLength(1)
+    expect(messages()[0].severity).toBe('error')
+    expect(messages()[0].message).toContain('Could not create shape annotation')
+  })
+
+  it('a rejected drag posts one message', () => {
+    act(() => {
+      expect(
+        applyAnnotationUpdates(NET, AnnotationEditLabel.Move, [
+          { uuid: UUID_A, patch: { fields: { x: 10 } } },
+        ]),
+      ).toBe(false)
+    })
+    expect(list()[0].fields['x']).toBe(300)
+    expect(messages()).toHaveLength(1)
+    expect(messages()[0].message).toContain('Could not move annotation(s)')
+  })
+
+  it('a caller-supplied onRejected replaces the default message', () => {
+    const heard = vi.fn()
+    act(() => {
+      applyAnnotationUpdates(
+        NET,
+        AnnotationEditLabel.Move,
+        [{ uuid: UUID_A, patch: { fields: { x: 10 } } }],
+        heard,
+      )
+    })
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(messages()).toHaveLength(0)
+  })
+})
