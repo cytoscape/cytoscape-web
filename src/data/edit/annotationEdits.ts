@@ -56,6 +56,8 @@ export const AnnotationEditLabel = {
   Paste: 'Paste Annotation(s)',
   // Desktop says "Duplicate Selected Annotations"; this matches Paste.
   Duplicate: 'Duplicate Annotation(s)',
+  // App API adds (`annotationApi.addAnnotation(s)`); Desktop has no API.
+  Add: 'Add Annotation(s)',
 } as const
 
 /** How far each repeated paste into one network moves the copies. */

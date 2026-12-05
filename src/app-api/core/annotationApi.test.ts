@@ -1,12 +1,15 @@
 // src/app-api/core/annotationApi.test.ts
 // Drives the real AnnotationStore and NetworkSummaryStore: the API is a thin
 // layer over the store, and its contract is what the store writes back.
-import { act } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createAnnotation } from '../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../data/hooks/stores/AnnotationStore'
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
+import { useUndoStore } from '../../data/hooks/stores/UndoStore'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
+import { useUndoStack } from '../../data/hooks/useUndoStack'
 import {
   arrow,
   shape,
@@ -323,6 +326,82 @@ describe('annotationApi', () => {
         AppCodes.OPERATION_FAILED.code,
       )
       spy.mockRestore()
+    })
+  })
+
+  describe('undo', () => {
+    const uuids = (): string[] =>
+      useAnnotationStore
+        .getState()
+        .get(NET)
+        .map((a) => a.uuid)
+
+    const undoStack = () => {
+      const { result } = renderHook(() => useUndoStack())
+      return result
+    }
+
+    beforeEach(() => {
+      act(() => {
+        useUndoStore.getState().deleteAllStacks()
+        useWorkspaceStore.getState().setCurrentNetworkId(NET)
+      })
+    })
+
+    it('an API add is its own undo step after an earlier canvas edit', () => {
+      addSummary([])
+      let canvasUuid: string | undefined
+      act(() => {
+        canvasUuid = createAnnotation(NET, { type: 'Shape', x: 0, y: 0 })
+      })
+      let apiUuid = ''
+      act(() => {
+        const r = annotationApi.addAnnotation(NET, shapeInput('from api'))
+        if (r.success) apiUuid = r.data.uuid
+      })
+      const stack = undoStack()
+      act(() => stack.current.undoLastEdit())
+      expect(uuids()).toEqual([canvasUuid])
+      act(() => stack.current.undoLastEdit())
+      expect(uuids()).toEqual([])
+      act(() => stack.current.redoLastEdit())
+      act(() => stack.current.redoLastEdit())
+      expect(uuids()).toEqual([canvasUuid, apiUuid])
+    })
+
+    it('API update and delete undo and redo', () => {
+      addSummary([shape()])
+      act(() => {
+        annotationApi.updateAnnotation(NET, UUID_A, {
+          fields: { name: 'renamed' },
+        })
+      })
+      act(() => {
+        annotationApi.deleteAnnotation(NET, UUID_A)
+      })
+      const stack = undoStack()
+      act(() => stack.current.undoLastEdit())
+      const restored = annotationApi.getAnnotation(NET, UUID_A)
+      expect(restored.success && restored.data.fields['name']).toBe('renamed')
+      act(() => stack.current.undoLastEdit())
+      const original = annotationApi.getAnnotation(NET, UUID_A)
+      expect(original.success && original.data.fields['name']).not.toBe(
+        'renamed',
+      )
+      act(() => stack.current.redoLastEdit())
+      act(() => stack.current.redoLastEdit())
+      expect(uuids()).toEqual([])
+    })
+
+    it('a rejected or no-op API write posts no undo entry', () => {
+      addSummary([shape()])
+      act(() => {
+        annotationApi.deleteAnnotation(NET, 'no-such-uuid')
+        annotationApi.updateAnnotations(NET, [])
+      })
+      expect(
+        useUndoStore.getState().undoRedoStacks[NET]?.undoStack ?? [],
+      ).toEqual([])
     })
   })
 })

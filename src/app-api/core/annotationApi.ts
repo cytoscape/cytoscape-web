@@ -6,9 +6,15 @@
 // adds what the store does not: the network must exist, the model's
 // diagnostics become an ApiFailure, and nothing throws across the boundary.
 //
-// Writes record no undo entry: annotation undo arrives with canvas editing
-// (annotation design decision 8).
+// Each write that changes the list is one undo entry, `SET_ANNOTATIONS`,
+// posted through `editAnnotations` like a canvas edit (annotation design
+// decision 8). Undo of an earlier canvas edit then replays a snapshot that
+// already holds the API's changes, so it never drops them.
 
+import {
+  AnnotationEditLabel,
+  editAnnotations,
+} from '../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../data/hooks/stores/AnnotationStore'
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
 import {
@@ -161,17 +167,31 @@ const guarded = <T>(networkId: IdType, body: () => ApiResult<T>) => {
   }
 }
 
-/** Runs a store change and maps its result. */
+/**
+ * Runs a store change as one undo entry labelled `label` and maps its
+ * result. A rejected or no-op change posts no entry.
+ */
 const change = <T, R>(
   networkId: IdType,
+  label: AnnotationEditLabel,
   run: () => AnnotationResult<T>,
   map: (value: T) => R,
   batch = false,
 ): ApiResult<R> =>
   guarded(networkId, () => {
-    const result = run()
+    const held: { result?: AnnotationResult<T> } = {}
+    editAnnotations(networkId, label, () => {
+      held.result = run()
+      return held.result.ok
+    })
+    const result = held.result
+    if (result === undefined) {
+      return fail(AppCodes.OPERATION_FAILED, 'annotation change did not run')
+    }
     return result.ok ? ok(map(result.value as T)) : toFailure(result, batch)
   })
+
+const { Add, Modify, Remove, Reorder } = AnnotationEditLabel
 
 const list = (networkId: IdType): readonly Annotation[] =>
   useAnnotationStore.getState().get(networkId)
@@ -212,6 +232,7 @@ export const annotationApi: AnnotationApi = {
   addAnnotation: (networkId, input) =>
     change(
       networkId,
+      Add,
       () => store().add(networkId, input),
       (uuid) => ({ uuid }),
     ),
@@ -219,6 +240,7 @@ export const annotationApi: AnnotationApi = {
   addAnnotations: (networkId, inputs) =>
     change(
       networkId,
+      Add,
       () => store().addMany(networkId, inputs),
       (uuids) => ({ uuids }),
       true,
@@ -227,6 +249,7 @@ export const annotationApi: AnnotationApi = {
   updateAnnotation: (networkId, uuid, patch) =>
     change(
       networkId,
+      Modify,
       () => store().update(networkId, uuid, patch),
       (annotation) => annotation,
     ),
@@ -234,6 +257,7 @@ export const annotationApi: AnnotationApi = {
   updateAnnotations: (networkId, updates) =>
     change(
       networkId,
+      Modify,
       () => store().updateMany(networkId, updates),
       (annotations) => annotations,
       true,
@@ -242,6 +266,7 @@ export const annotationApi: AnnotationApi = {
   deleteAnnotation: (networkId, uuid) =>
     change(
       networkId,
+      Remove,
       () => store().delete(networkId, uuid),
       ({ cascaded }) => ({ cascaded }),
     ),
@@ -249,6 +274,7 @@ export const annotationApi: AnnotationApi = {
   deleteAnnotations: (networkId, uuids) =>
     change(
       networkId,
+      Remove,
       () => store().deleteMany(networkId, uuids),
       ({ cascaded }) => ({ cascaded }),
       true,
@@ -257,6 +283,7 @@ export const annotationApi: AnnotationApi = {
   reorderAnnotation: (networkId, uuid, newIndex) =>
     change(
       networkId,
+      Reorder,
       () => store().reorder(networkId, uuid, newIndex),
       ({ oldIndex }) => ({ oldIndex }),
     ),
@@ -264,6 +291,7 @@ export const annotationApi: AnnotationApi = {
   moveToFront: (networkId, uuid) =>
     change(
       networkId,
+      Reorder,
       () => store().moveToFront(networkId, uuid),
       ({ oldIndex }) => ({ oldIndex }),
     ),
@@ -271,6 +299,7 @@ export const annotationApi: AnnotationApi = {
   moveToBack: (networkId, uuid) =>
     change(
       networkId,
+      Reorder,
       () => store().moveToBack(networkId, uuid),
       ({ oldIndex }) => ({ oldIndex }),
     ),
@@ -278,6 +307,7 @@ export const annotationApi: AnnotationApi = {
   moveForward: (networkId, uuid) =>
     change(
       networkId,
+      Reorder,
       () => store().moveForward(networkId, uuid),
       ({ oldIndex }) => ({ oldIndex }),
     ),
@@ -285,6 +315,7 @@ export const annotationApi: AnnotationApi = {
   moveBackward: (networkId, uuid) =>
     change(
       networkId,
+      Reorder,
       () => store().moveBackward(networkId, uuid),
       ({ oldIndex }) => ({ oldIndex }),
     ),
@@ -292,6 +323,7 @@ export const annotationApi: AnnotationApi = {
   moveToCanvas: (networkId, uuid, canvas) =>
     change(
       networkId,
+      Reorder,
       () => store().moveToCanvas(networkId, uuid, canvas),
       ({ oldCanvas, oldIndex }) => ({ oldCanvas, oldIndex }),
     ),
