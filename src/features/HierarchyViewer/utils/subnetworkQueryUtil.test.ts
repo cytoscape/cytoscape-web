@@ -198,7 +198,7 @@ describe('prefetchSubnetworkCx2', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValue({} as any)
 
-    prefetchSubnetworkCx2(request)
+    prefetchSubnetworkCx2(request, 't')
     await click()
 
     expect(fetchNdexInterconnectQuery).toHaveBeenCalledTimes(2)
@@ -207,7 +207,7 @@ describe('prefetchSubnetworkCx2', () => {
   it('uses each prefetched download once', async () => {
     vi.mocked(fetchNdexInterconnectQuery).mockResolvedValue({} as any)
 
-    prefetchSubnetworkCx2(request)
+    prefetchSubnetworkCx2(request, 't')
     await click()
     await click()
 
@@ -218,7 +218,7 @@ describe('prefetchSubnetworkCx2', () => {
     vi.useFakeTimers()
     vi.mocked(fetchNdexInterconnectQuery).mockResolvedValue({} as any)
 
-    prefetchSubnetworkCx2(request)
+    prefetchSubnetworkCx2(request, 't')
     vi.advanceTimersByTime(60_000)
     await click()
 
@@ -229,12 +229,45 @@ describe('prefetchSubnetworkCx2', () => {
     vi.mocked(fetchNdexInterconnectQuery).mockResolvedValue({} as any)
 
     for (const query of ['9', '1,2', '3', '4', '5']) {
-      prefetchSubnetworkCx2({ ...request, query })
+      prefetchSubnetworkCx2({ ...request, query }, 't')
     }
     await click()
     await clickOn('9')
 
     // Five prefetches; '1,2' reused, the dropped '9' downloaded again
     expect(fetchNdexInterconnectQuery).toHaveBeenCalledTimes(6)
+  })
+
+  it('downloads again on click when the credential changed since the hover', async () => {
+    vi.mocked(fetchNdexInterconnectQuery).mockResolvedValue({} as any)
+
+    // Hovered while logged in, clicked after logout
+    prefetchSubnetworkCx2(request, 't')
+    await fetchNdexSubnetworkByQuery(['h', 'host', 'root', 's', '1,2', ''])
+
+    expect(fetchNdexInterconnectQuery).toHaveBeenCalledTimes(2)
+    expect(fetchNdexInterconnectQuery).toHaveBeenLastCalledWith(
+      'root',
+      '1,2',
+      undefined,
+      'host',
+    )
+  })
+
+  it('downloads again on hover when the credential changed', async () => {
+    vi.mocked(fetchNdexInterconnectQuery).mockResolvedValue({} as any)
+
+    // Hovered logged out, logged in, hovered again, clicked
+    prefetchSubnetworkCx2(request)
+    prefetchSubnetworkCx2(request, 't')
+    await click()
+
+    expect(fetchNdexInterconnectQuery).toHaveBeenCalledTimes(2)
+    expect(fetchNdexInterconnectQuery).toHaveBeenLastCalledWith(
+      'root',
+      '1,2',
+      't',
+      'host',
+    )
   })
 })

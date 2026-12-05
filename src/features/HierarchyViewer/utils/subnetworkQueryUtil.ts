@@ -40,7 +40,18 @@ export interface SubnetworkRequest {
 const hasOwnNetwork = (uuid: IdType | undefined): uuid is IdType =>
   uuid !== undefined && uuid !== ''
 
-const prefetched = new Map<string, { cx2: Promise<Cx2>; startedAt: number }>()
+/**
+ * A hover's download, with the token it was fetched under. A download is
+ * reused only under the same token, so a click after logout or login never
+ * opens a network fetched with the other credential.
+ */
+interface PrefetchedDownload {
+  cx2: Promise<Cx2>
+  startedAt: number
+  accessToken: string | undefined
+}
+
+const prefetched = new Map<string, PrefetchedDownload>()
 
 const requestKey = ({
   interactionNetworkUuid,
@@ -65,43 +76,53 @@ const downloadSubnetworkCx2 = (
     ? fetchNdexNetwork(interactionNetworkUuid, accessToken, ndexUrl)
     : fetchNdexInterconnectQuery(rootNetworkUuid, query, accessToken, ndexUrl)
 
-const isFresh = (startedAt: number): boolean =>
-  Date.now() - startedAt < PREFETCH_MAX_AGE_MS
+/** Under 60 s old and fetched with `accessToken`. */
+const isReusable = (
+  entry: PrefetchedDownload | undefined,
+  accessToken: string | undefined,
+): entry is PrefetchedDownload =>
+  entry !== undefined &&
+  entry.accessToken === accessToken &&
+  Date.now() - entry.startedAt < PREFETCH_MAX_AGE_MS
 
 /**
  * Start downloading a subsystem's network before it is clicked, so the
  * click (fetchNdexSubnetworkByQuery) finds the download under way or done.
  * Only the download: converting it would block the page for a network that
- * may never be opened. Does nothing when the same download is fresh.
+ * may never be opened. Does nothing when the same download is fresh and
+ * was fetched with the same token.
  */
 export const prefetchSubnetworkCx2 = (
   request: SubnetworkRequest,
   accessToken?: string,
 ): void => {
   const key = requestKey(request)
-  const existing = prefetched.get(key)
-  if (existing !== undefined && isFresh(existing.startedAt)) return
+  if (isReusable(prefetched.get(key), accessToken)) return
 
   const cx2 = downloadSubnetworkCx2(request, accessToken)
   // A failed prefetch is downloaded again by the click, not reported here
   cx2.catch(() => {})
   // Re-inserting moves the key last, so the oldest is first to go
   prefetched.delete(key)
-  prefetched.set(key, { cx2, startedAt: Date.now() })
+  prefetched.set(key, { cx2, startedAt: Date.now(), accessToken })
   if (prefetched.size > MAX_PREFETCHED) {
     const oldest = prefetched.keys().next().value
     if (oldest !== undefined) prefetched.delete(oldest)
   }
 }
 
-/** A fresh prefetched download of `request`, taken out of the cache. */
+/**
+ * A fresh prefetched download of `request` fetched with `accessToken`,
+ * taken out of the cache.
+ */
 const takePrefetchedCx2 = (
   request: SubnetworkRequest,
+  accessToken: string | undefined,
 ): Promise<Cx2> | undefined => {
   const key = requestKey(request)
   const entry = prefetched.get(key)
   prefetched.delete(key)
-  return entry !== undefined && isFresh(entry.startedAt) ? entry.cx2 : undefined
+  return isReusable(entry, accessToken) ? entry.cx2 : undefined
 }
 
 /**
@@ -262,8 +283,9 @@ const fetchNdexSubnetwork = async (
     const download = (): Promise<Cx2> =>
       downloadSubnetworkCx2(request, accessToken)
     const downloadStart = performance.now()
-    const cxData: Cx2 = await (takePrefetchedCx2(request)?.catch(download) ??
-      download())
+    const cxData: Cx2 = await (takePrefetchedCx2(request, accessToken)?.catch(
+      download,
+    ) ?? download())
     measureSubnetworkStage('download', downloadStart)
     const convertStart = performance.now()
     // getCyNetworkFromCx2 validates the CX2 data before processing

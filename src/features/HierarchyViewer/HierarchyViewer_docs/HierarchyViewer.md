@@ -162,7 +162,7 @@ Displays the interaction network associated with a selected subsystem.
 **Key Features:**
 
 - Async network fetching with React Query
-- Reuses a download the Cell View started on hover (`prefetchSubnetworkCx2` in `subnetworkQueryUtil.ts`): the last 4, each for 60 s and once. A failed prefetch is downloaded again. Only the download is prefetched; converting a network that may never be opened would block the page
+- Reuses a download the Cell View started on hover (`prefetchSubnetworkCx2` in `subnetworkQueryUtil.ts`): the last 4, each for 60 s and once, and only under the access token it was fetched with. A click after login, logout or a token refresh downloads again, so it never opens a network fetched with the other credential. A failed prefetch is downloaded again. Only the download is prefetched; converting a network that may never be opened would block the page
 - Progress tracking during network registration
 - Web Worker support for layout calculations (with fallback)
 - Filter configuration extraction from interaction network's `filterWidgets` opaque aspect
