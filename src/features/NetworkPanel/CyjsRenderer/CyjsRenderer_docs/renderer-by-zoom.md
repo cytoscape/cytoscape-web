@@ -12,7 +12,7 @@ This note compares two ways to draw the zoomed-in view with the canvas renderer,
 
 ## Approach A: recreate the instance at a threshold
 
-The prototype is Help › Developer › Renderer › "By zoom" (debug mode only, off by default).
+The prototype is the debug badge's menu › Renderer › "By zoom" (debug mode only, off by default).
 Automatic is unchanged.
 
 - `useZoomRendererSwitch.ts` waits until the viewport has been still for 300 ms with no button held.

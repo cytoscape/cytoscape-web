@@ -1085,8 +1085,13 @@ const runOnce = async (browser, scenario, { fixture, profiled = false }) => {
     })
   }
   if (renderer !== undefined) {
-    // The debug menu's renderer choice (rendererOverride.ts)
+    // The debug menu's renderer choice (rendererOverride.ts), which applies
+    // only with debugging on; a namespace no logger uses keeps logs silent
     await page.addInitScript((renderer) => {
+      localStorage.setItem('cyweb-debug-enabled', 'true')
+      if (localStorage.getItem('debug') === null) {
+        localStorage.setItem('debug', 'bench:none')
+      }
       localStorage.setItem('cyweb.debug.renderer', renderer)
     }, renderer)
   }

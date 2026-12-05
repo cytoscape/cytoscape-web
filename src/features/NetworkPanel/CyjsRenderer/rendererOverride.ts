@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react'
 
+import { isDebugEnabled, subscribeDebug } from '@/debug'
+
 /**
- * Which Cytoscape.js renderer draws networks, chosen in Help › Developer ›
- * Renderer for testing:
+ * Which Cytoscape.js renderer draws networks, chosen for testing in the
+ * debug badge's menu (DebugIndicator.tsx):
  *
  * - `auto`: networks of config.json's `webglMinElements` or more use WebGL.
  * - `webgl`: every network uses WebGL.
@@ -11,8 +13,11 @@ import { useSyncExternalStore } from 'react'
  *   the canvas renderer while few of its elements are visible
  *   (zoomRenderer.ts).
  *
- * Kept in localStorage per browser. A change recreates the open
- * Cytoscape.js instances, since the renderer is fixed at creation.
+ * Kept in localStorage per browser. The choice applies only while debug
+ * mode is on: with debug mode off every network reads `auto`, and the
+ * stored choice returns when debug mode does. A change, including a debug
+ * toggle, recreates the open Cytoscape.js instances, since the renderer is
+ * fixed at creation.
  */
 export type RendererOverride = 'auto' | 'webgl' | 'canvas' | 'zoom'
 
@@ -27,6 +32,7 @@ const isOverride = (value: unknown): value is RendererOverride =>
   value === 'zoom'
 
 export const getRendererOverride = (): RendererOverride => {
+  if (!isDebugEnabled()) return 'auto'
   try {
     const value = localStorage.getItem(RENDERER_OVERRIDE_KEY)
     return isOverride(value) ? value : 'auto'
@@ -54,9 +60,11 @@ const subscribe = (listener: () => void): (() => void) => {
     if (event.key === RENDERER_OVERRIDE_KEY) listener()
   }
   window.addEventListener('storage', onStorage)
+  const unsubscribeDebug = subscribeDebug(listener)
   return () => {
     listeners.delete(listener)
     window.removeEventListener('storage', onStorage)
+    unsubscribeDebug()
   }
 }
 

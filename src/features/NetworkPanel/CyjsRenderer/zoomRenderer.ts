@@ -1,5 +1,5 @@
 /**
- * The "By zoom" renderer choice (Help › Developer › Renderer), a prototype:
+ * The "By zoom" renderer choice (the debug badge's menu › Renderer), a prototype:
  * a network of `webglMinElements` or more draws with WebGL while most of it
  * is on screen, and with the canvas renderer once the user zooms in to a few
  * elements. Off unless chosen in the debug menu; Automatic is unchanged.

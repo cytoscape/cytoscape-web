@@ -28,7 +28,10 @@ debug menu:
 | -------- | -------------------------------------------------------- | ----------------------------------------------------------- |
 | Renderer | Automatic (WebGL from `webglMinElements`), WebGL, Canvas | `localStorage` `cyweb.debug.renderer`; Automatic removes it |
 
-A renderer choice recreates the open network's renderer at once.
+A renderer choice recreates the open network's renderer at once. The choice
+applies only while debug mode is on. Turning debug mode off returns every
+network to Automatic without clearing the stored choice; turning it back on
+restores the choice.
 
 ---
 

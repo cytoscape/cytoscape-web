@@ -15,7 +15,8 @@ import type { RendererOverride } from './rendererOverride'
  * and labels differently (Cytoscape.js 3.34), so smaller networks keep the
  * canvas renderer (CyjsRenderer_docs/performance.md).
  *
- * `override` (Help › Developer › Renderer) forces one renderer for every
+ * `override` (the debug badge's Renderer menu, debug mode only) forces one
+ * renderer for every
  * network; `auto` applies the threshold. `zoom` applies the threshold, then
  * keeps the canvas renderer while `zoomedIn` (zoomRenderer.ts).
  */
