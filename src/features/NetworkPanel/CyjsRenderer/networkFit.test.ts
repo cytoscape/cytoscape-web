@@ -6,7 +6,7 @@ import cytoscape, { type Core } from 'cytoscape'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Box } from './annotations/annotationPainter'
-import { fitNetwork, fitToPositions } from './networkFit'
+import { FIT_PADDING, fitNetwork, fitToPositions } from './networkFit'
 import { hasPendingFit } from './useCenterAnchoredResize'
 import { fitTarget } from './viewportRecovery'
 
@@ -73,13 +73,22 @@ describe('fitNetwork', () => {
     expect(shows(cy, { x: 0, y: 0, width: 200, height: 100 })).toBe(true)
   })
 
-  it('fits as cy.fit(cy.nodes()) without annotations', () => {
+  it('fits as cy.fit(cy.nodes(), FIT_PADDING) without annotations', () => {
     const cy = withNodes(sized(400, 300))
     const reference = withNodes(sized(400, 300))
     fitNetwork(cy)
-    reference.fit(reference.nodes())
+    reference.fit(reference.nodes(), FIT_PADDING)
     expect(cy.zoom()).toBe(reference.zoom())
     expect(cy.pan()).toEqual(reference.pan())
+  })
+
+  // Padded by 0, the outermost node met the canvas edge and its self-loops
+  // and edge labels were clipped (Q-95).
+  it('leaves FIT_PADDING around the annotations and nodes', () => {
+    const cy = withNodes(sized(400, 300))
+    fitNetwork(cy, () => FAR)
+    // Target x -> 1000 (the annotation's right edge) sits FIT_PADDING inside
+    expect(cy.zoom() * 1000 + cy.pan().x).toBeCloseTo(400 - FIT_PADDING)
   })
 
   it('waits for the size of a hidden canvas to fit the annotations', () => {

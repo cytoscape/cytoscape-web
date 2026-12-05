@@ -454,6 +454,24 @@ describe('CyjsRenderer fits to the nodes', () => {
     expect(cy?.edges().length).toBe(1)
   })
 
+  // A fit padded by 0 put the outermost node against the canvas edge, so its
+  // self-loops and edge labels were clipped (Q-95).
+  it('pads the load fit by FIT_PADDING', async () => {
+    const core = Object.getPrototypeOf(cytoscape({ headless: true }))
+    const fit = vi.spyOn(core, 'fit')
+    // A saved viewport is restored instead of fitted
+    useRendererStore.setState({ viewports: {} } as any)
+    try {
+      await mount(seed())
+      // Plain values only: a collection argument would exhaust the heap
+      const paddings = fit.mock.calls.map((call) => call[1])
+      expect(paddings.length).toBeGreaterThan(0)
+      expect(paddings.every((padding) => padding === 30)).toBe(true)
+    } finally {
+      fit.mockRestore()
+    }
+  })
+
   it('fits after a layout without measuring edges', async () => {
     await mount(seed())
     const fit = useRendererFunctionStore
@@ -480,6 +498,8 @@ describe('CyjsRenderer fits to the nodes', () => {
         }),
       ).toBe(0)
       expect(zoom).toHaveBeenCalledTimes(1)
+      // The Fit button pads as the load fit does (Q-95)
+      expect(zoom.mock.calls.map((call) => call[1])).toEqual([30])
     } finally {
       vi.unstubAllGlobals()
     }

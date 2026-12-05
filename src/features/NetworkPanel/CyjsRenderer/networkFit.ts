@@ -5,7 +5,8 @@
  * the union of the node extent and the annotation bounds (`fitTarget` in
  * viewportRecovery.ts), as Cytoscape Desktop's fit includes annotations
  * (CyAnnotator.java:147-171). A network without annotations fits exactly as
- * `cy.fit(cy.nodes())` or the node-position fit alone would.
+ * `cy.fit(cy.nodes(), FIT_PADDING)` or the node-position fit alone would.
+ * Every fit leaves FIT_PADDING pixels between the target and the canvas edge.
  *
  * Two fit styles:
  * - `fitNetwork`: the nodes with their sizes and labels, measured by
@@ -33,7 +34,7 @@ import {
 } from './viewportRecovery'
 import { traceAsFit } from './viewportTrace'
 
-/** Pixels between the fitted node coordinates and the canvas edge. */
+/** Pixels between the fit target and the canvas edge, for every fit. */
 export const FIT_PADDING = 30
 
 /**
@@ -80,8 +81,10 @@ const fitExtent = (cy: Core, extent: Extent, padding: number): boolean => {
 }
 
 /**
- * Fits the nodes, with their sizes and labels, and the annotations. Without
- * annotations this is `cy.fit(cy.nodes())`, whose wrapper in
+ * Fits the nodes, with their sizes and labels, and the annotations, with
+ * FIT_PADDING pixels to spare: edges are not measured, so the padding keeps
+ * self-loops and edge labels at the outermost nodes in frame. Without
+ * annotations this is `cy.fit(cy.nodes(), FIT_PADDING)`, whose wrapper in
  * useCenterAnchoredResize records the redo for a hidden canvas; with them the
  * redo is recorded here.
  */
@@ -91,14 +94,13 @@ export const fitNetwork = (
 ): void => {
   const box = annotations()
   if (box === undefined) {
-    cy.fit(cy.nodes())
+    cy.fit(cy.nodes(), FIT_PADDING)
     return
   }
   const nodes = cy.nodes()
   const target = fitTarget(nodes.nonempty() ? nodes.boundingBox() : null, box)
   if (target !== null) {
-    // cy.fit(eles) pads by 0
-    fitExtent(cy, target, 0)
+    fitExtent(cy, target, FIT_PADDING)
   }
   recordFit(cy, () => fitNetwork(cy, annotations))
 }

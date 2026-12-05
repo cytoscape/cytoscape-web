@@ -143,8 +143,11 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
      in `viewportRecovery.ts`). Cytoscape Desktop's fit includes annotations too. A network
      without annotations fits exactly as before.
    - `fitNetwork` measures the nodes, not the edges: without annotations it is
-     `cy.fit(cy.nodes())`. Node sizes and labels stay in frame; edges and their curves are
-     not measured. The load fit, the refit after new positions and the registered `fit` use it.
+     `cy.fit(cy.nodes(), FIT_PADDING)`. Node sizes and labels stay in frame; edges and their
+     curves are not measured. The load fit, the refit after new positions and the registered
+     `fit` use it.
+   - Every fit pads by `FIT_PADDING` (30 px). Edges are not measured, so the padding keeps
+     self-loops and edge labels at the outermost nodes inside the canvas.
    - Callers of the registered `fit`: the Fit button, `CyWebApi.viewport.fit`, the layout API,
      the Layout menu, `ApplyLayoutButton`, layout completion, undo/redo, and network load.
    - `networkFit.test.ts` fails on a raw `cy.fit(` or `cy.viewport({ zoom` under
