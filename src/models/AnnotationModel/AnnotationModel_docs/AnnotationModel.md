@@ -60,7 +60,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 
 ## New annotations
 
-`newAnnotationInput` builds what the toolbar and the canvas context menu create (desktop-audit §2.2).
+`newAnnotationInput` builds what the toolbar and the canvas context menu create, Desktop's two create paths.
 
 - Types: Text, BoundedText, Shape, Image, Arrow. Group has no create path; grouping makes one.
 - Fields: the type's `DEFAULT_STYLES`, then the style passed (style keys only, `STYLE_KEYS`), then placement. Position, size, name, text, URL and arrow ends are never taken from a style.

@@ -1,7 +1,7 @@
 /**
  * Canvas edits of annotations: each is ONE undo entry that snapshots
  * the whole `__Annotations` list before and after, labelled as Desktop labels
- * it (annotation design decision 8).
+ * it.
  */
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'

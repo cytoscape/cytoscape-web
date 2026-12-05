@@ -7,8 +7,9 @@
 // diagnostics become an ApiFailure, and nothing throws across the boundary.
 //
 // Each write that changes the list is one undo entry, `SET_ANNOTATIONS`,
-// posted through `editAnnotations` like a canvas edit (annotation design
-// decision 8). Undo of an earlier canvas edit then replays a snapshot that
+// posted through `editAnnotations` like a canvas edit. The entry holds the
+// whole list before and after, so undo of an earlier canvas edit replays a
+// snapshot that
 // already holds the API's changes, so it never drops them.
 
 import {

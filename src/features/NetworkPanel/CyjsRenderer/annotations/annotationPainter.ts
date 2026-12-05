@@ -978,7 +978,7 @@ const paintImage = (ctx: Ctx, a: Annotation, b: Box, env: PaintEnv): void => {
     const brightness = num(a, 'brightness', 0)
     const contrast = num(a, 'contrast', 0)
     if (brightness !== 0 || contrast !== 0) {
-      // Approximates Desktop's RescaleOp (desktop-audit §3.4).
+      // Approximates Desktop's brightness and contrast `RescaleOp`.
       const scale =
         contrast <= 0 ? 1 + contrast / 100 : 1 + (3 * contrast) / 100
       ctx.filter = `brightness(${1 + brightness / 100}) contrast(${scale})`

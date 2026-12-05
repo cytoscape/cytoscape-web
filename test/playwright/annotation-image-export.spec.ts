@@ -3,8 +3,8 @@ import { readFile } from 'fs/promises'
 import { expect, gotoAndSeedNetwork, test } from './fixtures'
 import type { Page } from '@playwright/test'
 
-// Annotation design decision 9: PNG, SVG and PDF exports include the
-// network's annotations. They dropped them before: every export path draws
+// PNG, SVG and PDF exports include the network's annotations, as Desktop's
+// do. They dropped them before: every export path draws
 // only `renderer.drawElements`, and the full-network frame covered the nodes
 // alone.
 

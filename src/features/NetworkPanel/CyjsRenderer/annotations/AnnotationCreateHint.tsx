@@ -5,7 +5,7 @@ import { ANNOTATION_TYPE_LABELS } from '../../../../models/AnnotationModel'
 import type { IdType } from '../../../../models/IdType'
 import type { AnnotationCreateMode } from '../../../../models/StoreModel/AnnotationStoreModel'
 
-/** The prompt for a pending create (Desktop's info line, desktop-audit §2.1). */
+/** The prompt for a pending create (Desktop's info line). */
 export const createHint = (mode: AnnotationCreateMode): string => {
   const label = ANNOTATION_TYPE_LABELS[mode.type]
   switch (mode.type) {

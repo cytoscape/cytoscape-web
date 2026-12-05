@@ -88,7 +88,7 @@ export const contains = (b: Box, p: Point): boolean =>
  *
  * `elementAt` reports a node, edge or label under the point. One there hides
  * the background annotations: Desktop ranks nodes and edges above them
- * (desktop-audit §2.3).
+ * for clicks.
  *
  * With `backgroundAmong`, a background annotation is hit only when the uuid
  * it selects is in that list. The editor passes the selection: a press on an

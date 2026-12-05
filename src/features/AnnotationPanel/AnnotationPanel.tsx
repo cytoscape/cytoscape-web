@@ -250,7 +250,7 @@ const Layer = ({
 /**
  * The ANNOTATIONS tab: a network's annotations in a Foreground Layer and a
  * Background Layer tree, front-most first, with reorder, layer moves,
- * group/ungroup, rename and remove (desktop-audit §2.6, §2.7, §2.12). Each
+ * group/ungroup, rename and remove, as in Desktop's Annotation panel. Each
  * action is one undo entry (`annotationEdits.ts`).
  */
 export const AnnotationPanel = ({

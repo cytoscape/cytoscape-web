@@ -194,7 +194,7 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
      summary or the background color changes while the network is on screen. `attach` is
      idempotent and re-registers the redraw handlers that `cy.removeAllListeners()` dropped.
    - `annotationPainter.ts` draws what Desktop draws; see "Annotation drawing" below.
-   - Image exports include annotations (design decision 9). The `exportPng`, `exportSvg` and
+   - Image exports include annotations, as Desktop's do. The `exportPng`, `exportSvg` and
      `exportPdf` renderer functions run `cy.png()`, `cy.svg()` and `cy.pdf()` inside
      `exportWithAnnotations` (`annotations/annotationExport.ts`). All three call
      `renderer.drawElements(ctx, eles)` once, on a context already in network units. The
@@ -547,8 +547,8 @@ Cytoscape Desktop (`ding-impl`, package `cyannotator`).
 
 ## Annotation editing
 
-The editor is always on outside a read-only view. There is no Annotate mode: a later change removed the
-toolbar toggle and `AnnotationStore.editing` (design decision 7, reversed by Dylan 2026-12-03).
+The editor is always on outside a read-only view. There is no Annotate mode: the toolbar toggle and
+`AnnotationStore.editing` were removed on 2026-12-03, so a click on an annotation needs no mode first.
 A click on an annotation selects it. A click on a node, an edge or empty canvas clears the
 annotation selection (`AnnotationStore.selected`, per network, not persisted) and reaches
 Cytoscape.
@@ -605,7 +605,7 @@ Gestures, following Desktop:
 
 ## Annotation creation
 
-New annotations come from two places (desktop-audit §2.2):
+New annotations come from the same two places as in Desktop:
 
 - Toolbar: `AddAnnotationButton` (`data-testid="add-annotation-button"`) lists Text, Bounded
   Text, Shape, Image and Arrow. Picking one sets `AnnotationStore.creating`. A second press on
@@ -639,14 +639,14 @@ Arrow feedback:
 (`data-testid="annotation-text-editor"`) for a new Text or Bounded Text and on double-click of an
 existing one. It follows pan and zoom and shows the annotation's font family and size.
 
-| Input                 | Effect                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------- |
-| Enter                 | Commits.                                                                                 |
-| Shift+Enter           | Adds a line (stored as the two characters `\n`, as Desktop does).                        |
-| Esc                   | Cancels. A new annotation is not created; an existing one keeps its text.                |
-| Press outside, blur   | Commits.                                                                                 |
-| Blank text            | Cancels.                                                                                 |
-| Text with `\|` or `=` | Not stored (design decision 3). The box stays open with `aria-invalid` and a red border. |
+| Input                 | Effect                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Enter                 | Commits.                                                                                                                       |
+| Shift+Enter           | Adds a line (stored as the two characters `\n`, as Desktop does).                                                              |
+| Esc                   | Cancels. A new annotation is not created; an existing one keeps its text.                                                      |
+| Press outside, blur   | Commits.                                                                                                                       |
+| Blank text            | Cancels.                                                                                                                       |
+| Text with `\|` or `=` | Not stored: `__Annotations` splits on them and Desktop has no escape. The box stays open with `aria-invalid` and a red border. |
 
 - A new annotation is created with its text in one "Create <Type> Annotation" undo entry. The
   box starts with `DEFAULT_TEXT` selected, so typing replaces it.

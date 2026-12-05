@@ -6,7 +6,7 @@ import type {
 } from '../Annotation'
 
 /**
- * The types a user creates, in Desktop's toolbar order (desktop-audit §2.1).
+ * The types a user creates, in Desktop's toolbar order.
  * Group has no create button: grouping makes one.
  */
 export const CREATABLE_TYPES = [
@@ -87,7 +87,7 @@ const SHAPE_DEFAULTS = {
 const TEXT_DEFAULTS = {
   color: BLACK,
   fontFamily: 'Arial',
-  // The editor's size combo starts at 14 (desktop-audit §3.5).
+  // Desktop's editor size combo starts at 14.
   fontSize: 14,
   fontStyle: 0,
 }
@@ -148,7 +148,7 @@ export const styleOf = (annotation: Annotation): AnnotationStyle => {
   return style
 }
 
-/** Where an arrow ends (desktop-audit §1.8): another annotation, a node, a point. */
+/** Where an arrow ends, as in Desktop: another annotation, a node, a point. */
 export type ArrowEnd =
   | { readonly kind: 'annotation'; readonly uuid: string }
   | {

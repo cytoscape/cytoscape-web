@@ -39,7 +39,7 @@ export const ANNOTATION_PROPERTIES_TESTID = 'annotation-properties'
 
 type Fields = Readonly<Record<string, AnnotationInputValue | undefined>>
 
-/** Desktop's shape names (desktop-audit §3.1). `CUSTOM` is kept, not offered. */
+/** Desktop's shape names. `CUSTOM` is kept, not offered. */
 const SHAPES: readonly [string, string][] = [
   ['RECTANGLE', 'Rectangle'],
   ['ROUNDEDRECTANGLE', 'Rounded Rectangle'],
@@ -55,7 +55,7 @@ const SHAPES: readonly [string, string][] = [
   ['DIAMOND', 'Diamond'],
 ]
 
-/** Arrow heads by ordinal (desktop-audit §3.2). */
+/** Arrow heads by Desktop's ordinal, the value `__Annotations` stores. */
 const HEADS: readonly [number, string][] = [
   [5, 'No Arrow'],
   [4, 'Open Arrow'],
@@ -91,7 +91,7 @@ const FONTS = [
 const storable = (value: string): string | undefined =>
   /[|=]/.test(value) ? 'Desktop annotations cannot store | or =.' : undefined
 
-/** Desktop joins lines with the two characters `\n` (desktop-audit §1.2). */
+/** Desktop joins lines with the two characters `\n`. */
 const toLines = (text: string): string => text.replace(/\\n/g, '\n')
 const fromLines = (text: string): string => text.replace(/\r?\n/g, '\\n')
 const firstLine = (text: string): string =>
@@ -526,7 +526,7 @@ interface PanelProps {
 
 /**
  * Properties of the selected annotations (Desktop's Appearance tab,
- * desktop-audit §2.5). It opens after a create, on double-click of a shape,
+ * which posts no undo step). It opens after a create, on double-click of a shape,
  * image or arrow, and from "Modify Annotation...". Each committed field is
  * one "Modify Annotation" undo entry and becomes the style the next
  * annotation of the type inherits. With several selected it shows the
@@ -946,7 +946,7 @@ const Fields = ({
           mixed={m('rotation')}
           value={String(num('rotation', 0))}
           onCommit={(v) => {
-            // Desktop normalises to [-180, 180] (desktop-audit §1.3).
+            // Desktop normalises to [-180, 180].
             const r = ((((Number(v) + 180) % 360) + 360) % 360) - 180
             commit({ rotation: r })
           }}

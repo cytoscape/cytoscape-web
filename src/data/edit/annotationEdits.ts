@@ -1,7 +1,9 @@
 // Canvas edits of annotations. Each command is one undo entry,
 // `SET_ANNOTATIONS`, holding the whole `__Annotations` list before and after
-// (annotation design decision 8; Desktop `AnnotationEdit.java:25-48`). Plain
-// functions over the stores, with no React.
+// (Desktop `AnnotationEdit.java:25-48`). A whole-list snapshot, not a diff,
+// keeps undo exact across creates, deletes, groups and reorders, which all
+// change several annotations at once. Plain functions over the stores, with
+// no React.
 
 import { coreAmendLastEdit, corePostEdit } from '../../app-api/core/undo'
 import { logStore } from '../../debug'
@@ -39,14 +41,17 @@ import { useMessageStore } from '../hooks/stores/MessageStore'
 import { useUndoStore } from '../hooks/stores/UndoStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 
-/** Desktop's undo labels (desktop-audit §2.10). */
+/**
+ * Undo labels. Where Desktop posts an undo edit, the label is Desktop's, so
+ * the Edit menu reads the same in both apps.
+ */
 export const AnnotationEditLabel = {
   Move: 'Move Annotation(s)',
   Resize: 'Resize Annotation',
   Rotate: 'Rotate Annotation',
   Reorder: 'Reorder Annotations',
   Remove: 'Remove Annotation(s)',
-  // Desktop's Appearance tab posts no undo step (desktop-audit §2.5); cw5
+  // Desktop's Appearance tab posts no undo step; cw5
   // records each committed property change, so undo never skips one.
   Modify: 'Modify Annotation',
   Group: 'Group Annotations',

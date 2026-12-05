@@ -1,4 +1,5 @@
-// The annotation panel's tree for one layer (desktop-audit §2.12). Pure.
+// The annotation panel's tree for one layer, as Desktop's Annotation panel
+// lists it. Pure.
 //
 // - Rows are front-most first (Desktop: top of list = front, `z=0`).
 // - A group nests its members; it appears under a layer when any member,

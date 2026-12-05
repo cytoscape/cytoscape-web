@@ -20,7 +20,7 @@ const LOAD_TIMEOUT_MS = 5000
  * The image's natural pixel size, used as its size in network units (Desktop
  * `ImageAnnotationImpl.java:119-120`). An image that fails to load, or takes
  * longer than five seconds, gets `FALLBACK_IMAGE_SIZE`: the annotation is
- * still created (annotation design decision 5).
+ * still created, so a slow or offline image host never blocks the edit.
  */
 export const loadImageSize = (
   url: string,
@@ -48,7 +48,8 @@ export const loadImageSize = (
 
 /**
  * Why `url` cannot be an image annotation's URL, or `undefined` when it can.
- * Only `http(s)` and `data:` images draw for every reader (decision 5), and
+ * Only `http(s)` and `data:` images draw for every reader (a browser cannot
+ * read a `file:` URL, and an uploaded image would need an image store), and
  * `|` or `=` cannot be stored in `__Annotations` (Desktop has no escape).
  */
 export const imageUrlProblem = (url: string): string | undefined => {
@@ -90,7 +91,8 @@ interface AnnotationImageDialogProps {
 
 /**
  * Asks for the URL of a new Image annotation. URL input only: no upload and
- * no image store (annotation design decision 5).
+ * no image store: the URL is all `__Annotations` keeps, so the image must
+ * load from it for every reader.
  */
 export const AnnotationImageDialog = ({
   open,

@@ -48,7 +48,7 @@ interface AnnotationContextMenuProps {
 
 /**
  * Right-click menu of the selected annotations. Labels follow
- * Desktop's Edit and canvas menus (desktop-audit §2.6, §2.9). Each item is one
+ * Desktop's Edit and canvas menus. Each item is one
  * undo entry.
  */
 export const AnnotationContextMenu = ({

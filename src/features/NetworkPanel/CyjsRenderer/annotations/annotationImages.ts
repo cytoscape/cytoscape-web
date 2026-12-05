@@ -1,6 +1,6 @@
 // Image annotation sources, loaded once per URL and shared by every renderer.
 //
-// Only `http(s)` and `data:` URLs load (annotation design decision 5). Every
+// Only `http(s)` and `data:` URLs load; cw5 has no image store. Every
 // image in the NDEx sample corpus is a `file:` URL from its author's disk,
 // which no browser can read; the painter draws a placeholder for those.
 //

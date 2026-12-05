@@ -1,5 +1,5 @@
-// Typed network annotations, the source of truth for edits (annotation
-// design decision 1). The persisted form is the network summary's
+// Typed network annotations, the source of truth for edits. The persisted
+// form is the network summary's
 // `__Annotations` property: every change writes the list back there, so
 // IndexedDB, CX2 export, NDEx save and Open in Desktop carry it unchanged.
 // The store keeps no copy of its own in IndexedDB.

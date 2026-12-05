@@ -1,5 +1,5 @@
-// Canvas editing of annotations (annotation design decision 6). The canvas
-// layers keep drawing; this module adds an SVG overlay for selection outlines
+// Canvas editing of annotations. The canvas layers keep drawing, so editing
+// adds no second renderer; this module adds an SVG overlay for selection outlines
 // and handles, an inline text box, and does its own hit testing. There is no
 // Annotate mode (once a toggle, now removed): the editor is always on
 // outside a read-only view.
@@ -74,7 +74,7 @@ export const ANNOTATION_TEXT_EDITOR_TESTID = 'annotation-text-editor'
  */
 const CLICK_SLOP = 4
 
-/** Desktop joins lines with the two characters `\n` (desktop-audit §1.2). */
+/** Desktop joins lines with the two characters `\n`. */
 const fromLines = (text: string): string => text.replace(/\r?\n/g, '\\n')
 const toLines = (text: string): string => textLines(text).join('\n')
 
@@ -336,7 +336,8 @@ export const createAnnotationEditor = ({
    * Writes the text box: a new annotation is created with its text as one
    * "Create <Type> Annotation" undo entry, an existing one changes as one
    * "Modify Annotation". Blank text cancels. Text holding `|` or `=` cannot
-   * be stored (design decision 3); the box stays open and says so.
+   * be stored (`__Annotations` splits on them and Desktop has no escape); the
+   * box stays open and says so.
    */
   const commitTextEditor = (): void => {
     const edit = textEdit

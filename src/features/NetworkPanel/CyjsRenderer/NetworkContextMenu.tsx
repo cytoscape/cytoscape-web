@@ -254,7 +254,7 @@ export const NetworkContextMenu = ({
         </Tooltip>
       )}
 
-      {/* Empty canvas: Desktop's "Add > <Type> Annotation..." (desktop-audit §2.2) */}
+      {/* Empty canvas: Desktop's "Add > <Type> Annotation..." */}
       {clickedOnCanvas && onCreateAnnotation !== undefined && <Divider />}
       {clickedOnCanvas &&
         onCreateAnnotation !== undefined &&

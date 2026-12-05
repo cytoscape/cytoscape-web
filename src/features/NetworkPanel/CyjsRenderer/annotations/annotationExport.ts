@@ -1,5 +1,5 @@
-// Puts network annotations into PNG, SVG and PDF exports (annotation design
-// decision 9).
+// Puts network annotations into PNG, SVG and PDF exports, as Desktop's
+// exports include them.
 //
 // All three export paths draw the network the same way: `cy.png()`
 // (`bufferCanvasImage`), `cytoscape-svg` and `cytoscape-pdf-export` read the
