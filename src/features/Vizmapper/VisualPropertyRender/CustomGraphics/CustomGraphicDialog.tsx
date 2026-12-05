@@ -52,6 +52,7 @@ import {
   CustomGraphicKind,
   CustomGraphicKindCategory,
   kindCategory,
+  takesListColumns,
   usesColorScale,
 } from './utils/kinds'
 import { CustomGraphicPreview } from './WizardSteps/CustomGraphicPreview'
@@ -294,8 +295,8 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
       selectedKind={kind}
       onSelect={selectKind}
       dense={dense}
-      // An existing chart stays editable even when its columns are lists,
-      // which the numeric-column check does not count.
+      // An existing chart stays editable even when the table has no column
+      // a chart can draw.
       isDisabled={(k: CustomGraphicKind) =>
         isNewChart && kindCategory(k) === 'chart' && !hasNumericProperties
       }
@@ -349,6 +350,7 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
               currentNetworkId={currentNetworkId}
               onUpdate={handleAttributesUpdate}
               hideGuidance={!wizard}
+              includeLists={takesListColumns(kind)}
             />
           </>
         )
@@ -370,6 +372,7 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
             colorScheme={colorScheme}
             currentNetworkId={currentNetworkId}
             onUpdate={handleAttributesAndColorsUpdate}
+            includeLists={takesListColumns(kind)}
           />
         ) : (
           addAttributesFirst(wizard)

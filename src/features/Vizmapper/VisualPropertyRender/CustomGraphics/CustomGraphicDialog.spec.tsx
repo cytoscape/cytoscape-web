@@ -1,9 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useTableStore } from '../../../../data/hooks/stores/TableStore'
 import { useWorkspaceStore } from '../../../../data/hooks/stores/WorkspaceStore'
+import { Column } from '../../../../models/TableModel/Column'
 import { CustomGraphicsType } from '../../../../models/VisualStyleModel'
+import { customGraphicSvg } from '../../../../models/VisualStyleModel/impl/customGraphics/chartSvg'
+import { chartSeries } from '../../../../models/VisualStyleModel/impl/customGraphics/customGraphicsData'
 import {
   CustomGraphicsNameType,
   CustomGraphicsTypeType,
@@ -400,5 +403,79 @@ describe('CustomGraphicDialog', () => {
         .getByTestId('custom-graphic-kind-linearGradient')
         .getAttribute('aria-disabled'),
     ).toBe('false')
+  })
+
+  describe('list columns', () => {
+    const listColumns = [
+      { name: 'name', type: 'string' },
+      { name: 'expr1', type: 'list_of_double' },
+      { name: 'expr2', type: 'list_of_double' },
+    ] as Column[]
+    const listRow = {
+      name: 'n1',
+      expr1: [1, 2, 3, 4, 5],
+      expr2: [2, 3, 4],
+    }
+
+    beforeEach(() => {
+      const table = () => ({
+        id: NETWORK_ID,
+        columns: listColumns,
+        rows: new Map([['n1', listRow]]),
+      })
+      useTableStore.setState({
+        tables: {
+          [NETWORK_ID]: { nodeTable: table(), edgeTable: table() },
+        } as any,
+      })
+    })
+
+    const moveAllToSelected = () =>
+      fireEvent.click(
+        within(
+          screen.getByLabelText('Move all to Selected Attributes'),
+        ).getByRole('button'),
+      )
+
+    it('authors a box chart over list_of_double columns, one box per list', () => {
+      const onConfirm = renderDialog(null)
+
+      expect(
+        screen
+          .getByTestId('custom-graphic-kind-box')
+          .getAttribute('aria-disabled'),
+      ).toBe('false')
+      fireEvent.click(screen.getByTestId('custom-graphic-kind-box'))
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+      expect(screen.getByText('1. expr1')).toBeTruthy()
+      expect(screen.getByText('2. expr2')).toBeTruthy()
+      moveAllToSelected()
+      while (screen.queryByRole('button', { name: 'Confirm' }) === null) {
+        fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+      }
+      confirm()
+
+      const value = onConfirm.mock.calls[0][0] as CustomGraphicsType
+      expect(value.name).toBe(CustomGraphicsNameType.BoxChart)
+      const properties = value.properties as Record<string, unknown>
+      expect(properties.cy_dataColumns).toEqual(['expr1', 'expr2'])
+      const series = chartSeries(properties, listColumns, listRow)
+      expect(series).toEqual([listRow.expr1, listRow.expr2])
+      const svg = customGraphicSvg(
+        { type: value.type, name: value.name, properties },
+        series,
+        60,
+        60,
+      )
+      expect(svg?.match(/<rect /g)?.length).toBe(2)
+    })
+
+    it('does not offer list columns to a pie chart', () => {
+      renderDialog(null)
+
+      fireEvent.click(screen.getByTestId('custom-graphic-kind-pie'))
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+      expect(screen.queryByText('1. expr1')).toBeNull()
+    })
   })
 })

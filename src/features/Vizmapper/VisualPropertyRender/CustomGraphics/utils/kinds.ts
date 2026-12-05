@@ -103,6 +103,16 @@ export const isPieOrRingKind = (kind: CustomGraphicKind): boolean =>
   kind === CustomGraphicsNameType.PieChart ||
   kind === CustomGraphicsNameType.RingChart
 
+/**
+ * Whether a chart kind draws number list columns, one series per list: bar,
+ * box, heat map and line. A pie or ring reads one value per column.
+ */
+export const takesListColumns = (kind: CustomGraphicKind): boolean =>
+  kind === CustomGraphicsNameType.BarChart ||
+  kind === CustomGraphicsNameType.BoxChart ||
+  kind === CustomGraphicsNameType.HeatMapChart ||
+  kind === CustomGraphicsNameType.LineChart
+
 type Properties = Readonly<Record<string, unknown>>
 
 /**

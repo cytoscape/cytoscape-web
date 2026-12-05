@@ -133,7 +133,10 @@ A chart shows several numeric columns of a node.
    dialog opens.
 2. Choose a chart type, then click **Next**.
 3. Move up to 16 numeric columns to **Selected Attributes**. Their order sets
-   their order in the chart. Click **Next**.
+   their order in the chart. Bar, box, heat map and line charts also list
+   number list columns (integer, double or long lists). Each list column
+   draws as its own series: a box chart draws one box per list. Click
+   **Next**.
 4. Choose the colors. Most charts take one color per column. A heat map, heat
    strips and up-down bars take three: **Up**, **Zero** and **Down**. Click
    **Next**.
@@ -171,7 +174,8 @@ pie and a donut the start angle does too. The donut's **Hole Size** is kept
 separately. Settings the dialog has no control for, such as those Cytoscape
 Desktop wrote, are kept as they are.
 
-The chart types are grayed out when the node table has no numeric columns.
+The chart types are grayed out when the node table has no numeric columns
+and no number list columns.
 To chart only some nodes, select them and use the Bypass box instead of the
 Default box. To remove a graphic, open the dialog again and click the red
 **Remove custom graphic** button at the top right.
