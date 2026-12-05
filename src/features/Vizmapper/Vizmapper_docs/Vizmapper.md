@@ -162,6 +162,9 @@ The Custom Graphics dialog (`CustomGraphicDialog.tsx`):
 
 - Custom graphics have their own section instead of 27 rows (9 slots × graphic, size, position) in the property list.
 - Empty slots are hidden and Size and Position are collapsed, so a style with one chart shows one row.
+- An Image/Chart row shows the Desktop image info icon only when `slotHoldsImage` (`customGraphicsData.ts`) finds an image in its default, a bypass, or a mapping value, or the slot has a passthrough mapping. Desktop draws charts and gradients, so those rows carry no icon.
+- The Position editor shows Justification disabled, with a tooltip and note that it has no effect: the renderer never reads it. Confirm writes the stored value back unchanged, so Desktop round-trips keep it.
+- A Position row marks both anchors: the node anchor cell is filled, the graphic anchor cell is outlined, and a cell holding both is filled and outlined.
 
 ### Disabled Property Handling
 

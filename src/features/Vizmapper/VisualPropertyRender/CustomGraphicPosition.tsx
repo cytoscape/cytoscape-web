@@ -47,6 +47,9 @@ const ANCHOR_LABEL: Readonly<Record<AnchorType, string>> = {
 
 const JUSTIFICATIONS: readonly JustificationType[] = ['left', 'center', 'right']
 
+const JUSTIFICATION_NOTE =
+  'Justification has no effect on a custom graphic. Its value is kept for Cytoscape Desktop.'
+
 const isAnchor = (value: unknown): value is AnchorType =>
   typeof value === 'string' && Object.hasOwn(ANCHOR_LABEL, value)
 
@@ -145,7 +148,8 @@ const usePairedSlotHoldsGradient = (
 /**
  * Editor of a custom graphic's position (`nodeImageChartPosition<n>`): the
  * anchor on the node, the anchor on the graphic that meets it, the X and Y
- * offsets and the justification. Nothing is written until Confirm. When the
+ * offsets. Justification shows disabled: the renderer ignores it, and Confirm
+ * writes the stored value back unchanged. Nothing is written until Confirm. When the
  * paired slot holds a gradient, a note says that Position does not move it.
  */
 export function CustomGraphicPositionPicker(props: {
@@ -245,27 +249,33 @@ export function CustomGraphicPositionPicker(props: {
           setMarginYDraft,
         )}
       </Box>
-      <Box>
-        <Typography variant="body2" sx={{ mb: 0.5 }}>
-          Justification
-        </Typography>
-        <NativeSelect
-          value={localValue.JUSTIFICATION}
-          onChange={(event) =>
-            setLocalValue({
-              ...localValue,
-              JUSTIFICATION: event.target.value as JustificationType,
-            })
-          }
-          inputProps={{ 'data-testid': 'cg-position-justification' } as any}
-        >
-          {JUSTIFICATIONS.map((justification) => (
-            <option key={justification} value={justification}>
-              {justification}
-            </option>
-          ))}
-        </NativeSelect>
-      </Box>
+      {/* The renderer never reads JUSTIFICATION; it is kept for Desktop. */}
+      <Tooltip title={JUSTIFICATION_NOTE} placement="top" arrow={true}>
+        <Box>
+          <Typography variant="body2" color="text.disabled" sx={{ mb: 0.5 }}>
+            Justification
+          </Typography>
+          <NativeSelect
+            disabled={true}
+            value={localValue.JUSTIFICATION}
+            inputProps={{ 'data-testid': 'cg-position-justification' } as any}
+          >
+            {JUSTIFICATIONS.map((justification) => (
+              <option key={justification} value={justification}>
+                {justification}
+              </option>
+            ))}
+          </NativeSelect>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            data-testid="cg-position-justification-note"
+            sx={{ display: 'block', maxWidth: 240 }}
+          >
+            {JUSTIFICATION_NOTE}
+          </Typography>
+        </Box>
+      </Tooltip>
       <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
         <Button color="primary" onClick={() => props.closePopover('cancel')}>
           Cancel
@@ -289,7 +299,24 @@ export function CustomGraphicPositionPicker(props: {
   )
 }
 
-/** A position as a 3 x 3 grid with the node anchor filled. */
+type AnchorMark = 'entity' | 'graphics' | 'both' | 'none'
+
+const anchorMark = (
+  anchor: AnchorType,
+  position: CustomGraphicsPositionType,
+): AnchorMark => {
+  const entity = anchor === position.ENTITY_ANCHOR
+  const graphics = anchor === position.GRAPHICS_ANCHOR
+  if (entity && graphics) return 'both'
+  if (entity) return 'entity'
+  if (graphics) return 'graphics'
+  return 'none'
+}
+
+/**
+ * A position as a 3 x 3 grid: the node anchor filled, the graphic anchor
+ * outlined, and a cell that is both filled and outlined.
+ */
 export function CustomGraphicPositionRender(props: {
   value: CustomGraphicsPositionType
 }): React.ReactElement {
@@ -306,15 +333,24 @@ export function CustomGraphicPositionRender(props: {
         gap: '1px',
       }}
     >
-      {ANCHOR_GRID.map((anchor) => (
-        <Box
-          key={anchor}
-          sx={{
-            bgcolor:
-              anchor === position.ENTITY_ANCHOR ? 'primary.main' : 'grey.300',
-          }}
-        />
-      ))}
+      {ANCHOR_GRID.map((anchor) => {
+        const mark = anchorMark(anchor, position)
+        const filled = mark === 'entity' || mark === 'both'
+        const outlined = mark === 'graphics' || mark === 'both'
+        return (
+          <Box
+            key={anchor}
+            data-testid={`cg-position-render-cell-${anchor}`}
+            data-mark={mark}
+            sx={{
+              boxSizing: 'border-box',
+              bgcolor: filled ? 'primary.main' : 'grey.300',
+              border: outlined ? '1.5px solid' : 'none',
+              borderColor: filled ? 'primary.dark' : 'secondary.main',
+            }}
+          />
+        )
+      })}
     </Box>
   )
 }

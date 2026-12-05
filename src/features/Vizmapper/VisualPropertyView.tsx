@@ -10,6 +10,7 @@ import {
   VisualProperty,
   VisualPropertyValueType,
 } from '../../models/VisualStyleModel'
+import { slotHoldsImage } from '../../models/VisualStyleModel/impl/customGraphics/customGraphicsData'
 import { isCustomGraphicSlotVpName } from '../../models/VisualStyleModel/impl/customGraphicsImpl'
 import { getDefaultVisualStyle } from '../../models/VisualStyleModel/impl/defaultVisualStyle'
 import { VisualPropertyGroup } from '../../models/VisualStyleModel/VisualPropertyGroup'
@@ -67,7 +68,9 @@ export function VisualPropertyView(props: {
   if (graphicSizeDisabled)
     tooltip = `Each custom graphic is drawn at the node's size. Uncheck “${CUSTOM_GRAPHICS_SIZE_SYNC_LABEL}” to set this size.`
 
-  const hasWarning = isCustomGraphicSlotVpName(vpName)
+  // Desktop draws charts and gradients but not CX2-carried images
+  const hasWarning =
+    isCustomGraphicSlotVpName(vpName) && slotHoldsImage(visualProperty)
 
   return (
     <Box
@@ -180,7 +183,10 @@ export function VisualPropertyView(props: {
             mr: 1,
           }}
         >
-          <IconButton sx={{ padding: 0.5 }}>
+          <IconButton
+            sx={{ padding: 0.5 }}
+            data-testid="vp-desktop-image-warning"
+          >
             <InfoIcon sx={{ color: 'rgb(0,0,0,0.4)' }} />
           </IconButton>
         </Tooltip>

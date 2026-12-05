@@ -91,7 +91,26 @@ export const isGradientGraphic = (value: CustomGraphicsType): boolean => {
  */
 export const slotHoldsGradient = (
   slot: VisualProperty<VisualPropertyValueType>,
-): boolean => {
+): boolean => slotGraphics(slot).some(isGradientGraphic)
+
+/**
+ * Whether a custom graphics slot can draw an image on some node: its default,
+ * a bypass, or a discrete or continuous mapping value is one, or a passthrough
+ * mapping reads image URLs from a column.
+ */
+export const slotHoldsImage = (
+  slot: VisualProperty<VisualPropertyValueType>,
+): boolean =>
+  slot.mapping?.type === MappingFunctionType.Passthrough ||
+  slotGraphics(slot).some((value) => customGraphicsKind(value) === 'image')
+
+/**
+ * The custom graphics values a slot names: its default, its bypasses, and its
+ * discrete or continuous mapping values.
+ */
+const slotGraphics = (
+  slot: VisualProperty<VisualPropertyValueType>,
+): CustomGraphicsType[] => {
   const values: unknown[] = [slot.defaultValue, ...slot.bypassMap.values()]
   if (slot.mapping?.type === MappingFunctionType.Discrete) {
     values.push(
@@ -107,12 +126,11 @@ export const slotHoldsGradient = (
       ...(mapping.controlPoints ?? []).map((point) => point.vpValue),
     )
   }
-  return values.some(
-    (value) =>
+  return values.filter(
+    (value): value is CustomGraphicsType =>
       typeof value === 'object' &&
       value !== null &&
-      typeof (value as CustomGraphicsType).name === 'string' &&
-      isGradientGraphic(value as CustomGraphicsType),
+      typeof (value as CustomGraphicsType).name === 'string',
   )
 }
 

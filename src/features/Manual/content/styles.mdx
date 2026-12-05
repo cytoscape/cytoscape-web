@@ -218,7 +218,9 @@ Click the arrow at the right of an **Image/Chart** row to show its
   **Graphic anchor** from the two grids of nine points: the graphic moves so
   that the two points meet. **X offset** and **Y offset** move it further.
   With node anchor top right and graphic anchor bottom left, the graphic sits
-  outside the node, corner to corner.
+  outside the node, corner to corner. **Justification** is grayed out: it
+  has no effect on a graphic, and its value is kept for Cytoscape Desktop.
+  The row's small grid fills the node anchor and outlines the graphic anchor.
 - Position does not move a **Linear Gradient** or a **Radial Gradient**: a
   gradient is always centered on the node, as in Cytoscape Desktop. Its Size
   still applies. The Position editor shows a note when the slot holds a
@@ -256,7 +258,10 @@ use a PNG, JPEG, SVG, GIF or WebP file of up to 2 MB. An uploaded image is
 stored in the network itself.
 
 Cytoscape Desktop does not show images from a CX2 file, because it loads
-images from its own image library. Downloading such a network shows a warning.
+images from its own image library. Downloading such a network shows a warning,
+and an **Image/Chart** row that holds an image, or maps one from a column,
+shows an info icon saying so. Desktop draws charts and gradients, so rows that
+hold only those show no icon.
 
 ## Managing Several Styles
 

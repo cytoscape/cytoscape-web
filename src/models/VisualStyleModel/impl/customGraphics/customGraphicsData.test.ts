@@ -13,6 +13,7 @@ import {
   CHART_KINDS,
   customGraphicsKind,
   slotHoldsGradient,
+  slotHoldsImage,
 } from './customGraphicsData'
 
 const columns: Column[] = [
@@ -74,6 +75,53 @@ describe('slotHoldsGradient', () => {
       ltMinVpValue: graphic(CustomGraphicsNameType.LinearGradient),
     }
     expect(slotHoldsGradient(slot(mapping))).toBe(true)
+  })
+})
+
+describe('slotHoldsImage', () => {
+  const none = graphic(CustomGraphicsNameType.None)
+  const pie = graphic(CustomGraphicsNameType.PieChart)
+  const image = graphic(CustomGraphicsNameType.Image, 'image')
+  const slot = (
+    defaultValue: CustomGraphicsType,
+    bypasses: CustomGraphicsType[] = [],
+    mapping?: unknown,
+  ): any => ({
+    name: 'nodeImageChart1',
+    defaultValue,
+    bypassMap: new Map(bypasses.map((value, i) => [`n${i}`, value])),
+    mapping,
+  })
+
+  it('is false for a slot of charts and gradients', () => {
+    const linear = graphic(CustomGraphicsNameType.LinearGradient)
+    expect(slotHoldsImage(slot(none))).toBe(false)
+    expect(slotHoldsImage(slot(pie, [linear]))).toBe(false)
+  })
+
+  it('finds an image default, bypass or discrete mapping value', () => {
+    expect(slotHoldsImage(slot(image))).toBe(true)
+    expect(slotHoldsImage(slot(none, [pie, image]))).toBe(true)
+    const discrete = {
+      type: 'discrete',
+      attribute: 'kind',
+      defaultValue: none,
+      vpValueMap: new Map([
+        ['a', pie],
+        ['b', image],
+      ]),
+    }
+    expect(slotHoldsImage(slot(none, [], discrete))).toBe(true)
+  })
+
+  it('counts an SVG image as an image', () => {
+    const svg = graphic(CustomGraphicsNameType.SVGImage, 'image')
+    expect(slotHoldsImage(slot(svg))).toBe(true)
+  })
+
+  it('treats a passthrough mapping as reading image URLs', () => {
+    const passthrough = { type: 'passthrough', attribute: 'url' }
+    expect(slotHoldsImage(slot(none, [], passthrough))).toBe(true)
   })
 })
 

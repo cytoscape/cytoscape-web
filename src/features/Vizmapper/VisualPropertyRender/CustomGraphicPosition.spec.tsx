@@ -17,7 +17,31 @@ const NONE: CustomGraphicsType = {
 }
 
 describe('CustomGraphicPositionPicker', () => {
-  it('writes both anchors, the margins and the justification on Confirm', () => {
+  it('disables Justification, which has no effect, and keeps its value', () => {
+    const onValueChange = vi.fn()
+    render(
+      <CustomGraphicPositionPicker
+        currentValue={{
+          ...DEFAULT_CUSTOM_GRAPHICS_POSITION,
+          JUSTIFICATION: 'left',
+        }}
+        onValueChange={onValueChange}
+        closePopover={vi.fn()}
+      />,
+    )
+
+    const select = screen.getByTestId(
+      'cg-position-justification',
+    ) as HTMLSelectElement
+    expect(select.disabled).toBe(true)
+    expect(
+      screen.getByTestId('cg-position-justification-note').textContent,
+    ).toMatch(/no effect/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(onValueChange.mock.calls[0][0].JUSTIFICATION).toBe('left')
+  })
+
+  it('writes both anchors and the margins on Confirm', () => {
     const onValueChange = vi.fn()
     const closePopover = vi.fn()
     render(
@@ -36,14 +60,11 @@ describe('CustomGraphicPositionPicker', () => {
     fireEvent.change(screen.getByTestId('cg-position-margin-y'), {
       target: { value: '-2.5' },
     })
-    fireEvent.change(screen.getByTestId('cg-position-justification'), {
-      target: { value: 'right' },
-    })
     expect(onValueChange).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
 
     expect(onValueChange).toHaveBeenCalledWith({
-      JUSTIFICATION: 'right',
+      JUSTIFICATION: DEFAULT_CUSTOM_GRAPHICS_POSITION.JUSTIFICATION,
       MARGIN_X: 5,
       MARGIN_Y: -2.5,
       ENTITY_ANCHOR: 'NE',
@@ -146,6 +167,46 @@ describe('VisualPropertyValueRender for the custom graphics properties', () => {
     expect(
       screen.getByTestId('cg-position-render').getAttribute('aria-label'),
     ).toBe('Node NE, graphic SW')
+  })
+
+  it('marks the node anchor and the graphic anchor', () => {
+    render(
+      <VisualPropertyValueRender
+        vpName="nodeImageChartPosition1"
+        vpValueType="customGraphicPosition"
+        value={{
+          ...DEFAULT_CUSTOM_GRAPHICS_POSITION,
+          ENTITY_ANCHOR: 'NE',
+          GRAPHICS_ANCHOR: 'SW',
+        }}
+      />,
+    )
+
+    expect(screen.getByTestId('cg-position-render-cell-NE').dataset.mark).toBe(
+      'entity',
+    )
+    expect(screen.getByTestId('cg-position-render-cell-SW').dataset.mark).toBe(
+      'graphics',
+    )
+    expect(screen.getByTestId('cg-position-render-cell-C').dataset.mark).toBe(
+      'none',
+    )
+  })
+
+  it('marks one cell for both anchors when they match', () => {
+    render(
+      <VisualPropertyValueRender
+        vpName="nodeImageChartPosition1"
+        vpValueType="customGraphicPosition"
+        value={DEFAULT_CUSTOM_GRAPHICS_POSITION}
+      />,
+    )
+
+    const { ENTITY_ANCHOR } = DEFAULT_CUSTOM_GRAPHICS_POSITION
+    expect(
+      screen.getByTestId(`cg-position-render-cell-${ENTITY_ANCHOR}`).dataset
+        .mark,
+    ).toBe('both')
   })
 
   it('renders a size as a number', () => {
