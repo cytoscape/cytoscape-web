@@ -118,6 +118,22 @@ describe('AnnotationPropertiesPanel', () => {
     expect(lastUndo()).toBe('Create Bounded Text Annotation')
   })
 
+  it('keeps typed text holding = on blur, as the inline text box does', () => {
+    render(<AnnotationPropertiesPanel networkId={NET} />)
+    createShape()
+    const text = screen.getByTestId('annotation-prop-text') as HTMLInputElement
+    fireEvent.change(text, { target: { value: 'p = 0.05' } })
+    fireEvent.blur(text)
+    expect(text.value).toBe('p = 0.05')
+    expect(
+      screen.getByText('Desktop annotations cannot store | or =.'),
+    ).toBeTruthy()
+    expect(only().fields['text']).toBe('Text')
+    // Escape still restores the stored text.
+    fireEvent.keyDown(text, { key: 'Escape' })
+    expect(text.value).toBe('Text')
+  })
+
   describe('shape fill modes', () => {
     const FIXTURE = path.resolve(
       'test/fixtures/annotations/groups-gradient-both-canvases.valid.cx2',

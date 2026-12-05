@@ -178,7 +178,10 @@ Each type is placed in its own way:
 In the text box of a new Text or Bounded Text, Shift+Enter starts a new
 line, a click outside the box keeps the text, and Esc cancels the new
 annotation. The text and the annotation are one step of **Edit → Undo**.
-Text cannot hold `|` or `=`: Cytoscape Desktop cannot store them.
+Text cannot hold `|` or `=`: Cytoscape Desktop cannot store them. The
+canvas text box and the properties panel's fields keep such text and mark
+it in red until you remove the character; nothing is saved meanwhile. In
+the properties panel, Esc restores the saved text.
 
 An arrow starts on a text, shape or image annotation, not on a node, a
 group or another arrow. An annotation the arrow can start or end on is

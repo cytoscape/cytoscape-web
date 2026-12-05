@@ -130,7 +130,9 @@ interface TextProps {
 
 /**
  * A text box that writes on blur or Enter, one undo entry per write. A
- * mixed box left blank writes nothing.
+ * mixed box left blank writes nothing. Text holding `|` or `=` is not
+ * written; the box keeps it and shows why, as the canvas text box does.
+ * Escape restores the stored value. An invalid number reverts.
  */
 const CommitField = ({
   label,
@@ -155,7 +157,7 @@ const CommitField = ({
   const commit = (): void => {
     if (draft === value) return
     if (problem !== undefined) {
-      setDraft(value)
+      if (numeric) setDraft(value)
       return
     }
     onCommit(draft)
