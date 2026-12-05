@@ -3,6 +3,17 @@ import { useRef, useState } from 'react'
 export const DESKTOP_PERMISSION_NOTICE_STORAGE_KEY =
   'cytoscapeWebDesktopPermissionNoticeSeen'
 
+const noticeSeenListeners = new Set<() => void>()
+
+export const subscribeDesktopPermissionNoticeSeen = (
+  listener: () => void,
+): (() => void) => {
+  noticeSeenListeners.add(listener)
+  return () => {
+    noticeSeenListeners.delete(listener)
+  }
+}
+
 /**
  * Whether the one-time "local network permission" explanation has already been
  * shown (CW-Localhost). Persisted in localStorage so it appears only once.
@@ -25,10 +36,16 @@ export const markDesktopPermissionNoticeSeen = (): void => {
   if (typeof window === 'undefined') {
     return
   }
+  const wasSeen = hasSeenDesktopPermissionNotice()
   try {
     localStorage.setItem(DESKTOP_PERMISSION_NOTICE_STORAGE_KEY, 'true')
   } catch {
     // Ignore quota / access errors.
+  }
+  if (!wasSeen) {
+    for (const listener of Array.from(noticeSeenListeners)) {
+      listener()
+    }
   }
 }
 

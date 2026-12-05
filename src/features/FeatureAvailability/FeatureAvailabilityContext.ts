@@ -1,7 +1,13 @@
 import { createContext } from 'react'
 
 export type FeatureAvailabilityState = {
-  isCyDeskAvailable: boolean
+  /**
+   * Cytoscape Desktop availability:
+   * - `null`: not yet probed before first-use permission notice acceptance
+   * - `true`: Cytoscape Desktop responded OK
+   * - `false`: Safari, or Cytoscape Desktop is unreachable
+   */
+  isCyDeskAvailable: boolean | null
   isSafari: boolean
 }
 
@@ -22,7 +28,7 @@ export type FeatureAvailabilityAction = {
 }
 
 export const initialState: FeatureAvailabilityState = {
-  isCyDeskAvailable: false,
+  isCyDeskAvailable: null,
   isSafari: false,
 }
 

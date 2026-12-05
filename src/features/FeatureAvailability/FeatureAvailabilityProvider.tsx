@@ -16,15 +16,13 @@ import { useFeatureAvailabilityPolling } from './useFeatureAvailabilityPolling'
 export const FeatureAvailabilityProvider: React.FC<{
   children: ReactNode
 }> = ({ children }) => {
-  // Use the polling hook to get current state
   const state = useFeatureAvailabilityPolling()
 
-  // Compute tooltip based on state
   const tooltip = useMemo(() => {
     if (state.isSafari) {
       return 'This feature is not available in Safari.'
     }
-    if (!state.isCyDeskAvailable) {
+    if (state.isCyDeskAvailable === false) {
       return 'To use this feature, you need Cytoscape running 3.8.0 or higher on your machine (default port 1234).'
     }
     return 'Open a copy of the current network in Cytoscape Desktop.'
