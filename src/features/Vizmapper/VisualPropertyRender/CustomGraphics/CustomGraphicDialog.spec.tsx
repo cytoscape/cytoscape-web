@@ -390,6 +390,47 @@ describe('CustomGraphicDialog', () => {
     })
   })
 
+  it('keeps an unknown class unchanged until the user picks a kind', () => {
+    renderDialog({
+      type: CustomGraphicsTypeType.Chart,
+      name: 'org.example.AppChart',
+      properties: { anything: 1 },
+    } as unknown as CustomGraphicsType)
+
+    const alert = screen.getByTestId('custom-graphic-unknown-class')
+    expect(alert.textContent).toContain('org.example.AppChart')
+    expect(alert.textContent).toContain('kept unchanged')
+    const confirmButton = screen.getByRole('button', { name: 'Confirm' })
+    expect(confirmButton.hasAttribute('disabled')).toBe(true)
+    expect(
+      screen
+        .getByTestId('custom-graphic-kind-pie')
+        .getAttribute('aria-pressed'),
+    ).toBe('false')
+
+    fireEvent.click(screen.getByTestId('custom-graphic-kind-linearGradient'))
+    expect(confirmButton.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('opens a chart with inline cy_values complete, with its properties', () => {
+    const value: CustomGraphicsType = {
+      type: CustomGraphicsTypeType.Chart,
+      name: CustomGraphicsNameType.BarChart,
+      properties: { cy_values: [1, 2, 3], cy_type: 'GROUPED' } as any,
+    }
+    const onConfirm = renderDialog(value)
+
+    expect(screen.queryByText('Please add attributes first.')).toBeNull()
+    expect(screen.queryByText('Add attributes to see preview')).toBeNull()
+    fireEvent.change(screen.getByTestId('custom-graphic-bar-type'), {
+      target: { value: 'STACKED' },
+    })
+    confirm()
+    expect(
+      (onConfirm.mock.calls[0][0] as CustomGraphicsType).properties,
+    ).toMatchObject({ cy_values: [1, 2, 3], cy_type: 'STACKED' })
+  })
+
   it('disables the chart kinds, not gradients or image, without numeric columns', () => {
     renderDialog(null)
 

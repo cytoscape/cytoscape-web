@@ -61,11 +61,18 @@ export const CustomGraphicPreview: React.FC<CustomGraphicPreviewProps> = ({
     setImageError(false)
   }, [imageUrl])
 
+  // Values stored in the graphic (`cy_values`), drawn when no column is set
+  const hasInlineValues =
+    category === 'chart' &&
+    dataColumns.length === 0 &&
+    Array.isArray(properties.cy_values) &&
+    properties.cy_values.length > 0
+
   const hasData =
     category === 'image'
       ? (imageUrl ?? '').trim().length > 0
       : category === 'chart'
-        ? dataColumns.length > 0
+        ? dataColumns.length > 0 || hasInlineValues
         : true
 
   // Create modified properties with gray colors if needed
@@ -81,8 +88,9 @@ export const CustomGraphicPreview: React.FC<CustomGraphicPreviewProps> = ({
     }
   }, [properties, useGrayColors, category])
 
-  const isPie = kind === CustomGraphicsNameType.PieChart
-  const isRing = kind === CustomGraphicsNameType.RingChart
+  // The pie and ring components read columns; inline values draw as SVG
+  const isPie = kind === CustomGraphicsNameType.PieChart && !hasInlineValues
+  const isRing = kind === CustomGraphicsNameType.RingChart && !hasInlineValues
   const svgUrl =
     hasData && category !== 'image' && !isPie && !isRing
       ? previewSvgUrl(kind, modifiedProperties, size, series, labels)

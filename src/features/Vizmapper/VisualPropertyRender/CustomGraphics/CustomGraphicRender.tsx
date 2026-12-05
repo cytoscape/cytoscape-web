@@ -9,7 +9,7 @@ import {
 import { PieChartRender as PieChartRenderComponent } from './PieChartRender'
 import { RingChartRender as RingChartRenderComponent } from './RingChartRender'
 import { CHART_CONSTANTS } from './utils/constants'
-import { previewSvgUrl } from './utils/kinds'
+import { kindOfName, previewSvgUrl } from './utils/kinds'
 import {
   isImageProperties,
   isPieChartProperties,
@@ -61,6 +61,33 @@ export function CustomGraphicRender(props: {
   // If no custom graphic or it's None type, show empty state
   if (!value || value.name === CustomGraphicsNameType.None) {
     return <Box sx={{ p: 1, textAlign: 'center' }}></Box>
+  }
+
+  // A class the dialog does not author, such as a Desktop app's chart or
+  // NullCustomGraphics: name it, so the slot does not look empty
+  if (kindOfName(value.name) === undefined) {
+    const shortName = value.name.split('.').pop() ?? value.name
+    return (
+      <Box
+        data-testid="custom-graphic-render-unknown"
+        title={value.name}
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          width: '100%',
+          height: '100%',
+          overflow: 'hidden',
+          fontSize: 9,
+          lineHeight: 1.1,
+          textAlign: 'center',
+          wordBreak: 'break-all',
+          color: 'text.secondary',
+        }}
+      >
+        {shortName}
+      </Box>
+    )
   }
 
   // Check if properties exist and are populated (not empty object)

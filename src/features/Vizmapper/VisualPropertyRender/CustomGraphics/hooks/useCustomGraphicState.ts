@@ -220,6 +220,23 @@ export const useCustomGraphicState = ({
   const initialKind =
     initialValue != null ? kindOfName(initialValue.name) : undefined
 
+  /**
+   * The class name of a value the dialog does not author, such as a Desktop
+   * app's chart or `NullCustomGraphics`. Cancel keeps it unchanged.
+   */
+  const unknownClass =
+    initialValue != null &&
+    initialValue.name !== CustomGraphicsNameType.None &&
+    initialKind === undefined
+      ? initialValue.name
+      : undefined
+
+  /**
+   * Whether the user has picked a kind since the dialog opened. Until then
+   * an unknown class has no kind to confirm.
+   */
+  const [kindPicked, setKindPicked] = React.useState(false)
+
   React.useEffect(() => {
     if (!open) return
     const next = defaultProperties()
@@ -230,6 +247,7 @@ export const useCustomGraphicState = ({
     }
     setKind(initialKind ?? CustomGraphicsNameType.PieChart)
     setPropsByKind(next)
+    setKindPicked(false)
   }, [open, initialValue, initialKind])
 
   const editedProps = propsByKind[kind]
@@ -241,6 +259,7 @@ export const useCustomGraphicState = ({
   )
 
   const selectKind = (next: CustomGraphicKind) => {
+    setKindPicked(true)
     if (next === kind) return
     const shared = sharedProperties(kind, next, currentProps)
     // Per-column colours mean nothing to an up / zero / down colour scale,
@@ -278,6 +297,7 @@ export const useCustomGraphicState = ({
   const handleRemoveCharts = () => {
     setPropsByKind(defaultProperties())
     setKind(CustomGraphicsNameType.PieChart)
+    setKindPicked(false)
     return DEFAULT_CUSTOM_GRAPHICS
   }
 
@@ -312,11 +332,22 @@ export const useCustomGraphicState = ({
     updateProperties({ url })
   }
 
+  /**
+   * Whether a chart has data to draw: data columns, or a non-empty
+   * `cy_values` set through the App API or a Desktop file.
+   */
+  const hasChartData =
+    kindCategory(kind) === 'chart' &&
+    ((currentProps.cy_dataColumns ?? []).length > 0 ||
+      (Array.isArray(currentProps.cy_values) &&
+        currentProps.cy_values.length > 0))
+
   /** Whether the current kind has what it needs to draw. */
   const isComplete = (() => {
+    if (unknownClass !== undefined && !kindPicked) return false
     switch (kindCategory(kind)) {
       case 'chart':
-        return (currentProps.cy_dataColumns ?? []).length > 0
+        return hasChartData
       case 'gradient':
         return (currentProps.cy_gradientColors ?? []).length > 0
       default:
@@ -383,6 +414,9 @@ export const useCustomGraphicState = ({
     selectKind,
     currentProps,
     hasNumericProperties,
+    unknownClass,
+    kindPicked,
+    hasChartData,
     isComplete,
     previewSeries,
     previewLabels,

@@ -118,6 +118,9 @@ const ATTRIBUTES_HINT = `Select up to ${CHART_CONSTANTS.MAX_SLICES} numeric attr
 const NO_NUMERIC_COLUMNS_WARNING =
   'This network has no numeric column in the node table. Charts need numeric data; gradients and images do not.'
 
+const INLINE_VALUES_COLORS_HINT =
+  'This chart draws values stored in the graphic, not node attributes. Its colors are kept. Add attributes to choose a color per attribute.'
+
 const SectionHeading: React.FC<{
   Icon: SvgIconComponent
   title: string
@@ -169,6 +172,9 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
     selectKind,
     currentProps,
     hasNumericProperties,
+    unknownClass,
+    kindPicked,
+    hasChartData,
     isComplete,
     previewSeries,
     previewLabels,
@@ -200,6 +206,8 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
     category === 'chart' ? (currentProps.cy_colorScheme ?? '') : ''
   const colorScale = usesColorScale(kind, currentProps)
   const hasColumns = dataColumns.length > 0
+  // A class the dialog does not author has no kind until the user picks one.
+  const awaitingKind = unknownClass !== undefined && !kindPicked
 
   // Reset step when dialog opens/closes
   React.useEffect(() => {
@@ -292,7 +300,7 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
   const kindCards = (dense: boolean) => (
     <KindCards
       kinds={AUTHORABLE_CUSTOM_GRAPHIC_KINDS}
-      selectedKind={kind}
+      selectedKind={awaitingKind ? undefined : kind}
       onSelect={selectKind}
       dense={dense}
       // An existing chart stays editable even when the table has no column
@@ -374,11 +382,16 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
             onUpdate={handleAttributesAndColorsUpdate}
             includeLists={takesListColumns(kind)}
           />
+        ) : hasChartData ? (
+          <Alert severity="info" sx={{ mb: 3 }}>
+            <Typography variant="body2">{INLINE_VALUES_COLORS_HINT}</Typography>
+          </Alert>
         ) : (
           addAttributesFirst(wizard)
         )
       case 'properties':
-        return hasColumns ? (
+        // Inline `cy_values` are chart data too.
+        return hasChartData ? (
           <PropertiesForm
             kind={kind}
             properties={currentProps}
@@ -532,7 +545,20 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
               </>
             ) : (
               <Box sx={{ p: 3 }}>
-                <Accordion>
+                {unknownClass !== undefined && (
+                  <Alert
+                    severity="info"
+                    sx={{ mb: 2 }}
+                    data-testid="custom-graphic-unknown-class"
+                  >
+                    <Typography variant="body2">
+                      This graphic ({unknownClass}) was made by another app. It
+                      is kept unchanged unless you pick a graphic type to
+                      replace it.
+                    </Typography>
+                  </Alert>
+                )}
+                <Accordion defaultExpanded={unknownClass !== undefined}>
                   <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                     <SectionHeading
                       Icon={PieChartIcon}
@@ -542,7 +568,7 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
                   </AccordionSummary>
                   <AccordionDetails>{kindCards(true)}</AccordionDetails>
                 </Accordion>
-                {sections.map((section) => (
+                {(awaitingKind ? [] : sections).map((section) => (
                   <Accordion key={section}>
                     <AccordionSummary
                       expandIcon={<ExpandMoreIcon />}
@@ -582,7 +608,11 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
                     )}
                 </>
               )
-            ) : category === 'chart' && !hasColumns ? (
+            ) : awaitingKind ? (
+              <PreviewHint>
+                Pick a graphic type to replace this graphic
+              </PreviewHint>
+            ) : category === 'chart' && !hasChartData ? (
               <PreviewHint>Add attributes to see preview</PreviewHint>
             ) : category === 'image' && !isComplete ? (
               <PreviewHint>Add an Image URL to see preview</PreviewHint>

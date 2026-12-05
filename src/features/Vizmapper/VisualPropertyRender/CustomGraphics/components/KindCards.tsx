@@ -28,7 +28,8 @@ const KIND_ICON: Readonly<Record<CustomGraphicKind, SvgIconComponent>> = {
 
 interface KindCardsProps {
   kinds: readonly CustomGraphicKind[]
-  selectedKind: CustomGraphicKind
+  /** The highlighted kind; none while the value has no kind the dialog authors. */
+  selectedKind: CustomGraphicKind | undefined
   onSelect: (kind: CustomGraphicKind) => void
   /** Whether a kind cannot be picked. Defaults to none. */
   isDisabled?: (kind: CustomGraphicKind) => boolean
