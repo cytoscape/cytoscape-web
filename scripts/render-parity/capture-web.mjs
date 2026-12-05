@@ -23,6 +23,7 @@ import { parseArgs } from 'node:util'
 import {
   loadManifest,
   REPO_ROOT,
+  routeLocalImages,
   selectFixtures,
   splitIds,
 } from './fixtures.mjs'
@@ -88,6 +89,8 @@ async function startPreview(url) {
 
 /** Loads `cxData` into a fresh app page and returns its network id. */
 export async function loadFixture(page, url, cxData) {
+  // Remote fixture images come from committed copies, not the network.
+  await routeLocalImages(page)
   await page.addInitScript(() => {
     // A fresh context is a first run: without this the welcome dialog covers
     // the menu bar and the export click times out.

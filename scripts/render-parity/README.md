@@ -141,6 +141,24 @@ Writes `<id>.png` and `web-captures.json` (Chromium version, OS, viewport).
 A fresh context is a first run, so the capture seeds `cyweb.onboarding` in
 `localStorage`. Without it the welcome dialog covers the menu bar.
 
+### Remote fixture images
+
+A Web capture fetches no fixture image from the network. `LOCAL_IMAGES` in
+`fixtures.mjs` maps each remote image URL a fixture names to a committed copy.
+`loadFixture` answers those URLs from the copies with `page.route`, for the
+script and both Playwright specs.
+
+| URL                                                                                                    | Committed copy                                 | Fixture                                    |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------ |
+| `https://raw.githubusercontent.com/cytoscape/cytoscape.js/master/documentation/img/cytoscape-logo.png` | `test/fixtures/annotations/cytoscape-logo.png` | `annotations-desktop-rotation-image-group` |
+
+The fixture keeps the URL. Inlining a `data:` URI would change the fixture
+hash and stale its Desktop baseline, and Desktop's `data:` support is
+unverified. `capture-desktop.mjs` still fetches the URL from GitHub.
+
+`fixtures.test.ts` fails when a manifest fixture names a remote URL that
+`LOCAL_IMAGES` does not map. Add the image file and the map entry together.
+
 ## Desktop baselines
 
 `test/fixtures/render-parity/baselines/desktop/` holds 18 PNGs from Cytoscape

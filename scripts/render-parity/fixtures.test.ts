@@ -6,12 +6,15 @@ import { describe, expect, it } from 'vitest'
 import { validateCX2 } from '../../src/models/CxModel/impl/validator'
 import { encodePng, createImage } from './diff-png.mjs'
 import { findNetworkSuid, mergeById, pngSize } from './capture-desktop.mjs'
-import { parseWebArgs } from './capture-web.mjs'
+import { loadFixture, parseWebArgs } from './capture-web.mjs'
 import {
   fixtureBackground,
   loadManifest,
+  LOCAL_IMAGES,
   MANIFEST_PATH,
+  remoteUrls,
   REPO_ROOT,
+  routeLocalImages,
 } from './fixtures.mjs'
 import { syntheticFixtures } from './build-fixtures.mjs'
 
@@ -93,6 +96,68 @@ describe('render-parity fixtures', () => {
       expect(entry, id).toBeDefined()
       expect(readJson(entry.file)).toEqual(cx2)
     }
+  })
+})
+
+describe('remote fixture images', () => {
+  const fakePage = () => {
+    const routes = new Map<string, (route: any) => unknown>()
+    return {
+      routes,
+      route: async (url: string, handler: (route: any) => unknown) => {
+        routes.set(url, handler)
+      },
+      addInitScript: async () => {},
+      goto: async () => {
+        throw new Error('stop at goto')
+      },
+    }
+  }
+
+  it('finds fetched URLs and skips XML namespace names', () => {
+    const text = JSON.stringify([
+      'type=Image|URL=https://example.org/a.png|x=1',
+      "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>",
+      'https://example.org/a.png',
+    ])
+    expect(remoteUrls(text)).toEqual(['https://example.org/a.png'])
+  })
+
+  it('maps every remote URL in a fixture to a committed file', () => {
+    for (const { file } of manifest.fixtures) {
+      const text = readFileSync(join(REPO_ROOT, file), 'utf8')
+      for (const url of remoteUrls(text)) {
+        const local = (LOCAL_IMAGES as Record<string, string>)[url]
+        expect(local, `${file}: ${url}`).toBeDefined()
+        expect(existsSync(join(REPO_ROOT, local)), local).toBe(true)
+      }
+    }
+  })
+
+  it('answers each mapped URL with the committed bytes', async () => {
+    const page = fakePage()
+    await routeLocalImages(page)
+    expect([...page.routes.keys()]).toEqual(Object.keys(LOCAL_IMAGES))
+    for (const [url, file] of Object.entries(LOCAL_IMAGES)) {
+      let response: any
+      await page.routes.get(url)!({
+        fulfill: (r: any) => {
+          response = r
+        },
+      })
+      expect(response.status).toBe(200)
+      expect(response.contentType).toBe('image/png')
+      expect(response.headers['access-control-allow-origin']).toBe('*')
+      expect(
+        response.body.equals(readFileSync(join(REPO_ROOT, file as string))),
+      ).toBe(true)
+    }
+  })
+
+  it('loadFixture routes the images before it opens the app', async () => {
+    const page = fakePage()
+    await expect(loadFixture(page, '/', [])).rejects.toThrow('stop at goto')
+    expect([...page.routes.keys()]).toEqual(Object.keys(LOCAL_IMAGES))
   })
 })
 

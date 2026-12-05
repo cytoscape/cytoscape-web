@@ -47,6 +47,55 @@ export function fixtureBackground(cx2) {
   return DEFAULT_BACKGROUND
 }
 
+/**
+ * Remote image URLs the fixtures name, each mapped to a committed copy
+ * (repo-relative). Web captures serve the copy, so no capture reads the
+ * network. The fixture keeps the URL: Desktop loads it, and an edit would
+ * change the fixture hash and stale its Desktop baseline.
+ */
+export const LOCAL_IMAGES = {
+  'https://raw.githubusercontent.com/cytoscape/cytoscape.js/master/documentation/img/cytoscape-logo.png':
+    'test/fixtures/annotations/cytoscape-logo.png',
+}
+
+const CONTENT_TYPES = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  svg: 'image/svg+xml',
+}
+
+/** XML namespace names are identifiers; no renderer fetches them. */
+const isNamespace = (url) => url.startsWith('http://www.w3.org/')
+
+/** The http(s) URLs in a fixture's text that a renderer would fetch. */
+export function remoteUrls(text) {
+  const urls = text.match(/https?:\/\/[^"'|\s\\<>)]+/g) ?? []
+  return [...new Set(urls)].filter((url) => !isNamespace(url))
+}
+
+/**
+ * Answers each LOCAL_IMAGES URL on `page` from its committed copy. The CORS
+ * header matches what raw.githubusercontent.com sends.
+ */
+export async function routeLocalImages(page, images = LOCAL_IMAGES) {
+  for (const [url, file] of Object.entries(images)) {
+    const body = readFileSync(join(REPO_ROOT, file))
+    const contentType =
+      CONTENT_TYPES[file.split('.').pop().toLowerCase()] ??
+      'application/octet-stream'
+    await page.route(url, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType,
+        headers: { 'access-control-allow-origin': '*' },
+        body,
+      }),
+    )
+  }
+}
+
 /** Splits a `a,b,c` option into ids. */
 export const splitIds = (value) =>
   value === undefined
