@@ -371,6 +371,25 @@ describe('cxVisualPropertyConverter', () => {
       expect(result.type).toBe('none')
       expect(result.name).toBe('none')
     })
+
+    it.each([
+      ['missing', undefined],
+      ['null', null],
+      ['a string', 'x'],
+      ['an array', [1]],
+    ])('coerces %s properties to {}', (_label, properties) => {
+      const converter = VPCustomGraphicsConverter('NODE_CUSTOMGRAPHICS_1')
+      const value: Record<string, unknown> = {
+        type: 'chart',
+        name: 'org.cytoscape.BarChart',
+      }
+      if (properties !== undefined) value.properties = properties
+      expect(converter.valueConverter(value as any)).toEqual({
+        type: 'chart',
+        name: 'org.cytoscape.BarChart',
+        properties: {},
+      })
+    })
   })
 
   describe('VPCustomGraphicsPositionConverter', () => {

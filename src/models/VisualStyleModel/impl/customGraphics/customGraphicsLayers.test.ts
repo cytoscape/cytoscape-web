@@ -230,6 +230,36 @@ describe('computeNodeCustomGraphics', () => {
   )
 })
 
+describe('computeNodeCustomGraphics with no properties', () => {
+  const bare = (
+    type: string,
+    name: string,
+    properties?: unknown,
+  ): CustomGraphicsType =>
+    ({ type, name, ...(properties === undefined ? {} : { properties }) }) as any
+
+  it.each([
+    ['BarChart', bare('chart', CustomGraphicsNameType.BarChart)],
+    ['PieChart', bare('chart', CustomGraphicsNameType.PieChart)],
+    ['image', bare('image', CustomGraphicsNameType.Image)],
+    ['LinearGradient', bare('chart', CustomGraphicsNameType.LinearGradient)],
+    ['BarChart, null', bare('chart', CustomGraphicsNameType.BarChart, null)],
+    ['image, string', bare('image', CustomGraphicsNameType.Image, 'x')],
+  ])('%s draws without throwing', (_label, graphic) => {
+    expect(() => compute(nine(slot(graphic)))).not.toThrow()
+    expect(() =>
+      compute(nine(slot(graphic, { ENTITY_ANCHOR: 'NW' })), { fitted: false }),
+    ).not.toThrow()
+  })
+
+  it('an image with no properties draws no layer', () => {
+    const { data } = compute(
+      nine(slot(bare('image', CustomGraphicsNameType.Image))),
+    )
+    expect(data['background-image']).toBeUndefined()
+  })
+})
+
 describe('customGraphicBox', () => {
   // Desktop: the GRAPHICS_ANCHOR displacement scales with the node, the
   // ENTITY_ANCHOR displacement with the graphic.

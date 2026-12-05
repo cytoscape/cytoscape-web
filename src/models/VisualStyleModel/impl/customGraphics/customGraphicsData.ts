@@ -61,6 +61,21 @@ export const customGraphicsKind = (
   (value.type === CustomGraphicsTypeType.Image ? 'image' : 'unknown')
 
 /**
+ * The `properties` of `value`, or `{}` when they are missing or not a plain
+ * object. A CX2 file or stored style may hold a value without properties.
+ */
+export const customGraphicsProperties = (
+  value: CustomGraphicsType,
+): Readonly<Record<string, unknown>> => {
+  const properties: unknown = value.properties
+  return typeof properties === 'object' &&
+    properties !== null &&
+    !Array.isArray(properties)
+    ? (properties as Record<string, unknown>)
+    : {}
+}
+
+/**
  * Whether `value` is a Linear or Radial gradient. Desktop draws a gradient
  * centred on the node whatever its slot's Position.
  */

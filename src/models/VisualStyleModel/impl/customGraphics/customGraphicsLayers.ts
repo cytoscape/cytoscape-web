@@ -34,6 +34,7 @@ import {
   chartLabels,
   chartSeries,
   customGraphicsKind,
+  customGraphicsProperties,
   isGradientGraphic,
   numberProperty,
   stringProperty,
@@ -60,7 +61,7 @@ type Properties = Readonly<Record<string, unknown>>
 
 /** A graphic's properties as a plain record, for the property readers. */
 const propertiesOf = (graphic: CustomGraphicsType): Properties =>
-  graphic.properties as Properties
+  customGraphicsProperties(graphic)
 
 /** One slot's graphic, with its size and position at one node. */
 export interface CustomGraphicSlot {

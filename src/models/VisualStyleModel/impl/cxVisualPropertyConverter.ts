@@ -27,6 +27,7 @@ import {
   isImageCustomGraphicsName,
   isSvgImageUrl,
 } from '../VisualPropertyValue/CustomGraphicsType'
+import { customGraphicsProperties } from './customGraphics/customGraphicsData'
 import {
   DEFAULT_CUSTOM_GRAPHICS,
   DEFAULT_CUSTOM_GRAPHICS_POSITION,
@@ -146,7 +147,7 @@ export const vpToCX = (
   if (isCustomGraphicVpName(vpName)) {
     const cg = vpValue as CustomGraphicsType
     if (cg.type === 'image' && isImageCustomGraphicsName(cg.name)) {
-      const imgProps = cg.properties as ImagePropertiesType
+      const imgProps = customGraphicsProperties(cg) as Partial<ImagePropertiesType>
       // A malformed stored value may carry a non-string url; treat it as absent.
       const url = typeof imgProps.url === 'string' ? imgProps.url : ''
       // Desktop uses different custom-graphics factories for vector vs. raster images;
@@ -169,7 +170,7 @@ export const vpToCX = (
           ? CustomGraphicsNameType.SVGImage
           : CustomGraphicsNameType.Image,
         properties: {
-          ...cg.properties,
+          ...imgProps,
           tag: imgProps.tag ?? (isSvg ? 'vector image' : 'bitmap image'),
           id: imgProps.id ?? uniqueId,
         },
@@ -413,8 +414,16 @@ export const VPCustomGraphicsConverter = (
 ): CXVisualPropertyConverter<CustomGraphicsType> => {
   return {
     cxVPName,
-    valueConverter: (cxVPValue?: CXVisualPropertyValue): CustomGraphicsType =>
-      cxVPValue ? (cxVPValue as CustomGraphicsType) : DEFAULT_CUSTOM_GRAPHICS,
+    // A value without a plain-object `properties` gets `{}`, so the renderer
+    // and editors never read a key of undefined.
+    valueConverter: (cxVPValue?: CXVisualPropertyValue): CustomGraphicsType => {
+      if (!cxVPValue) return DEFAULT_CUSTOM_GRAPHICS
+      const value = cxVPValue as CustomGraphicsType
+      const properties = customGraphicsProperties(value)
+      return properties === value.properties
+        ? value
+        : ({ ...value, properties } as CustomGraphicsType)
+    },
   }
 }
 
