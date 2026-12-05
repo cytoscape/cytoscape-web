@@ -116,15 +116,4 @@ describe('useCustomGraphicState heat map range', () => {
 
     expect(result.current.buildValue()).toEqual(value)
   })
-
-  it('writes no range for the other chart kinds', () => {
-    const { result } = renderState(null)
-
-    act(() => result.current.selectKind(CustomGraphicsNameType.LineChart))
-    act(() =>
-      result.current.handleAttributesAndColorsUpdate(['a', 'b'], [], ''),
-    )
-
-    expect('cy_range' in result.current.buildValue().properties).toBe(false)
-  })
 })

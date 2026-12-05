@@ -339,6 +339,8 @@ describe('CustomGraphicDialog', () => {
           cy_itemLabelFontSize: 4,
           cy_domainLabelsColumn: 'groups',
           cy_domainLabelPosition: 'UP_45',
+          cy_range: [0, 2],
+          cy_autoRange: true,
         },
       })
     })
@@ -355,7 +357,15 @@ describe('CustomGraphicDialog', () => {
       )
       confirm()
 
-      expect(onConfirm.mock.calls[0][0]).toEqual(barValue)
+      // The range is derived from the node table: 0 to the largest value.
+      expect(onConfirm.mock.calls[0][0]).toEqual({
+        ...barValue,
+        properties: {
+          ...barValue.properties,
+          cy_range: [0, 3],
+          cy_autoRange: true,
+        },
+      })
     })
 
     it('previews the item and domain labels of the first node', () => {

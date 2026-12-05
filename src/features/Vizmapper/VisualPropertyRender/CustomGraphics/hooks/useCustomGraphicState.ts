@@ -108,37 +108,83 @@ const sharedProperties = (
   return shared
 }
 
+/** The chart kinds whose range the dialog derives from the node table. */
+const AUTO_RANGE_KINDS: ReadonlySet<CustomGraphicKind> = new Set([
+  CustomGraphicsNameType.BarChart,
+  CustomGraphicsNameType.BoxChart,
+  CustomGraphicsNameType.HeatMapChart,
+  CustomGraphicsNameType.LineChart,
+])
+
 /**
- * A heat map's properties with `cy_range` filled from the node table.
- *
- * A heat map without `cy_range` draws every block light grey, and the dialog
- * has no range control. As Desktop's chart editor does while its range is
- * automatic, the range is the minimum and maximum of the data columns over
- * all nodes, marked `cy_autoRange` so that it follows the columns.
- *
- * Unchanged when the range is per node (`cy_globalRange` is `false`), when
- * `cy_range` is set and not marked automatic, or when no node has a number.
+ * The extents a stacked bar chart draws for one node: per series, the sum of
+ * its positive values and the sum of its negative values.
  */
-export const withHeatMapRange = (
+const stackedExtents = (series: readonly (readonly number[])[]): number[] =>
+  series.flatMap((values) => {
+    let positive = 0
+    let negative = 0
+    values.forEach((value) => {
+      if (!Number.isFinite(value)) return
+      if (value < 0) negative += value
+      else positive += value
+    })
+    return [positive, negative]
+  })
+
+/**
+ * A chart's properties with `cy_range` filled from the node table.
+ *
+ * Without `cy_range`, a heat map draws every block light grey and Bar, Line
+ * and Box charts scale each node to its own values, so nodes cannot be
+ * compared. The dialog has no range control. As Desktop's chart editor does
+ * while its range is automatic, the range is the minimum and maximum of the
+ * data columns over all nodes, marked `cy_autoRange` so that it follows the
+ * columns.
+ *
+ * - Bar and Line ranges include 0, as their per-node ranges do, so bar
+ *   lengths stay proportional to the values.
+ * - A stacked bar chart ranges over its stacked sums.
+ *
+ * Unchanged for other kinds, when the range is per node (`cy_globalRange` is
+ * `false`), when `cy_range` is set and not marked automatic, or when no node
+ * has a number. Bar, Line and Box charts are also unchanged when the range
+ * would be a single value.
+ */
+export const withAutoRange = (
+  kind: CustomGraphicKind,
   properties: EditedProperties,
   nodeTable: Pick<Table, 'columns' | 'rows'> | undefined,
 ): EditedProperties => {
+  if (!AUTO_RANGE_KINDS.has(kind)) return properties
   if (properties.cy_globalRange === false) return properties
   if (Array.isArray(properties.cy_range) && properties.cy_autoRange !== true) {
     return properties
   }
+  const stacked =
+    kind === CustomGraphicsNameType.BarChart && properties.cy_type === 'STACKED'
   let lower = Infinity
   let upper = -Infinity
   nodeTable?.rows.forEach((row) => {
-    chartSeries(properties, nodeTable.columns, row).forEach((values) => {
-      values.forEach((value) => {
-        if (!Number.isFinite(value)) return
-        lower = Math.min(lower, value)
-        upper = Math.max(upper, value)
-      })
+    const series = chartSeries(properties, nodeTable.columns, row)
+    const values = stacked ? stackedExtents(series) : series.flat()
+    values.forEach((value) => {
+      if (!Number.isFinite(value)) return
+      lower = Math.min(lower, value)
+      upper = Math.max(upper, value)
     })
   })
   if (lower > upper) return properties
+  if (
+    kind === CustomGraphicsNameType.BarChart ||
+    kind === CustomGraphicsNameType.LineChart
+  ) {
+    lower = Math.min(lower, 0)
+    upper = Math.max(upper, 0)
+  }
+  if (kind !== CustomGraphicsNameType.HeatMapChart && lower === upper) {
+    return properties
+  }
   return { ...properties, cy_range: [lower, upper], cy_autoRange: true }
 }
 
@@ -187,13 +233,10 @@ export const useCustomGraphicState = ({
   }, [open, initialValue, initialKind])
 
   const editedProps = propsByKind[kind]
-  // The heat map range is derived, not stored: it follows the data columns
+  // The chart range is derived, not stored: it follows the data columns
   // however they arrive (the Attributes section or a kind switch).
   const currentProps = React.useMemo(
-    () =>
-      kind === CustomGraphicsNameType.HeatMapChart
-        ? withHeatMapRange(editedProps, nodeTable)
-        : editedProps,
+    () => withAutoRange(kind, editedProps, nodeTable),
     [kind, editedProps, nodeTable],
   )
 
