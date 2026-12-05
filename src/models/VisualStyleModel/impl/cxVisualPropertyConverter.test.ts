@@ -6,7 +6,7 @@ import { ContinuousMappingFunction } from '../VisualMappingFunction/ContinuousMa
 import { DiscreteMappingFunction } from '../VisualMappingFunction/DiscreteMappingFunction'
 import { MappingFunctionType } from '../VisualMappingFunction/MappingFunctionType'
 import { PassthroughMappingFunction } from '../VisualMappingFunction/PassthroughMappingFunction'
-import { EdgeArrowShapeType } from '../VisualPropertyValue'
+import { CustomGraphicsType, EdgeArrowShapeType } from '../VisualPropertyValue'
 import { VisualPropertyValueTypeName } from '../VisualPropertyValueTypeName'
 import {
   convertContinuousMappingToCX,
@@ -26,6 +26,22 @@ import {
   vpToCX,
 } from './cxVisualPropertyConverter'
 import { createVisualStyle } from './visualStyleFnImpl'
+
+const NONE_GRAPHIC: CustomGraphicsType = {
+  type: 'none',
+  name: 'none',
+  properties: {},
+}
+
+const PIE_GRAPHIC: CustomGraphicsType = {
+  type: 'chart',
+  name: 'org.cytoscape.PieChart',
+  properties: {
+    cy_range: [0, 1],
+    cy_colors: ['#ff0000', '#00ff00'],
+    cy_dataColumns: ['a', 'b'],
+  },
+} as unknown as CustomGraphicsType
 
 // to run these: npx jest src/models/VisualStyleModel/impl/cxVisualPropertyConverter.test.ts
 
@@ -193,9 +209,108 @@ describe('cxVisualPropertyConverter', () => {
 
       expect(result.definition.type).toBe(ValueTypeName.String)
     })
+
+    it('drops None entries from a custom graphics discrete mapping', () => {
+      const vs = createVisualStyle()
+      const vp = vs.nodeImageChart1
+      const mapping: DiscreteMappingFunction = {
+        type: MappingFunctionType.Discrete,
+        attribute: 'type',
+        vpValueMap: new Map<string, CustomGraphicsType>([
+          ['a', NONE_GRAPHIC],
+          ['b', PIE_GRAPHIC],
+          ['c', { ...NONE_GRAPHIC }],
+        ]),
+        visualPropertyType: VisualPropertyValueTypeName.CustomGraphic,
+        defaultValue: NONE_GRAPHIC,
+        attributeType: ValueTypeName.String,
+      }
+
+      const result = convertDiscreteMappingToCX(vs, vp, mapping, true)
+
+      expect(result.definition.map).toEqual([{ v: 'b', vp: PIE_GRAPHIC }])
+      expect(JSON.stringify(result)).not.toContain('"none"')
+
+      // Round trip: the kept entry reads back unchanged.
+      const { valueConverter } = VPCustomGraphicsConverter(
+        'NODE_CUSTOMGRAPHICS_1',
+      )
+      expect(valueConverter(result.definition.map[0].vp)).toEqual(PIE_GRAPHIC)
+    })
+
+    it('keeps a "none" string value on a property that is not a custom graphic', () => {
+      const vs = createVisualStyle()
+      const vp = vs.edgeTargetArrowShape
+      const mapping: DiscreteMappingFunction = {
+        type: MappingFunctionType.Discrete,
+        attribute: 'type',
+        vpValueMap: new Map([['a', EdgeArrowShapeType.None]]),
+        visualPropertyType: VisualPropertyValueTypeName.EdgeArrowShape,
+        defaultValue: EdgeArrowShapeType.None,
+        attributeType: ValueTypeName.String,
+      }
+
+      const result = convertDiscreteMappingToCX(vs, vp, mapping, true)
+
+      expect(result.definition.map).toEqual([
+        { v: 'a', vp: EdgeArrowShapeType.None },
+      ])
+    })
   })
 
   describe('convertContinuousMappingToCX', () => {
+    it('keeps None regions of a custom graphics continuous mapping', () => {
+      const vs = createVisualStyle()
+      const vp = vs.nodeImageChart1
+      const mapping: ContinuousMappingFunction = {
+        type: MappingFunctionType.Continuous,
+        attribute: 'score',
+        visualPropertyType: VisualPropertyValueTypeName.CustomGraphic,
+        defaultValue: NONE_GRAPHIC,
+        attributeType: ValueTypeName.Double,
+        min: { value: 0, vpValue: NONE_GRAPHIC, inclusive: true },
+        max: { value: 100, vpValue: PIE_GRAPHIC, inclusive: true },
+        controlPoints: [
+          { value: 0, vpValue: NONE_GRAPHIC },
+          { value: 100, vpValue: PIE_GRAPHIC },
+        ],
+        ltMinVpValue: NONE_GRAPHIC,
+        gtMaxVpValue: PIE_GRAPHIC,
+      }
+
+      const result = convertContinuousMappingToCX(vs, vp, mapping, true)
+
+      expect(result.definition.map).toEqual([
+        {
+          max: 0,
+          maxVPValue: NONE_GRAPHIC,
+          includeMax: true,
+          includeMin: false,
+        },
+        {
+          min: 0,
+          max: 100,
+          minVPValue: NONE_GRAPHIC,
+          maxVPValue: PIE_GRAPHIC,
+          includeMin: true,
+          includeMax: true,
+        },
+        {
+          min: 100,
+          minVPValue: PIE_GRAPHIC,
+          includeMin: true,
+          includeMax: false,
+        },
+      ])
+
+      // Round trip: import reads the None region back as None.
+      const { valueConverter } = VPCustomGraphicsConverter(
+        'NODE_CUSTOMGRAPHICS_1',
+      )
+      const written = result.definition.map[0].maxVPValue as CustomGraphicsType
+      expect(valueConverter(written)).toEqual(NONE_GRAPHIC)
+    })
+
     it('should convert continuous mapping to CX format', () => {
       const vs = createVisualStyle()
       const vp = vs.nodeWidth

@@ -143,6 +143,14 @@ JFreeChart reserves space for axis labels outside the data area. The SVG documen
 - Size and Position defaults are written when the slot graphic, Size or Position is in use (non-default value, mapping or bypass).
 - The slot graphic's own default (`NODE_CUSTOMGRAPHICS_<n>`) is written only when it differs from `DEFAULT_CUSTOM_GRAPHICS`. Desktop CX2 has no None value, so a slot with a mapping or bypass and the None default exports the mapping or bypass and no default.
 
+## CX2 Export of None in Mappings
+
+Cytoscape Desktop has no custom graphics factory named `none`. Its CX2 importer gives such a value no graphic (traced in Desktop source, not run).
+
+- Discrete mapping: `convertDiscreteMappingToCX` omits each entry whose value is None. Desktop and Cytoscape Web then apply the slot default to that attribute value. With a slot default other than None, a reloaded file shows the default graphic where the mapping said None.
+- Continuous mapping: `convertContinuousMappingToCX` writes a None region as `{type:'none', name:'none', properties:{}}`. A region cannot be omitted. The CX2 form of Desktop's `NullCustomGraphics` is unverified, so the value is not rewritten.
+- Import: `VPCustomGraphicsConverter` reads `none` values unchanged, in both mapping types, so older files load as before.
+
 Import binds `VPCustomGraphicsSizeConverter` to `NODE_CUSTOMGRAPHICS_SIZE_1..9`. It parses Cytoscape Web's `"50.0"` strings and falls back to `DEFAULT_CUSTOM_GRAPHICS_SIZE` for a missing or unparseable size.
 
 ## Related Files

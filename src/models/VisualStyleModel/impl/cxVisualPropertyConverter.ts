@@ -111,6 +111,11 @@ const isCustomGraphicVpName = (vpName: string): boolean =>
   !vpName.startsWith('nodeImageChartSize') &&
   !vpName.startsWith('nodeImageChartPosition')
 
+const isNoneCustomGraphic = (vpValue: VisualPropertyValueType): boolean =>
+  typeof vpValue === 'object' &&
+  vpValue !== null &&
+  (vpValue as CustomGraphicsType).type === 'none'
+
 export const vpToCX = (
   vpName: VisualPropertyName,
   vpValue: VisualPropertyValueType,
@@ -147,7 +152,9 @@ export const vpToCX = (
   if (isCustomGraphicVpName(vpName)) {
     const cg = vpValue as CustomGraphicsType
     if (cg.type === 'image' && isImageCustomGraphicsName(cg.name)) {
-      const imgProps = customGraphicsProperties(cg) as Partial<ImagePropertiesType>
+      const imgProps = customGraphicsProperties(
+        cg,
+      ) as Partial<ImagePropertiesType>
       // A malformed stored value may carry a non-string url; treat it as absent.
       const url = typeof imgProps.url === 'string' ? imgProps.url : ''
       // Desktop uses different custom-graphics factories for vector vs. raster images;
@@ -206,11 +213,18 @@ export const convertDiscreteMappingToCX = (
 ): CXDiscreteMappingFunction<CXVisualPropertyValue> => {
   const { vpValueMap, attribute } = mapping
 
+  // Desktop has no custom graphics factory named `none`, so a None entry is
+  // not written. A value without an entry takes the slot default in Desktop.
+  const entries = Array.from(vpValueMap.entries()).filter(
+    ([, vpValue]) =>
+      !(isCustomGraphicVpName(vp.name) && isNoneCustomGraphic(vpValue)),
+  )
+
   return {
     type: 'DISCRETE',
     definition: {
       attribute,
-      map: Array.from(vpValueMap.entries()).map(([value, vpValue]) => ({
+      map: entries.map(([value, vpValue]) => ({
         v: value,
         vp: vpToCX(vp.name, vpValue),
       })),
@@ -229,6 +243,11 @@ export const convertContinuousMappingToCX = (
 
   const intervals = []
 
+  // A None custom graphic in a region is written as
+  // `{type:'none', name:'none', properties:{}}`, unlike in a discrete mapping:
+  // a continuous region cannot be omitted. Desktop's importer finds no factory named `none` and gives the region no
+  // graphic (traced in source, not run). The CX2 form of Desktop's own
+  // NullCustomGraphics is unverified, so the value is not rewritten.
   for (let i = 0; i < controlPoints.length - 1; i++) {
     const curr = controlPoints[i]
     const next = controlPoints[i + 1]
