@@ -265,7 +265,7 @@ Custom graphics integrate with the standard visual property system:
 
 `computeView` (`computeViewUtil.ts`) resolves each slot's graphic, `nodeImageChartSize<n>` and `nodeImageChartPosition<n>` per node (bypass, then mapping, then default). `computeNodeCustomGraphics` (`impl/customGraphics/customGraphicsLayers.ts`, ported from cx2 `src/cytoscape3/customGraphics.ts`) turns them into view model pairs:
 
-- The first Pie or Ring centred on the node with at most 16 slices: the native `pie*` keys. Slices are each value's share of the sum; a value not above 0 counts as 0.
+- The first Pie or Ring centred on the node with at most 16 slices: the native `pie*` keys. Slices are each value's share of the sum; a value not above 0 counts as 0. Slice colours come from `pieSliceColors` (`chartSvg.ts`), shared with the SVG pie: an unparsed colour is light grey `#c0c0c0`, and an empty `cy_colors` makes every slice light grey.
 - Every other chart, both gradients, and every image: one entry in each `background*` layer list, in slot order. Charts and gradients are `chartSvg.ts` `data:` URLs.
 - Size: `nodeCustomGraphicsSizeSync` (default true) makes each graphic the node's size. When false, each graphic is `SIZE` square, and a slot whose size is not above 0 draws nothing.
 - Position: all nine anchors plus `MARGIN_X`/`MARGIN_Y`, placed by `customGraphicBox`. A graphic off the node's box draws at a px size and place, unclipped, and `boundsExpansion` covers its overhang. A Linear or Radial gradient ignores its Position (anchors and margins) and draws centred, sized by Size: `placedSlot` swaps in a centred Position, as Desktop 3.10.5 does (render-parity fixture `gradient-positions`).

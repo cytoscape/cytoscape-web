@@ -179,6 +179,20 @@ function chartColors(properties: Properties): string[] {
   )
 }
 
+/**
+ * The fill of each of `count` pie slices: `cy_colors` parsed and repeated,
+ * or light grey when there are none. The SVG and native pies both use it.
+ */
+export function pieSliceColors(
+  properties: Properties,
+  count: number,
+): string[] {
+  const palette = chartColors(properties)
+  return Array.from({ length: count }, (_value, at) =>
+    palette.length === 0 ? LIGHT_GRAY : palette[at % palette.length],
+  )
+}
+
 // ---- Markup ----
 
 /**
@@ -637,7 +651,7 @@ function pieSvg(
     return undefined
   }
   const total = values.reduce((sum, value) => sum + value, 0)
-  const palette = chartColors(properties)
+  const fills = pieSliceColors(properties, values.length)
   const clockwise = stringProperty(properties, 'cy_rotation') === 'CLOCKWISE'
   const outline = stroke(
     numberProperty(properties, 'cy_borderWidth') ?? 0.25,
@@ -655,8 +669,7 @@ function pieSvg(
     if (share === 0) {
       return
     }
-    const fill =
-      palette.length === 0 ? LIGHT_GRAY : palette[at % palette.length]
+    const fill = fills[at]
     const span = share * 360
     const end = clockwise ? angle - span : angle + span
     let d: string

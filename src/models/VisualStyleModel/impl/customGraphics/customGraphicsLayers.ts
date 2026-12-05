@@ -28,7 +28,7 @@ import {
   getPieBackgroundSizeViewModelProp,
 } from '../customGraphicsImpl'
 import { normalizeImageSource, wrapSvgDataUriForSize } from '../imageSourceImpl'
-import { customGraphicSvgUrl } from './chartSvg'
+import { customGraphicSvgUrl, pieSliceColors } from './chartSvg'
 import {
   CHART_KINDS,
   chartLabels,
@@ -38,7 +38,6 @@ import {
   isGradientGraphic,
   numberProperty,
   stringProperty,
-  stringsProperty,
 } from './customGraphicsData'
 
 /**
@@ -208,10 +207,7 @@ const nativePie = (
     Number.isFinite(value) && value > 0 ? value : 0,
   )
   const total = counted.reduce((sum, value) => sum + value, 0)
-  const palette = stringsProperty(properties, 'cy_colors')
-  const colors = counted.map((_value, at) =>
-    palette.length === 0 ? undefined : palette[at % palette.length],
-  )
+  const colors = pieSliceColors(properties, counted.length)
   const sizes = counted.map(
     (value) => `${(total === 0 ? 1 / counted.length : value / total) * 100}%`,
   )
@@ -228,10 +224,7 @@ const nativePie = (
     pairs.push([SpecialPropertyName.PieHole, `${hole * 100}%`])
   }
   sizes.forEach((size, at) => {
-    const color = colors[at]
-    if (color !== undefined) {
-      pairs.push([getPieBackgroundColorViewModelProp(at + 1), color])
-    }
+    pairs.push([getPieBackgroundColorViewModelProp(at + 1), colors[at]])
     pairs.push([getPieBackgroundSizeViewModelProp(at + 1), size])
   })
   return pairs

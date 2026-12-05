@@ -138,6 +138,36 @@ describe('computeNodeCustomGraphics', () => {
     expect(data.backgroundImageContainment).toEqual(['inside', 'over', 'over'])
   })
 
+  it.each([
+    ['no colours', []],
+    ['an unparsed colour', ['notacolor', '#FF0000']],
+  ])('colours a native pie as the SVG pie with %s', (_label, colors) => {
+    const graphic: CustomGraphicsType = {
+      type: 'chart',
+      name: CustomGraphicsNameType.PieChart,
+      properties: {
+        cy_values: [1, 2, 3],
+        cy_colors: colors,
+        cy_rotation: 'CLOCKWISE',
+      },
+    }
+    const native = compute(nine(slot(graphic))).data
+    const svg = compute(
+      nine(slot(graphic, { ENTITY_ANCHOR: 'N', GRAPHICS_ANCHOR: 'S' })),
+    ).data
+    const fills = [
+      ...decodeURIComponent(svg.backgroundImage[0]).matchAll(
+        /<path [^>]*fill="([^"]+)"/g,
+      ),
+    ].map((match) => match[1])
+    expect(fills).toHaveLength(3)
+    expect([
+      native.pie1BackgroundColor,
+      native.pie2BackgroundColor,
+      native.pie3BackgroundColor,
+    ]).toEqual(fills)
+  })
+
   it('draws a pie with more than 16 slices as an SVG layer', () => {
     const slices = Array.from({ length: 26 }, (_v, at) => at + 1)
     const { data } = compute(nine(slot(pie(slices))))
