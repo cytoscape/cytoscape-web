@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  DEFAULT_NODE_MARGIN,
   intersects,
   isGraphVisible,
+  nodeMargin,
   type Point,
   positionExtent,
 } from './viewportRecovery'
@@ -51,6 +53,26 @@ describe('isGraphVisible with annotations', () => {
     expect(isGraphVisible(fakeCy({ extent: viewport }), nodes, elsewhere)).toBe(
       false,
     )
+  })
+})
+
+describe('nodeMargin', () => {
+  const node = (width: number, height: number, fontSize: number) => ({
+    outerWidth: () => width,
+    outerHeight: () => height,
+    pstyle: () => ({ pfValue: fontSize }),
+  })
+  const cyWith = (nodes: unknown[]): any => ({
+    nodes: () => ({ forEach: (f: (n: unknown) => void) => nodes.forEach(f) }),
+  })
+
+  it('is the largest node size plus two label lines', () => {
+    expect(nodeMargin(cyWith([node(40, 30, 10), node(20, 90, 12)]))).toBe(114)
+  })
+
+  it('falls back to the default without nodes or a renderer', () => {
+    expect(nodeMargin(cyWith([]))).toBe(DEFAULT_NODE_MARGIN)
+    expect(nodeMargin(null)).toBe(DEFAULT_NODE_MARGIN)
   })
 })
 
@@ -181,6 +203,34 @@ describe('isGraphVisible', () => {
     expect(isGraphVisible(fakeCy({ throws: true }), [{ x: 0, y: 0 }])).toBe(
       true,
     )
+  })
+
+  // The check reads node centres. A camera zoomed onto part of a node's body
+  // or label, with every centre just off-screen, still shows the graph.
+  it('counts a view of the lower half of a row of nodes as visible', () => {
+    // Nodes at y = 0 draw down past y = 17, their labels below that
+    const cy = fakeCy({ extent: { x1: -10, y1: 5, x2: 110, y2: 40 } })
+
+    expect(isGraphVisible(cy, square(0, 0, 100, 0))).toBe(true)
+  })
+
+  it('counts a view zoomed onto one node body, off its centre, as visible', () => {
+    const cy = fakeCy({ extent: { x1: 5, y1: 5, x2: 15, y2: 15 } })
+
+    expect(isGraphVisible(cy, [{ x: 0, y: 0 }])).toBe(true)
+  })
+
+  it('counts a view of the outermost node label as visible', () => {
+    const cy = fakeCy({ extent: { x1: 40, y1: 105, x2: 80, y2: 140 } })
+
+    expect(isGraphVisible(cy, square(0, 0, 50, 100))).toBe(true)
+  })
+
+  it('pads by the margin it is given', () => {
+    const cy = fakeCy({ extent: { x1: 0, y1: 0, x2: 100, y2: 100 } })
+
+    expect(isGraphVisible(cy, [{ x: 150, y: 50 }], undefined, 60)).toBe(true)
+    expect(isGraphVisible(cy, [{ x: 150, y: 50 }], undefined, 40)).toBe(false)
   })
 
   it('defaults to visible when there is no cytoscape instance', () => {

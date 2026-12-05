@@ -486,6 +486,79 @@ describe('CyjsRenderer fits to the nodes', () => {
   })
 })
 
+// A camera zoomed onto the labels below a row of nodes has every node centre
+// off-screen. A style or cell edit writes new node views without moving a
+// node, and refitted that camera back to the whole network (Q-92).
+describe('CyjsRenderer keeps a zoomed-in camera through edits', () => {
+  beforeEach(() => {
+    created.instances.length = 0
+    useNetworkStore.setState({
+      networks: new Map(),
+      topologyVersions: new Map(),
+    } as any)
+    useTableStore.setState({ tables: {} } as any)
+    useVisualStyleStore.setState({ visualStyles: {} } as any)
+    useViewModelStore.setState({ viewModels: {} } as any)
+    useRendererStore.setState({ viewports: {} } as any)
+  })
+
+  /** Mounts n1, n2 at y = 0 and zooms onto the strip just below them. */
+  const mountZoomedBelowRow = async (): Promise<Core> => {
+    const network = seed()
+    act(() => {
+      useViewModelStore.getState().updateNodePositions(
+        NETWORK_ID,
+        new Map([
+          ['n1', [0, 0]],
+          ['n2', [100, 0]],
+        ]),
+      )
+    })
+    const { cy } = await mount(network)
+    const viewport = { zoom: 2, pan: { x: 20, y: -40 } }
+    act(() => {
+      cy.viewport(viewport)
+      useRendererStore.getState().setViewport('cyjs', NETWORK_ID, viewport)
+    })
+    // Below the node centres, above their labels' far edge
+    expect(cy.extent().y1).toBeGreaterThan(0)
+    expect(cy.extent().y1).toBeLessThan(40)
+    return cy
+  }
+
+  const camera = (cy: Core): string =>
+    JSON.stringify({ zoom: cy.zoom(), pan: cy.pan() })
+
+  it('a style edit keeps the camera', async () => {
+    const cy = await mountZoomedBelowRow()
+    const before = camera(cy)
+    setDefault('nodeWidth', 90)
+    expect(camera(cy)).toBe(before)
+  })
+
+  it('a cell edit keeps the camera', async () => {
+    const cy = await mountZoomedBelowRow()
+    const before = camera(cy)
+    setName('n1', 'renamed')
+    expect(camera(cy)).toBe(before)
+  })
+
+  it('still refits when new positions move the graph out of frame', async () => {
+    const cy = await mountZoomedBelowRow()
+    const before = camera(cy)
+    act(() => {
+      useViewModelStore.getState().updateNodePositions(
+        NETWORK_ID,
+        new Map([
+          ['n1', [50000, 50000]],
+          ['n2', [50100, 50000]],
+        ]),
+      )
+    })
+    expect(camera(cy)).not.toBe(before)
+  })
+})
+
 // Every fit frames the nodes and the annotations, as Cytoscape Desktop's
 // does: an annotation outside the node extent stayed off-screen after a load,
 // the Fit button, a layout or an undo.

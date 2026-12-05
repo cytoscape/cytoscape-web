@@ -158,8 +158,12 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
      positions and annotations, unless the camera changed since. `cancelPendingFit` drops it.
      This is the rule the `cy.fit()` wrapper follows; `fitNetwork` with annotations records
      its own redo. `viewportTrace` records position fits as cause `fit`.
-   - After new positions, a saved camera is kept while it shows any node position or the
-     annotation box (`isGraphVisible`), so a view of only annotations is not refitted.
+   - A saved camera is refitted only after node positions change (a layout, undo/redo, a
+     deletion), and only when nothing of the graph shows (`isGraphVisible`). The check pads
+     the node-centre extent by `nodeMargin`: the largest node width or height plus two
+     label lines. A view of part of a node body or label, or of only the annotation box,
+     is kept. A label wider than the margin is not measured. A style or table edit writes
+     new node views but moves no node, so it never refits a saved camera.
    - Listen for zoom/pan events and update global viewport state
 
 8. **Interaction event handlers**

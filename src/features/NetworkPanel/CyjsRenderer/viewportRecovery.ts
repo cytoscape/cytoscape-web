@@ -10,8 +10,10 @@
  * the message arriving before the position data on a separate channel; and it
  * threw away a deliberate zoom even when the graph was still perfectly visible.
  *
- * Each tab decides for itself instead: keep the camera unless the graph has left
- * the viewport entirely. No cross-tab message, no ordering contract.
+ * Each tab decides for itself instead: after node positions change, keep the
+ * camera unless every node (body and label, estimated by `nodeMargin`) and
+ * the annotation box have left the viewport. A style or table edit moves no
+ * node and never refits. No cross-tab message, no ordering contract.
  */
 import type { Box } from './annotations/annotationPainter'
 
@@ -92,14 +94,49 @@ export const fitTarget = (
 }
 
 /**
- * True when any node position in `positions`, or the `annotations` box, falls
- * inside the current viewport. A view showing only annotations counts as
- * visible, so it is not refitted away from them.
+ * The default node width (75) in model units: the margin `isGraphVisible`
+ * pads the node-centre extent by when its caller passes none.
+ */
+export const DEFAULT_NODE_MARGIN = 75
+
+/**
+ * The largest distance a drawn node reaches past its centre, over-estimated:
+ * the largest node width or height plus two lines of its label font. Reads
+ * each node's style once and measures no label text, so a label wider than
+ * that is not covered. `DEFAULT_NODE_MARGIN` when nothing can be read.
+ */
+export const nodeMargin = (cy: any): number => {
+  try {
+    if (typeof cy?.nodes !== 'function') {
+      return DEFAULT_NODE_MARGIN
+    }
+    let margin = 0
+    cy.nodes().forEach((node: any) => {
+      const fontSize = Number(node.pstyle('font-size')?.pfValue)
+      const reach =
+        Math.max(node.outerWidth(), node.outerHeight()) +
+        2 * (Number.isFinite(fontSize) ? fontSize : 0)
+      if (Number.isFinite(reach) && reach > margin) {
+        margin = reach
+      }
+    })
+    return margin > 0 ? margin : DEFAULT_NODE_MARGIN
+  } catch {
+    return DEFAULT_NODE_MARGIN
+  }
+}
+
+/**
+ * True when the `annotations` box, or the node-centre extent padded by
+ * `margin` on every side, overlaps the current viewport. The margin stands
+ * in for node bodies and labels: a camera zoomed onto part of a node, with
+ * every centre off-screen, still counts as visible. A view showing only
+ * annotations counts as visible, so it is not refitted away from them.
  *
  * The graph extent comes from node positions, not
  * `cy.elements().boundingBox()`: that measures every node, edge and label,
- * about 6 s after a restyle at 18k nodes. A node whose centre is just
- * off-screen but whose body shows counts as off-screen; the cost is a re-fit.
+ * about 6 s after a restyle at 18k nodes. A view showing only the far end of
+ * a label longer than `margin` counts as off-screen; the cost is a re-fit.
  *
  * Returns true for an empty graph and whenever the renderer cannot report
  * geometry: the fallback must be "leave the camera alone", since an unwanted fit
@@ -109,13 +146,26 @@ export const isGraphVisible = (
   cy: any,
   positions: Iterable<Point>,
   annotations?: Box,
+  margin: number = DEFAULT_NODE_MARGIN,
 ): boolean => {
   try {
     if (cy === null || cy === undefined) {
       return true
     }
 
-    const graph = fitTarget(positionExtent(positions), annotations)
+    const nodes = positionExtent(positions)
+    const pad = Number.isFinite(margin) && margin > 0 ? margin : 0
+    const graph = fitTarget(
+      nodes === null
+        ? null
+        : {
+            x1: nodes.x1 - pad,
+            y1: nodes.y1 - pad,
+            x2: nodes.x2 + pad,
+            y2: nodes.y2 + pad,
+          },
+      annotations,
+    )
     if (graph === null) {
       return true
     }
@@ -136,8 +186,8 @@ export const isGraphVisible = (
       return true
     }
 
-    // A zero-area graph (single node) has no overlap under a strict test, so
-    // pad it to a point-in-rect check.
+    // With no margin, a zero-area graph (single node) has no overlap under a
+    // strict test, so pad it to a point-in-rect check.
     const padded: Extent = {
       x1: graph.x1,
       y1: graph.y1,

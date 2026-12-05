@@ -127,7 +127,7 @@ import {
 } from './useCenterAnchoredResize'
 import { useNodeGraphicsSync } from './useNodeGraphicsSync'
 import { traceZoomEvents, useViewportTrace } from './viewportTrace'
-import { isGraphVisible } from './viewportRecovery'
+import { isGraphVisible, nodeMargin } from './viewportRecovery'
 import { panForCanvasSize } from './viewportRestore'
 
 registerCyExtensions()
@@ -1508,32 +1508,38 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       const cyNodeCount = cy.nodes().length
       // Every style change writes a new view model and re-runs this, so
       // only nodes whose position differs are moved
+      let moved = false
       cy.startBatch()
       cy.nodes().forEach((cyNode: NodeSingular) => {
         const nodeView = nodeViews[cyNode.id()]
         if (nodeView === undefined) {
           cy.remove(cyNode)
+          moved = true
           return
         }
         const { x, y } = cyNode.position()
         if (x !== nodeView.x || y !== nodeView.y) {
           cyNode.position({ x: nodeView.x, y: nodeView.y })
+          moved = true
         }
       })
       cy.endBatch()
       if (viewCount === cyNodeCount) {
         // Only fit if no saved viewport exists, otherwise preserve the current
-        // viewport — unless the new positions have moved the graph completely
-        // out of frame, which is the one case where holding the camera still
-        // leaves the user staring at blank canvas.
-        // Both read node positions: measuring every element after a restyle
-        // cost about 6 s per edit at 18k nodes.
+        // viewport — unless new positions have moved the whole graph out of
+        // frame, which is the one case where holding the camera still leaves
+        // the user staring at blank canvas. A style or table edit moves no
+        // node, so it never refits a saved camera.
+        // The check reads node positions and styles: measuring every element
+        // after a restyle cost about 6 s per edit at 18k nodes.
         const savedViewport = getViewport('cyjs', id)
-        // A view showing only annotations counts as visible.
+        // A view showing only annotations, or only part of a node's body or
+        // label, counts as visible.
         const positions = Object.values(nodeViews)
         if (
           !savedViewport ||
-          !isGraphVisible(cy, positions, annotationExtent())
+          (moved &&
+            !isGraphVisible(cy, positions, annotationExtent(), nodeMargin(cy)))
         ) {
           // On a canvas not laid out yet (a hidden tab) the position fit is
           // redone once it is. A lone node has no extent: fit it with its size.
