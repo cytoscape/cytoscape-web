@@ -3,6 +3,7 @@ import { type MutableRefObject, useEffect, useRef, useState } from 'react'
 
 import { useAnnotationStore } from '../../../../data/hooks/stores/AnnotationStore'
 import type { IdType } from '../../../../models/IdType'
+import { useAnnotationsReadOnly } from '../../../../ReadOnlyContext'
 import { createAnnotationEditor } from './annotationEditor'
 import type { Point } from './annotationEditing'
 import type { AnnotationLayers } from './annotationLayers'
@@ -23,13 +24,16 @@ export interface AnnotationEditorHandle {
  * instance, and holds the state of its context menu and image URL dialog.
  * Switching the network cancels a pending create, as Desktop does on a view
  * switch (`AnnotationMediator.java:622-676`).
+ *
+ * The editor is inactive (no select, edit or create) in the embed and in
+ * the Sub Network Viewer (`useAnnotationsReadOnly`).
  */
 export const useAnnotationEditor = (
   cy: Core | null,
   layersRef: MutableRefObject<AnnotationLayers | null>,
   networkId: IdType,
-  readOnly: boolean,
 ): AnnotationEditorHandle => {
+  const readOnly: boolean = useAnnotationsReadOnly()
   const [menuAnchor, setMenuAnchor] = useState<Anchor | undefined>()
   const [imagePoint, setImagePoint] = useState<Point | undefined>()
   const networkIdRef = useRef(networkId)

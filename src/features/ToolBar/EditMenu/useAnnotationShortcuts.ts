@@ -8,13 +8,13 @@ import {
 } from '../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
 import { useRendererFunctionStore } from '../../../data/hooks/stores/RendererFunctionStore'
-import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { logUi } from '../../../debug'
 import { moveUpdates } from '../../NetworkPanel/CyjsRenderer/annotations/annotationEditing'
 import {
   isApplePlatform,
   isCanvasFocused,
 } from '../SelectMenu/useSelectAllShortcut'
+import { getDeleteTargetNetworkId } from './useDeleteSelectionShortcut'
 import { isModalOpen } from './useUndoRedoShortcuts'
 
 /**
@@ -134,7 +134,9 @@ const hasSelectedAnnotation = (networkId: string): boolean =>
  * entry. The arrow keys nudge them 2 screen pixels, 15 with Shift; a burst
  * of nudges is one "Move Annotation(s)" entry (`nudgeAnnotations`). Ctrl/⌘+D
  * duplicates them as one "Duplicate Annotation(s)" entry. They act only
- * while the network canvas has the keyboard and no modal is open. With no
+ * while the network canvas has the keyboard, no modal is open and no
+ * Hierarchy Viewer subnetwork view is active (its annotations are
+ * view-only; `getDeleteTargetNetworkId`). With no
  * annotation selected every key keeps its browser default (⌘[ is Back and
  * ⌘D is Bookmark in Chrome and Safari).
  */
@@ -145,8 +147,7 @@ export const useAnnotationShortcuts = (): void => {
       const step = annotationNudgeShortcut(event)
       if (step !== undefined) {
         if (!isCanvasFocused() || isModalOpen()) return
-        const networkId =
-          useWorkspaceStore.getState().workspace.currentNetworkId
+        const networkId = getDeleteTargetNetworkId()
         if (networkId === '' || !hasSelectedAnnotation(networkId)) return
         event.preventDefault()
         // Key repeats keep moving; the burst stays one undo entry
@@ -155,8 +156,7 @@ export const useAnnotationShortcuts = (): void => {
       }
       if (isAnnotationDuplicateShortcut(event)) {
         if (!isCanvasFocused() || isModalOpen()) return
-        const networkId =
-          useWorkspaceStore.getState().workspace.currentNetworkId
+        const networkId = getDeleteTargetNetworkId()
         if (networkId === '' || !hasSelectedAnnotation(networkId)) return
         // ⌘D is the browser's Bookmark
         event.preventDefault()
@@ -168,7 +168,7 @@ export const useAnnotationShortcuts = (): void => {
       }
       const kind = annotationReorderShortcut(event)
       if (kind === undefined || !isCanvasFocused() || isModalOpen()) return
-      const networkId = useWorkspaceStore.getState().workspace.currentNetworkId
+      const networkId = getDeleteTargetNetworkId()
       if (networkId === '' || !hasSelectedAnnotation(networkId)) return
       event.preventDefault()
       // One press, one undo entry

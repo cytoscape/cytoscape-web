@@ -43,7 +43,7 @@ import { useCreateEdge } from '../../../data/hooks/useCreateEdge'
 import { useCreateNode } from '../../../data/hooks/useCreateNode'
 import { useUndoStack } from '../../../data/hooks/useUndoStack'
 import { logUi, registerDebugTool } from '../../../debug'
-import { useReadOnly } from '../../../ReadOnlyContext'
+import { useAnnotationsReadOnly, useReadOnly } from '../../../ReadOnlyContext'
 import { isHCX } from '../../../features/HierarchyViewer/utils/hierarchyUtil'
 import { DisplayMode } from '../../../models/FilterModel/DisplayMode'
 import type { CreatableAnnotationType } from '../../../models/AnnotationModel'
@@ -164,6 +164,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
   // In the embed: no right-click menu (its items edit) and no node drag.
   const readOnly: boolean = useReadOnly()
+  // Also in the Sub Network Viewer: annotations draw but do not edit.
+  const annotationsReadOnly: boolean = useAnnotationsReadOnly()
 
   // ============================================================================
   //                            CyjsRenderer Local State
@@ -183,12 +185,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const cyContainer = useRef<HTMLDivElement | null>(null)
 
   // Select, move, resize, rotate and create annotations on the canvas.
-  const annotationEditor = useAnnotationEditor(
-    cy,
-    annotationLayersRef,
-    id,
-    readOnly,
-  )
+  const annotationEditor = useAnnotationEditor(cy, annotationLayersRef, id)
 
   // Avoid duplicate initialization of Cyjs
   const isInitialized = useRef(false)
@@ -2108,7 +2105,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         onClose={handleContextMenuClose}
         onCreateNode={handleCreateNodeFromContext}
         onCreateEdgeFromNode={handleCreateEdgeFromNode}
-        onCreateAnnotation={handleCreateAnnotationFromContext}
+        onCreateAnnotation={
+          annotationsReadOnly ? undefined : handleCreateAnnotationFromContext
+        }
         isHierarchy={summary ? isHCX(summary) : false}
       />
       <AnnotationContextMenu
@@ -2116,7 +2115,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         networkId={id}
         onClose={annotationEditor.closeMenu}
       />
-      {!readOnly && (
+      {!annotationsReadOnly && (
         <>
           <AnnotationCreateHint
             networkId={id}

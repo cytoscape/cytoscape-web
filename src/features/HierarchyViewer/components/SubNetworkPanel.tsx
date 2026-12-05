@@ -26,6 +26,7 @@ import { Table, ValueType } from '../../../models/TableModel'
 import { NetworkView } from '../../../models/ViewModel'
 import { VisualStyle } from '../../../models/VisualStyleModel'
 import { VisualStyleOptions } from '../../../models/VisualStyleModel/VisualStyleOptions'
+import { AnnotationsReadOnlyContext } from '../../../ReadOnlyContext'
 import { DefaultRenderer } from '../../DefaultRenderer'
 import { FloatingToolBar } from '../../FloatingToolBar'
 import { MessagePanel } from '../../Messages'
@@ -852,7 +853,9 @@ export const SubNetworkPanel = ({
           onClick={handleClick}
         >
           {queryNetwork !== undefined && (
-            <>
+            // The subnetwork is rebuilt from the hierarchy on every visit,
+            // so its annotations draw but do not edit
+            <AnnotationsReadOnlyContext.Provider value={true}>
               <CyjsRenderer
                 key={queryNetwork.id}
                 network={queryNetwork}
@@ -863,7 +866,7 @@ export const SubNetworkPanel = ({
                 targetNetworkId={queryNetworkId ?? undefined}
                 networkLabel={networkLabel}
               />
-            </>
+            </AnnotationsReadOnlyContext.Provider>
           )}
         </Box>
         {isLoading && (

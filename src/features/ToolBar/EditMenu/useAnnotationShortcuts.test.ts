@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
 import { useRendererFunctionStore } from '@/data/hooks/stores/RendererFunctionStore'
+import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import {
   annotationNudgeShortcut,
@@ -182,11 +183,31 @@ describe('useAnnotationShortcuts', () => {
     useWorkspaceStore.setState((state) => {
       state.workspace.currentNetworkId = NET
     })
+    useUiStateStore.setState((state) => {
+      state.ui.activeNetworkView = ''
+    })
     select(['a1'])
   })
 
   afterEach(() => {
     document.body.innerHTML = ''
+  })
+
+  it('is inert while a Hierarchy subnetwork view is active', () => {
+    duplicateSelectedAnnotations.mockReset()
+    nudgeAnnotations.mockReset()
+    renderHook(() => useAnnotationShortcuts())
+    useUiStateStore.setState((state) => {
+      state.ui.activeNetworkView = `${NET}_subsystem`
+    })
+    expect(press().defaultPrevented).toBe(false)
+    expect(
+      press({ code: 'KeyD', key: 'd', metaKey: true }).defaultPrevented,
+    ).toBe(false)
+    expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(false)
+    expect(reorderSelectedAnnotations).not.toHaveBeenCalled()
+    expect(duplicateSelectedAnnotations).not.toHaveBeenCalled()
+    expect(nudgeAnnotations).not.toHaveBeenCalled()
   })
 
   it('reorders the selected annotations and keeps the key from the browser', () => {

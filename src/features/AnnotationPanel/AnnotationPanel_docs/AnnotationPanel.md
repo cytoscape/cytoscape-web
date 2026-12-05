@@ -51,7 +51,13 @@ Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboa
 
 - The keys act only while the canvas has the keyboard, no modal is open and no Hierarchy
   subnetwork is shown. Copy and cut need a selected annotation, paste a filled clipboard;
-  otherwise the browser keeps the key.
+  otherwise the browser keeps the key. The nudge, reorder and duplicate keys use the same
+  target (`getDeleteTargetNetworkId`).
+- The Sub Network Viewer's annotations are view-only. `SubNetworkPanel` wraps its renderer and
+  toolbar in `AnnotationsReadOnlyContext` (`src/ReadOnlyContext.ts`). `useAnnotationsReadOnly`
+  is true there and in the embed. It hides Add annotation, the right-click Add items, the create
+  hint and properties panel, and makes the canvas editor inactive. The subnetwork is refetched
+  on every visit, so edits there would not persist.
 - `cloneAnnotations` (`models/AnnotationModel/impl/clone.ts`) remaps `sourceAnnotation`,
   `targetAnnotation`, `memberUUIDs` and `parent` to the copies. It drops an arrow whose source
   was not copied, and one whose uncopied target is not in the destination network.
