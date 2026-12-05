@@ -86,6 +86,22 @@ A slice index outside 1–16 logs through `logModel.info` and returns a fallback
 | `none`                             | `none`                                                            |
 
 - An unlisted `name` is kept as an `UnknownCustomGraphicsName` and re-exported unchanged.
+
+### Passthrough Cells
+
+`customGraphicPassthroughFn` (`impl/mapperFactory.ts`) turns a String cell into a `CustomGraphicsType`. It tries these forms in order:
+
+| Cell                                                  | Result                                               |
+| ----------------------------------------------------- | ---------------------------------------------------- |
+| `org.cytoscape.<Class>:<json>`                        | That class, with the JSON object as `properties`     |
+| `http(s)://` URL, `data:` URI, `<svg>`, base64 raster | An image (see `imageSourceImpl.ts`)                  |
+| Bare JSON with `cy_dataColumns` and `cy_colors`       | `PieChart`, or `RingChart` when it has `cy_holeSize` |
+| Anything else                                         | The slot default                                     |
+
+- `<Class>:<json>` is Cytoscape Desktop's serialized form. It accepts the eight chart and gradient classes in the table above. Gradients take `type: 'chart'`, as Desktop writes them.
+- A `<Class>:<json>` cell with an unknown class, an image class, bad JSON, or JSON that is not an object takes the slot default and logs through `logUi.warn`.
+- Malformed bare JSON takes the slot default and logs through `logUi.warn`. Bare JSON without the pie fields takes the slot default silently.
+- Bare JSON names no class, so a Bar, Box, HeatMap or Line chart, or a gradient, needs the `<Class>:<json>` form.
 - `ChartPropertiesType.cy_globalRange`: `false` scales each node's chart to its own values; absent or `true` uses `cy_range`. `chartSvg.ts` and the Vizmapper auto range (`withAutoRange`, `useCustomGraphicState.ts`) read it.
 - `AnchorType` has all nine Desktop anchors: `C`, `N`, `S`, `E`, `W`, `NE`, `NW`, `SE`, `SW`.
 - `VisualEditorProperties.nodeCustomGraphicsSizeSync` is Desktop's "Lock Size to Node". Absent means `true`; read it through `customGraphicsSizeSync()`. CX2 import and export carry it in `visualEditorProperties`.

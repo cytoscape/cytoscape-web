@@ -20,6 +20,10 @@ import {
   isSvgImageUrl,
 } from '../VisualPropertyValue/CustomGraphicsType'
 import { VisualPropertyValueTypeName } from '../VisualPropertyValueTypeName'
+import {
+  CustomGraphicsKind,
+  customGraphicsKind,
+} from './customGraphics/customGraphicsData'
 import { normalizeEnumValue } from './enumValueNormalization'
 import {
   describeImageSourceRejection,
@@ -71,10 +75,89 @@ const makeImageGraphics = (url: string): CustomGraphicsType => ({
   properties: { url },
 })
 
+// Cytoscape Desktop's serialized form of a chart or gradient in a String
+// column: `<class>:<json>`, e.g. `org.cytoscape.BarChart:{"cy_colors":[...]}`.
+const DESKTOP_GRAPHIC_PATTERN = /^(org\.cytoscape\.[\w.$]+)\s*:([\s\S]*)$/
+
+// The kinds a `<class>:<json>` cell may name: every chart and gradient Desktop
+// ships. Images come from a URL cell, not from this form.
+const PASSTHROUGH_JSON_KINDS: ReadonlySet<CustomGraphicsKind> = new Set([
+  'bar',
+  'box',
+  'heatMap',
+  'line',
+  'pie',
+  'ring',
+  'linearGradient',
+  'radialGradient',
+])
+
+const LOGGED_CELL_LENGTH = 80
+
+/** The plain object `json` holds, or `undefined` for bad JSON or a non-object. */
+const parseJsonObject = (json: string): Record<string, unknown> | undefined => {
+  try {
+    const parsed: unknown = JSON.parse(json)
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Read a `<class>:<json>` cell. Returns `undefined` when `value` is not in
+ * that form, so the caller tries the other forms. An unknown class or bad
+ * JSON takes the mapping default and logs a warning.
+ */
+const desktopGraphicFromCell = (
+  pm: PassthroughMappingFunction,
+  value: VisualPropertyValueType,
+): VisualPropertyValueType | undefined => {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  const match = DESKTOP_GRAPHIC_PATTERN.exec(value.trim())
+  if (match === null) {
+    return undefined
+  }
+  const [, name, json] = match
+  // Desktop writes gradients with `type: 'chart'` too.
+  const graphic = {
+    type: CustomGraphicsTypeType.Chart,
+    name,
+    properties: {},
+  } as CustomGraphicsType
+  if (!PASSTHROUGH_JSON_KINDS.has(customGraphicsKind(graphic))) {
+    logUi.warn(
+      'Custom graphics cell names an unknown chart or gradient class:',
+      value.substring(0, LOGGED_CELL_LENGTH),
+    )
+    return pm.defaultValue
+  }
+  const properties = parseJsonObject(json)
+  if (properties === undefined) {
+    logUi.warn(
+      `Custom graphics cell for ${name} does not hold a JSON object:`,
+      value.substring(0, LOGGED_CELL_LENGTH),
+    )
+    return pm.defaultValue
+  }
+  return { ...graphic, properties } as CustomGraphicsType
+}
+
 const customGraphicPassthroughFn = (
   pm: PassthroughMappingFunction,
   value: VisualPropertyValueType,
 ): VisualPropertyValueType => {
+  const desktopGraphic = desktopGraphicFromCell(pm, value)
+  if (desktopGraphic !== undefined) {
+    return desktopGraphic
+  }
+
   // Scheme policy and raw-<svg> promotion are shared with the renderer and the
   // app render-hook API — see imageSourceImpl.ts.
   const source = normalizeImageSource(value)
@@ -84,28 +167,32 @@ const customGraphicPassthroughFn = (
     case 'url':
       return makeImageGraphics(source.url)
 
-    // JSON chart object
-    case 'json':
-      try {
-        const parsed = JSON.parse(source.raw)
-        // Distinguish chart types by checking for chart-specific fields
-        if (
-          Array.isArray(parsed.cy_dataColumns) &&
-          Array.isArray(parsed.cy_colors)
-        ) {
-          const isRing = parsed.cy_holeSize !== undefined
-          return {
-            type: CustomGraphicsTypeType.Chart,
-            name: isRing
-              ? CustomGraphicsNameType.RingChart
-              : CustomGraphicsNameType.PieChart,
-            properties: parsed,
-          } as CustomGraphicsType
-        }
-      } catch {
-        // Malformed JSON — fall through to default
+    // Bare JSON names no class. It reads as a Pie, or as a Ring when it has
+    // `cy_holeSize`. Any other class needs the `<class>:<json>` form.
+    case 'json': {
+      const parsed = parseJsonObject(source.raw)
+      if (parsed === undefined) {
+        logUi.warn(
+          'Custom graphics cell does not hold a JSON object:',
+          source.raw.substring(0, LOGGED_CELL_LENGTH),
+        )
+        return pm.defaultValue
+      }
+      if (
+        Array.isArray(parsed.cy_dataColumns) &&
+        Array.isArray(parsed.cy_colors)
+      ) {
+        const isRing = parsed.cy_holeSize !== undefined
+        return {
+          type: CustomGraphicsTypeType.Chart,
+          name: isRing
+            ? CustomGraphicsNameType.RingChart
+            : CustomGraphicsNameType.PieChart,
+          properties: parsed,
+        } as CustomGraphicsType
       }
       return pm.defaultValue
+    }
 
     default:
       // 'empty' and 'unrecognized' are ordinary misses on a passthrough column,

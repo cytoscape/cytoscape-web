@@ -234,6 +234,15 @@ from one value to the next at each threshold, as described in
 For example, map **Image/Chart 2** from **BetweennessCentrality** to show a
 different image on the most central nodes.
 
+A passthrough mapping also reads a chart or gradient from a String column
+written by Cytoscape Desktop. Each cell holds the class name, a colon, and the
+settings as JSON, for example
+`org.cytoscape.BarChart:{"cy_dataColumns":["a","b"],"cy_colors":["#1f77b4","#ff7f0e"]}`.
+The classes are `BarChart`, `BoxChart`, `HeatMapChart`, `LineChart`,
+`PieChart`, `RingChart`, `LinearGradient` and `RadialGradient`. A cell with
+another class, or with settings that are not valid JSON, shows the slot's
+default.
+
 ### Images
 
 To give each node its own image, put the images in a String node column:

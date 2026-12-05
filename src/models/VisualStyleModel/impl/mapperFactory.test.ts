@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { logUi } from '../../../debug'
 import { ValueTypeName } from '../../TableModel'
 import { ContinuousMappingFunction } from '../VisualMappingFunction/ContinuousMappingFunction'
 import { DiscreteMappingFunction } from '../VisualMappingFunction/DiscreteMappingFunction'
@@ -302,6 +303,101 @@ describe('MapperFactory', () => {
 
       it('should return default for valid JSON but wrong shape', () => {
         expect(mapper('{"foo":"bar"}')).toEqual(mapping.defaultValue)
+      })
+
+      // Cytoscape Desktop writes a chart or gradient into a String column as
+      // `<class>:<json>`.
+      describe('Desktop class-prefixed JSON', () => {
+        const chartJson = '{"cy_dataColumns":["a","b"],"cy_colors":["#f00"]}'
+        const gradientJson =
+          '{"cy_gradientFractions":[0,1],"cy_gradientColors":["#f00","#00f"]}'
+
+        afterEach(() => {
+          vi.restoreAllMocks()
+        })
+
+        it.each([
+          ['org.cytoscape.BarChart', chartJson],
+          ['org.cytoscape.BoxChart', chartJson],
+          ['org.cytoscape.HeatMapChart', chartJson],
+          ['org.cytoscape.LineChart', chartJson],
+          ['org.cytoscape.PieChart', chartJson],
+          ['org.cytoscape.RingChart', chartJson],
+          ['org.cytoscape.LinearGradient', gradientJson],
+          ['org.cytoscape.RadialGradient', gradientJson],
+        ])('should map %s to that class', (name, json) => {
+          const warn = vi.spyOn(logUi, 'warn').mockImplementation(() => {})
+          expect(mapper(`${name}:${json}`)).toEqual({
+            type: 'chart',
+            name,
+            properties: JSON.parse(json),
+          })
+          expect(warn).not.toHaveBeenCalled()
+        })
+
+        it('should keep the class when the JSON has pie fields', () => {
+          const json =
+            '{"cy_dataColumns":["a"],"cy_colors":["#f00"],"cy_holeSize":0.4,"cy_type":"STACKED"}'
+          expect(mapper(`org.cytoscape.BarChart:${json}`)).toMatchObject({
+            name: 'org.cytoscape.BarChart',
+            properties: { cy_type: 'STACKED' },
+          })
+        })
+
+        it('should accept whitespace around the class and the JSON', () => {
+          expect(
+            mapper(`  org.cytoscape.LineChart: ${chartJson}  `),
+          ).toMatchObject({ type: 'chart', name: 'org.cytoscape.LineChart' })
+        })
+
+        it('should warn and return default for an unknown class', () => {
+          const warn = vi.spyOn(logUi, 'warn').mockImplementation(() => {})
+          expect(mapper(`org.cytoscape.DonutChart:${chartJson}`)).toEqual(
+            mapping.defaultValue,
+          )
+          expect(warn).toHaveBeenCalledTimes(1)
+        })
+
+        it('should warn and return default for an image class', () => {
+          const warn = vi.spyOn(logUi, 'warn').mockImplementation(() => {})
+          expect(
+            mapper(
+              'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics:{"url":"https://example.com/a.png"}',
+            ),
+          ).toEqual(mapping.defaultValue)
+          expect(warn).toHaveBeenCalledTimes(1)
+        })
+
+        it('should warn and return default for bad JSON', () => {
+          const warn = vi.spyOn(logUi, 'warn').mockImplementation(() => {})
+          expect(mapper('org.cytoscape.BarChart:{ broken json')).toEqual(
+            mapping.defaultValue,
+          )
+          expect(warn).toHaveBeenCalledTimes(1)
+        })
+
+        it('should warn and return default for JSON that is not an object', () => {
+          const warn = vi.spyOn(logUi, 'warn').mockImplementation(() => {})
+          expect(mapper('org.cytoscape.BarChart:[1,2]')).toEqual(
+            mapping.defaultValue,
+          )
+          expect(mapper('org.cytoscape.BarChart:null')).toEqual(
+            mapping.defaultValue,
+          )
+          expect(warn).toHaveBeenCalledTimes(2)
+        })
+
+        it('should warn for malformed bare JSON', () => {
+          const warn = vi.spyOn(logUi, 'warn').mockImplementation(() => {})
+          expect(mapper('{ broken json')).toEqual(mapping.defaultValue)
+          expect(warn).toHaveBeenCalledTimes(1)
+        })
+
+        it('should stay silent for an ordinary string with a colon', () => {
+          const warn = vi.spyOn(logUi, 'warn').mockImplementation(() => {})
+          expect(mapper('note: nothing here')).toEqual(mapping.defaultValue)
+          expect(warn).not.toHaveBeenCalled()
+        })
       })
 
       it('should return default for empty string', () => {
