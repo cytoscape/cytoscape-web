@@ -55,6 +55,10 @@ Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboa
 - `cloneAnnotations` (`models/AnnotationModel/impl/clone.ts`) remaps `sourceAnnotation`,
   `targetAnnotation`, `memberUUIDs` and `parent` to the copies. It drops an arrow whose source
   was not copied, and one whose uncopied target is not in the destination network.
+- A copied arrow to a node keeps its `targetNode` unmoved, so it ends on the same node.
+  Duplicate, and a paste into the copied network, bind the copy to the original's node
+  with `setArrowNode`; copy snapshots the bindings, so a cut arrow pastes back bound. A
+  paste into another network finds the node by the `targetNode` point.
 - Desktop records no undo entry for a rename (unverified). cw5 records one so every panel
   action is undoable.
 - Group writes `memberUUIDs` on the group and `parent` on each member, as Desktop does.

@@ -76,6 +76,15 @@ export interface AnnotationClipboard {
    * the originals; a cut does not, as its originals are gone.
    */
   readonly pastes: Readonly<Record<IdType, number>>
+  /**
+   * The copied network and its copied arrows' target nodes, by lower-cased
+   * arrow uuid, taken at copy time. A paste into that network binds each
+   * copy to the same node (`setArrowNode`); elsewhere `targetNode` finds one.
+   */
+  readonly arrowNodes?: {
+    readonly networkId: IdType
+    readonly nodes: Readonly<Record<string, string>>
+  }
 }
 
 export interface AnnotationStyleClipboard {

@@ -112,6 +112,37 @@ const summaryValue = (): unknown =>
       NET
     ].properties.find((p) => p.predicateString === '__Annotations')?.value
 
+/** An arrow from A to the node n2, centred at 100,100 */
+const nodeArrow = arrow({ targetPoint: undefined, targetNode: '100,100' })
+
+/** A view of NET holding n2, with `nodeArrow` bound to it. */
+const seedNodeView = (): void => {
+  const view: NetworkView = {
+    id: NET,
+    type: 'nodeLink',
+    viewId: `${NET}-nodeLink-1`,
+    nodeViews: {
+      n2: {
+        id: 'n2',
+        x: 100,
+        y: 100,
+        values: new Map([
+          ['nodeWidth', 35],
+          ['nodeHeight', 35],
+        ]),
+      },
+    },
+    edgeViews: {},
+    selectedNodes: [],
+    selectedEdges: [],
+    values: new Map(),
+  }
+  act(() => {
+    useViewModelStore.getState().add(NET, view)
+    useAnnotationStore.getState().setArrowNode(NET, UUID_B, 'n2')
+  })
+}
+
 const stack = () => useUndoStore.getState().undoRedoStacks[NET]
 const list = () => useAnnotationStore.getState().get(NET)
 
@@ -949,6 +980,42 @@ describe('annotation copy, cut and paste', () => {
     expect(list()).toHaveLength(0)
   })
 
+  it('pasted node arrows stay bound to the same node on every paste', () => {
+    seed([shape(), nodeArrow])
+    seedNodeView()
+    select([UUID_A, UUID_B])
+    copySelectedAnnotations(NET)
+    for (let i = 0; i < 3; i++) {
+      act(() => {
+        pasteAnnotations(NET)
+      })
+      const copy = useAnnotationStore
+        .getState()
+        .selected[NET].map((uuid) => byUuid(uuid)!)
+        .find((a) => a.type === 'Arrow')!
+      expect(copy.fields['targetNode']).toBe('100,100')
+      expect(useAnnotationStore.getState().arrowNodes[NET]?.[copy.uuid]).toBe(
+        'n2',
+      )
+    }
+  })
+
+  it('a cut node arrow pastes back bound to its node', () => {
+    seed([shape(), nodeArrow])
+    seedNodeView()
+    select([UUID_A, UUID_B])
+    act(() => {
+      cutSelectedAnnotations(NET)
+    })
+    act(() => {
+      pasteAnnotations(NET)
+    })
+    const copy = list().find((a) => a.type === 'Arrow')!
+    expect(useAnnotationStore.getState().arrowNodes[NET]?.[copy.uuid]).toBe(
+      'n2',
+    )
+  })
+
   it('pastes into another network, keeping arrows between the copies', () => {
     seed([shape(), pointing, target])
     act(() => {
@@ -1087,6 +1154,20 @@ describe('annotation duplicate', () => {
       undo.current.undoLastEdit()
     })
     expect(list()).toHaveLength(3)
+  })
+
+  it('a node arrow copy stays bound to the same node', () => {
+    seed([shape(), nodeArrow])
+    seedNodeView()
+    select([UUID_A, UUID_B])
+    expect(duplicate()).toBe(true)
+    const copy = selection()
+      .map((u) => byUuid(u)!)
+      .find((a) => a.type === 'Arrow')!
+    expect(copy.fields['targetNode']).toBe('100,100')
+    expect(useAnnotationStore.getState().arrowNodes[NET]?.[copy.uuid]).toBe(
+      'n2',
+    )
   })
 
   it('an arrow between two selected annotations points at the copies', () => {

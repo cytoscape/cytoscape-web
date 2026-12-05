@@ -84,7 +84,9 @@ Annotations are edited in the network view. There is no mode to turn on:
   that network can be a different one. Each further paste into the same
   network lands a little lower and to the right. An arrow is pasted only
   with the annotation it starts from, and points at the pasted copy of its
-  target when that was copied too. Undo removes a paste in one step.
+  target when that was copied too. An arrow that ends on a node still ends
+  on that node, however many times you paste. Undo removes a paste in one
+  step.
   Nodes and edges are not copied, and the copies stay inside Cytoscape Web:
   they do not reach the system clipboard. With no annotation selected,
   Ctrl+C and Ctrl+X do what the browser does.
@@ -92,7 +94,7 @@ Annotations are edited in the network view. There is no mode to turn on:
   copies land a little lower and to the right, in front of the rest of
   their layer, and become the selection. A selected group is duplicated
   with its members, and an arrow only with the annotation it starts from.
-  Undo removes the copies in one step. Duplicating leaves what you copied
+  A duplicated arrow that ends on a node ends on the same node. Undo removes the copies in one step. Duplicating leaves what you copied
   with Ctrl+C alone. With no annotation selected, Ctrl+D does what the
   browser does (⌘D adds a bookmark).
 - Double-click a Text or Bounded Text annotation to edit its text where it

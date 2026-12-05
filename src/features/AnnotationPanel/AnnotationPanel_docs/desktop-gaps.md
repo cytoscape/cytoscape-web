@@ -192,7 +192,8 @@ no Desktop equivalent.
   move annotations between networks.
 - Done for annotations: Cmd/Ctrl+C, X and V copy, cut and paste through an in-memory
   clipboard in `AnnotationStore`. Arrows re-target pasted copies; each repeated paste moves
-  +15,+15. Paste across networks keeps arrows between pasted annotations (beats Desktop).
+  +15,+15. Arrows to a node keep pointing at that node. Paste across networks keeps
+  arrows between pasted annotations (beats Desktop).
   Files: `models/AnnotationModel/impl/clone.ts`, `data/edit/annotationEdits.ts`,
   `ToolBar/EditMenu/useAnnotationClipboardShortcuts.ts`.
 - Still missing: node and edge copy-paste (cw5 copies neither), annotations pasted together

@@ -340,6 +340,12 @@ export const useAnnotationStore = create(
                   annotations: [...clipboard.annotations] as Annotation[],
                   selected: [...clipboard.selected],
                   pastes: { ...clipboard.pastes },
+                  ...(clipboard.arrowNodes && {
+                    arrowNodes: {
+                      networkId: clipboard.arrowNodes.networkId,
+                      nodes: { ...clipboard.arrowNodes.nodes },
+                    },
+                  }),
                 }
         })
       },

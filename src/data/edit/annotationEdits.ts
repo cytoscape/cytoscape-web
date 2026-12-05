@@ -23,6 +23,7 @@ import {
   memberUuidsOf,
   type NewAnnotation,
   newAnnotationInput,
+  nodeTargetOf,
   paintOrder,
   serializeAnnotations,
   STYLE_KEYS,
@@ -32,6 +33,7 @@ import type { IdType } from '../../models/IdType'
 import { MessageSeverity } from '../../models/MessageModel'
 import type { AnnotationStyleClipboard } from '../../models/StoreModel/AnnotationStoreModel'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
+import type { NetworkView } from '../../models/ViewModel'
 import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
 import { useMessageStore } from '../hooks/stores/MessageStore'
 import { useUndoStore } from '../hooks/stores/UndoStore'
@@ -420,12 +422,55 @@ const copyToClipboard = (
   const list = useAnnotationStore.getState().get(networkId)
   const uuids = withGroupMembers(list, selected)
   const copied = new Set(uuids)
+  const annotations = list.filter((a) => copied.has(a.uuid))
   useAnnotationStore.getState().setClipboard({
-    annotations: list.filter((a) => copied.has(a.uuid)),
+    annotations,
     selected: selected.map((a) => a.uuid),
     pastes: pastesHere > 0 ? { [networkId]: pastesHere } : {},
+    arrowNodes: { networkId, nodes: arrowNodesOf(networkId, annotations) },
   })
   return uuids
+}
+
+/** The view node-arrow bindings resolve against: the first non-circle one. */
+const nodeViewOf = (networkId: IdType): NetworkView | undefined => {
+  const views = useViewModelStore.getState().viewModels[networkId]
+  return views?.find((v) => v.type !== 'circlePacking') ?? views?.[0]
+}
+
+/**
+ * The target node of each node arrow in `list`, by lower-cased uuid,
+ * resolving any not yet bound against the network's view.
+ */
+const arrowNodesOf = (
+  networkId: IdType,
+  list: readonly Annotation[],
+): Record<string, string> => {
+  if (!list.some((a) => nodeTargetOf(a) !== undefined)) return {}
+  const bound = useAnnotationStore
+    .getState()
+    .resolveArrowNodes(networkId, nodeViewOf(networkId))
+  const nodes: Record<string, string> = {}
+  for (const a of list) {
+    const key = lower(a.uuid)
+    if (nodeTargetOf(a) !== undefined && bound[key] !== undefined) {
+      nodes[key] = bound[key]
+    }
+  }
+  return nodes
+}
+
+/** Binds each copy of a node arrow to the node its original was bound to. */
+const bindArrowCopies = (
+  networkId: IdType,
+  nodes: Readonly<Record<string, string>>,
+  copies: ReadonlyMap<string, string>,
+): void => {
+  const store = useAnnotationStore.getState()
+  for (const [original, nodeId] of Object.entries(nodes)) {
+    const copy = copies.get(original)
+    if (copy !== undefined) store.setArrowNode(networkId, copy, nodeId)
+  }
 }
 
 /**
@@ -479,6 +524,9 @@ export const pasteAnnotations = (networkId: IdType): boolean => {
     return succeeded(store.addMany(networkId, cloned.inputs))
   })
   if (done) {
+    if (clipboard.arrowNodes?.networkId === networkId) {
+      bindArrowCopies(networkId, clipboard.arrowNodes.nodes, uuids)
+    }
     const store = useAnnotationStore.getState()
     store.notePaste(networkId)
     store.setSelected(
@@ -506,11 +554,13 @@ export const duplicateSelectedAnnotations = (networkId: IdType): boolean => {
   }
   const list = useAnnotationStore.getState().get(networkId)
   const copied = new Set(withGroupMembers(list, selected))
+  const originals = list.filter((a) => copied.has(a.uuid))
+  const nodes = arrowNodesOf(networkId, originals)
   let uuids: ReadonlyMap<string, string> = new Map()
   const done = editAnnotations(networkId, AnnotationEditLabel.Duplicate, () => {
     const store = useAnnotationStore.getState()
     const cloned = cloneAnnotations(
-      list.filter((a) => copied.has(a.uuid)),
+      originals,
       { x: PASTE_OFFSET, y: PASTE_OFFSET },
       store.get(networkId),
     )
@@ -518,6 +568,7 @@ export const duplicateSelectedAnnotations = (networkId: IdType): boolean => {
     return succeeded(store.addMany(networkId, cloned.inputs))
   })
   if (done) {
+    bindArrowCopies(networkId, nodes, uuids)
     useAnnotationStore.getState().setSelected(
       networkId,
       selected
@@ -918,8 +969,7 @@ export const replayAnnotationSnapshot = (params: any[]): void => {
   if (!result.ok) {
     throw new Error(result.diagnostics.map((d) => d.message).join('; '))
   }
-  const views = useViewModelStore.getState().viewModels[networkId]
-  const view = views?.find((v) => v.type !== 'circlePacking') ?? views?.[0]
+  const view = nodeViewOf(networkId)
   if (view !== undefined) {
     store.retargetNodeArrows(networkId, view)
   }

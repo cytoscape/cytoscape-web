@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Annotation } from '../Annotation'
+import { nodeAtPoint, nodeTargetOf } from './arrowNodes'
 import { cloneAnnotations } from './clone'
 import { addAnnotations, getAnnotation } from './crud'
 import { readAnnotations } from './parse'
@@ -120,7 +121,7 @@ describe('cloneAnnotations', () => {
     expect(copy.fields['parent']).toBeUndefined()
   })
 
-  it('moves positions and arrow points by the offset', () => {
+  it('moves positions and arrow points by the offset, not targetNode', () => {
     const list = read([
       shape(),
       arrow(),
@@ -137,7 +138,21 @@ describe('cloneAnnotations', () => {
     expect(copy(UUID_A).fields['x']).toBe(315)
     expect(copy(UUID_A).fields['y']).toBe(680.5)
     expect(copy(UUID_B).fields['targetPoint']).toBe('25,50')
-    expect(copy(UUID_D).fields['targetNode']).toBe('20,25')
+    // targetNode names a node by its centre: the copy points at the same node.
+    expect(copy(UUID_D).fields['targetNode']).toBe('5.0,-5.0')
+  })
+
+  it('keeps a node arrow on its node through repeated pastes', () => {
+    const list = read([
+      shape(),
+      arrow({ targetPoint: undefined, targetNode: '0,0' }),
+    ])
+    const nodes = [{ id: 'n1', x: 0, y: 0, width: 35, height: 35 }]
+    for (const step of [15, 30, 45]) {
+      const { annotations, uuids } = paste(list, [], { x: step, y: step })
+      const copy = getAnnotation(annotations, uuids.get(UUID_B)!)!
+      expect(nodeAtPoint(nodes, nodeTargetOf(copy)!)).toBe('n1')
+    }
   })
 
   it('keeps the paint order of the copies', () => {

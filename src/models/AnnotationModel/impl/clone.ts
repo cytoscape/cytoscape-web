@@ -56,7 +56,8 @@ const zOf = (a: Annotation): number => {
  * - An arrow whose source was not copied is dropped. A `targetAnnotation`
  *   that was not copied is kept when `destination` has it, else the arrow is
  *   dropped. An arrow from or to a dropped arrow is dropped too.
- * - `x`, `y`, `targetPoint` and `targetNode` move by `offset`.
+ * - `x`, `y` and `targetPoint` move by `offset`. `targetNode` does not: it
+ *   names a node by its centre, so the copy ends on the same node.
  * - `Unknown` annotations are not copied: an add cannot write them.
  *
  * The inputs run back to front, groups last, each arrow after the
@@ -141,11 +142,11 @@ export const cloneAnnotations = (
       if (target !== undefined) {
         fields['targetAnnotation'] = copyOf(String(target)) ?? target
       }
-      for (const field of ['targetPoint', 'targetNode']) {
-        const value = fields[field]
-        if (value !== undefined) {
-          fields[field] = offsetPoint(String(value), offset)
-        }
+      // `targetNode` is the node's centre, which finds the node again: it
+      // stays put so the copy still ends on that node.
+      const point = fields['targetPoint']
+      if (point !== undefined) {
+        fields['targetPoint'] = offsetPoint(String(point), offset)
       }
     }
     if (a.type === AnnotationType.Group) {
