@@ -54,7 +54,9 @@ This separation keeps the React component focused on orchestration while delegat
   - `clickSelection`: distinguishes click-based selection from filter-based selection
 
 - **View and style state**
-  - `nodesMoved`: throttles or prevents unnecessary fit operations after the user changes layout
+  - `draggedNodeViewsRef`: the `nodeViews` object a node drag wrote. `onNodePositionAndNodeDeletion`
+    skips its sync and auto-fit for that object only, compared by identity. A state flag set beside
+    the store write landed one render late and swallowed the next position change.
   - `viewportChangeHandlerRef`: keeps a handle to the viewport listener so it can be temporarily removed during undo/redo
   - `bgColor`: network background color, derived from `VisualStyle` on each render and painted
     behind the annotations
@@ -247,7 +249,8 @@ Until the last edge is in, `renderedRef` does not name the network, so `onStyleM
 `onTopologyChange` and `onAnnotationSourcesChange` skip it, and `onNodePositionAndNodeDeletion`
 returns early. `catchUpAfterLoad` then runs `updateTopology`, `applyStyleInputs` and
 `paintAnnotations`, and syncs the store's node positions and selection; each is a no-op when
-nothing changed.
+nothing changed. A node drag during the load does not hold back the next layout, undo or app
+position change after it (`draggedNodeViewsRef`).
 
 #### When a full render runs
 
@@ -339,7 +342,8 @@ A drag is one undo entry, however many nodes it moves (#870).
    which a drag does not touch until it ends.
 4. The renderer writes all end positions with one `updateNodePositions` call
    and posts one `MOVE_NODES` edit, `[networkId, Map<nodeId, [x, y]>]` for
-   undo and for redo.
+   undo and for redo. It keeps the written `nodeViews` in
+   `draggedNodeViewsRef`, so the position effect skips that write only.
 
 `MOVE_NODES` edits persisted before #870 hold one node each,
 `[networkId, nodeId, [x, y]]`; `useUndoStack` still replays them.

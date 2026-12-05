@@ -1,11 +1,20 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import type { Core } from 'cytoscape'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
 import { useTableStore } from '@/data/hooks/stores/TableStore'
+import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
+import { useUndoStack } from '@/data/hooks/useUndoStack'
 import { IdType } from '@/models/IdType'
 import NetworkFn, { Network } from '@/models/NetworkModel'
 import { Column } from '@/models/TableModel'
@@ -332,6 +341,85 @@ describe('CyjsRenderer framed load', () => {
       useTableStore.getState().setValue('big', 'node', 'n1', 'name', 'again')
     })
     expect(cy.getElementById('n1').style('label')).toBe('again')
+  })
+
+  describe('a node drag during the load', () => {
+    /** Mounts, adds every node, drags n1 to (77, 88), and returns cy. */
+    const dragMidLoad = async (networkId: IdType): Promise<Core> => {
+      const { cy } = await mount(seedPath(networkId))
+      while (cy.nodes().length < 4) {
+        runFrame()
+      }
+      await act(async () => {
+        const n1 = cy.getElementById('n1')
+        n1.emit('grab')
+        n1.position({ x: 77, y: 88 })
+        n1.emit('dragfree')
+        await Promise.resolve()
+      })
+      // The load is still adding edges
+      expect(frames.queue.length).toBeGreaterThan(0)
+      return cy
+    }
+
+    const positionOf = (cy: Core, nodeId: string): string => {
+      const { x, y } = cy.getElementById(nodeId).position()
+      return `${x},${y}`
+    }
+
+    it('lets the next app position change draw', async () => {
+      const cy = await dragMidLoad('drag-app-net')
+      runAllFrames()
+      act(() => {
+        useViewModelStore
+          .getState()
+          .updateNodePositions('drag-app-net', new Map([['n2', [500, 600]]]))
+      })
+      expect(positionOf(cy, 'n2')).toBe('500,600')
+    })
+
+    it('lets an undo of the move draw', async () => {
+      const n1View = () =>
+        useViewModelStore.getState().getViewModel('drag-undo-net')?.nodeViews.n1
+      const cy = await dragMidLoad('drag-undo-net')
+      runAllFrames()
+      expect(`${n1View()?.x},${n1View()?.y}`).toBe('77,88')
+      // Undo acts on the focused network
+      act(() => {
+        useWorkspaceStore.getState().setCurrentNetworkId('drag-undo-net')
+        useUiStateStore.getState().setActiveNetworkView('')
+      })
+      const { result } = renderHook(() => useUndoStack())
+      act(() => {
+        result.current.undoLastEdit()
+      })
+      const undone = `${n1View()?.x},${n1View()?.y}`
+      expect(undone).not.toBe('77,88')
+      expect(positionOf(cy, 'n1')).toBe(undone)
+    })
+
+    it('draws a layout run mid-load, and the change after it', async () => {
+      const cy = await dragMidLoad('drag-layout-net')
+      act(() => {
+        useViewModelStore.getState().updateNodePositions(
+          'drag-layout-net',
+          new Map([
+            ['n3', [300, 400]],
+            ['n4', [310, 410]],
+          ]),
+        )
+      })
+      runAllFrames()
+      expect(positionOf(cy, 'n1')).toBe('77,88')
+      expect(positionOf(cy, 'n3')).toBe('300,400')
+      expect(positionOf(cy, 'n4')).toBe('310,410')
+      act(() => {
+        useViewModelStore
+          .getState()
+          .updateNodePositions('drag-layout-net', new Map([['n2', [5, 6]]]))
+      })
+      expect(positionOf(cy, 'n2')).toBe('5,6')
+    })
   })
 
   it('stops the load of a network that is replaced', async () => {

@@ -225,8 +225,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // element, so onStyleModelUpdate calls it only when the stylesheet changed.
   const appliedStylesheetRef = useRef<string | null>(null)
 
-  // Avoid unnecessary re-rendering / fit
-  const [nodesMoved, setNodesMoved] = useState<boolean>(false)
+  // The nodeViews a drag wrote: cy already shows them, so the position effect
+  // skips its sync and auto-fit for that object only. A ref compared by
+  // identity, not a flag: a state flag set beside the store write landed a
+  // render after it and swallowed the next position change (Q-91).
+  const draggedNodeViewsRef = useRef<NetworkView['nodeViews'] | null>(null)
 
   // The debounced viewport save of the network currently rendered. Kept so a
   // save still pending when that network is replaced (or the renderer unmounts)
@@ -1031,9 +1034,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       listenForNodeDrags(
         cy,
         ({ from, to }): void => {
-          // Set flag to avoid unnecessary fit
-          setNodesMoved(true)
           updateNodePositions(id, to)
+          // The position effect skips this object: no sync, no auto-fit
+          draggedNodeViewsRef.current = getViewModel(id)?.nodeViews ?? null
           postEdit(
             UndoCommandType.MOVE_NODES,
             `Move Nodes`,
@@ -1473,9 +1476,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * e.g. when a user deletes nodes from the network, the Cytoscape nodes are removed.
    * and fits the network if appropriate.
    *
-   * Note: `nodesMoved` is a consume-once flag reset by this effect and must
-   * NOT be a dependency — re-firing on its reset would run the position sync
-   * and potential cy.fit() that the flag exists to suppress after a drag.
+   * A drag's own write is skipped by identity (`draggedNodeViewsRef`), so
+   * the next layout, undo or app position change always reaches the canvas,
+   * even after a drag during a framed load.
    */
   useEffect(
     function onNodePositionAndNodeDeletion() {
@@ -1486,15 +1489,16 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       if (viewModel === undefined || cy === null || cy.destroyed()) {
         return
       }
-      // Mid-load the node count differs from the view's, and a cy.fit on the
-      // drawn elements is what the framed load avoids
-      if (loadRef.current !== null) {
+      // A drag already placed its nodes: skip the sync and auto-fit
+      if (viewModel.nodeViews === draggedNodeViewsRef.current) {
+        draggedNodeViewsRef.current = null
         return
       }
 
-      // If nodes were moved manually, skip auto-fit and reset flag
-      if (nodesMoved) {
-        setNodesMoved(false)
+      // Mid-load the node count differs from the view's, and a cy.fit on the
+      // drawn elements is what the framed load avoids. catchUpAfterLoad
+      // applies the positions once the load ends.
+      if (loadRef.current !== null) {
         return
       }
 
@@ -1539,7 +1543,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on nodeViews; nodesMoved is a consume-once flag
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on nodeViews; the rest is read fresh
     [networkView?.nodeViews],
   )
 
