@@ -195,6 +195,7 @@ describe('manual content', () => {
     expect(text).toMatch(/WebGL/)
     expect(text).toMatch(/\*\*Drawing nodes\*\*/)
     expect(text).toMatch(/\*\*Drawing edges\*\*/)
+    expect(text).toMatch(/\*\*Preparing edges\*\*/)
   })
 
   it.each(MANUAL_PAGES.map((p) => p.slug))(

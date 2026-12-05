@@ -244,7 +244,12 @@ Cytoscape.js has styled, measured and drawn all of them. On the mouse network (1
 - The first frame runs inside `renderNetwork`. Node and streamed-edge frames run in
   `requestAnimationFrame`, which does not run in a hidden tab. Held edge frames draw nothing
   but a release, so each runs in a new task (`MessageChannel`).
-- A lower-left card (`cyjs-load-progress`) names the phase and count ("Drawing nodes n/N", then "Drawing edges n/N") above a 4 px `LinearProgress` bar.
+- A lower-left card (`cyjs-load-progress`) names the phase and count above a 4 px `LinearProgress` bar.
+  The text comes from `loadProgressLabel` (`framedLoad.ts`):
+  - "Drawing nodes n/N" while nodes are added.
+  - "Drawing edges n/N" while every added edge is drawn: streamed edges, and the frame of a release.
+  - "Preparing edges n/N · d drawn" while held edges wait for a release.
+    `LoadProgress.drawn` counts the elements the renderer was told of, so `d` matches the picture.
 - After the last node: node graphics are applied, and when `renderNetwork` fitted the node
   coordinates and the camera has not moved since, `fitNetwork` refits the nodes with
   their sizes and labels, and the annotations. No edge is measured for a fit. The refit is skipped while a position

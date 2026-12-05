@@ -95,6 +95,7 @@ import {
   FRAMED_LOAD_MIN_ELEMENTS,
   type FramedLoad,
   type LoadProgress,
+  loadProgressLabel,
   startFramedLoad,
   STREAMED_EDGES,
 } from './framedLoad'
@@ -2065,9 +2066,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           }}
         >
           <Typography variant="caption" component="div">
-            {loadProgress.added < loadProgress.nodes
-              ? `Drawing nodes ${loadProgress.added.toLocaleString()} / ${loadProgress.nodes.toLocaleString()}`
-              : `Drawing edges ${(loadProgress.added - loadProgress.nodes).toLocaleString()} / ${(loadProgress.total - loadProgress.nodes).toLocaleString()}`}
+            {loadProgressLabel(loadProgress)}
           </Typography>
           <LinearProgress
             aria-label="Loading network elements"

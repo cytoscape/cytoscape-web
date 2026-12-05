@@ -301,6 +301,28 @@ describe('CyjsRenderer framed load', () => {
     expect(cy.getElementById('e3').selected()).toBe(false)
   })
 
+  it('labels held edges as prepared, not drawn, on the progress card', async () => {
+    stream.edges = 1
+    const { cy } = await mount(seedPath('card-net'))
+    while (cy.nodes().length < 4) {
+      runFrame()
+    }
+    const card = (): string =>
+      screen.getByTestId('cyjs-load-progress').textContent ?? ''
+
+    // The streamed edge: drawn as it is added
+    runFrame()
+    expect(cy.edges().length).toBe(1)
+    expect(card()).toContain('Drawing edges 1 / 3')
+
+    // A held edge: added, not drawn
+    runFrame()
+    expect(cy.edges().length).toBe(2)
+    expect(card()).toContain('Preparing edges 2 / 3')
+    expect(card()).toContain('1 drawn')
+    expect(card()).not.toContain('Drawing edges')
+  })
+
   it('fits before any edge is drawn, never on the whole graph', async () => {
     // Its own id: unmounting an earlier test saved a viewport for 'big'
     await mount(seedPath('fit-net'))

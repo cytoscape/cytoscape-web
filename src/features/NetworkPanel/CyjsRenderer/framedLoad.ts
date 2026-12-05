@@ -99,6 +99,30 @@ export interface LoadProgress {
   readonly total: number
   /** Nodes in the load; they are added before any edge. */
   readonly nodes: number
+  /**
+   * Elements the renderer draws: the nodes added, the streamed edges and
+   * the edges of the last release. Below `added` while held edges wait.
+   */
+  readonly drawn: number
+}
+
+/**
+ * The progress card's text. Held edges are added but not drawn, so their
+ * phase reads "Preparing edges" with the count the renderer draws.
+ */
+export const loadProgressLabel = ({
+  added,
+  total,
+  nodes,
+  drawn,
+}: LoadProgress): string => {
+  if (added < nodes) {
+    return `Drawing nodes ${added.toLocaleString()} / ${nodes.toLocaleString()}`
+  }
+  const count = `${(added - nodes).toLocaleString()} / ${(total - nodes).toLocaleString()}`
+  return drawn < added
+    ? `Preparing edges ${count} · ${(drawn - nodes).toLocaleString()} drawn`
+    : `Drawing edges ${count}`
 }
 
 export interface FramedLoadOptions {
@@ -228,6 +252,8 @@ export const startFramedLoad = (
   // When the first held edge was added, then the last release
   let releasedAt: number | undefined
   let added = 0
+  // Elements the renderer has been told of
+  let drawn = 0
   let cancelled = false
   let edgesShown = false
 
@@ -242,6 +268,7 @@ export const startFramedLoad = (
   /** The renderer re-sorts, and draws every element added so far. */
   const release = (): void => {
     ;(cy as unknown as CoreNotifications).notify('add')
+    drawn = added
     markEdgesShown()
     if (typeof performance.mark === 'function') {
       performance.mark(EDGE_RELEASE_MARK, {
@@ -288,6 +315,7 @@ export const startFramedLoad = (
       }
     }
     added += slice.length
+    if (notified) drawn = added
     if (!notified && added === releasePoints[nextRelease] && added < total) {
       nextRelease++
       release()
@@ -323,7 +351,7 @@ export const startFramedLoad = (
     if (!hadNodes && added >= nodes.length) {
       options.onNodesAdded?.()
     }
-    options.onFrame?.({ added, total, nodes: nodes.length })
+    options.onFrame?.({ added, total, nodes: nodes.length, drawn })
     if (added < total) {
       nextFrame(runFrame)
     } else {

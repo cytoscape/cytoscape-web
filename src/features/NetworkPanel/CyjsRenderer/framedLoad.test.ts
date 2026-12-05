@@ -6,6 +6,7 @@ import {
   EDGE_RELEASE_MARK,
   EDGES_SHOWN_MARK,
   type LoadProgress,
+  loadProgressLabel,
   startFramedLoad,
 } from './framedLoad'
 import { fitToNodePositions } from './networkFit'
@@ -82,8 +83,56 @@ describe('startFramedLoad', () => {
       nextFrame: f.nextFrame,
       onFrame: (p) => progress.push(p),
     })
-    expect(progress).toEqual([{ added: 3, total: 10, nodes: 10 }])
+    expect(progress).toEqual([{ added: 3, total: 10, nodes: 10, drawn: 3 }])
     expect(f.pending).toBe(1)
+  })
+
+  it('reports as drawn the streamed edges and those of the last release', () => {
+    const cy = headless()
+    const f = frames()
+    const progress: LoadProgress[] = []
+    startFramedLoad(cy, nodeDefs(2), edgeDefs(6, 2), {
+      step: 1,
+      frameBudgetMs: 0,
+      streamedEdges: 2,
+      edgeReleases: [4],
+      nextFrame: f.nextFrame,
+      onFrame: (p) => progress.push(p),
+    })
+    f.runAll()
+    expect(progress.map((p) => `${p.added}:${p.drawn}`)).toEqual([
+      '1:1',
+      '2:2',
+      '3:3',
+      '4:4',
+      // Held edges, then the release at 4 edges, then held again
+      '5:4',
+      '6:6',
+      '7:6',
+      '8:6',
+    ])
+  })
+
+  it('labels the held phase "Preparing edges" with the drawn count', () => {
+    expect(
+      loadProgressLabel({
+        added: 1_500,
+        total: 3_000,
+        nodes: 1_000,
+        drawn: 1_000,
+      }),
+    ).toBe(`Preparing edges 500 / 2,000 · 0 drawn`)
+    expect(
+      loadProgressLabel({
+        added: 1_500,
+        total: 3_000,
+        nodes: 1_000,
+        drawn: 1_500,
+      }),
+    ).toBe(`Drawing edges 500 / 2,000`)
+    expect(
+      loadProgressLabel({ added: 400, total: 3_000, nodes: 1_000, drawn: 400 }),
+    ).toBe(`Drawing nodes 400 / 1,000`)
   })
 
   it('tells the renderer of each node step, and of the edges once, at the end', () => {
