@@ -82,8 +82,9 @@ export interface AnnotationApi {
     updates: readonly AnnotationUpdate[],
   ): ApiResult<Annotation[]>
   /**
-   * Deletes one annotation and every arrow attached to it, transitively.
-   * `cascaded` lists the arrows deleted with it.
+   * Deletes one annotation and every arrow attached to it, transitively, and
+   * every group it leaves with no members. `cascaded` lists the arrows and
+   * groups deleted with it.
    */
   deleteAnnotation(
     networkId: IdType,

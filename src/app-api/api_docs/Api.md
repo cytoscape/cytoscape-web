@@ -2985,8 +2985,9 @@ it stands after the batch. A failure message starts `input <n>: `.
 #### `deleteAnnotation(networkId, uuid): ApiResult<{ cascaded: string[] }>`
 
 Deletes the annotation, every arrow attached to it (transitively), and its
-uuid from group member lists. `cascaded` lists the arrows deleted with it.
-Members of a deleted group stay.
+uuid from group member lists. A group left with no members is deleted too,
+up through nested groups. `cascaded` lists the arrows and groups deleted
+with it. Members of a deleted group stay.
 
 #### `deleteAnnotations(networkId, uuids): ApiResult<{ cascaded: string[] }>`
 

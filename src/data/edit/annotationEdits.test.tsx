@@ -615,6 +615,32 @@ describe('annotation panel edits', () => {
     expect(byUuid(UUID_A)?.fields['parent']).toBeUndefined()
   })
 
+  it('deleting a group member by member removes the emptied group; one undo restores both', () => {
+    seed([
+      shape({ parent: UUID_C }),
+      shape({ uuid: UUID_B, name: 'B', z: '1', parent: UUID_C }),
+      group,
+    ])
+    const { result } = renderHook(() => useUndoStack())
+    const remove = (uuid: string): void =>
+      act(() => {
+        useAnnotationStore.getState().setSelected(NET, [uuid])
+        deleteSelectedAnnotations(NET)
+      })
+
+    remove(UUID_A)
+    expect(byUuid(UUID_C)?.fields['memberUUIDs']).toBe(UUID_B)
+    remove(UUID_B)
+    expect(list()).toEqual([])
+    expect(stack().undoStack).toHaveLength(2)
+
+    act(() => {
+      result.current.undoLastEdit()
+    })
+    expect(list().map((a) => a.uuid)).toEqual([UUID_B, UUID_C])
+    expect(byUuid(UUID_C)?.fields['memberUUIDs']).toBe(UUID_B)
+  })
+
   it('does not group one annotation, or two with different parents', () => {
     seed([shape({ parent: UUID_C }), second, group])
     act(() => {

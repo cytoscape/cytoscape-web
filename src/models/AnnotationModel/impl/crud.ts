@@ -484,8 +484,10 @@ export const updateAnnotations = (
 
 /**
  * Deletes annotations, every arrow that points from or to one of them,
- * transitively (AW11, AW12), and their uuids from group member lists.
- * Members of a deleted group stay (AW13 is deferred).
+ * transitively (AW11, AW12), and their uuids from group member lists. A
+ * group left with no members goes too, up through nested groups; `cascaded`
+ * lists those groups and arrows. Members of a deleted group stay (AW13 is
+ * deferred).
  */
 export const deleteAnnotations = (
   list: List,
@@ -507,18 +509,33 @@ export const deleteAnnotations = (
   }
   const gone = new Set(uuids.map((uuid) => uuid.toLowerCase()))
   const requested = new Set(gone)
+  // An arrow goes with either end; a group goes once its last member does.
+  // Each can empty a group or orphan an arrow, so repeat until stable.
+  const goes = (annotation: Annotation): boolean => {
+    if (annotation.type === AnnotationType.Arrow) {
+      return ['sourceAnnotation', 'targetAnnotation'].some((k) =>
+        gone.has(String(annotation.fields[k] ?? '').toLowerCase()),
+      )
+    }
+    const members = annotation.fields['memberUUIDs']
+    if (
+      annotation.type !== AnnotationType.Group ||
+      typeof members !== 'string'
+    ) {
+      return false
+    }
+    const keys = members
+      .split(',')
+      .map((m) => m.trim().toLowerCase())
+      .filter((m) => m !== '')
+    return keys.length > 0 && keys.every((m) => gone.has(m))
+  }
   let grew = true
   while (grew) {
     grew = false
     for (const annotation of list) {
       const key = annotation.uuid.toLowerCase()
-      if (annotation.type !== AnnotationType.Arrow || gone.has(key)) {
-        continue
-      }
-      const refs = ['sourceAnnotation', 'targetAnnotation'].map((k) =>
-        String(annotation.fields[k] ?? '').toLowerCase(),
-      )
-      if (refs.some((ref) => gone.has(ref))) {
+      if (!gone.has(key) && goes(annotation)) {
         gone.add(key)
         grew = true
       }

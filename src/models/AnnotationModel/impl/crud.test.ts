@@ -326,6 +326,82 @@ describe('delete', () => {
       UUID_D,
     )
   })
+
+  describe('a group left with no members', () => {
+    const UUID_E = 'e0000000-0000-4000-8000-00000000000e'
+    const groupOf = (uuid: string, z: string, members: string[]): string =>
+      pipe({
+        type: `${CLASS}.GroupAnnotation`,
+        uuid,
+        canvas: 'foreground',
+        name: uuid.slice(0, 4),
+        x: '0',
+        y: '0',
+        z,
+        memberUUIDs: members.join(','),
+      })
+    // Outer group C holds inner group E and rect D; E holds rects A and B.
+    const nested = () =>
+      read([
+        groupOf(UUID_C, '4', [UUID_E, UUID_D]),
+        groupOf(UUID_E, '3', [UUID_A, UUID_B]),
+        rect(UUID_A, '2'),
+        rect(UUID_B, '1'),
+        rect(UUID_D, '0'),
+      ])
+    const uuids = (list: readonly Annotation[]) => list.map((a) => a.uuid)
+
+    it('is deleted with its last member, recursively, member by member', () => {
+      let list: readonly Annotation[] = nested()
+
+      let result = deleteAnnotation(list, UUID_A)
+      expect(result.ok).toBe(true)
+      expect(uuids(result.annotations)).toEqual([
+        UUID_C,
+        UUID_E,
+        UUID_B,
+        UUID_D,
+      ])
+      expect(result.value?.cascaded).toEqual([])
+      list = result.annotations
+
+      result = deleteAnnotation(list, UUID_B)
+      expect(uuids(result.annotations)).toEqual([UUID_C, UUID_D])
+      expect(result.value?.cascaded).toEqual([UUID_E])
+      expect(
+        getAnnotation(result.annotations, UUID_C)?.fields.memberUUIDs,
+      ).toBe(UUID_D)
+      list = result.annotations
+
+      result = deleteAnnotation(list, UUID_D)
+      expect(result.annotations).toEqual([])
+      expect(result.value?.cascaded).toEqual([UUID_C])
+    })
+
+    it('removes every emptied ancestor in one delete', () => {
+      const result = deleteAnnotations(nested(), [UUID_A, UUID_B, UUID_D])
+      expect(result.annotations).toEqual([])
+      expect(result.value?.cascaded).toEqual([UUID_C, UUID_E])
+    })
+
+    it('deletes arrows that point at an emptied group', () => {
+      const UUID_F = 'f0000000-0000-4000-8000-00000000000f'
+      const list = [
+        ...nested(),
+        ...read([
+          arrow({
+            uuid: UUID_F,
+            sourceAnnotation: UUID_D,
+            targetAnnotation: UUID_E,
+            targetPoint: undefined,
+          }),
+        ]),
+      ]
+      const result = deleteAnnotations(list, [UUID_A, UUID_B])
+      expect(uuids(result.annotations)).toEqual([UUID_C, UUID_D])
+      expect(result.value?.cascaded).toEqual([UUID_E, UUID_F])
+    })
+  })
 })
 
 describe('z-order and canvas (AO)', () => {
