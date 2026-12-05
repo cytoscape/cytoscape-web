@@ -8,7 +8,8 @@
  * 4. Removing table rows for nodes and edges
  * 5. Cleaning up visual style bypasses for deleted elements
  * 6. Updating network summary counts
- * 7. Recording the action for undo/redo
+ * 7. Turning arrow annotations that end on a deleted node into point arrows
+ * 8. Recording the action for undo/redo
  *
  * @example
  * ```typescript
@@ -31,6 +32,7 @@ import {
 import { IdType } from '../../models/IdType'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
+import { detachArrowsFromNodes } from '../edit/nodeArrowTargets'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useTableStore } from './stores/TableStore'
@@ -202,6 +204,10 @@ export const useDeleteNodes = () => {
         })
       }
 
+      // Arrow annotations ending on these nodes become point arrows. Before
+      // the deletion: an arrow's node is found by its position.
+      const detachedArrows = detachArrowsFromNodes(networkId, existingNodeIds)
+
       // Call the pure function to delete nodes (only existing ones)
       // Pass the network we validated to avoid stale snapshot issues
       const result = deleteNodesCore(
@@ -251,6 +257,7 @@ export const useDeleteNodes = () => {
             result.deletedNodeRows,
             result.deletedEdgeRows,
             deletedBypasses,
+            detachedArrows,
           ],
           // Redo: delete the nodes again
           [networkId, result.deletedNodeIds],

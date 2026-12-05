@@ -41,6 +41,7 @@ Each menu item is a thin wrapper that invokes the appropriate store actions and 
   - Reads the current selection from the view model.
   - Removes selected nodes and incident edges from the network.
   - Records an undo command so the deletion can be reversed.
+  - Turns each arrow annotation that ends on a deleted node into a point arrow at the node's last position (`src/data/edit/nodeArrowTargets.ts`). The same undo command puts the arrow back on its node. The Delete key and `elementApi.deleteNodes` do the same.
 
 - **Delete Selected Edges**
   - Similar to node deletion but limited to edges.

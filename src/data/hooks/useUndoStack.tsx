@@ -7,6 +7,10 @@ import {
 import { markNetworkModified } from '../../app-api/core/undo'
 import { AppConfigContext } from '../../AppConfigContext'
 import { replayAnnotationSnapshot } from '../edit/annotationEdits'
+import {
+  detachArrowsFromNodes,
+  reattachArrowsToNodes,
+} from '../edit/nodeArrowTargets'
 import { logHistory } from '../../debug'
 import {
   Edge,
@@ -275,6 +279,9 @@ export const useUndoStack = () => {
 
       // 4. Restore visual style bypasses
       restoreBypasses(networkId, deletedBypasses)
+
+      // 4b. Put arrow annotations back on the restored nodes
+      reattachArrowsToNodes(networkId, params[8])
 
       // 5. Restore network summary counts (get network after restoration)
       const network = useNetworkStore.getState().networks.get(networkId)
@@ -721,6 +728,7 @@ export const useUndoStack = () => {
         }
 
         // Use the pure function to delete nodes
+        detachArrowsFromNodes(networkId, nodeIds)
         const { deletedEdges } = deleteNodesCore(
           networkId,
           nodeIds,
@@ -748,6 +756,7 @@ export const useUndoStack = () => {
           deleteEdgesCore(networkId, edgeIds, network, buildEdgeStoreActions())
         }
         if (nodeIds.length > 0) {
+          detachArrowsFromNodes(networkId, nodeIds)
           const { deletedEdges } = deleteNodesCore(
             networkId,
             nodeIds,

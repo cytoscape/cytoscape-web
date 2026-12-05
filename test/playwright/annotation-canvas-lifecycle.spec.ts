@@ -1434,4 +1434,101 @@ test.describe('Annotation canvas lifecycle', () => {
       .poll(async () => (await canvasSignatures(page))['1'], { timeout: 10000 })
       .not.toBe(BLANK_SIGNATURE)
   })
+
+  // The arrow used to keep a `targetNode` no node was at, so it stayed
+  // in the list and the file but was not drawn.
+  test('arrow to a deleted node stays drawn as a point arrow, and undo puts it back on the node', async ({
+    page,
+  }) => {
+    test.setTimeout(120000)
+
+    await gotoAndWaitReady(page)
+    await importNetworkFile(page, EDIT_CX2)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(1)
+    await waitForRenderedNetwork(page)
+
+    // An arrow on the foreground canvas from the background shape to the node.
+    const added = await page.evaluate((shapeUuid) => {
+      const api = (window as unknown as { CyWebApi: any }).CyWebApi
+      const current = api.workspace.getCurrentNetworkId()
+      if (!current.success) return undefined
+      const networkId = current.data.networkId
+      const positions = api.viewport.getNodePositions(networkId)
+      if (!positions.success) return undefined
+      const [nodeId, at] = Object.entries(positions.data.positions)[0] as [
+        string,
+        [number, number],
+      ]
+      const arrow = api.annotation.addAnnotation(networkId, {
+        type: 'Arrow',
+        canvas: 'foreground',
+        fields: {
+          name: 'To node',
+          x: 0,
+          y: 0,
+          sourceAnnotation: shapeUuid,
+          targetNode: `${at[0]},${at[1]}`,
+        },
+      })
+      return arrow.success
+        ? { networkId, nodeId, at: `${at[0]},${at[1]}` }
+        : undefined
+    }, EDIT_UUID)
+    if (added === undefined) throw new Error('could not add the arrow')
+
+    const arrowTarget = (): Promise<{ node: unknown; point: unknown }> =>
+      page.evaluate((networkId) => {
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const listed = api.annotation.listAnnotations(networkId)
+        const arrow = listed.success
+          ? listed.data.find((a: any) => a.type === 'Arrow')
+          : undefined
+        return {
+          node: arrow?.fields.targetNode ?? null,
+          point: arrow?.fields.targetPoint ?? null,
+        }
+      }, added.networkId)
+
+    /** Whether the foreground annotation canvas (z-index 1) has any pixel. */
+    const arrowDrawn = async (): Promise<boolean> =>
+      Object.entries(await canvasSignatures(page)).some(
+        ([key, signature]) =>
+          key.startsWith('1#') && signature !== BLANK_SIGNATURE,
+      )
+
+    await expect.poll(arrowTarget).toEqual({ node: added.at, point: null })
+    await expect.poll(arrowDrawn, { timeout: 10000 }).toBe(true)
+
+    // Select the node and delete it with the Delete key.
+    const box = await page
+      .locator('#cy-container')
+      .boundingBox({ timeout: 10000 })
+    if (box === null) throw new Error('no renderer on screen')
+    await page.mouse.click(box.x + 15, box.y + 15)
+    await page.evaluate(({ networkId, nodeId }) => {
+      const api = (window as unknown as { CyWebApi: any }).CyWebApi
+      api.selection.exclusiveSelect(networkId, [nodeId], [])
+    }, added)
+    await page.keyboard.press('Delete')
+
+    // The arrow ends on the point the node was at, and still draws.
+    await expect.poll(arrowTarget).toEqual({ node: null, point: added.at })
+    await expect.poll(arrowDrawn, { timeout: 10000 }).toBe(true)
+
+    // One undo brings the node back with the arrow on it.
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(arrowTarget).toEqual({ node: added.at, point: null })
+    await expect
+      .poll(() =>
+        page.evaluate(({ networkId, nodeId }) => {
+          const api = (window as unknown as { CyWebApi: any }).CyWebApi
+          const positions = api.viewport.getNodePositions(networkId)
+          return positions.success && nodeId in positions.data.positions
+        }, added),
+      )
+      .toBe(true)
+    await expect.poll(arrowDrawn, { timeout: 10000 }).toBe(true)
+  })
 })

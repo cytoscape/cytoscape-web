@@ -6,17 +6,22 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { arrow, shape } from '../../models/AnnotationModel/impl/testFixtures'
 import { IdType } from '../../models/IdType'
 import NetworkFn from '../../models/NetworkModel'
+import { createNetworkSummary } from '../../models/NetworkSummaryModel/impl/networkSummaryImpl'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import TableFn from '../../models/TableModel'
+import { ValueTypeName } from '../../models/TableModel/ValueTypeName'
 import ViewModelFn from '../../models/ViewModel'
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import {
   EdgeVisualPropertyName,
   NodeVisualPropertyName,
 } from '../../models/VisualStyleModel/VisualPropertyName'
+import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
 import { useNetworkStore } from '../hooks/stores/NetworkStore'
+import { useNetworkSummaryStore } from '../hooks/stores/NetworkSummaryStore'
 import { useTableStore } from '../hooks/stores/TableStore'
 import { useUndoStore } from '../hooks/stores/UndoStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
@@ -303,6 +308,57 @@ describe('deleteSelectedElements', () => {
         ].bypassMap,
       ),
     ).toEqual({ e2: '#0f0' })
+  })
+
+  // An arrow annotation on a deleted node becomes a point arrow, and
+  // the same undo entry puts it back on the node.
+  it('keeps an arrow annotation on a deleted node as a point arrow, and undo restores its node', () => {
+    act(() => {
+      useAnnotationStore.getState().remove(NET)
+      useNetworkSummaryStore.getState().deleteAll()
+      useNetworkSummaryStore.getState().add(
+        NET,
+        createNetworkSummary({
+          networkId: NET,
+          name: 'n',
+          nodeCount: 4,
+          edgeCount: 3,
+          properties: [
+            {
+              predicateString: '__Annotations',
+              value: [
+                shape(),
+                arrow({ targetPoint: undefined, targetNode: '10,20' }),
+              ],
+              dataType: ValueTypeName.ListString,
+              subNetworkId: null,
+            },
+          ],
+        }),
+      )
+    })
+    const targetOf = () => {
+      const { fields } = useAnnotationStore.getState().get(NET)[1]
+      return { node: fields['targetNode'], point: fields['targetPoint'] }
+    }
+    const { result: undo } = renderHook(() => useUndoStack())
+
+    select(['n1'], [])
+    act(() => {
+      deleteSelectedElements(NET)
+    })
+    expect(targetOf()).toEqual({ node: undefined, point: '10,20' })
+    expect(undoStack()).toHaveLength(1)
+
+    act(() => {
+      undo.current.undoLastEdit()
+    })
+    expect(targetOf()).toEqual({ node: '10,20', point: undefined })
+
+    act(() => {
+      undo.current.redoLastEdit()
+    })
+    expect(targetOf()).toEqual({ node: undefined, point: '10,20' })
   })
 
   it('does nothing without a selection, a network or a view', () => {

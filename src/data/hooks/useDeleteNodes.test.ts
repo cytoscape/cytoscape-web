@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { arrow, shape } from '../../models/AnnotationModel/impl/testFixtures'
 import { IdType } from '../../models/IdType'
 import NetworkFn, { Network } from '../../models/NetworkModel'
 import { createNetworkSummary } from '../../models/NetworkSummaryModel/impl/networkSummaryImpl'
@@ -11,6 +12,7 @@ import { NetworkView } from '../../models/ViewModel'
 import ViewModelFn from '../../models/ViewModel'
 import { VisualStyle } from '../../models/VisualStyleModel'
 import { getDefaultVisualStyle } from '../../models/VisualStyleModel/impl/defaultVisualStyle'
+import { useAnnotationStore } from './stores/AnnotationStore'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useTableStore } from './stores/TableStore'
@@ -520,6 +522,89 @@ describe('useDeleteNodes', () => {
       const edgeColorBypass = visualStyle?.edgeLineColor?.bypassMap
 
       expect(edgeColorBypass?.has('e0')).toBe(false)
+    })
+  })
+
+  // An arrow annotation that ends on a node used to stay in
+  // `__Annotations` with a `targetNode` no node was at, so it stopped drawing.
+  describe('deleteNodes - arrow annotations on a deleted node', () => {
+    const arrowOf = () => useAnnotationStore.getState().get(networkId)[1]
+    const savedArrow = (): string => {
+      const property = useNetworkSummaryStore
+        .getState()
+        .summaries[
+          networkId
+        ].properties.find((p) => p.predicateString === '__Annotations')
+      return String((property?.value as string[] | undefined)?.[1])
+    }
+
+    beforeEach(() => {
+      const network = createTestNetwork(networkId, ['0', '1'])
+      act(() => {
+        useAnnotationStore.getState().remove(networkId)
+        useNetworkStore.getState().add(network)
+        useTableStore
+          .getState()
+          .add(
+            networkId,
+            createTestTable(networkId),
+            createTestTable(networkId),
+          )
+        useViewModelStore
+          .getState()
+          .add(networkId, createTestViewModel(networkId, network))
+        useViewModelStore.getState().updateNodePositions(
+          networkId,
+          new Map<IdType, [number, number]>([
+            ['0', [0, 0]],
+            ['1', [40, 50]],
+          ]),
+        )
+        useNetworkSummaryStore.getState().add(
+          networkId,
+          createNetworkSummary({
+            networkId,
+            name: 'Test Network',
+            nodeCount: 2,
+            edgeCount: 0,
+            properties: [
+              {
+                predicateString: '__Annotations',
+                value: [
+                  shape(),
+                  arrow({ targetPoint: undefined, targetNode: '40,50' }),
+                ],
+                dataType: ValueTypeName.ListString,
+                subNetworkId: null,
+              },
+            ],
+          }),
+        )
+      })
+    })
+
+    it('turns the arrow into a point arrow at the node position', () => {
+      const { result: hookResult } = renderHook(() => useDeleteNodes())
+
+      act(() => {
+        hookResult.current.deleteNodes(networkId, ['1'])
+      })
+
+      expect(arrowOf().fields['targetPoint']).toBe('40,50')
+      expect(arrowOf().fields['targetNode']).toBeUndefined()
+      expect(savedArrow()).toContain('targetPoint=40,50')
+      expect(savedArrow()).not.toContain('targetNode=')
+    })
+
+    it('leaves an arrow on a node that stays', () => {
+      const { result: hookResult } = renderHook(() => useDeleteNodes())
+
+      act(() => {
+        hookResult.current.deleteNodes(networkId, ['0'])
+      })
+
+      expect(arrowOf().fields['targetNode']).toBe('40,50')
+      expect(arrowOf().fields['targetPoint']).toBeUndefined()
     })
   })
 

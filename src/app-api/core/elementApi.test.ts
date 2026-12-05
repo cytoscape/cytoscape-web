@@ -146,6 +146,15 @@ vi.mock('../../models/CyNetworkModel', () => ({
   }),
 }))
 
+// The arrow annotations taken off deleted nodes (covered against the real
+// stores in data/hooks/deleteUndo.test.tsx)
+const mockDetachArrowsFromNodes = vi.fn((..._args: unknown[]): unknown[] => [])
+
+vi.mock('../../data/edit/nodeArrowTargets', () => ({
+  detachArrowsFromNodes: (...args: unknown[]) =>
+    mockDetachArrowsFromNodes(...args),
+}))
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function makeNetwork(id: string, nodes: any[] = [], edges: any[] = []) {
@@ -1128,6 +1137,28 @@ describe('elementApi', () => {
           },
         ])
       }
+    })
+
+    // The arrows' change of target is part of the delete's undo entry
+    it('takes arrow annotations off the nodes before deleting, and records them in the undo entry', () => {
+      const detached = [
+        { uuid: 'a', nodeId: 'n1', targetNode: '1,2', targetPoint: '1,2' },
+      ]
+      mockDetachArrowsFromNodes.mockClear()
+      mockDetachArrowsFromNodes.mockImplementationOnce(() => {
+        expect(deleteNodesCore).not.toHaveBeenCalled()
+        return detached
+      })
+      vi.mocked(deleteNodesCore).mockClear()
+      mockUndoActions.setUndoStack.mockClear()
+      mockNetworks.set('net1', makeNetwork('net1', [{ id: 'n1' }], []))
+
+      elementApi.deleteNodes('net1', ['n1', 'ghost'])
+
+      expect(mockDetachArrowsFromNodes).toHaveBeenCalledWith('net1', ['n1'])
+      expect(deleteNodesCore).toHaveBeenCalledTimes(1)
+      const stack = mockUndoActions.setUndoStack.mock.calls[0][1]
+      expect(stack.at(-1).undoParams[8]).toBe(detached)
     })
   })
 

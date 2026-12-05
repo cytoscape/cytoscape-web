@@ -330,6 +330,10 @@ columns in the edge table if they exist. Adds an undo entry.
 Deletes the specified nodes and any incident edges. Visual style bypasses for the
 deleted elements are cleaned up. Adds an undo entry.
 
+An arrow annotation that ends on a deleted node becomes a point arrow: its
+`targetNode` is removed and `targetPoint` is set to the node's last position.
+Undoing the deletion restores `targetNode`.
+
 Returns:
 
 - `deletedNodeCount` / `deletedEdgeCount` — counts of removed elements

@@ -22,6 +22,8 @@ export const UndoCommandType = {
   DELETE_COLUMN: 'DELETE_COLUMN',
   MOVE_NODES: 'MOVE_NODES',
   APPLY_LAYOUT: 'APPLY_LAYOUT',
+  // Undo params end with the arrow annotations taken off the deleted nodes
+  // (`DetachedNodeArrow[]`, src/data/edit/nodeArrowTargets.ts).
   DELETE_NODES: 'DELETE_NODES',
   DELETE_EDGES: 'DELETE_EDGES',
   // Selected nodes and edges deleted together (the Delete key): one undo

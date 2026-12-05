@@ -65,6 +65,14 @@ Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboa
   Duplicate, and a paste into the copied network, bind the copy to the original's node
   with `setArrowNode`; copy snapshots the bindings, so a cut arrow pastes back bound. A
   paste into another network finds the node by the `targetNode` point.
+- Deleting a node turns each arrow that ends on it into a point arrow: `targetNode` is
+  removed and `targetPoint` is set to the node's last centre, so the arrow stays drawn.
+  `detachArrowsFromNodes` (`src/data/edit/nodeArrowTargets.ts`) runs before the deletion
+  in `useDeleteNodes`, `deleteSelectedElements` and `elementApi.deleteNodes`. Its record
+  is the ninth undo param of `DELETE_NODES` and `DELETE_ELEMENTS`; undo calls
+  `reattachArrowsToNodes`, which restores `targetNode` and the node binding. Redo detaches
+  again. An arrow deleted or retargeted since the deletion is left alone. Desktop's
+  behaviour here is unverified.
 - Desktop records no undo entry for a rename (unverified). cw5 records one so every panel
   action is undoable.
 - Group writes `memberUUIDs` on the group and `parent` on each member, as Desktop does.
