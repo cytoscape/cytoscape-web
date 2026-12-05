@@ -3,8 +3,9 @@ import type { AppConfig } from '@/AppConfigContext'
 /**
  * Window property that `scripts/bench-full-app.mjs` sets in an init script,
  * before the app loads, to open a network above the size limits of
- * `src/assets/config.json`. Nothing in the app sets it, so users keep the
- * configured limits.
+ * `src/assets/config.json`. `test/playwright/webgl-renderer.spec.ts` sets it
+ * the same way to lower `webglMinElements`. Nothing in the app sets it, so
+ * users keep the configured limits.
  */
 export const BENCH_LIMITS_PROPERTY = '__cywebBenchLimits'
 

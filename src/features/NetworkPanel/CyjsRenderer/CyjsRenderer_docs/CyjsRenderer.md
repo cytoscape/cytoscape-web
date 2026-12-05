@@ -511,6 +511,10 @@ does. Its "By zoom" choice is a prototype, off by default: a WebGL network
 switches to the canvas renderer while few of its elements are visible
 (`useZoomRendererSwitch.ts`). `renderer-by-zoom.md` records its cost and recommends dropping it.
 
+Test: `test/playwright/webgl-renderer.spec.ts` lowers `webglMinElements` to 1 through
+`window.__cywebBenchLimits` (`src/boot/benchLimits.ts`) and checks load, hover, select and PNG
+export in Chromium. jsdom has no WebGL, so the unit tests cover only the renderer choice.
+
 ### Performance
 
 `performance.md` records what each change to the draw path measured
