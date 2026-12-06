@@ -107,6 +107,21 @@ export const cloneAnnotations = (
     visited.add(k)
     const deps = depsOf(a)
     if (deps === undefined) return
+    // A group follows its members, so a nested group is added before the
+    // group that lists it. It is copied with the members that were.
+    const members =
+      a.type === AnnotationType.Group
+        ? memberUuidsOf(a)
+            .map(key)
+            .filter((m) => byKey.has(m))
+        : []
+    members.forEach((m) => visit(byKey.get(m)!))
+    if (
+      a.type === AnnotationType.Group &&
+      !members.some((m) => emitted.has(m))
+    ) {
+      return
+    }
     deps.forEach((d) => visit(byKey.get(d)!))
     // A dependency still missing was dropped, or is on a cycle.
     if (deps.every((d) => emitted.has(d))) {

@@ -39,6 +39,8 @@ import {
   TYPE_NUMBERS,
   UUID,
 } from './schema'
+import { imageUrlToken } from './create'
+import { memberUuidsOf } from './groups'
 import { buildAnnotation } from './serialize'
 
 type List = readonly Annotation[]
@@ -47,6 +49,15 @@ const CANVASES: readonly string[] = ['foreground', 'background']
 /** Fields an update may change on an `Unknown` annotation (AT3). */
 const UNKNOWN_SAFE = new Set(['name', 'x', 'y', 'rotation', 'z'])
 const POINT = /^\s*[^,\s]+\s*,\s*[^,\s]+\s*$/
+/** Sizes that cannot be negative. */
+const SIZES = ['width', 'height']
+
+const lower = (uuid: string): string => uuid.toLowerCase()
+
+const isInputValue = (value: unknown): value is AnnotationInputValue =>
+  typeof value === 'string' ||
+  typeof value === 'number' ||
+  typeof value === 'boolean'
 
 const error = (
   code: AnnotationCode,
@@ -71,14 +82,36 @@ const findIndex = (list: List, uuid: string): number => {
   return list.findIndex((a) => a.uuid.toLowerCase() === key)
 }
 
-/** The lower-case uuid of every annotation in `list`. */
-const uuidSet = (list: List): Set<string> =>
-  new Set(list.map((a) => a.uuid.toLowerCase()))
+/** The annotations a reference may name, by lower-case uuid. */
+type Refs = ReadonlyMap<string, Annotation>
+
+/** Every annotation in `list`, by lower-case uuid. */
+const byUuid = (list: List): Map<string, Annotation> =>
+  new Map(list.map((a) => [a.uuid.toLowerCase(), a]))
 
 const notFound = <T>(list: List, uuid: string): AnnotationResult<T> =>
   failed(list, [
     error(AnnotationWriteCode.NotFound, `no annotation has uuid ${uuid}`),
   ])
+
+/** The error for a field value that is `null`, an object or an array. */
+const valueError = (
+  key: string,
+  value: unknown,
+  index?: number,
+): AnnotationDiagnostic => {
+  const kind =
+    value === null
+      ? 'null'
+      : Array.isArray(value)
+        ? 'an array'
+        : `a value of type ${typeof value}`
+  return error(
+    AnnotationWriteCode.FieldTypeMismatch,
+    `field ${key} is ${kind}; give a string, a number or a boolean`,
+    index,
+  )
+}
 
 /** Returns the annotation with this uuid, compared without case (AR1). */
 export const getAnnotation = (
@@ -100,6 +133,16 @@ const toValue = (
   if (typeof value === 'boolean') {
     return String(value)
   }
+  // An image URL holding `=` or `|` is stored as the token the image dialog
+  // writes. One holding neither is already a token, or needs none.
+  if (
+    type === AnnotationType.Image &&
+    key === 'URL' &&
+    typeof value === 'string' &&
+    /[|=]/.test(value)
+  ) {
+    return imageUrlToken(value)
+  }
   const coerced =
     type === AnnotationType.Unknown
       ? BASELINE_NUMBERS.includes(key) || key === 'z'
@@ -108,6 +151,45 @@ const toValue = (
   return coerced && typeof value === 'string' && valid.test(value)
     ? Number(value)
     : value
+}
+
+/** The uuids an arrow or a group names, lower-cased. */
+const refsOf = (annotation: Annotation): string[] => {
+  if (annotation.type === AnnotationType.Group) {
+    return memberUuidsOf(annotation).map(lower)
+  }
+  if (annotation.type !== AnnotationType.Arrow) {
+    return []
+  }
+  return ['sourceAnnotation', 'targetAnnotation'].flatMap((key) => {
+    const ref = annotation.fields[key]
+    return ref === undefined ? [] : [lower(String(ref))]
+  })
+}
+
+/**
+ * True when the references of an arrow, followed through other arrows, or
+ * the members of a group, followed through other groups, lead back to it.
+ */
+const reachesItself = (annotation: Annotation, refs: Refs): boolean => {
+  const own = lower(annotation.uuid)
+  const seen = new Set<string>()
+  const pending = refsOf(annotation)
+  while (pending.length > 0) {
+    const ref = pending.pop() as string
+    if (ref === own) {
+      return true
+    }
+    if (seen.has(ref)) {
+      continue
+    }
+    seen.add(ref)
+    const next = refs.get(ref)
+    if (next !== undefined && next.type === annotation.type) {
+      pending.push(...refsOf(next))
+    }
+  }
+  return false
 }
 
 const with_ = (
@@ -127,12 +209,12 @@ const with_ = (
 
 /**
  * The structural errors in one annotation, as an add or update would write
- * it (§8, §9.1). `uuids` holds the lower-case uuid of every annotation in
- * the list it will be part of, for references.
+ * it (§8, §9.1). `refs` holds every other annotation in the list it will be
+ * part of, by lower-case uuid, for references.
  */
 const writeErrors = (
   annotation: Annotation,
-  uuids: ReadonlySet<string>,
+  refs: Refs,
   index?: number,
 ): AnnotationDiagnostic[] => {
   const errors: AnnotationDiagnostic[] = []
@@ -201,6 +283,47 @@ const writeErrors = (
     return errors
   }
 
+  for (const key of SIZES) {
+    const value = fields[key]
+    if (typeof value === 'number' && value < 0) {
+      report(
+        AnnotationWriteCode.FieldTypeMismatch,
+        `${key} ${value} is negative`,
+      )
+    }
+  }
+
+  if (type === AnnotationType.Group) {
+    const own = lower(annotation.uuid)
+    const members = memberUuidsOf(annotation)
+    const dangling = members.filter(
+      (m) => lower(m) === own || !refs.has(lower(m)),
+    )
+    // A member may also name its group by `parent`, as Desktop writes it.
+    const named = (): boolean =>
+      [...refs.values()].some(
+        (a) => lower(String(a.fields['parent'] ?? '')) === own,
+      )
+    if (members.length === 0 && !named()) {
+      report(
+        AnnotationWriteCode.MissingRequiredField,
+        'Group annotation needs memberUUIDs naming at least one annotation',
+      )
+    }
+    for (const member of dangling) {
+      report(
+        AnnotationWriteCode.UnresolvedReference,
+        `group member ${member} names no other annotation`,
+      )
+    }
+    if (dangling.length === 0 && reachesItself(annotation, refs)) {
+      report(
+        AnnotationWriteCode.UnresolvedReference,
+        'group contains itself through its member groups',
+      )
+    }
+  }
+
   if (type === AnnotationType.Arrow) {
     const targets = ARROW_TARGETS.filter(present)
     if (targets.length === 0) {
@@ -217,7 +340,7 @@ const writeErrors = (
     const own = annotation.uuid.toLowerCase()
     const resolves = (ref: AnnotationValue | undefined): boolean => {
       const key = String(ref ?? '').toLowerCase()
-      return key !== own && uuids.has(key)
+      return key !== own && refs.has(key)
     }
     if (!resolves(fields['sourceAnnotation'])) {
       report(
@@ -229,6 +352,16 @@ const writeErrors = (
       report(
         AnnotationWriteCode.UnresolvedReference,
         `arrow target ${String(fields['targetAnnotation'])} names no other annotation`,
+      )
+    }
+    if (
+      resolves(fields['sourceAnnotation']) &&
+      (!present('targetAnnotation') || resolves(fields['targetAnnotation'])) &&
+      reachesItself(annotation, refs)
+    ) {
+      report(
+        AnnotationWriteCode.UnresolvedReference,
+        'arrow reaches itself through other arrows',
       )
     }
     for (const key of ['targetPoint', 'targetNode'].filter(present)) {
@@ -294,8 +427,9 @@ export const addAnnotation = (
 /**
  * Adds every input or none (AW2); errors carry the input's index. Each input
  * goes to the front of its canvas, so a batch ends in input order, the last
- * input front-most. The cost is linear in the list plus the batch: uuids are
- * looked up in a set, and each canvas is sorted and renumbered once.
+ * input front-most; an input with `fields.z` goes to that place in its
+ * canvas as the earlier inputs left it. Uuids are looked up in a map, and each
+ * canvas is sorted once and renumbered once, after the last input.
  */
 export const addAnnotations = (
   list: List,
@@ -304,9 +438,9 @@ export const addAnnotations = (
   const next = [...list]
   const errors: AnnotationDiagnostic[] = []
   const uuids: string[] = []
-  const used = uuidSet(list)
-  /** Per canvas that gains an annotation: the indices in `next` added to it. */
-  const added = new Map<AnnotationCanvas, number[]>()
+  const used = byUuid(list)
+  /** Per canvas that gains an annotation: its paint order, back to front. */
+  const orders = new Map<AnnotationCanvas, number[]>()
   inputs.forEach((input, index) => {
     const className = Object.prototype.hasOwnProperty.call(
       CLASS_NAMES,
@@ -361,9 +495,14 @@ export const addAnnotations = (
         )
         continue
       }
+      if (!isInputValue(value)) {
+        errors.push(valueError(key, value, index))
+        continue
+      }
       fields[key] = toValue(key, value, type)
     }
-    fields['z'] = 0
+    // Front of the canvas unless the input names a place.
+    fields['z'] ??= 0
     const annotation = buildAnnotation(
       uuid,
       className,
@@ -376,18 +515,29 @@ export const addAnnotations = (
       errors.push(...own)
       return
     }
-    used.add(uuid.toLowerCase())
-    const indices = added.get(input.canvas) ?? []
-    indices.push(next.length)
-    added.set(input.canvas, indices)
+    const order = orders.get(input.canvas) ?? paintOrder(list, input.canvas)
+    const z = annotation.fields['z'] as number
+    if (z < 0 || z > order.length) {
+      errors.push(
+        error(
+          AnnotationWriteCode.InvalidIndex,
+          `z ${z} is outside 0..${order.length}`,
+          index,
+        ),
+      )
+      return
+    }
+    used.set(uuid.toLowerCase(), annotation)
+    order.splice(order.length - z, 0, next.length)
+    orders.set(input.canvas, order)
     next.push(annotation)
     uuids.push(uuid)
   })
   if (errors.length > 0) {
     return failed(list, errors)
   }
-  for (const [canvas, indices] of added) {
-    renumber(next, [...paintOrder(list, canvas), ...indices])
+  for (const order of orders.values()) {
+    renumber(next, order)
   }
   return succeeded(next, uuids)
 }
@@ -429,6 +579,11 @@ export const updateAnnotation = (
       ),
     )
   }
+  for (const [key, value] of Object.entries(patchFields)) {
+    if (value !== undefined && !isInputValue(value)) {
+      errors.push(valueError(key, value))
+    }
+  }
   if (before.type === AnnotationType.Unknown) {
     const unsafe = Object.keys(patchFields).filter((k) => !UNKNOWN_SAFE.has(k))
     if (unsafe.length > 0) {
@@ -466,19 +621,41 @@ export const updateAnnotation = (
   const next = [...list]
   next[index] = after
   // An update keeps the uuid, so both lists hold the same uuids.
-  const uuids = uuidSet(list)
-  const known = new Set(writeErrors(before, uuids).map((d) => d.message))
-  const added = writeErrors(after, uuids).filter((d) => !known.has(d.message))
+  const refs = byUuid(list)
+  const known = new Set(writeErrors(before, refs).map((d) => d.message))
+  const added = writeErrors(after, refs).filter((d) => !known.has(d.message))
   if (added.length > 0) {
     return failed(list, added)
   }
+  let result: List = next
   if (patch.canvas !== undefined && patch.canvas !== before.canvas) {
     const moved = moveToCanvas(next, before.uuid, patch.canvas)
-    return moved.ok
-      ? succeeded(moved.annotations, moved.annotations[index])
-      : failed(list, moved.diagnostics)
+    if (!moved.ok) {
+      return failed(list, moved.diagnostics)
+    }
+    result = moved.annotations
   }
-  return succeeded(next, after)
+  // A new `z` is a place in the paint order: the rest of the canvas makes
+  // room, so the canvas stays numbered 0..n-1.
+  const z = after.fields['z']
+  if (z !== before.fields['z'] && typeof z === 'number') {
+    const order = paintOrder(result, result[index].canvas).filter(
+      (i) => i !== index,
+    )
+    if (z < 0 || z > order.length) {
+      return failed(list, [
+        error(
+          AnnotationWriteCode.InvalidIndex,
+          `z ${z} is outside 0..${order.length}`,
+        ),
+      ])
+    }
+    const placed = [...result]
+    order.splice(order.length - z, 0, index)
+    renumber(placed, order)
+    result = placed
+  }
+  return succeeded(result, result[index])
 }
 
 /**

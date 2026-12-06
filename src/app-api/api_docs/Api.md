@@ -2972,6 +2972,65 @@ Desktop paints each canvas in descending `z`: `z=0` is the front-most. The
 API counts paint-order indices from the back, so index 0 is the back-most.
 Every ordering change rewrites `z` on that canvas to 0..n-1, front to back.
 
+`fields.z` is a place in that order, not a free number. On add it is where
+the annotation goes: 0 (the default) is the front, `n` the back, `n` being
+the canvas's count before the add. On update it moves the annotation there,
+within `0..n-1`. The rest of the canvas is renumbered around it. A `z`
+outside the range fails with `INVALID_INDEX`; one that is not an integer
+fails with `FIELD_TYPE_MISMATCH`.
+
+### Errors
+
+Every method checks its arguments in this order:
+
+1. A network with no summary and no directly loaded list fails with `APP1`.
+   Ids such as `__proto__` or `toString` are unknown networks like any other.
+2. An argument of the wrong shape fails with `APP9`: an `input`, `patch` or
+   `options` that is not an object, `fields` that is not an object, a uuid
+   that is not a string, a batch that is not an array. The message names the
+   argument, with its index in a batch (`inputs[2]: …`).
+3. A value that breaks an annotation rule fails with an
+   [`AnnotationCodes`](./ErrorCodes.md#annotationcodes) code.
+
+`APP3` is left for a fault inside the host.
+
+### Field values
+
+A field value is a string, a number or a boolean. `null`, an object or an
+array fails with `FIELD_TYPE_MISMATCH`. In a patch, `undefined` deletes the
+field.
+
+- `width` and `height` are not negative (`FIELD_TYPE_MISMATCH`).
+- A group lists at least one member in `memberUUIDs` (comma-separated
+  uuids), each naming another annotation in the list. A group does not
+  contain itself, directly or through its member groups.
+- An arrow's `sourceAnnotation` and `targetAnnotation` name other
+  annotations. An arrow may start or end on another arrow, but not reach
+  itself through them.
+- In a batch add, a reference may name an input earlier in the same batch.
+
+### Image URLs
+
+The format cannot hold `=` or `|` in a value. An Image annotation's `URL` is
+the one exception: a URL holding either is accepted and stored encoded, as
+the image dialog stores it.
+
+| In the URL you pass   | Stored and returned as |
+| --------------------- | ---------------------- |
+| `=`                   | `%3D`                  |
+| `\|`                  | `%7C`                  |
+| a literal `%3D`/`%7C` | `%253D` / `%257C`      |
+
+`https://x.org/a.png?w=200` reads back as `https://x.org/a.png?w%3D200`, and
+a base64 `data:` URL keeps its `=` padding as `%3D`. Reads return the stored
+form. To get the URL to fetch, replace `%3D` with `=`, `%7C` with `|` and
+`%253D`/`%257C` with `%3D`/`%7C`.
+
+A URL holding neither `=` nor `|` is stored as given, so a `URL` read from
+an annotation can be written back unchanged. For the same reason a new URL
+with a literal `%3D` and no `=` is read as an encoded `=`; write it as
+`%253D`.
+
 ### Methods
 
 #### `getAnnotation(networkId, uuid): ApiResult<Annotation>`
@@ -2981,18 +3040,22 @@ Fails with `ANNOTATION_NOT_FOUND` for an unknown uuid.
 #### `listAnnotations(networkId, options?): ApiResult<Annotation[]>`
 
 Every annotation in `__Annotations` list order, filtered by `canvas` and
-`type` when given.
+`type` when given. A `canvas` other than `foreground` or `background` fails
+with `INVALID_CANVAS`; a `type` that is not an `AnnotationType` fails with
+`UNKNOWN_ANNOTATION_TYPE`. Neither returns an empty list.
 
 #### `getPaintOrder(networkId, canvas): ApiResult<string[]>`
 
-The canvas's uuids in paint order, back to front.
+The canvas's uuids in paint order, back to front. A missing or unknown
+`canvas` fails with `INVALID_CANVAS`.
 
 #### `addAnnotation(networkId, input): ApiResult<{ uuid: string }>`
 
-Adds one annotation at the front of its canvas. Fails with the codes in
-[ErrorCodes.md](./ErrorCodes.md#annotationcodes) when the input breaks a
-write rule: an unknown type, a missing required field, a value holding `|`
-or `=`, an arrow without exactly one target, a reference to no annotation.
+Adds one annotation at the front of its canvas, or at `fields.z` when given.
+Fails with the codes in [ErrorCodes.md](./ErrorCodes.md#annotationcodes)
+when the input breaks a write rule: an unknown type, a missing required
+field, a value holding `|` or `=`, an arrow without exactly one target, a
+reference to no annotation, a group with no members.
 
 #### `addAnnotations(networkId, inputs): ApiResult<{ uuids: string[] }>`
 
@@ -3712,7 +3775,7 @@ export const MyApp: CyAppWithLifecycle = {
 
 ## `window.CyWebApi`
 
-The global `window.CyWebApi` object assembles all 12 domain APIs into a single
+The global `window.CyWebApi` object assembles all 13 domain APIs into a single
 singleton. Available after the `cywebapi:ready` event.
 
 ```typescript
@@ -3729,6 +3792,7 @@ interface CyWebApiType {
   contextMenu: ContextMenuApi
   nodeGraphics: NodeGraphicsApi
   panel: PanelApi
+  annotation: AnnotationApi
 }
 ```
 
@@ -3740,8 +3804,8 @@ window.addEventListener('cywebapi:ready', () => {
 ```
 
 `AppContext.apis` extends `window.CyWebApi` with a per-app `resource` field and
-per-app `contextMenu`, `nodeGraphics` and `panel` factories. The 12 domain APIs (element,
-network, etc.) are shared; `resource` is exclusive to `AppContext.apis`.
+per-app `contextMenu`, `nodeGraphics` and `panel` factories. The other domain APIs (element,
+network, annotation, etc.) are shared; `resource` is exclusive to `AppContext.apis`.
 
 `contextMenu` and `nodeGraphics` exist on both, but not as the same object. On
 `window.CyWebApi` each is an anonymous singleton with no owning app and therefore

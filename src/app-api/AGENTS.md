@@ -209,7 +209,11 @@ src/app-api/
 20. **Annotations live in the network summary** — `core/annotationApi.ts`
     wraps `AnnotationStore`, which writes `__Annotations` back to the summary
     and marks the network modified on every change; the API adds the
-    network check, the `AnnotationCodes` mapping and the try/catch. A network
+    network check (own keys only, so `__proto__` is `APP1`), the argument
+    shape checks (`APP9`), the canvas and type checks on reads, the
+    `AnnotationCodes` mapping and the try/catch. Value rules (field types,
+    groups, cycles, `z`, image URLs) belong in the model's `crud.ts`, not
+    here, so canvas edits obey them too. A network
     exists for it once it has a summary or a directly loaded list (a Sub
     Network Viewer network). A loaded list with no summary is read-only:
     every write returns `AnnotationCodes.READ_ONLY`, because the viewer

@@ -450,4 +450,136 @@ describe('annotationApi', () => {
       ).toEqual([])
     })
   })
+
+  describe('error codes', () => {
+    const codeOf = (result: {
+      success: boolean
+      error?: { code: string; message: string }
+    }): string | undefined => result.error?.code
+    const api = annotationApi as unknown as Record<
+      string,
+      (...args: unknown[]) => ReturnType<typeof annotationApi.getAnnotation>
+    >
+
+    it.each(['__proto__', 'constructor', 'toString'])(
+      'answers NETWORK_NOT_FOUND for the network id %s',
+      (id) => {
+        addSummary([shape()])
+        const expected = AppCodes.NETWORK_NOT_FOUND.code
+        expect(codeOf(annotationApi.listAnnotations(id))).toBe(expected)
+        expect(codeOf(annotationApi.getPaintOrder(id, 'foreground'))).toBe(
+          expected,
+        )
+        expect(codeOf(annotationApi.addAnnotation(id, shapeInput('x')))).toBe(
+          expected,
+        )
+      },
+    )
+
+    it('answers INVALID_CANVAS for a bad canvas on a read', () => {
+      addSummary([shape()])
+      const expected = AnnotationCodes.INVALID_CANVAS.code
+      expect(codeOf(api.getPaintOrder(NET, 'bogus'))).toBe(expected)
+      expect(codeOf(api.getPaintOrder(NET))).toBe(expected)
+      expect(codeOf(api.listAnnotations(NET, { canvas: 'bogus' }))).toBe(
+        expected,
+      )
+    })
+
+    it('answers UNKNOWN_ANNOTATION_TYPE for a bad type on a read', () => {
+      addSummary([shape()])
+      expect(codeOf(api.listAnnotations(NET, { type: 'bogus' }))).toBe(
+        AnnotationCodes.UNKNOWN_TYPE.code,
+      )
+      const unknown = annotationApi.listAnnotations(NET, { type: 'Unknown' })
+      expect(unknown.success && unknown.data).toEqual([])
+    })
+
+    it.each<[string, string, unknown[]]>([
+      ['addAnnotation with a null input', 'addAnnotation', [null]],
+      [
+        'addAnnotation without fields',
+        'addAnnotation',
+        [{ type: 'Shape', canvas: 'foreground' }],
+      ],
+      [
+        'addAnnotation with array fields',
+        'addAnnotation',
+        [{ type: 'Shape', canvas: 'foreground', fields: [] }],
+      ],
+      [
+        'addAnnotation with a non-string uuid',
+        'addAnnotation',
+        [{ ...shapeInput('x'), uuid: 7 }],
+      ],
+      ['addAnnotations with a non-array', 'addAnnotations', [shapeInput('x')]],
+      ['addAnnotations with a null entry', 'addAnnotations', [[null]]],
+      [
+        'updateAnnotation with a null patch',
+        'updateAnnotation',
+        [UUID_A, null],
+      ],
+      [
+        'updateAnnotation with non-object fields',
+        'updateAnnotation',
+        [UUID_A, { fields: 'name' }],
+      ],
+      ['updateAnnotation without a uuid', 'updateAnnotation', [undefined, {}]],
+      ['updateAnnotations with a non-array', 'updateAnnotations', [{}]],
+      [
+        'updateAnnotations with an entry without a patch',
+        'updateAnnotations',
+        [[{ uuid: UUID_A }]],
+      ],
+      ['getAnnotation without a uuid', 'getAnnotation', []],
+      ['deleteAnnotation with a number', 'deleteAnnotation', [7]],
+      ['deleteAnnotations with a string', 'deleteAnnotations', ['abc']],
+      ['deleteAnnotations with a non-string entry', 'deleteAnnotations', [[7]]],
+      ['listAnnotations with null options', 'listAnnotations', [null]],
+      ['reorderAnnotation without a uuid', 'reorderAnnotation', [undefined, 0]],
+      ['moveToFront without a uuid', 'moveToFront', []],
+      ['moveToCanvas without a uuid', 'moveToCanvas', [null, 'background']],
+    ])('answers INVALID_INPUT for %s', (_, method, args) => {
+      addSummary([shape()])
+      const result = api[method](NET, ...args)
+      expect(codeOf(result)).toBe(AppCodes.INVALID_INPUT.code)
+      expect(result.success ? '' : result.error.message).not.toContain(
+        'TypeError',
+      )
+      expect(summaryAnnotations()).toEqual([shape()])
+    })
+
+    it('rejects a null field value without writing', () => {
+      addSummary([shape()])
+      const result = api.updateAnnotation(NET, UUID_A, {
+        fields: { name: null },
+      })
+      expect(codeOf(result)).toBe(AnnotationCodes.FIELD_TYPE_MISMATCH.code)
+      expect(summaryAnnotations()).toEqual([shape()])
+    })
+
+    it('adds an image whose URL holds =', () => {
+      addSummary([])
+      let added: ReturnType<typeof annotationApi.addAnnotation> | undefined
+      act(() => {
+        added = annotationApi.addAnnotation(NET, {
+          type: 'Image',
+          canvas: 'foreground',
+          fields: {
+            name: 'Image 1',
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+            URL: 'https://x.org/a.png?w=200',
+          },
+        })
+      })
+      expect(added?.success).toBe(true)
+      const listed = annotationApi.listAnnotations(NET)
+      expect(listed.success && listed.data[0].fields['URL']).toBe(
+        'https://x.org/a.png?w%3D200',
+      )
+    })
+  })
 })

@@ -556,24 +556,26 @@ diagnostic's message; for a batch entry it starts `input <n>: `, where `n`
 is the entry's index. All are severity `error`. A rejected write changes
 nothing.
 
-| Key                      | `code`                            | Cause                                                                                                                                  |
-| ------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `UNKNOWN_TYPE`           | `UNKNOWN_ANNOTATION_TYPE`         | Add with a type outside the six known ones, or an update to an `Unknown` annotation beyond `name`, `x`, `y`, `rotation`, `z`, canvas   |
-| `IMMUTABLE_FIELD`        | `IMMUTABLE_FIELD`                 | `uuid`, `type` or `canvas` in `patch.fields`                                                                                           |
-| `UUID_COLLISION`         | `UUID_COLLISION`                  | Add with a uuid already in the list                                                                                                    |
-| `MALFORMED_UUID`         | `MALFORMED_UUID`                  | Add with a uuid that is not a UUID                                                                                                     |
-| `INVALID_CANVAS`         | `INVALID_CANVAS`                  | A canvas other than `foreground` or `background`                                                                                       |
-| `MISSING_REQUIRED_FIELD` | `MISSING_REQUIRED_FIELD`          | A field the type requires is absent                                                                                                    |
-| `FIELD_TYPE_MISMATCH`    | `FIELD_TYPE_MISMATCH`             | A numeric field holds a non-number                                                                                                     |
-| `MISSING_ARROW_TARGET`   | `MISSING_ARROW_TARGET`            | An arrow with no `targetPoint`, `targetAnnotation` or `targetNode`                                                                     |
-| `AMBIGUOUS_ARROW_TARGET` | `AMBIGUOUS_ARROW_TARGET`          | An arrow with more than one target                                                                                                     |
-| `UNRESOLVED_REFERENCE`   | `UNRESOLVED_ANNOTATION_REFERENCE` | An arrow source or target names no other annotation                                                                                    |
-| `NOT_FOUND`              | `ANNOTATION_NOT_FOUND`            | No annotation has the uuid                                                                                                             |
-| `INVALID_INDEX`          | `INVALID_INDEX`                   | A `reorderAnnotation` index outside `0..n-1`                                                                                           |
-| `MALFORMED_DECLARATION`  | `MALFORMED_ATTRIBUTE_DECLARATION` | The network declares `__Annotations` with a type other than `list_of_string` or `string`; a write retypes `string` to `list_of_string` |
-| `PARSE_FAILURE`          | `PARSE_FAILURE`                   | A key or value holds `\|` or `=`, which the format cannot escape                                                                       |
-| `READ_ONLY`              | `ANNOTATIONS_READ_ONLY`           | A write to a Sub Network Viewer network, whose list is reloaded on every fetch; reads succeed                                          |
+| Key                      | `code`                            | Cause                                                                                                                                                                                                  |
+| ------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `UNKNOWN_TYPE`           | `UNKNOWN_ANNOTATION_TYPE`         | Add with a type outside the six known ones, or an update to an `Unknown` annotation beyond `name`, `x`, `y`, `rotation`, `z`, canvas; a `listAnnotations` `type` filter that is not an annotation type |
+| `IMMUTABLE_FIELD`        | `IMMUTABLE_FIELD`                 | `uuid`, `type` or `canvas` in `patch.fields`                                                                                                                                                           |
+| `UUID_COLLISION`         | `UUID_COLLISION`                  | Add with a uuid already in the list                                                                                                                                                                    |
+| `MALFORMED_UUID`         | `MALFORMED_UUID`                  | Add with a uuid that is not a UUID                                                                                                                                                                     |
+| `INVALID_CANVAS`         | `INVALID_CANVAS`                  | A canvas other than `foreground` or `background`, on a write, on `getPaintOrder` or as a `listAnnotations` filter                                                                                      |
+| `MISSING_REQUIRED_FIELD` | `MISSING_REQUIRED_FIELD`          | A field the type requires is absent; a group has no members                                                                                                                                            |
+| `FIELD_TYPE_MISMATCH`    | `FIELD_TYPE_MISMATCH`             | A numeric field holds a non-number; `width` or `height` is negative; a field value is `null`, an object or an array                                                                                    |
+| `MISSING_ARROW_TARGET`   | `MISSING_ARROW_TARGET`            | An arrow with no `targetPoint`, `targetAnnotation` or `targetNode`                                                                                                                                     |
+| `AMBIGUOUS_ARROW_TARGET` | `AMBIGUOUS_ARROW_TARGET`          | An arrow with more than one target                                                                                                                                                                     |
+| `UNRESOLVED_REFERENCE`   | `UNRESOLVED_ANNOTATION_REFERENCE` | An arrow source or target, or a group member, names no other annotation; an arrow reaches itself through other arrows; a group contains itself through its member groups                               |
+| `NOT_FOUND`              | `ANNOTATION_NOT_FOUND`            | No annotation has the uuid                                                                                                                                                                             |
+| `INVALID_INDEX`          | `INVALID_INDEX`                   | A `reorderAnnotation` index outside `0..n-1`; a `z` on add or update outside the canvas                                                                                                                |
+| `MALFORMED_DECLARATION`  | `MALFORMED_ATTRIBUTE_DECLARATION` | The network declares `__Annotations` with a type other than `list_of_string` or `string`; a write retypes `string` to `list_of_string`                                                                 |
+| `PARSE_FAILURE`          | `PARSE_FAILURE`                   | A key or value holds `\|` or `=`, which the format cannot escape. An Image `URL` is exempt: it is stored encoded                                                                                       |
+| `READ_ONLY`              | `ANNOTATIONS_READ_ONLY`           | A write to a Sub Network Viewer network, whose list is reloaded on every fetch; reads succeed                                                                                                          |
 
 Not `APP*` codes: each enforces a rule of the annotation format, as `FK1` or
-`BV1` enforce CX2 rules. A missing network is `APP1`; a thrown exception is
-`APP3`.
+`BV1` enforce CX2 rules. A missing network is `APP1`, checked first. An
+argument of the wrong shape is `APP9`: an input, patch or options that is not
+an object, `fields` that is not an object, a uuid that is not a string, a
+batch that is not an array. A thrown exception is `APP3`.

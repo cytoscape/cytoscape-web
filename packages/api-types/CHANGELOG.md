@@ -31,7 +31,13 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   catalog `AnnotationCodes`; new event `annotation:changed`
   (`{ networkId, addedIds, updatedIds, removedIds }`). A Sub Network Viewer
   network is read-only: reads succeed, every write fails with
-  `AnnotationCodes.READ_ONLY` (`ANNOTATIONS_READ_ONLY`).
+  `AnnotationCodes.READ_ONLY` (`ANNOTATIONS_READ_ONLY`). A wrongly shaped
+  argument fails with `APP9`, a bad canvas or type on a read with
+  `INVALID_CANVAS` or `UNKNOWN_ANNOTATION_TYPE`. Writes reject `null`, object
+  and array field values, negative sizes, groups with no or missing members,
+  and group or arrow cycles. `fields.z` places the annotation in its canvas's
+  paint order. An Image `URL` may hold `=` or `|`; it is stored and returned
+  encoded (`%3D`, `%7C`).
 - **Apps-menu show/hide toggles** (#1015). `RegisterMenuItemOptions` gains
   `isChecked?: (apis) => boolean`: the host calls it each time the Apps menu
   opens, like `isEnabled`, and draws a checkmark when it returns `true`; the

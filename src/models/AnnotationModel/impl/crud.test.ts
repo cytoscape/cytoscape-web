@@ -539,9 +539,9 @@ describe('numeric text on write', () => {
 
   it('repairs a non-integer z', () => {
     const list = read([shape({ z: '1.0' })])
-    const result = updateAnnotation(list, UUID_A, { fields: { z: 1 } })
+    const result = updateAnnotation(list, UUID_A, { fields: { z: 0 } })
     expect(result.ok).toBe(true)
-    expect(result.value?.raw).toContain('|z=1|')
+    expect(result.value?.raw).toContain('|z=0|')
   })
 })
 
@@ -619,5 +619,322 @@ describe('delete renumbering', () => {
       serializeAnnotations(list.slice(0, 2)),
     )
     expect(deleteAnnotations(list, []).annotations).toEqual(list)
+  })
+})
+
+const groupOf = (uuid: string, members: string | undefined, z = '0'): string =>
+  pipe({
+    type: `${CLASS}.GroupAnnotation`,
+    uuid,
+    canvas: 'foreground',
+    name: `Group ${uuid.slice(0, 4)}`,
+    x: '0.0',
+    y: '0.0',
+    z,
+    memberUUIDs: members,
+  })
+
+const groupInput = (memberUUIDs?: string): AnnotationInput => ({
+  type: 'Group',
+  canvas: 'foreground',
+  fields: {
+    name: 'Group 1',
+    x: 0,
+    y: 0,
+    ...(memberUUIDs === undefined ? {} : { memberUUIDs }),
+  },
+})
+
+const codes = (result: { diagnostics: readonly { code: string }[] }) =>
+  result.diagnostics.map((d) => d.code)
+
+describe('field value types', () => {
+  it.each([
+    ['null', null],
+    ['an object', { a: 1 }],
+    ['an array', ['a']],
+  ])('rejects %s on add', (_, value) => {
+    const result = addAnnotation(read([]), shapeInput({ extra: value }))
+    expect(result.ok).toBe(false)
+    expect(codes(result)).toEqual(['FIELD_TYPE_MISMATCH'])
+  })
+
+  it.each([
+    ['null', null],
+    ['an object', { a: 1 }],
+    ['an array', ['a']],
+  ])('rejects %s on update', (_, value) => {
+    const list = read([shape()])
+    const result = updateAnnotation(list, UUID_A, {
+      fields: { name: value as unknown as string },
+    })
+    expect(result.ok).toBe(false)
+    expect(codes(result)).toEqual(['FIELD_TYPE_MISMATCH'])
+    expect(result.annotations).toBe(list)
+  })
+})
+
+describe('negative sizes', () => {
+  it('rejects a negative width or height on add', () => {
+    expect(codes(addAnnotation(read([]), shapeInput({ width: -1 })))).toEqual([
+      'FIELD_TYPE_MISMATCH',
+    ])
+    expect(
+      codes(addAnnotation(read([]), shapeInput({ height: '-2.5' }))),
+    ).toEqual(['FIELD_TYPE_MISMATCH'])
+    expect(addAnnotation(read([]), shapeInput({ width: 0 })).ok).toBe(true)
+  })
+
+  it('rejects a negative size an update introduces, not one read', () => {
+    const list = read([shape()])
+    expect(
+      codes(updateAnnotation(list, UUID_A, { fields: { height: -5 } })),
+    ).toEqual(['FIELD_TYPE_MISMATCH'])
+    const broken = read([shape({ width: '-3.0' })])
+    expect(updateAnnotation(broken, UUID_A, { fields: { x: 1 } }).ok).toBe(true)
+  })
+})
+
+describe('group members', () => {
+  it('rejects a group with no members', () => {
+    const list = read([shape()])
+    expect(codes(addAnnotation(list, groupInput()))).toEqual([
+      'MISSING_REQUIRED_FIELD',
+    ])
+    expect(codes(addAnnotation(list, groupInput(' , ')))).toEqual([
+      'MISSING_REQUIRED_FIELD',
+    ])
+  })
+
+  it('rejects a group naming a missing member', () => {
+    const list = read([shape()])
+    expect(codes(addAnnotation(list, groupInput('not-a-uuid')))).toEqual([
+      'UNRESOLVED_ANNOTATION_REFERENCE',
+    ])
+    expect(
+      codes(addAnnotation(list, groupInput(`${UUID_A},${UUID_D}`))),
+    ).toEqual(['UNRESOLVED_ANNOTATION_REFERENCE'])
+  })
+
+  it('adds a group whose members exist, in the list or earlier in the batch', () => {
+    const list = read([shape()])
+    expect(addAnnotation(list, groupInput(UUID_A)).ok).toBe(true)
+    const batch = addAnnotations(read([]), [
+      { ...shapeInput(), uuid: UUID_B },
+      groupInput(UUID_B),
+    ])
+    expect(batch.ok).toBe(true)
+  })
+
+  it('rejects an update that empties a group or names a missing member', () => {
+    const list = read([shape(), groupOf(UUID_C, UUID_A, '1')])
+    expect(
+      codes(
+        updateAnnotation(list, UUID_C, { fields: { memberUUIDs: undefined } }),
+      ),
+    ).toEqual(['MISSING_REQUIRED_FIELD'])
+    expect(
+      codes(
+        updateAnnotation(list, UUID_C, { fields: { memberUUIDs: UUID_D } }),
+      ),
+    ).toEqual(['UNRESOLVED_ANNOTATION_REFERENCE'])
+  })
+
+  it('keeps a group whose members name it by parent only', () => {
+    const list = read([
+      shape({ parent: UUID_C }),
+      groupOf(UUID_C, undefined, '1'),
+    ])
+    expect(updateAnnotation(list, UUID_C, { fields: { name: 'G' } }).ok).toBe(
+      true,
+    )
+  })
+
+  it('still edits a group read with a missing member', () => {
+    const list = read([shape(), groupOf(UUID_C, `${UUID_A},${UUID_D}`, '1')])
+    expect(updateAnnotation(list, UUID_C, { fields: { name: 'G' } }).ok).toBe(
+      true,
+    )
+  })
+})
+
+describe('reference cycles', () => {
+  it('rejects a group that lists itself', () => {
+    const list = read([shape(), groupOf(UUID_C, UUID_A, '1')])
+    const result = updateAnnotation(list, UUID_C, {
+      fields: { memberUUIDs: `${UUID_A},${UUID_C}` },
+    })
+    expect(codes(result)).toEqual(['UNRESOLVED_ANNOTATION_REFERENCE'])
+  })
+
+  it('rejects a group cycle', () => {
+    const list = read([
+      shape(),
+      groupOf(UUID_C, UUID_A, '1'),
+      groupOf(UUID_D, UUID_C, '2'),
+    ])
+    const result = updateAnnotation(list, UUID_C, {
+      fields: { memberUUIDs: `${UUID_A},${UUID_D}` },
+    })
+    expect(result.ok).toBe(false)
+    expect(codes(result)).toEqual(['UNRESOLVED_ANNOTATION_REFERENCE'])
+    expect(result.diagnostics[0].message).toContain('contains itself')
+  })
+
+  it('rejects an arrow cycle', () => {
+    const list = read([
+      shape(),
+      arrow(),
+      arrow({ uuid: UUID_C, z: '2', sourceAnnotation: UUID_B }),
+    ])
+    const bySource = updateAnnotation(list, UUID_B, {
+      fields: { sourceAnnotation: UUID_C },
+    })
+    expect(codes(bySource)).toEqual(['UNRESOLVED_ANNOTATION_REFERENCE'])
+    expect(bySource.diagnostics[0].message).toContain('reaches itself')
+    const byTarget = updateAnnotation(list, UUID_B, {
+      fields: { targetPoint: undefined, targetAnnotation: UUID_C },
+    })
+    expect(codes(byTarget)).toEqual(['UNRESOLVED_ANNOTATION_REFERENCE'])
+  })
+
+  it('allows an arrow that starts on another arrow', () => {
+    const list = read([shape(), arrow()])
+    const result = addAnnotation(list, {
+      type: 'Arrow',
+      canvas: 'foreground',
+      fields: {
+        name: 'Arrow 2',
+        x: 0,
+        y: 0,
+        sourceAnnotation: UUID_B,
+        targetAnnotation: UUID_A,
+      },
+    })
+    expect(result.ok).toBe(true)
+  })
+})
+
+describe('z as a place in the paint order', () => {
+  const two = () => read([rect(UUID_A, '1'), rect(UUID_B, '0')])
+  const zs = (list: readonly Annotation[]) =>
+    Object.fromEntries(list.map((a) => [a.uuid, a.fields['z']]))
+
+  it('adds at the z the input gives and renumbers the canvas', () => {
+    const middle = addAnnotation(two(), {
+      ...shapeInput({ z: 1 }),
+      uuid: UUID_C,
+    })
+    expect(middle.ok).toBe(true)
+    expect(stack(middle.annotations, 'foreground')).toEqual([
+      UUID_A,
+      UUID_C,
+      UUID_B,
+    ])
+    expect(zs(middle.annotations)).toEqual({
+      [UUID_A]: 2,
+      [UUID_C]: 1,
+      [UUID_B]: 0,
+    })
+    const back = addAnnotation(two(), {
+      ...shapeInput({ z: '2' }),
+      uuid: UUID_C,
+    })
+    expect(stack(back.annotations, 'foreground')).toEqual([
+      UUID_C,
+      UUID_A,
+      UUID_B,
+    ])
+  })
+
+  it('rejects a z outside the canvas on add', () => {
+    expect(codes(addAnnotation(two(), shapeInput({ z: 77 })))).toEqual([
+      'INVALID_INDEX',
+    ])
+    expect(codes(addAnnotation(two(), shapeInput({ z: -1 })))).toEqual([
+      'INVALID_INDEX',
+    ])
+  })
+
+  it('moves an annotation to the z an update gives', () => {
+    const result = updateAnnotation(two(), UUID_A, { fields: { z: 0 } })
+    expect(result.ok).toBe(true)
+    expect(stack(result.annotations, 'foreground')).toEqual([UUID_B, UUID_A])
+    expect(zs(result.annotations)).toEqual({ [UUID_A]: 0, [UUID_B]: 1 })
+    expect(result.value?.fields['z']).toBe(0)
+  })
+
+  it('rejects a z outside the canvas on update', () => {
+    const list = two()
+    const result = updateAnnotation(list, UUID_A, { fields: { z: 99 } })
+    expect(codes(result)).toEqual(['INVALID_INDEX'])
+    expect(result.annotations).toBe(list)
+  })
+
+  it('places by z on the canvas a patch moves to', () => {
+    const list = read([
+      rect(UUID_A, '0'),
+      rect(UUID_B, '1', 'background'),
+      rect(UUID_C, '0', 'background'),
+    ])
+    const result = updateAnnotation(list, UUID_A, {
+      canvas: 'background',
+      fields: { z: 2 },
+    })
+    expect(result.ok).toBe(true)
+    expect(stack(result.annotations, 'background')).toEqual([
+      UUID_A,
+      UUID_B,
+      UUID_C,
+    ])
+  })
+})
+
+describe('image URL', () => {
+  const imageInput = (URL: string): AnnotationInput => ({
+    type: 'Image',
+    canvas: 'foreground',
+    fields: { name: 'Image 1', x: 0, y: 0, width: 10, height: 10, URL },
+  })
+
+  it('stores a URL holding = or | as the image dialog does', () => {
+    const query = addAnnotation(
+      read([]),
+      imageInput('https://x.org/a.png?w=200&k=a|b'),
+    )
+    expect(query.ok).toBe(true)
+    expect(query.annotations[0].fields['URL']).toBe(
+      'https://x.org/a.png?w%3D200&k%3Da%7Cb',
+    )
+    const data = addAnnotation(
+      read([]),
+      imageInput('data:image/png;base64,iVBORw0KGgo='),
+    )
+    expect(data.ok).toBe(true)
+    expect(data.annotations[0].fields['URL']).toBe(
+      'data:image/png;base64,iVBORw0KGgo%3D',
+    )
+  })
+
+  it('takes a stored URL back unchanged and encodes one on update', () => {
+    const added = addAnnotation(read([]), {
+      ...imageInput('https://x.org/a.png?w=200'),
+      uuid: UUID_A,
+    })
+    const stored = String(added.annotations[0].fields['URL'])
+    const same = updateAnnotation(added.annotations, UUID_A, {
+      fields: { URL: stored },
+    })
+    expect(same.annotations).toBe(added.annotations)
+    const changed = updateAnnotation(added.annotations, UUID_A, {
+      fields: { URL: 'https://x.org/b.png?h=1' },
+    })
+    expect(changed.value?.fields['URL']).toBe('https://x.org/b.png?h%3D1')
+  })
+
+  it('still rejects = in a field that is not an image URL', () => {
+    expect(codes(addAnnotation(read([]), shapeInput({ URL: 'a=b' })))).toEqual([
+      'PARSE_FAILURE',
+    ])
   })
 })

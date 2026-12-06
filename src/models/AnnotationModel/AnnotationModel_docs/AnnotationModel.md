@@ -52,7 +52,11 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 
 - Every write error rejects the whole change. `AnnotationResult.annotations` is then the list passed in.
 - A batch add is all or nothing. Each error carries its input index.
-- A key or value holding `|` or `=` is rejected (`PARSE_FAILURE`).
+- A key or value holding `|` or `=` is rejected (`PARSE_FAILURE`). An Image `URL` holding either is stored through `imageUrlToken` instead (`=` as `%3D`, `|` as `%7C`, a literal `%3D`/`%7C` as `%253D`/`%257C`); `imageUrlFromToken` restores it. A `URL` holding neither is stored as given, so a stored token can be written back unchanged.
+- A field value that is not a string, a number or a boolean is rejected (`FIELD_TYPE_MISMATCH`). So is a negative `width` or `height`.
+- A group needs a member: `memberUUIDs` naming at least one annotation, or an annotation naming the group by `parent` (`MISSING_REQUIRED_FIELD`). Each uuid in `memberUUIDs` names another annotation in the list (`UNRESOLVED_ANNOTATION_REFERENCE`).
+- A group that contains itself through its member groups is rejected, as is an arrow that reaches itself through other arrows (`UNRESOLVED_ANNOTATION_REFERENCE`). An arrow on another arrow is allowed.
+- `z` on add is the annotation's place on its canvas: 0 (the default) is the front, the canvas count the back. `z` on update moves the annotation to that place. The canvas is renumbered either way. A `z` outside the canvas is rejected (`INVALID_INDEX`).
 - An update is blocked only by errors it introduces. An annotation read with a problem can still be moved.
 - Removing `z` is rejected (`MISSING_REQUIRED_FIELD`). A `z` that is not an integer, as number or text, is rejected (`FIELD_TYPE_MISMATCH`).
 - A delete removes every arrow whose `sourceAnnotation` or `targetAnnotation` names a deleted annotation, transitively. `value.cascaded` lists them.

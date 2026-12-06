@@ -95,6 +95,27 @@ describe('cloneAnnotations', () => {
     expect(other.uuids.has(UUID_B)).toBe(false)
   })
 
+  it('copies a nested group before the group that lists it', () => {
+    const list = read([
+      shape(),
+      group(UUID_C, { uuid: UUID_D, name: 'Outer', z: '3' }),
+      group(UUID_A),
+    ])
+    const { annotations, uuids } = paste(list, [])
+
+    const outer = getAnnotation(annotations, uuids.get(UUID_D)!)
+    expect(outer?.fields['memberUUIDs']).toBe(uuids.get(UUID_C))
+    expect(annotations).toHaveLength(3)
+  })
+
+  it('leaves out a group none of whose members is copied', () => {
+    const list = read([shape(), group(UUID_D)])
+    const { annotations, uuids } = paste(list, [])
+
+    expect(uuids.has(UUID_C)).toBe(false)
+    expect(annotations).toHaveLength(1)
+  })
+
   it('copies a group with its members and remaps memberUUIDs and parent', () => {
     const list = read([
       shape({ parent: UUID_C }),
