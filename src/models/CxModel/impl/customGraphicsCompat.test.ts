@@ -226,6 +226,104 @@ describe('hasImageCustomGraphics', () => {
     ]
     expect(hasImageCustomGraphics(cx as any)).toBe(false)
   })
+
+  // A None custom graphic exports as Desktop's null graphic, which carries
+  // `type: 'image'` but names no image: Desktop draws nothing for it.
+  describe('Desktop null graphic (an exported None)', () => {
+    const chartCg = {
+      type: 'chart',
+      name: 'org.cytoscape.PieChart',
+      properties: { cy_dataColumns: ['a'], cy_colors: ['#f00'] },
+    }
+    const nullCg = (name: string) => ({
+      type: 'image',
+      name,
+      properties: { id: 0, url: '[ Remove Graphics ]', tag: '' },
+    })
+    const nullNames = [
+      'org.cytoscape.cg.model.NullCustomGraphics',
+      'org.cytoscape.ding.customgraphics.NullCustomGraphics',
+    ]
+
+    it.each(nullNames)(
+      'does NOT flag a chart mapping with a %s default',
+      (name) => {
+        const cx = [
+          {
+            visualProperties: [
+              {
+                default: { node: { NODE_CUSTOMGRAPHICS_1: nullCg(name) } },
+                nodeMapping: {
+                  NODE_CUSTOMGRAPHICS_1: {
+                    type: 'DISCRETE',
+                    definition: {
+                      attribute: 'kind',
+                      map: [
+                        { v: 'a', vp: chartCg },
+                        { v: 'b', vp: nullCg(name) },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ]
+        expect(hasImageCustomGraphics(cx as any)).toBe(false)
+      },
+    )
+
+    it.each(nullNames)('does NOT flag a %s bypass', (name) => {
+      const cx = [
+        {
+          visualProperties: [
+            { default: { node: { NODE_CUSTOMGRAPHICS_1: chartCg } } },
+          ],
+        },
+        {
+          nodeBypasses: [{ id: 0, v: { NODE_CUSTOMGRAPHICS_1: nullCg(name) } }],
+        },
+      ]
+      expect(hasImageCustomGraphics(cx as any)).toBe(false)
+    })
+
+    it('still flags a real image beside a null graphic', () => {
+      const cx = [
+        {
+          visualProperties: [
+            {
+              default: {
+                node: {
+                  NODE_CUSTOMGRAPHICS_1: nullCg(nullNames[0]),
+                  NODE_CUSTOMGRAPHICS_2: imageCg('https://x/y.png'),
+                },
+              },
+            },
+          ],
+        },
+      ]
+      expect(hasImageCustomGraphics(cx as any)).toBe(true)
+    })
+
+    it('still flags an unknown class whose name only contains NullCustomGraphics', () => {
+      const cx = [
+        {
+          visualProperties: [
+            {
+              default: {
+                node: {
+                  NODE_CUSTOMGRAPHICS_1: nullCg(
+                    'org.example.NullCustomGraphicsPlus',
+                  ),
+                },
+              },
+            },
+          ],
+        },
+      ]
+      expect(hasImageCustomGraphics(cx as any)).toBe(true)
+    })
+  })
 })
 
 /**

@@ -165,6 +165,8 @@ Export writes the null graphic in four places:
 - Bypass: a None bypass hides the slot default or mapping on that node.
 - Default: the None default of a slot whose graphic has a mapping or bypass.
 
+The null graphic carries `type: 'image'` but is not an image. `hasImageCustomGraphics` (`customGraphicsCompat.ts`) skips a value named with either null graphic class, so a None default or bypass raises no Desktop image warning on Download CX2, Save to NDEx, Save Copy or Open in Desktop.
+
 Import: `VPCustomGraphicsConverter` returns `DEFAULT_CUSTOM_GRAPHICS` for each of these values, in a default, a bypass and both mapping types:
 
 - A value named `org.cytoscape.cg.model.NullCustomGraphics` or `org.cytoscape.ding.customgraphics.NullCustomGraphics`, with any `type` and `properties`.
