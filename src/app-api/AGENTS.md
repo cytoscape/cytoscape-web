@@ -213,10 +213,14 @@ src/app-api/
     exists for it once it has a summary or a directly loaded list (HCX
     subnetwork). API writes and canvas edits both record undo through
     `editAnnotations` in `src/data/edit/annotationEdits.ts`
-    (`SET_ANNOTATIONS`, a whole-list snapshot before and after, as Desktop's
-    `AnnotationEdit` records it). A write that skips it
-    leaves a stale snapshot on the stack, and undo of an earlier canvas
-    edit erases the write. `AnnotationCodes` reuse the model's
+    (`SET_ANNOTATIONS`, a patch from each list to the other,
+    `diffAnnotationStrings` in `models/AnnotationModel/impl/listPatch.ts`;
+    never two whole lists, which cost 80 MB per stack beside a 2 MB image).
+    A patch names annotations by index in the list it was made against. A
+    write that skips `editAnnotations` and adds, removes or reorders
+    annotations breaks every earlier entry: replay throws on a list of
+    another length (the undo stack discards the entry) and patches the
+    wrong annotation after a reorder. `AnnotationCodes` reuse the model's
     `AnnotationWriteCode` strings, so add a write code in the model and a
     catalog entry together.
 

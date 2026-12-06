@@ -1,9 +1,9 @@
 // Canvas edits of annotations. Each command is one undo entry,
-// `SET_ANNOTATIONS`, holding the whole `__Annotations` list before and after
-// (Desktop `AnnotationEdit.java:25-48`). A whole-list snapshot, not a diff,
-// keeps undo exact across creates, deletes, groups and reorders, which all
-// change several annotations at once. Plain functions over the stores, with
-// no React.
+// `SET_ANNOTATIONS`. Desktop snapshots the whole list before and after
+// (`AnnotationEdit.java:25-48`); the entry here holds two patches between
+// those lists (`diffAnnotationStrings`), so an unchanged annotation, or an
+// unchanged field such as an image's `data:` URL, is not stored again. Plain
+// functions over the stores, with no React.
 
 import { coreAmendLastEdit, corePostEdit } from '../../app-api/core/undo'
 import { logStore } from '../../debug'
@@ -12,13 +12,16 @@ import {
   type AnnotationCanvas,
   type AnnotationDiagnostic,
   type AnnotationInputValue,
+  type AnnotationListPatch,
   type AnnotationResult,
   ANNOTATION_TYPE_LABELS,
   AnnotationType,
   type AnnotationUpdate,
+  applyAnnotationPatch,
   cloneAnnotations,
   type CreatableAnnotationType,
   CREATABLE_TYPES,
+  diffAnnotationStrings,
   getAnnotation,
   groupParents,
   legacyGradientPatch,
@@ -148,8 +151,8 @@ export const editAnnotations = (
     networkId,
     UndoCommandType.SET_ANNOTATIONS,
     label,
-    [networkId, before],
-    [networkId, after],
+    [networkId, diffAnnotationStrings(after, before)],
+    [networkId, diffAnnotationStrings(before, after)],
   )
   logStore.info(`[editAnnotations]: ${label} on ${networkId}`)
   return true
@@ -238,7 +241,18 @@ export const nudgeAnnotations = (
     return false
   }
   if (sameStrings(before, after)) return false
-  coreAmendLastEdit(networkId, [networkId, after])
+  // The entry's undo patch applies to the list the last nudge left. Read the
+  // burst's start through it, then patch between that and the new list.
+  const entry = useUndoStore
+    .getState()
+    .undoRedoStacks[networkId]?.undoStack.at(-1)
+  const start =
+    entry === undefined ? before : snapshotOf(entry.undoParams[1], before)
+  coreAmendLastEdit(
+    networkId,
+    [networkId, diffAnnotationStrings(start, after)],
+    [networkId, diffAnnotationStrings(after, start)],
+  )
   nudgeBurst = { networkId, undoStack: undoStackOf(networkId) }
   logStore.info(`[nudgeAnnotations]: merged into the move on ${networkId}`)
   return true
@@ -997,20 +1011,42 @@ export const renameAnnotation = (
 }
 
 /**
- * Undo and redo of `SET_ANNOTATIONS`: writes the snapshot back and clears the
- * network's annotation selection (Desktop reloads the list, losing it).
- * Throws on a malformed persisted entry, which the undo stack discards.
+ * The list one side of a `SET_ANNOTATIONS` entry leads to from `current`: a
+ * patch applied to it, or the whole list an entry persisted before patches
+ * holds. Throws on a malformed entry or a patch that no longer fits.
+ */
+const snapshotOf = (
+  recorded: unknown,
+  current: readonly string[],
+): string[] => {
+  if (Array.isArray(recorded)) {
+    if (!recorded.every((s) => typeof s === 'string')) {
+      throw new Error('malformed SET_ANNOTATIONS entry')
+    }
+    return recorded
+  }
+  if (typeof recorded !== 'object' || recorded === null) {
+    throw new Error('malformed SET_ANNOTATIONS entry')
+  }
+  return applyAnnotationPatch(recorded as AnnotationListPatch, current)
+}
+
+/**
+ * Undo and redo of `SET_ANNOTATIONS`: writes the recorded list back and clears
+ * the network's annotation selection (Desktop reloads the list, losing it).
+ * Throws on a malformed persisted entry, or a patch the list no longer fits,
+ * which the undo stack discards.
  */
 export const replayAnnotationSnapshot = (params: any[]): void => {
-  const [networkId, strings] = params
-  if (
-    typeof networkId !== 'string' ||
-    !Array.isArray(strings) ||
-    !strings.every((s) => typeof s === 'string')
-  ) {
+  const [networkId, recorded] = params
+  if (typeof networkId !== 'string') {
     throw new Error('malformed SET_ANNOTATIONS entry')
   }
   const store = useAnnotationStore.getState()
+  const strings = snapshotOf(
+    recorded,
+    serializeAnnotations(store.get(networkId)),
+  )
   const result = store.replace(networkId, strings)
   if (!result.ok) {
     throw new Error(result.diagnostics.map((d) => d.message).join('; '))

@@ -7,10 +7,10 @@
 // diagnostics become an ApiFailure, and nothing throws across the boundary.
 //
 // Each write that changes the list is one undo entry, `SET_ANNOTATIONS`,
-// posted through `editAnnotations` like a canvas edit. The entry holds the
-// whole list before and after, so undo of an earlier canvas edit replays a
-// snapshot that
-// already holds the API's changes, so it never drops them.
+// posted through `editAnnotations` like a canvas edit. API writes and canvas
+// edits share one stack in the order they happened, so each entry's patch
+// applies to the list the entry after it left, and undo of an earlier canvas
+// edit never drops an API change.
 
 import {
   AnnotationEditLabel,

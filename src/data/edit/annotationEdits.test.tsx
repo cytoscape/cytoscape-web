@@ -1,7 +1,7 @@
 /**
- * Canvas edits of annotations: each is ONE undo entry that snapshots
- * the whole `__Annotations` list before and after, labelled as Desktop labels
- * it.
+ * Canvas edits of annotations: each is ONE undo entry holding the patches
+ * between the `__Annotations` list before and after, labelled as Desktop
+ * labels it.
  */
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -412,6 +412,84 @@ describe('annotation canvas edits', () => {
     })
     expect(handled).toBe(true)
     expect(useAnnotationStore.getState().selected[NET]).toEqual([UUID_A])
+  })
+
+  it('an entry persisted as two whole lists still replays', () => {
+    const moved = shape({ x: '310.0' })
+    seed([moved, second])
+    act(() => {
+      useUndoStore.getState().setUndoStack(NET, [
+        {
+          undoCommand: UndoCommandType.SET_ANNOTATIONS,
+          description: 'Move Annotation(s)',
+          undoParams: [NET, [shape(), second]],
+          redoParams: [NET, [moved, second]],
+        },
+      ])
+    })
+    const { result } = renderHook(() => useUndoStack())
+    act(() => {
+      result.current.undoLastEdit()
+    })
+    expect(summaryValue()).toEqual([shape(), second])
+    act(() => {
+      result.current.redoLastEdit()
+    })
+    expect(summaryValue()).toEqual([moved, second])
+  })
+
+  it('20 edits beside a 2 MB image keep the undo row under 3 MB', () => {
+    const image = pipe({
+      type: `${CLASS}.ImageAnnotation`,
+      uuid: UUID_C,
+      canvas: 'foreground',
+      name: 'img',
+      x: '0.0',
+      y: '0.0',
+      z: '2',
+      URL: `data:image/png;base64,${'A'.repeat(2 * 1024 * 1024)}`,
+      width: '100.0',
+      height: '100.0',
+    })
+    seed([shape(), second, image])
+    const states = [summaryValue()]
+    for (let i = 1; i <= 20; i++) {
+      act(() => {
+        if (i % 5 === 0) {
+          useAnnotationStore.getState().setSelected(NET, [UUID_C])
+          reorderSelectedAnnotations(NET, i % 10 === 0 ? 'back' : 'front')
+        } else if (i % 5 === 4) {
+          modifyAnnotation(NET, UUID_C, { opacity: i / 20 })
+        } else {
+          // The image and the shapes take turns moving.
+          applyAnnotationUpdates(NET, AnnotationEditLabel.Move, [
+            {
+              uuid: [UUID_C, UUID_A, UUID_B][i % 3],
+              patch: { fields: { x: i * 10, y: i * 5 } },
+            },
+          ])
+        }
+      })
+      states.push(summaryValue())
+    }
+    expect(stack().undoStack).toHaveLength(20)
+    const row = JSON.stringify({ id: NET, undoRedoStack: stack() })
+    expect(row.length).toBeLessThan(3 * 1024 * 1024)
+
+    const { result } = renderHook(() => useUndoStack())
+    for (let i = 19; i >= 0; i--) {
+      act(() => {
+        result.current.undoLastEdit()
+      })
+      expect(summaryValue()).toEqual(states[i])
+    }
+    expect(JSON.stringify(stack()).length).toBeLessThan(3 * 1024 * 1024)
+    for (let i = 1; i <= 20; i++) {
+      act(() => {
+        result.current.redoLastEdit()
+      })
+      expect(summaryValue()).toEqual(states[i])
+    }
   })
 })
 

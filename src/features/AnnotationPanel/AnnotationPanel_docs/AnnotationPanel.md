@@ -75,6 +75,14 @@ Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboa
   behaviour here is unverified.
 - Desktop records no undo entry for a rename (unverified). cw5 records one so every panel
   action is undoable.
+- A `SET_ANNOTATIONS` entry stores two patches, not two lists: `diffAnnotationStrings`
+  (`models/AnnotationModel/impl/listPatch.ts`) from the list after the edit to the one
+  before, and the reverse. An unchanged annotation is an index; a changed one lists its
+  changed `key=value` fields and keeps the rest, so an image's `data:` URL is stored only
+  by the entry that adds or removes the image. Replay applies the patch to the current
+  list. A field a node move rewrote since (`targetNode`) keeps its current value. A list
+  of another length throws, and the undo stack discards the entry. An entry persisted as
+  two whole lists still replays.
 - Group writes `memberUUIDs` on the group and `parent` on each member, as Desktop does.
 - An edit the store rejects writes nothing and posts one error message, "Could not
   <undo label>: <reasons>" (`editAnnotations`). Callers can pass their own `onRejected`;

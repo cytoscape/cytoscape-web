@@ -42,8 +42,9 @@ export const UndoCommandType = {
   SET_CONTINUOUS_MAPPING: 'SET_CONTINUOUS_MAPPING',
   SWITCH_STYLE: 'SWITCH_STYLE',
   // A canvas edit of annotations (move, resize, rotate, delete, reorder):
-  // params are [networkId, `__Annotations` strings] before (undo) and after
-  // (redo), the whole list, as Desktop's AnnotationEdit snapshots it.
+  // params are [networkId, AnnotationListPatch]: the patch from the list
+  // after the edit to the one before (undo), and the reverse (redo). An entry
+  // persisted earlier holds the whole `__Annotations` string list instead.
   SET_ANNOTATIONS: 'SET_ANNOTATIONS',
 } as const
 

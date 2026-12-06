@@ -21,6 +21,12 @@ export * from './impl/create'
 export * from './impl/crud'
 export * from './impl/gradient'
 export { groupParents, memberUuidsOf } from './impl/groups'
+export type {
+  AnnotationListPatch,
+  AnnotationListPatchItem,
+  AnnotationTokenPatch,
+} from './impl/listPatch'
+export { applyAnnotationPatch, diffAnnotationStrings } from './impl/listPatch'
 export { parseAnnotation, readAnnotations } from './impl/parse'
 export { ANNOTATIONS_KEY, CLASS_NAMES, classify } from './impl/schema'
 export { serializeAnnotations } from './impl/serialize'
