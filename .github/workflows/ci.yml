@@ -146,7 +146,8 @@ jobs:
     # (chromium)"; a shard adds its index: "Integration Tests (webkit 1/2)".
     name: Integration Tests (${{ matrix.shardTotal > 1 && format('{0} {1}/{2}', matrix.browser, matrix.shardIndex, matrix.shardTotal) || matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # WebKit runs about 14 minutes plus setup, past a 15-minute limit.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
