@@ -159,10 +159,17 @@ const sameList = (
 
 export const useAnnotationStore = create(
   immer<AnnotationStoreModel>((set, get) => {
-    /** Applies a model change and writes the list back on success. */
+    /**
+     * Applies a model change and writes the list back on success. `bind`
+     * edits the network's arrow-to-node map when the change is accepted. It
+     * runs in the same store write as the list, so a subscriber that hears
+     * the new list (an `annotation:changed` listener) reads the new map too,
+     * and a binding that subscriber adds is not overwritten afterwards.
+     */
     const commit = <T>(
       networkId: IdType,
       change: (list: readonly Annotation[]) => AnnotationResult<T>,
+      bind?: (state: AnnotationStoreModel) => void,
     ): AnnotationResult<T> => {
       const list = get().get(networkId)
       const { found, property } = summaryValue(networkId)
@@ -193,6 +200,9 @@ export const useAnnotationStore = create(
         // A rejected change, or one that leaves every annotation as it was
         // (an empty batch, a move to the current position): nothing to write
         // and nothing to mark modified.
+        if (result.ok && bind !== undefined) {
+          set(bind)
+        }
         return result
       }
       let source: unknown = undefined
@@ -222,6 +232,7 @@ export const useAnnotationStore = create(
           // next `get` would discard it.
           state.detached[networkId] = true
         }
+        bind?.(state)
       })
       return result
     }
@@ -292,37 +303,34 @@ export const useAnnotationStore = create(
         commit(networkId, (list) => addAnnotation(list, input)),
       addMany: (networkId, inputs) =>
         commit(networkId, (list) => addAnnotations(list, inputs)),
-      update: (networkId, uuid, patch) => {
-        const result = commit(networkId, (list) =>
-          updateAnnotation(list, uuid, patch),
-        )
-        if (result.ok && touchesArrowTarget(patch.fields)) {
-          set((state) => {
-            delete state.arrowNodes[networkId]?.[uuid.toLowerCase()]
-          })
-        }
-        return result
-      },
+      update: (networkId, uuid, patch) =>
+        commit(
+          networkId,
+          (list) => updateAnnotation(list, uuid, patch),
+          touchesArrowTarget(patch.fields)
+            ? (state) => {
+                delete state.arrowNodes[networkId]?.[uuid.toLowerCase()]
+              }
+            : undefined,
+        ),
       updateMany: (networkId, updates) => {
-        const result = commit(networkId, (list) =>
-          updateAnnotations(list, updates),
+        const cleared = updates.filter((u) =>
+          touchesArrowTarget(u.patch.fields),
         )
-        if (result.ok) {
-          const cleared = updates.filter((u) =>
-            touchesArrowTarget(u.patch.fields),
-          )
-          if (cleared.length > 0) {
-            set((state) => {
-              const map = state.arrowNodes[networkId]
-              if (map !== undefined) {
-                for (const u of cleared) {
-                  delete map[u.uuid.toLowerCase()]
+        return commit(
+          networkId,
+          (list) => updateAnnotations(list, updates),
+          cleared.length > 0
+            ? (state) => {
+                const map = state.arrowNodes[networkId]
+                if (map !== undefined) {
+                  for (const u of cleared) {
+                    delete map[u.uuid.toLowerCase()]
+                  }
                 }
               }
-            })
-          }
-        }
-        return result
+            : undefined,
+        )
       },
       delete: (networkId, uuid) =>
         commit(networkId, (list) => deleteAnnotations(list, [uuid])),
@@ -477,19 +485,19 @@ export const useAnnotationStore = create(
             (uuid) => nodeOf[uuid.toLowerCase()],
           )
         }
-        const result = commit<void>(networkId, () => ({
-          ok: true,
-          value: undefined,
-          annotations: next,
-          diagnostics: [],
-        }))
-        if (result.ok) {
-          const written = bindings
-          set((state) => {
+        const written = bindings
+        return commit<void>(
+          networkId,
+          () => ({
+            ok: true,
+            value: undefined,
+            annotations: next,
+            diagnostics: [],
+          }),
+          (state) => {
             state.arrowNodes[networkId] = { ...written }
-          })
-        }
-        return result
+          },
+        )
       },
 
       retargetNodeArrows(networkId, view, resolveFrom) {

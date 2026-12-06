@@ -224,7 +224,12 @@ src/app-api/
     never two whole lists, which cost 80 MB per stack beside a 2 MB image).
     A patch names annotations by index in the list it was made against. A
     write made inside an `annotation:changed` listener runs during the outer
-    write; `editAnnotations` posts its entry after the outer one. A write
+    write; `editAnnotations` posts its entry after the outer one. An outer
+    edit of several store writes (ungroup) posts one entry per stretch of its
+    own writes between listener entries, so the entries of a network stay
+    consecutive. `AnnotationStore` changes `arrowNodes` in the same store
+    write as the list (`commit`'s `bind`), so a listener reads the bindings
+    of the list it hears. A write
     that skips `editAnnotations` and adds, removes or reorders
     annotations breaks every earlier entry: replay throws on a list of
     another length (the undo stack discards the entry) and patches the

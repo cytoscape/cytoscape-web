@@ -177,15 +177,28 @@ const record = (entry: AnnotationEntry): void => {
  * store write inside `change` was rejected (checked with `succeeded`),
  * `onRejected` hears why; by default the user gets an error message.
  *
- * An edit that a listener makes during `change` gets its own entry after
- * this one. This entry then ends where the listener's edit began.
+ * An edit that a listener makes during `change` gets its own entry. The
+ * writes of `change` around it get one entry each: before the first listener
+ * edit, between two of them, and after the last. The entries of a network
+ * are then consecutive, so each patch fits the list it replays on.
  */
 export const editAnnotations = (
   networkId: IdType,
   label: AnnotationEditLabel,
   change: () => boolean,
+  onRejected?: OnAnnotationRejected,
+): boolean => runEdit(networkId, label, change, onRejected).changed
+
+/**
+ * `editAnnotations`, also returning how many entries it recorded for
+ * `networkId`: its own and those of listener edits.
+ */
+const runEdit = (
+  networkId: IdType,
+  label: AnnotationEditLabel,
+  change: () => boolean,
   onRejected: OnAnnotationRejected = reportRejected(label),
-): boolean => {
+): { changed: boolean; entries: number } => {
   const before = snapshotOf(networkId)
   const outer = rejection
   const outerInner = inner
@@ -203,31 +216,51 @@ export const editAnnotations = (
     inner = outerInner
   }
   const after = snapshotOf(networkId)
-  const here = nested.filter((e) => e.networkId === networkId)
-  const elsewhere = nested.filter((e) => e.networkId !== networkId)
   if (!ok) {
     if (!sameStrings(before.strings, after.strings)) {
       // Takes the nested edits of this network back with it.
       useAnnotationStore.getState().replace(networkId, before.strings)
     }
-    elsewhere.forEach(record)
+    nested.filter((e) => e.networkId !== networkId).forEach(record)
     if (rejected !== undefined) onRejected(rejected)
-    return false
+    return { changed: false, entries: 0 }
   }
-  const own = here.length > 0 ? here[0].before : after
-  const changed = !sameStrings(before.strings, own.strings)
-  if (changed) {
-    record({ networkId, label, before, after: own })
+  // `at` walks this network's list from `before` to `after`. Where a nested
+  // edit starts on another list than `at`, `change` wrote in between.
+  let at = before
+  let changed = false
+  let entries = 0
+  const own = (to: AnnotationSnapshot): void => {
+    if (sameStrings(at.strings, to.strings)) return
+    record({ networkId, label, before: at, after: to })
+    changed = true
+    entries += 1
   }
-  nested.forEach(record)
-  const last = here.at(-1)
-  if (last !== undefined && !sameStrings(last.after.strings, after.strings)) {
-    // `change` wrote again after a nested edit: a further entry keeps the
-    // stack's entries consecutive, so each patch fits the list it replays on.
-    record({ networkId, label, before: last.after, after })
-    return true
+  for (const entry of nested) {
+    if (entry.networkId === networkId) {
+      own(entry.before)
+      at = entry.after
+      entries += 1
+    }
+    record(entry)
   }
-  return changed
+  own(after)
+  return { changed, entries }
+}
+
+/**
+ * Runs `run` outside any `editAnnotations` change and returns the entries of
+ * the listener edits made during it, unposted. The caller records them.
+ */
+const holdingNested = (run: () => void): AnnotationEntry[] => {
+  const outerInner = inner
+  inner = []
+  try {
+    run()
+    return inner ?? []
+  } finally {
+    inner = outerInner
+  }
 }
 
 /**
@@ -284,7 +317,9 @@ const undoStackOf = (networkId: IdType): unknown =>
  * its redo side, so one undo returns to where the burst started. A nudge
  * continues the burst when it moves the same annotations, comes within
  * `NUDGE_MERGE_MS` of the last nudge, and no other edit, undo or redo
- * touched the network in between.
+ * touched the network in between. An `annotation:changed` listener that
+ * writes during a nudge is such an edit: its entry goes above the move, and
+ * the next nudge starts a new one.
  */
 export const nudgeAnnotations = (
   networkId: IdType,
@@ -296,7 +331,10 @@ export const nudgeAnnotations = (
     .sort()
     .join(',')
   const at = Date.now()
+  // Inside another edit (a listener nudging) entries wait to be posted, so
+  // the stack's newest entry is not this burst's.
   const merge =
+    inner === undefined &&
     nudgeBurst !== undefined &&
     nudgeBurst.networkId === networkId &&
     current !== undefined &&
@@ -304,53 +342,82 @@ export const nudgeAnnotations = (
     nudgeBurst.uuids === uuids &&
     at - nudgeBurst.at <= NUDGE_MERGE_MS
   if (!merge) {
-    const moved = applyAnnotationUpdates(
+    if (updates.length === 0) return false
+    const { changed, entries } = runEdit(
       networkId,
       AnnotationEditLabel.Move,
-      updates,
+      () =>
+        succeeded(useAnnotationStore.getState().updateMany(networkId, updates)),
     )
-    if (moved) {
-      nudgeBurst = { networkId, undoStack: undoStackOf(networkId), uuids, at }
+    if (changed) {
+      // Only a move that is the stack's newest entry takes the next nudge.
+      nudgeBurst =
+        entries === 1 && inner === undefined
+          ? { networkId, undoStack: undoStackOf(networkId), uuids, at }
+          : undefined
     }
-    return moved
+    return changed
   }
   if (updates.length === 0) return false
   const store = useAnnotationStore.getState()
   const before = serializeAnnotations(store.get(networkId))
-  const result = store.updateMany(networkId, updates)
-  const after = serializeAnnotations(
-    useAnnotationStore.getState().get(networkId),
-  )
-  if (!result.ok) {
-    logStore.warn('[nudgeAnnotations]: rejected', result.diagnostics)
+  const held: { result?: AnnotationResult<unknown> } = {}
+  // A listener edit made during the write waits, so the stack's newest entry
+  // is still the burst's move when it is amended below.
+  const nested = holdingNested(() => {
+    held.result = store.updateMany(networkId, updates)
+  })
+  const result = held.result
+  if (result === undefined || !result.ok) {
+    const diagnostics = result?.diagnostics ?? []
+    logStore.warn('[nudgeAnnotations]: rejected', diagnostics)
+    const after = serializeAnnotations(
+      useAnnotationStore.getState().get(networkId),
+    )
     if (!sameStrings(before, after)) {
+      // Takes the listener edits of this network back with it.
       useAnnotationStore.getState().replace(networkId, before)
     }
-    reportRejected(AnnotationEditLabel.Move)(result.diagnostics)
+    nested.filter((e) => e.networkId !== networkId).forEach(record)
+    reportRejected(AnnotationEditLabel.Move)(diagnostics)
     return false
   }
-  if (sameStrings(before, after)) return false
-  // The entry's undo patch applies to the list the last nudge left. Read the
-  // burst's start through it, then patch between that and the new list. The
-  // undo side keeps the arrow-to-node map the burst started with.
-  const entry = useUndoStore
-    .getState()
-    .undoRedoStacks[networkId]?.undoStack.at(-1)
-  const start =
-    entry === undefined ? before : listFromRecorded(entry.undoParams[1], before)
-  const now = snapshotOf(networkId)
-  coreAmendLastEdit(
-    networkId,
-    [networkId, diffAnnotationStrings(start, now.strings), now.arrowNodes],
-    [
-      networkId,
-      diffAnnotationStrings(now.strings, start),
-      entry?.undoParams[2] ?? now.arrowNodes,
-    ],
-  )
-  nudgeBurst = { networkId, undoStack: undoStackOf(networkId), uuids, at }
-  logStore.info(`[nudgeAnnotations]: merged into the move on ${networkId}`)
-  return true
+  // The nudge ends where the first listener edit of this network began.
+  const now =
+    nested.find((e) => e.networkId === networkId)?.before ??
+    snapshotOf(networkId)
+  const moved = !sameStrings(before, now.strings)
+  try {
+    if (moved) {
+      // The entry's undo patch applies to the list the last nudge left. Read
+      // the burst's start through it, then patch between that and the new
+      // list. The undo side keeps the arrow-to-node map the burst started
+      // with.
+      const entry = useUndoStore
+        .getState()
+        .undoRedoStacks[networkId]?.undoStack.at(-1)
+      const start =
+        entry === undefined
+          ? before
+          : listFromRecorded(entry.undoParams[1], before)
+      coreAmendLastEdit(
+        networkId,
+        [networkId, diffAnnotationStrings(start, now.strings), now.arrowNodes],
+        [
+          networkId,
+          diffAnnotationStrings(now.strings, start),
+          entry?.undoParams[2] ?? now.arrowNodes,
+        ],
+      )
+      nudgeBurst = { networkId, undoStack: undoStackOf(networkId), uuids, at }
+      logStore.info(`[nudgeAnnotations]: merged into the move on ${networkId}`)
+    }
+  } finally {
+    // A listener entry on this network replaces the stack array, which ends
+    // the burst.
+    nested.forEach(record)
+  }
+  return moved
 }
 
 /** Keeps `annotation`'s style for the next one of its type. */

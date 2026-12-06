@@ -183,7 +183,9 @@ no Desktop equivalent.
   checks that the network's `undoStack` array is the one the last nudge left
   (`nudgeAnnotations`, `coreAmendLastEdit` in `app-api/core/undo.ts`). A burst also ends
   when the nudge moves other annotations than the last one, or comes more than 1 second
-  (`NUDGE_MERGE_MS`) after it. The zoom comes from
+  (`NUDGE_MERGE_MS`) after it. An `annotation:changed` listener that writes during a
+  nudge ends the burst too: its entry goes above the move, and the next nudge posts a new
+  move. The zoom comes from
   the renderer's registered `zoom` function.
 - Cmd+D duplicates with a +15 offset (`duplicateSelectedAnnotations`).
 - Cmd+] / Cmd+[ and their Shift variants reorder. The keys match on `event.code`, so Shift

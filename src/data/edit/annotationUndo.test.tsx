@@ -35,8 +35,11 @@ import { useWorkspaceStore } from '../hooks/stores/WorkspaceStore'
 import { useUndoStack } from '../hooks/useUndoStack'
 import {
   createAnnotation,
+  groupSelectedAnnotations,
   nudgeAnnotations,
   renameAnnotation,
+  replayAnnotationSnapshot,
+  ungroupSelectedAnnotations,
 } from './annotationEdits'
 
 vi.mock('../db', async (importOriginal) => {
@@ -380,5 +383,306 @@ describe('annotation undo', () => {
     expect(events).toEqual([
       { networkId: NET, addedIds: [], updatedIds: [UUID_A], removedIds: [] },
     ])
+  })
+
+  describe('with an annotation:changed listener that writes', () => {
+    type Detail = {
+      addedIds: string[]
+      updatedIds: string[]
+      removedIds: string[]
+    }
+
+    /** Runs `run` while `listener` hears annotation:changed. */
+    const listening = (
+      listener: (detail: Detail) => void,
+      run: () => void,
+    ): void => {
+      const handler = (e: Event): void => listener((e as CustomEvent).detail)
+      window.addEventListener('annotation:changed', handler)
+      try {
+        act(run)
+      } finally {
+        window.removeEventListener('annotation:changed', handler)
+      }
+    }
+
+    let markers = 0
+    const addMarker = (): void => {
+      markers += 1
+      const added = annotationApi.addAnnotation(NET, {
+        type: 'Shape',
+        canvas: 'background',
+        fields: {
+          name: `Marker ${markers}`,
+          x: 0,
+          y: 0,
+          width: 1,
+          height: 1,
+          shapeType: 'ELLIPSE',
+        },
+      })
+      expect(added.success).toBe(true)
+    }
+
+    const strings = (): string[] => list().map((a) => a.raw)
+
+    const undoTimes = (count: number): void => {
+      const { result } = renderHook(() => useUndoStack())
+      for (let i = 0; i < count; i++) {
+        act(() => {
+          result.current.undoLastEdit()
+        })
+      }
+    }
+
+    const redoTimes = (count: number): void => {
+      const { result } = renderHook(() => useUndoStack())
+      for (let i = 0; i < count; i++) {
+        act(() => {
+          result.current.redoLastEdit()
+        })
+      }
+    }
+
+    it('ungroup records each of its writes around the listener adds', () => {
+      seed([shape(), second])
+      act(() => {
+        useAnnotationStore.getState().setSelected(NET, [UUID_A, UUID_B])
+        expect(groupSelectedAnnotations(NET)).toBe(true)
+      })
+      const groupUuid = list().find((a) => a.type === 'Group')?.uuid
+      expect(groupUuid).toBeDefined()
+      act(() => {
+        useAnnotationStore.getState().setSelected(NET, [groupUuid!])
+        useUndoStore.getState().deleteAllStacks()
+      })
+      const start = strings()
+
+      // Adds a marker after each write that adds none: the member update,
+      // then the group delete.
+      listening(
+        (detail) => {
+          if (detail.addedIds.length === 0) addMarker()
+        },
+        () => {
+          expect(ungroupSelectedAnnotations(NET)).toBe(true)
+        },
+      )
+      const end = strings()
+      expect(end).toHaveLength(4)
+      expect(byUuid(groupUuid!)).toBeUndefined()
+      expect(labels()).toEqual([
+        'Ungroup Annotations',
+        'Add Annotation(s)',
+        'Ungroup Annotations',
+        'Add Annotation(s)',
+      ])
+
+      undoTimes(4)
+      expect(strings()).toEqual(start)
+      // A replay that throws is discarded and never reaches the redo stack.
+      expect(stack().redoStack).toHaveLength(4)
+      redoTimes(4)
+      expect(strings()).toEqual(end)
+      expect(stack().undoStack).toHaveLength(4)
+    })
+
+    it('a merged nudge amends the move, not the entry of a listener add', () => {
+      seed([shape(), second])
+      const start = strings()
+      const now = vi.spyOn(Date, 'now')
+      now.mockReturnValue(1_000_000)
+      act(() => {
+        expect(nudge(UUID_A, 302)).toBe(true)
+      })
+      now.mockReturnValue(1_000_300)
+      listening(
+        (detail) => {
+          if (detail.addedIds.length === 0) addMarker()
+        },
+        () => {
+          expect(nudge(UUID_A, 304)).toBe(true)
+        },
+      )
+      expect(labels()).toEqual(['Move Annotation(s)', 'Add Annotation(s)'])
+      expect(list()).toHaveLength(3)
+
+      undoTimes(1)
+      expect(list()).toHaveLength(2)
+      expect(byUuid(UUID_A)?.fields['x']).toBe(304)
+      undoTimes(1)
+      expect(strings()).toEqual(start)
+      redoTimes(2)
+      expect(list()).toHaveLength(3)
+      expect(byUuid(UUID_A)?.fields['x']).toBe(304)
+    })
+
+    it('a merged nudge amends the move, not the entry of a listener update', () => {
+      seed([shape(), second])
+      const start = strings()
+      const now = vi.spyOn(Date, 'now')
+      now.mockReturnValue(1_000_000)
+      act(() => {
+        expect(nudge(UUID_A, 302)).toBe(true)
+      })
+      now.mockReturnValue(1_000_300)
+      let renamed = false
+      listening(
+        () => {
+          if (renamed) return
+          renamed = true
+          const updated = annotationApi.updateAnnotation(NET, UUID_B, {
+            fields: { name: 'Heard' },
+          })
+          expect(updated.success).toBe(true)
+        },
+        () => {
+          expect(nudge(UUID_A, 304)).toBe(true)
+        },
+      )
+      expect(labels()).toEqual(['Move Annotation(s)', 'Modify Annotation'])
+
+      undoTimes(1)
+      expect(byUuid(UUID_B)?.fields['name']).toBe('B')
+      expect(byUuid(UUID_A)?.fields['x']).toBe(304)
+      undoTimes(1)
+      expect(strings()).toEqual(start)
+    })
+
+    it('a nudge after a listener entry starts a new move entry', () => {
+      seed([shape(), second])
+      const start = strings()
+      const now = vi.spyOn(Date, 'now')
+      now.mockReturnValue(1_000_000)
+      listening(
+        (detail) => {
+          if (detail.addedIds.length === 0) addMarker()
+        },
+        () => {
+          expect(nudge(UUID_A, 302)).toBe(true)
+          now.mockReturnValue(1_000_300)
+          expect(nudge(UUID_A, 304)).toBe(true)
+        },
+      )
+      expect(labels()).toEqual([
+        'Move Annotation(s)',
+        'Add Annotation(s)',
+        'Move Annotation(s)',
+        'Add Annotation(s)',
+      ])
+
+      undoTimes(4)
+      expect(strings()).toEqual(start)
+      expect(stack().redoStack).toHaveLength(4)
+    })
+
+    it.each(['updateAnnotation', 'updateAnnotations'] as const)(
+      'a listener entry during an arrow retarget by %s records the new node',
+      (method) => {
+        seed([shape(), second])
+        seedView()
+        const arrowUuid = arrowToN1()
+        const fields = { targetNode: '900,900' }
+
+        let renamed = false
+        listening(
+          (detail) => {
+            if (renamed || !detail.updatedIds.includes(arrowUuid)) return
+            renamed = true
+            const updated = annotationApi.updateAnnotation(NET, UUID_B, {
+              fields: { name: 'Heard' },
+            })
+            expect(updated.success).toBe(true)
+          },
+          () => {
+            const updated =
+              method === 'updateAnnotation'
+                ? annotationApi.updateAnnotation(NET, arrowUuid, { fields })
+                : annotationApi.updateAnnotations(NET, [
+                    { uuid: arrowUuid, patch: { fields } },
+                  ])
+            expect(updated.success).toBe(true)
+          },
+        )
+        expect(renamed).toBe(true)
+        expect(labels().slice(-2)).toEqual([
+          'Modify Annotation',
+          'Modify Annotation',
+        ])
+
+        // Undo of the listener's rename leaves the arrow on n2.
+        undoTimes(1)
+        expect(byUuid(UUID_B)?.fields['name']).toBe('B')
+        expect(byUuid(arrowUuid)?.fields['targetNode']).toBe('900,900')
+        moveNode('n2', 910, 910)
+        expect(byUuid(arrowUuid)?.fields['targetNode']).toBe('910,910')
+
+        // Undo of the retarget puts it back on n1.
+        undoTimes(1)
+        expect(byUuid(arrowUuid)?.fields['targetNode']).toBe('100,200')
+        moveNode('n1', 120, 220)
+        expect(byUuid(arrowUuid)?.fields['targetNode']).toBe('120,220')
+      },
+    )
+
+    it('a listener entry during a restore records the restored bindings', () => {
+      seed([shape(), second])
+      seedView()
+      const arrowUuid = arrowToN1()
+      const arrowKey = arrowUuid.toLowerCase()
+      act(() => {
+        const updated = annotationApi.updateAnnotation(NET, arrowUuid, {
+          fields: { targetNode: '900,900' },
+        })
+        expect(updated.success).toBe(true)
+      })
+      const retarget = stack().undoStack.at(-1)!
+
+      let heard = false
+      let addedUuid: string | undefined
+      listening(
+        () => {
+          if (heard) return
+          heard = true
+          const updated = annotationApi.updateAnnotation(NET, UUID_B, {
+            fields: { name: 'Heard' },
+          })
+          expect(updated.success).toBe(true)
+          const added = annotationApi.addAnnotation(NET, {
+            type: 'Arrow',
+            canvas: 'foreground',
+            fields: {
+              name: 'Heard arrow',
+              x: 0,
+              y: 0,
+              sourceAnnotation: UUID_B,
+              targetNode: '900,900',
+            },
+          })
+          expect(added.success).toBe(true)
+          if (added.success) addedUuid = added.data.uuid
+        },
+        () => {
+          replayAnnotationSnapshot(retarget.undoParams)
+        },
+      )
+      expect(byUuid(arrowUuid)?.fields['targetNode']).toBe('100,200')
+      expect(addedUuid).toBeDefined()
+      const addedKey = addedUuid!.toLowerCase()
+
+      // The rename ran after the restore put the arrow back on n1.
+      const [rename, add] = stack().undoStack.slice(-2)
+      expect(rename.description).toBe('Modify Annotation')
+      expect(rename.undoParams[2]).toEqual({ [arrowKey]: 'n1' })
+      expect(rename.redoParams[2]).toEqual({ [arrowKey]: 'n1' })
+      expect(add.description).toBe('Add Annotation(s)')
+      expect(add.redoParams[2]).toEqual({ [arrowKey]: 'n1', [addedKey]: 'n2' })
+
+      // The binding the listener's arrow got is still there.
+      expect(useAnnotationStore.getState().arrowNodes[NET]).toEqual({
+        [arrowKey]: 'n1',
+        [addedKey]: 'n2',
+      })
+    })
   })
 })
