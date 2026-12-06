@@ -535,7 +535,9 @@ Creates a network from a CX2 document. Validates the CX2 structure before
 importing. Infers network name and description from CX2 `networkAttributes`.
 Every other network attribute becomes a summary property typed by its
 declaration, as on file import, so `__Annotations` and other attributes
-survive export, Save to NDEx and Open in Cytoscape Desktop.
+survive export, Save to NDEx and Open in Cytoscape Desktop. An undeclared
+attribute is typed `string`; an undeclared `__Annotations` list is typed
+`list_of_string`.
 The `visualEditorProperties` aspect (Lock Size to Node, custom graphics size
 sync, table column configuration) is applied as on file import; a CX2 without
 it gets the file-import defaults.
@@ -1562,7 +1564,17 @@ interface ExportOptions {
 #### `exportToCx2(networkId, options?): ApiResult<Cx2>`
 
 Assembles the network from NetworkStore, TableStore, VisualStyleStore, ViewModelStore,
-OpaqueAspectStore, and NetworkSummaryStore, then serializes to CX2 format.
+OpaqueAspectStore, NetworkSummaryStore, and UiStateStore, then serializes to CX2 format.
+
+The `visualEditorProperties` aspect holds what the network holds, as in a
+downloaded file: Lock Size to Node (`nodeSizeLocked`), arrow colour match
+(`arrowColorMatchesEdge`), custom graphics size sync
+(`nodeCustomGraphicsSizeSync`) and the table column configuration. A network
+without stored options exports `false`, `false`, `true` and an empty
+configuration.
+
+`__Annotations` is declared `list_of_string` when its value is a list, also
+for a network created from a CX2 that carried the list without a declaration.
 
 | Error Code | Condition                                                                                                                                 |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |

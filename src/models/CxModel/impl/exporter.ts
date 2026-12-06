@@ -22,6 +22,7 @@ import {
   CY_WEB_VISUAL_STYLES_ASPECT_TAG,
 } from './converters/visualStyleSetConverter'
 import { customGraphicsSizeSync } from '../../VisualStyleModel/VisualStyleOptions'
+import { networkPropertyType } from './networkProperties'
 import { buildVisualStyleAspects } from './styleAspectBuilder'
 
 /**
@@ -80,8 +81,14 @@ export const exportCyNetworkToCx2 = (
   // Handle summary properties if provided
   if (summary) {
     summary.properties.forEach((property) => {
+      // A summary stored before import typed an undeclared `__Annotations`
+      // list still says `string`; the declaration must match the list.
       networkAttributeDeclarations[property.predicateString] = {
-        d: property.dataType,
+        d: networkPropertyType(
+          property.predicateString,
+          property.value,
+          property.dataType,
+        ),
       }
     })
 

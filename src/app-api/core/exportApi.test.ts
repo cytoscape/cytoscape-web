@@ -67,6 +67,17 @@ vi.mock('../../data/hooks/stores/NetworkSummaryStore', () => ({
   },
 }))
 
+// ── Mock: UiStateStore ────────────────────────────────────────────────────────
+
+const mockVisualStyleOptions: Record<string, any> = {}
+vi.mock('../../data/hooks/stores/UiStateStore', () => ({
+  useUiStateStore: {
+    getState: vi.fn(() => ({
+      ui: { visualStyleOptions: mockVisualStyleOptions },
+    })),
+  },
+}))
+
 // ── Test setup ────────────────────────────────────────────────────────────────
 
 const mockNetwork = { id: 'net1', nodes: [], edges: [] }
@@ -83,6 +94,9 @@ beforeEach(() => {
   Object.keys(mockVisualStyles).forEach((k) => delete mockVisualStyles[k])
   Object.keys(mockOpaqueAspects).forEach((k) => delete mockOpaqueAspects[k])
   Object.keys(mockSummaries).forEach((k) => delete mockSummaries[k])
+  Object.keys(mockVisualStyleOptions).forEach(
+    (k) => delete mockVisualStyleOptions[k],
+  )
   mockGetViewModel.mockReturnValue(undefined)
   mockExportCyNetworkToCx2.mockReturnValue(mockCx2Result)
 })
@@ -199,6 +213,27 @@ describe('exportToCx2 — happy path', () => {
     exportApi.exportToCx2('net1')
     const [cyNetworkArg] = mockExportCyNetworkToCx2.mock.calls[0]
     expect(cyNetworkArg.otherAspects).toBeUndefined()
+  })
+
+  it('passes the visualStyleOptions of the network, not of another one', () => {
+    const options = {
+      visualEditorProperties: {
+        nodeSizeLocked: true,
+        arrowColorMatchesEdge: true,
+        nodeCustomGraphicsSizeSync: false,
+      },
+    }
+    mockVisualStyleOptions['net1'] = options
+    mockVisualStyleOptions['net2'] = { visualEditorProperties: {} }
+    exportApi.exportToCx2('net1')
+    const [cyNetworkArg] = mockExportCyNetworkToCx2.mock.calls[0]
+    expect(cyNetworkArg.visualStyleOptions).toBe(options)
+  })
+
+  it('leaves visualStyleOptions undefined when the network has none', () => {
+    exportApi.exportToCx2('net1')
+    const [cyNetworkArg] = mockExportCyNetworkToCx2.mock.calls[0]
+    expect(cyNetworkArg.visualStyleOptions).toBeUndefined()
   })
 
   it('returns OperationFailed when exporter throws', () => {

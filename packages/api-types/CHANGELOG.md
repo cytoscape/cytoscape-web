@@ -125,6 +125,16 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ### Fixed
 
+- **`export.exportToCx2` writes the network's `visualEditorProperties`.**
+  It wrote the defaults whatever the network held: `nodeSizeLocked: false`,
+  `arrowColorMatchesEdge: false`, `nodeCustomGraphicsSizeSync: true` and an
+  empty `tableDisplayConfiguration`. Lock Size to Node, arrow colour match,
+  custom graphics size sync and the table column configuration now export as
+  in a downloaded file, and survive export and `createNetworkFromCx2`.
+- **An undeclared `__Annotations` list is declared `list_of_string`.**
+  `createNetworkFromCx2` typed it `string`, and `exportToCx2` then wrote
+  `{"d":"string"}` over a list. Both now use `list_of_string`; a network
+  already imported with the `string` type exports `list_of_string` too.
 - **The workspace's tools follow an App API change of the current network**
   (#927). After `workspace.switchCurrentNetwork`, or a
   `network.createNetworkFrom*` call that makes the new network current

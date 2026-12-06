@@ -6,6 +6,7 @@ import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
 import { useOpaqueAspectStore } from '../../data/hooks/stores/OpaqueAspectStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
+import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
 import {
   getVisualStyleSetSnapshot,
@@ -68,6 +69,12 @@ export const exportApi: ExportApi = {
       // 6. NetworkSummaryStore (passed separately to exporter)
       const summary = useNetworkSummaryStore.getState().summaries[networkId]
 
+      // 7. UiStateStore: visualEditorProperties (Lock Size to Node, arrow
+      // colour match, custom graphics size sync, table column
+      // configuration). Without it the exporter writes the defaults.
+      const visualStyleOptions =
+        useUiStateStore.getState().ui.visualStyleOptions[networkId]
+
       // Assemble CyNetwork
       const cyNetwork: CyNetwork = {
         network,
@@ -76,6 +83,7 @@ export const exportApi: ExportApi = {
         visualStyle,
         visualStyleSet: getVisualStyleSetSnapshot(networkId),
         networkViews: [viewModel],
+        visualStyleOptions,
         otherAspects: opaqueAspect !== undefined ? [opaqueAspect] : undefined,
         undoRedoStack: { undoStack: [], redoStack: [] },
       }

@@ -537,11 +537,24 @@ describe('annotation create', () => {
     expect(summaryValue()).toEqual(before)
   })
 
-  it('an imported __Annotations left undeclared (typed string) accepts edits and is written back as list_of_string', () => {
+  it('an undeclared __Annotations list is imported as list_of_string', () => {
     const cx2 = [
       { CXVersion: '2.0' },
       { networkAttributes: [{ name: 'n', __Annotations: [shape()] }] },
     ] as unknown as Cx2
+    expect(getNetworkProperties(cx2)).toEqual([
+      {
+        predicateString: '__Annotations',
+        value: [shape()],
+        dataType: ValueTypeName.ListString,
+        subNetworkId: null,
+      },
+    ])
+  })
+
+  it('a stored __Annotations list typed string accepts edits and is written back as list_of_string', () => {
+    // Import typed an undeclared list `string` before; such summaries are
+    // still in IndexedDB.
     act(() => {
       useNetworkSummaryStore.getState().add(
         NET,
@@ -550,7 +563,14 @@ describe('annotation create', () => {
           name: 'n',
           nodeCount: 0,
           edgeCount: 0,
-          properties: getNetworkProperties(cx2),
+          properties: [
+            {
+              predicateString: '__Annotations',
+              value: [shape()],
+              dataType: ValueTypeName.String,
+              subNetworkId: null,
+            },
+          ],
         }),
       )
     })

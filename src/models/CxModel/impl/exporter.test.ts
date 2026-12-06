@@ -70,6 +70,48 @@ describe('exporter', () => {
       }
     })
 
+    it('declares a stored __Annotations list typed string as list_of_string', () => {
+      const networkId = 'test-network-annotations'
+      const network: Network = NetworkFn.createNetwork(networkId)
+      const cyNetwork: CyNetwork = {
+        network,
+        nodeTable: createTable(`${networkId}-nodes`),
+        edgeTable: createTable(`${networkId}-edges`),
+        visualStyle: VisualStyleFn.createVisualStyle(),
+        networkViews: [createViewModel(network)],
+        undoRedoStack: { undoStack: [], redoStack: [] },
+      }
+      const summary = {
+        name: 'n',
+        properties: [
+          {
+            predicateString: '__Annotations',
+            value: ['a=1', 'b=2'],
+            dataType: 'string',
+            subNetworkId: null,
+          },
+          {
+            predicateString: 'note',
+            value: 'plain',
+            dataType: 'string',
+            subNetworkId: null,
+          },
+        ],
+      } as any
+
+      const cx2 = exportCyNetworkToCx2(cyNetwork, summary)
+
+      const declarations = cx2.find((aspect: any) =>
+        Object.prototype.hasOwnProperty.call(aspect, 'attributeDeclarations'),
+      ).attributeDeclarations[0].networkAttributes
+      const attributes = cx2.find((aspect: any) =>
+        Object.prototype.hasOwnProperty.call(aspect, 'networkAttributes'),
+      ).networkAttributes[0]
+      expect(declarations.__Annotations).toEqual({ d: 'list_of_string' })
+      expect(attributes.__Annotations).toEqual(['a=1', 'b=2'])
+      expect(declarations.note).toEqual({ d: 'string' })
+    })
+
     it('should export a CyNetwork with nodes and edges to CX2 format', () => {
       const networkId = 'test-network-2'
 
