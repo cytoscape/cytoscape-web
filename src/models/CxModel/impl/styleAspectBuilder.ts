@@ -294,55 +294,13 @@ export const buildVisualStyleAspects = (
     },
   ]
 
-  // Process bypasses: include size/position in bypass value objects when custom graphic has bypass
+  // A node's bypass object holds only the properties the node has a bypass
+  // for. A graphic bypass adds no Size or Position: the slot's defaults are
+  // written above, and a Size or Position bypass would override a mapping on
+  // that property after import.
   const bypassesMap = nodePropertiesForBypasses
     .filter((vp) => vp.bypassMap.size > 0)
     .reduce(vpBypassesAccumulator, {})
-
-  // Add size/position as defaults to bypass value objects for custom graphics with bypasses
-  for (let i = 1; i <= 9; i++) {
-    const customGraphicVpName = `nodeImageChart${i}` as NodeVisualPropertyName
-    const customGraphicVp = allNodeVps.find(
-      (v) => v.name === customGraphicVpName,
-    )
-
-    if (customGraphicVp && customGraphicVp.bypassMap.size > 0) {
-      const customGraphicSizeVpName =
-        `nodeImageChartSize${i}` as NodeVisualPropertyName
-      const customGraphicPositionVpName =
-        `nodeImageChartPosition${i}` as NodeVisualPropertyName
-      const customGraphicSizeVp = allNodeVps.find(
-        (v) => v.name === customGraphicSizeVpName,
-      )
-      const customGraphicPositionVp = allNodeVps.find(
-        (v) => v.name === customGraphicPositionVpName,
-      )
-
-      // Add size/position to each bypass value object
-      customGraphicVp.bypassMap.forEach((_, id) => {
-        if (bypassesMap[id]) {
-          if (customGraphicSizeVp) {
-            const cxVPName = vpNameToCXName(customGraphicSizeVp.name)
-            if (cxVPName !== undefined && !bypassesMap[id][cxVPName]) {
-              bypassesMap[id][cxVPName] = vpToCX(
-                customGraphicSizeVp.name,
-                customGraphicSizeVp.defaultValue,
-              )
-            }
-          }
-          if (customGraphicPositionVp) {
-            const cxVPName = vpNameToCXName(customGraphicPositionVp.name)
-            if (cxVPName !== undefined && !bypassesMap[id][cxVPName]) {
-              bypassesMap[id][cxVPName] = vpToCX(
-                customGraphicPositionVp.name,
-                customGraphicPositionVp.defaultValue,
-              )
-            }
-          }
-        }
-      })
-    }
-  }
 
   const nodeBypasses = Object.entries(bypassesMap).map(([id, bypassObj]) => {
     return {

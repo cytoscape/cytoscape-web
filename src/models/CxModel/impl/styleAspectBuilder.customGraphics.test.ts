@@ -171,6 +171,105 @@ describe('custom graphics CX2 round-trip', () => {
     ).toEqual(CORNER)
   })
 
+  it('keeps a graphic bypass from adding Size and Position bypasses', () => {
+    const { cyNetwork, vs } = buildNetwork()
+    const pie: CustomGraphicsType = {
+      type: 'chart',
+      name: 'org.cytoscape.PieChart',
+      properties: { cy_dataColumns: ['weight'] },
+    } as CustomGraphicsType
+    vs.nodeImageChart1.bypassMap.set('1', pie)
+    vs.nodeImageChartSize1.mapping = {
+      type: MappingFunctionType.Passthrough,
+      attribute: 'weight',
+      visualPropertyType: VisualPropertyValueTypeName.Number,
+      defaultValue: 50,
+    }
+    vs.nodeImageChartPosition1.mapping = {
+      type: MappingFunctionType.Discrete,
+      attribute: 'weight',
+      visualPropertyType: VisualPropertyValueTypeName.CustomGraphicPosition,
+      defaultValue: vs.nodeImageChartPosition1.defaultValue,
+      vpValueMap: new Map([[20, CORNER]]),
+    } as any
+
+    const cx2 = exportCyNetworkToCx2(cyNetwork)
+    expect(aspect(cx2, 'nodeBypasses')).toEqual([
+      { id: 1, v: { NODE_CUSTOMGRAPHICS_1: pie } },
+    ])
+
+    const reimported = roundTrip(cyNetwork).visualStyle
+    expect(reimported.nodeImageChart1.bypassMap.get('1')).toEqual(pie)
+    expect(reimported.nodeImageChartSize1.bypassMap.size).toBe(0)
+    expect(reimported.nodeImageChartPosition1.bypassMap.size).toBe(0)
+    expect(reimported.nodeImageChartSize1.mapping).toMatchObject({
+      type: MappingFunctionType.Passthrough,
+      attribute: 'weight',
+    })
+    expect(
+      (reimported.nodeImageChartPosition1.mapping as any).vpValueMap.get(20),
+    ).toEqual(CORNER)
+  })
+
+  it('reads a string-valued graphic as a chart, or keeps the string', () => {
+    const { cyNetwork } = buildNetwork()
+    const cx2 = JSON.parse(
+      JSON.stringify(exportCyNetworkToCx2(cyNetwork)),
+    ) as any[]
+    aspect(cx2, 'visualProperties')[0].default.node.NODE_CUSTOMGRAPHICS_1 =
+      'org.cytoscape.PieChart:{"cy_dataColumns":["weight"],"cy_range":[0,5]}'
+    aspect(cx2, 'visualProperties')[0].default.node.NODE_CUSTOMGRAPHICS_2 =
+      'not a graphic'
+    cx2.find((a) => a.nodeBypasses !== undefined).nodeBypasses = [
+      {
+        id: 0,
+        v: { NODE_CUSTOMGRAPHICS_1: 'org.cytoscape.BarChart:{"cy_a":1}' },
+      },
+    ]
+
+    const imported = createCyNetworkFromCx2('strings', cx2 as Cx2)
+    const style = imported.visualStyle
+    expect(style.nodeImageChart1.defaultValue).toEqual({
+      type: 'chart',
+      name: 'org.cytoscape.PieChart',
+      properties: { cy_dataColumns: ['weight'], cy_range: [0, 5] },
+    })
+    expect(style.nodeImageChart1.bypassMap.get('0')).toEqual({
+      type: 'chart',
+      name: 'org.cytoscape.BarChart',
+      properties: { cy_a: 1 },
+    })
+    expect(style.nodeImageChart2.defaultValue).toBe('not a graphic')
+
+    const reimported = roundTrip(imported).visualStyle
+    for (const name of ['nodeImageChart1', 'nodeImageChart2'] as const) {
+      expect(reimported[name].defaultValue, name).toEqual(
+        style[name].defaultValue,
+      )
+      expect(Object.fromEntries(reimported[name].bypassMap), name).toEqual(
+        Object.fromEntries(style[name].bypassMap),
+      )
+    }
+  })
+
+  it('keeps full precision of a custom graphics Size', () => {
+    const { cyNetwork, vs } = buildNetwork()
+    vs.nodeImageChartSize1.defaultValue = 33.25
+    vs.nodeImageChartSize1.bypassMap.set('1', 12.125)
+    vs.nodeImageChartSize2.defaultValue = 60
+
+    const cx2 = exportCyNetworkToCx2(cyNetwork)
+    const nodeDefaults = aspect(cx2, 'visualProperties')[0].default.node
+    expect(nodeDefaults.NODE_CUSTOMGRAPHICS_SIZE_1).toBe('33.25')
+    // A whole number keeps its `.0`, which Desktop needs to read a Double.
+    expect(nodeDefaults.NODE_CUSTOMGRAPHICS_SIZE_2).toBe('60.0')
+
+    const reimported = roundTrip(cyNetwork).visualStyle
+    expect(reimported.nodeImageChartSize1.defaultValue).toBe(33.25)
+    expect(reimported.nodeImageChartSize1.bypassMap.get('1')).toBe(12.125)
+    expect(reimported.nodeImageChartSize2.defaultValue).toBe(60)
+  })
+
   // Cytoscape Desktop maps Image/Chart n and Image/Chart Position n
   // continuously (Tutorial 5 maps Image/Chart 2 from BetweennessCentrality).
   // Each node takes the step value of the last threshold it reaches.

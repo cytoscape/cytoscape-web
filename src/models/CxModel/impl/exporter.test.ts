@@ -888,9 +888,11 @@ describe('exporter', () => {
           if (node1Bypass) {
             // Custom graphics with bypass should be in bypasses
             expect(node1Bypass.v).toHaveProperty('NODE_CUSTOMGRAPHICS_1')
-            // Size and position should also be included
-            expect(node1Bypass.v).toHaveProperty('NODE_CUSTOMGRAPHICS_SIZE_1')
-            expect(node1Bypass.v).toHaveProperty(
+            // The node has no Size or Position bypass, so none is written
+            expect(node1Bypass.v).not.toHaveProperty(
+              'NODE_CUSTOMGRAPHICS_SIZE_1',
+            )
+            expect(node1Bypass.v).not.toHaveProperty(
               'NODE_CUSTOMGRAPHICS_POSITION_1',
             )
           }
@@ -898,6 +900,13 @@ describe('exporter', () => {
         const visualPropertiesAspect = cx2.find((aspect: any) =>
           Object.prototype.hasOwnProperty.call(aspect, 'visualProperties'),
         )
+        // The slot's Size and Position are written as defaults instead
+        expect(
+          visualPropertiesAspect.visualProperties[0].default.node,
+        ).toHaveProperty('NODE_CUSTOMGRAPHICS_SIZE_1')
+        expect(
+          visualPropertiesAspect.visualProperties[0].default.node,
+        ).toHaveProperty('NODE_CUSTOMGRAPHICS_POSITION_1')
         // The None default has no Desktop equivalent, so it is omitted
         expect(
           visualPropertiesAspect.visualProperties[0].default.node,

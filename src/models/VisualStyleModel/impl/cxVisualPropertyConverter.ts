@@ -27,7 +27,10 @@ import {
   isImageCustomGraphicsName,
   isSvgImageUrl,
 } from '../VisualPropertyValue/CustomGraphicsType'
-import { customGraphicsProperties } from './customGraphics/customGraphicsData'
+import {
+  customGraphicsProperties,
+  parseDesktopGraphicText,
+} from './customGraphics/customGraphicsData'
 import {
   DEFAULT_CUSTOM_GRAPHICS,
   DEFAULT_CUSTOM_GRAPHICS_POSITION,
@@ -134,13 +137,17 @@ export const vpToCX = (
   // JavaScript's JSON.stringify truncates `.0` from whole numbers (50.0 -> 50),
   // which causes Cytoscape Desktop's CX2 importer to crash with a ClassCastException (Integer cannot be cast to Double).
   // Exporting as a formatted string ("50.0") forces Cytoscape Desktop to gracefully parse it as a Double.
+  // Only a whole number needs the added `.0`; any other size is written with
+  // every digit it has ("33.25"), so it reads back as the same number.
   // A size that is already a string (e.g. "50.0" carried over from a Desktop
-  // import) or otherwise malformed has no `toFixed`, so guard rather than throw
-  // and abort the whole export.
+  // import) or otherwise malformed is written unchanged rather than throwing
+  // and aborting the whole export.
   if (vpName.startsWith('nodeImageChartSize')) {
     return (
       typeof vpValue === 'number' && Number.isFinite(vpValue)
-        ? vpValue.toFixed(1)
+        ? Number.isInteger(vpValue)
+          ? vpValue.toFixed(1)
+          : String(vpValue)
         : vpValue
     ) as any
   }
@@ -435,8 +442,20 @@ export const VPCustomGraphicsConverter = (
     cxVPName,
     // A value without a plain-object `properties` gets `{}`, so the renderer
     // and editors never read a key of undefined.
+    // A string in the CX1 form `<class>:<json>` is read as that chart or
+    // gradient. Any other non-object value is returned unchanged, so export
+    // writes back what the file held.
     valueConverter: (cxVPValue?: CXVisualPropertyValue): CustomGraphicsType => {
       if (!cxVPValue) return DEFAULT_CUSTOM_GRAPHICS
+      if (typeof cxVPValue === 'string') {
+        const parsed = parseDesktopGraphicText(cxVPValue)
+        return parsed?.status === 'ok'
+          ? parsed.graphic
+          : (cxVPValue as unknown as CustomGraphicsType)
+      }
+      if (typeof cxVPValue !== 'object' || Array.isArray(cxVPValue)) {
+        return cxVPValue as unknown as CustomGraphicsType
+      }
       const value = cxVPValue as CustomGraphicsType
       const properties = customGraphicsProperties(value)
       return properties === value.properties

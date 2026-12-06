@@ -75,6 +75,80 @@ export const customGraphicsProperties = (
     : {}
 }
 
+// A chart or gradient in the `<class>:<json>` form Cytoscape Desktop reads
+// from a column and CX1 stores as a visual property value:
+// org.cytoscape.BarChart:{"cy_dataColumns":["a","b"]}
+const DESKTOP_GRAPHIC_PATTERN = /^(org\.cytoscape\.[\w.$]+)\s*:([\s\S]*)$/
+
+// The kinds the `<class>:<json>` form may name: every chart and gradient
+// Desktop ships. Images come from a URL, not from this form.
+const DESKTOP_GRAPHIC_TEXT_KINDS: ReadonlySet<CustomGraphicsKind> = new Set([
+  'bar',
+  'box',
+  'heatMap',
+  'line',
+  'pie',
+  'ring',
+  'linearGradient',
+  'radialGradient',
+])
+
+/** The plain object `json` holds, or `undefined` for bad JSON or a non-object. */
+export const parseJsonObject = (
+  json: string,
+): Record<string, unknown> | undefined => {
+  try {
+    const parsed: unknown = JSON.parse(json)
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** What a `<class>:<json>` text holds. */
+export type DesktopGraphicText =
+  | { readonly status: 'ok'; readonly graphic: CustomGraphicsType }
+  | {
+      readonly status: 'unknownClass' | 'badJson'
+      readonly name: string
+    }
+
+/**
+ * Read a `<class>:<json>` text. Returns `undefined` when `text` is not in that
+ * form. `unknownClass` names a class that is not a chart or gradient Desktop
+ * ships; `badJson` means the part after the class is not a JSON object.
+ */
+export const parseDesktopGraphicText = (
+  text: string,
+): DesktopGraphicText | undefined => {
+  const match = DESKTOP_GRAPHIC_PATTERN.exec(text.trim())
+  if (match === null) {
+    return undefined
+  }
+  const [, name, json] = match
+  // Desktop writes gradients with `type: 'chart'` too.
+  const graphic = {
+    type: CustomGraphicsTypeType.Chart,
+    name,
+    properties: {},
+  } as CustomGraphicsType
+  if (!DESKTOP_GRAPHIC_TEXT_KINDS.has(customGraphicsKind(graphic))) {
+    return { status: 'unknownClass', name }
+  }
+  const properties = parseJsonObject(json)
+  if (properties === undefined) {
+    return { status: 'badJson', name }
+  }
+  return {
+    status: 'ok',
+    graphic: { ...graphic, properties } as CustomGraphicsType,
+  }
+}
+
 /**
  * Whether `value` is a Linear or Radial gradient. Desktop draws a gradient
  * centred on the node whatever its slot's Position.
