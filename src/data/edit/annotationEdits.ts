@@ -9,6 +9,7 @@ import { coreAmendLastEdit, corePostEdit } from '../../app-api/core/undo'
 import { logStore } from '../../debug'
 import {
   type Annotation,
+  ANNOTATIONS_KEY,
   type AnnotationCanvas,
   type AnnotationDiagnostic,
   type AnnotationInputValue,
@@ -36,11 +37,13 @@ import {
 } from '../../models/AnnotationModel'
 import type { IdType } from '../../models/IdType'
 import { MessageSeverity } from '../../models/MessageModel'
+import type { NetworkProperty } from '../../models/NetworkSummaryModel'
 import type { AnnotationStyleClipboard } from '../../models/StoreModel/AnnotationStoreModel'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import type { NetworkView } from '../../models/ViewModel'
 import { useAnnotationStore } from '../hooks/stores/AnnotationStore'
 import { useMessageStore } from '../hooks/stores/MessageStore'
+import { useNetworkSummaryStore } from '../hooks/stores/NetworkSummaryStore'
 import { useUndoStore } from '../hooks/stores/UndoStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 
@@ -111,10 +114,71 @@ const reportRejected =
 let rejection: readonly AnnotationDiagnostic[] | undefined
 
 /**
+ * One side of a `SET_ANNOTATIONS` entry: the `__Annotations` list and the
+ * node each node arrow in it follows, by lower-cased arrow uuid.
+ */
+interface AnnotationSnapshot {
+  readonly strings: string[]
+  readonly arrowNodes: Record<string, string>
+}
+
+const snapshotOf = (networkId: IdType): AnnotationSnapshot => {
+  const list = useAnnotationStore.getState().get(networkId)
+  return {
+    strings: serializeAnnotations(list),
+    arrowNodes: arrowNodesOf(networkId, list),
+  }
+}
+
+interface AnnotationEntry {
+  readonly networkId: IdType
+  readonly label: AnnotationEditLabel
+  readonly before: AnnotationSnapshot
+  readonly after: AnnotationSnapshot
+}
+
+/**
+ * While an `editAnnotations` change runs: the entries of the edits made
+ * inside it. The store notifies its listeners during the write, so an
+ * `annotation:changed` listener that writes an annotation runs a whole edit
+ * before the outer one returns. Its entry waits here and is posted after the
+ * outer entry, in the order the changes happened.
+ */
+let inner: AnnotationEntry[] | undefined
+
+const record = (entry: AnnotationEntry): void => {
+  if (inner !== undefined) {
+    inner.push(entry)
+    return
+  }
+  // Each side holds a patch from the other side's list (never two whole
+  // lists) and the arrow-to-node map of its own side.
+  corePostEdit(
+    entry.networkId,
+    UndoCommandType.SET_ANNOTATIONS,
+    entry.label,
+    [
+      entry.networkId,
+      diffAnnotationStrings(entry.after.strings, entry.before.strings),
+      entry.before.arrowNodes,
+    ],
+    [
+      entry.networkId,
+      diffAnnotationStrings(entry.before.strings, entry.after.strings),
+      entry.after.arrowNodes,
+    ],
+  )
+  logStore.info(`[editAnnotations]: ${entry.label} on ${entry.networkId}`)
+}
+
+/**
  * Runs `change` against the store and records one undo entry when the list
  * changed. A change that fails part way puts the list back as it was. When a
  * store write inside `change` was rejected (checked with `succeeded`),
  * `onRejected` hears why; by default the user gets an error message.
+ *
+ * An edit that a listener makes during `change` gets its own entry after
+ * this one. This entry then ends where the listener's edit began.
  */
 export const editAnnotations = (
   networkId: IdType,
@@ -122,40 +186,48 @@ export const editAnnotations = (
   change: () => boolean,
   onRejected: OnAnnotationRejected = reportRejected(label),
 ): boolean => {
-  const store = useAnnotationStore.getState()
-  const before = serializeAnnotations(store.get(networkId))
+  const before = snapshotOf(networkId)
   const outer = rejection
+  const outerInner = inner
   rejection = undefined
+  inner = []
   let ok: boolean
   let rejected: readonly AnnotationDiagnostic[] | undefined
+  let nested: AnnotationEntry[]
   try {
     ok = change()
   } finally {
     rejected = rejection
     rejection = outer
+    nested = inner ?? []
+    inner = outerInner
   }
-  const after = serializeAnnotations(
-    useAnnotationStore.getState().get(networkId),
-  )
+  const after = snapshotOf(networkId)
+  const here = nested.filter((e) => e.networkId === networkId)
+  const elsewhere = nested.filter((e) => e.networkId !== networkId)
   if (!ok) {
-    if (!sameStrings(before, after)) {
-      useAnnotationStore.getState().replace(networkId, before)
+    if (!sameStrings(before.strings, after.strings)) {
+      // Takes the nested edits of this network back with it.
+      useAnnotationStore.getState().replace(networkId, before.strings)
     }
+    elsewhere.forEach(record)
     if (rejected !== undefined) onRejected(rejected)
     return false
   }
-  if (sameStrings(before, after)) {
-    return false
+  const own = here.length > 0 ? here[0].before : after
+  const changed = !sameStrings(before.strings, own.strings)
+  if (changed) {
+    record({ networkId, label, before, after: own })
   }
-  corePostEdit(
-    networkId,
-    UndoCommandType.SET_ANNOTATIONS,
-    label,
-    [networkId, diffAnnotationStrings(after, before)],
-    [networkId, diffAnnotationStrings(before, after)],
-  )
-  logStore.info(`[editAnnotations]: ${label} on ${networkId}`)
-  return true
+  nested.forEach(record)
+  const last = here.at(-1)
+  if (last !== undefined && !sameStrings(last.after.strings, after.strings)) {
+    // `change` wrote again after a nested edit: a further entry keeps the
+    // stack's entries consecutive, so each patch fits the list it replays on.
+    record({ networkId, label, before: last.after, after })
+    return true
+  }
+  return changed
 }
 
 /**
@@ -190,39 +262,56 @@ export const applyAnnotationUpdates = (
     onRejected,
   )
 
+/** A nudge later than this after the last one starts a new undo entry. */
+export const NUDGE_MERGE_MS = 1000
+
 /**
- * The undo stack the last nudge left behind. The stores replace a network's
- * `undoStack` array on every post, undo and redo, so finding the same array
- * again means nothing else touched that stack since.
+ * The last nudge: the annotations it moved, when, and the undo stack it left
+ * behind. The stores replace a network's `undoStack` array on every post,
+ * undo and redo, so finding the same array again means nothing else touched
+ * that stack since.
  */
-let nudgeBurst: { networkId: IdType; undoStack: unknown } | undefined
+let nudgeBurst:
+  | { networkId: IdType; undoStack: unknown; uuids: string; at: number }
+  | undefined
 
 const undoStackOf = (networkId: IdType): unknown =>
   useUndoStore.getState().undoRedoStacks[networkId]?.undoStack
 
 /**
- * Applies an arrow-key nudge. A burst of nudges with no other edit, undo or
- * redo on the network in between is one "Move Annotation(s)" entry (Desktop
- * merges them too): the first posts it, each later one moves its redo side,
- * so one undo returns to where the burst started.
+ * Applies an arrow-key nudge. A burst of nudges is one "Move Annotation(s)"
+ * entry (Desktop merges them too): the first posts it, each later one moves
+ * its redo side, so one undo returns to where the burst started. A nudge
+ * continues the burst when it moves the same annotations, comes within
+ * `NUDGE_MERGE_MS` of the last nudge, and no other edit, undo or redo
+ * touched the network in between.
  */
 export const nudgeAnnotations = (
   networkId: IdType,
   updates: readonly AnnotationUpdate[],
 ): boolean => {
   const current = undoStackOf(networkId)
+  const uuids = updates
+    .map((u) => u.uuid.toLowerCase())
+    .sort()
+    .join(',')
+  const at = Date.now()
   const merge =
     nudgeBurst !== undefined &&
     nudgeBurst.networkId === networkId &&
     current !== undefined &&
-    nudgeBurst.undoStack === current
+    nudgeBurst.undoStack === current &&
+    nudgeBurst.uuids === uuids &&
+    at - nudgeBurst.at <= NUDGE_MERGE_MS
   if (!merge) {
     const moved = applyAnnotationUpdates(
       networkId,
       AnnotationEditLabel.Move,
       updates,
     )
-    if (moved) nudgeBurst = { networkId, undoStack: undoStackOf(networkId) }
+    if (moved) {
+      nudgeBurst = { networkId, undoStack: undoStackOf(networkId), uuids, at }
+    }
     return moved
   }
   if (updates.length === 0) return false
@@ -242,18 +331,24 @@ export const nudgeAnnotations = (
   }
   if (sameStrings(before, after)) return false
   // The entry's undo patch applies to the list the last nudge left. Read the
-  // burst's start through it, then patch between that and the new list.
+  // burst's start through it, then patch between that and the new list. The
+  // undo side keeps the arrow-to-node map the burst started with.
   const entry = useUndoStore
     .getState()
     .undoRedoStacks[networkId]?.undoStack.at(-1)
   const start =
-    entry === undefined ? before : snapshotOf(entry.undoParams[1], before)
+    entry === undefined ? before : listFromRecorded(entry.undoParams[1], before)
+  const now = snapshotOf(networkId)
   coreAmendLastEdit(
     networkId,
-    [networkId, diffAnnotationStrings(start, after)],
-    [networkId, diffAnnotationStrings(after, start)],
+    [networkId, diffAnnotationStrings(start, now.strings), now.arrowNodes],
+    [
+      networkId,
+      diffAnnotationStrings(now.strings, start),
+      entry?.undoParams[2] ?? now.arrowNodes,
+    ],
   )
-  nudgeBurst = { networkId, undoStack: undoStackOf(networkId) }
+  nudgeBurst = { networkId, undoStack: undoStackOf(networkId), uuids, at }
   logStore.info(`[nudgeAnnotations]: merged into the move on ${networkId}`)
   return true
 }
@@ -1015,7 +1110,7 @@ export const renameAnnotation = (
  * patch applied to it, or the whole list an entry persisted before patches
  * holds. Throws on a malformed entry or a patch that no longer fits.
  */
-const snapshotOf = (
+const listFromRecorded = (
   recorded: unknown,
   current: readonly string[],
 ): string[] => {
@@ -1034,26 +1129,64 @@ const snapshotOf = (
 /**
  * Undo and redo of `SET_ANNOTATIONS`: writes the recorded list back and clears
  * the network's annotation selection (Desktop reloads the list, losing it).
+ * Each node arrow goes back to the node the entry recorded for it, at that
+ * node's current centre, and the list is written once, so
+ * `annotation:changed` fires once. An entry stored before entries recorded
+ * nodes keeps the current arrow-to-node map.
  * Throws on a malformed persisted entry, or a patch the list no longer fits,
  * which the undo stack discards.
  */
 export const replayAnnotationSnapshot = (params: any[]): void => {
-  const [networkId, recorded] = params
+  const [networkId, recorded, arrowNodes] = params
   if (typeof networkId !== 'string') {
     throw new Error('malformed SET_ANNOTATIONS entry')
   }
+  const nodes =
+    typeof arrowNodes === 'object' &&
+    arrowNodes !== null &&
+    !Array.isArray(arrowNodes) &&
+    Object.values(arrowNodes).every((n) => typeof n === 'string')
+      ? (arrowNodes as Record<string, string>)
+      : undefined
   const store = useAnnotationStore.getState()
-  const strings = snapshotOf(
+  const strings = listFromRecorded(
     recorded,
     serializeAnnotations(store.get(networkId)),
   )
-  const result = store.replace(networkId, strings)
+  const result = store.restore(networkId, strings, nodeViewOf(networkId), nodes)
   if (!result.ok) {
     throw new Error(result.diagnostics.map((d) => d.message).join('; '))
   }
-  const view = nodeViewOf(networkId)
-  if (view !== undefined) {
-    store.retargetNodeArrows(networkId, view)
-  }
   store.setSelected(networkId, [])
+}
+
+/**
+ * The summary an undo or redo of `SET_NETWORK_SUMMARY` writes: `summary` with
+ * the network's current `__Annotations` property in place of its own. The
+ * entry holds the whole summary, and annotations change without it (their
+ * own undo entries, arrows following a node), so its copy is out of date.
+ */
+export const summaryKeepingAnnotations = <
+  T extends { readonly properties?: readonly NetworkProperty[] },
+>(
+  networkId: IdType,
+  summary: T,
+): T => {
+  const current = useNetworkSummaryStore.getState().summaries[networkId]
+  if (current === undefined || !Array.isArray(summary?.properties)) {
+    return summary
+  }
+  const isAnnotations = (p: NetworkProperty): boolean =>
+    p.predicateString === ANNOTATIONS_KEY
+  const kept = current.properties?.find(isAnnotations)
+  const others = summary.properties.filter((p) => !isAnnotations(p))
+  let properties: NetworkProperty[]
+  if (kept === undefined) {
+    properties = others
+  } else if (summary.properties.some(isAnnotations)) {
+    properties = summary.properties.map((p) => (isAnnotations(p) ? kept : p))
+  } else {
+    properties = [...others, kept]
+  }
+  return { ...summary, properties }
 }

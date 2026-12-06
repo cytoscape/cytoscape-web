@@ -174,6 +174,18 @@ export interface AnnotationActions {
     networkId: IdType,
     value: readonly string[],
   ) => AnnotationResult<void>
+  /**
+   * Undo and redo: replaces the whole list with the `__Annotations` value
+   * given, with each node arrow at its node's centre in `view`, in one write.
+   * `arrowNodes` is the arrow-uuid -> node-id map the snapshot was taken
+   * with; it replaces the network's map. Without it the current map stays.
+   */
+  restore: (
+    networkId: IdType,
+    value: readonly string[],
+    view: NetworkView | undefined,
+    arrowNodes?: Readonly<Record<string, string>>,
+  ) => AnnotationResult<void>
   setSelected: (networkId: IdType, uuids: readonly string[]) => void
   /** Enters create mode, or cancels it with `undefined`. */
   setCreating: (mode: AnnotationCreateMode | undefined) => void

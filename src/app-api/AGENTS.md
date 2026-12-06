@@ -223,7 +223,9 @@ src/app-api/
     `diffAnnotationStrings` in `models/AnnotationModel/impl/listPatch.ts`;
     never two whole lists, which cost 80 MB per stack beside a 2 MB image).
     A patch names annotations by index in the list it was made against. A
-    write that skips `editAnnotations` and adds, removes or reorders
+    write made inside an `annotation:changed` listener runs during the outer
+    write; `editAnnotations` posts its entry after the outer one. A write
+    that skips `editAnnotations` and adds, removes or reorders
     annotations breaks every earlier entry: replay throws on a list of
     another length (the undo stack discards the entry) and patches the
     wrong annotation after a reorder. `AnnotationCodes` reuse the model's

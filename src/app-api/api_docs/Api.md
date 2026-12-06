@@ -3407,6 +3407,13 @@ case. An imported list that repeats a uuid counts it as updated only when one
 of its strings changed. Not fired the first time a network's annotations are
 read, nor for a rejected write or one that changes nothing.
 
+One undo or redo of an annotation change fires the event once. A listener may
+write annotations: its write is a separate undo entry, placed after the entry
+of the change it heard, so the user undoes the listener's write first. A
+listener that writes on every event also writes during undo and redo, which
+records a new entry and empties the redo stack; check `addedIds` or your own
+flag before writing.
+
 ```typescript
 detail: {
   networkId: IdType

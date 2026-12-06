@@ -157,6 +157,8 @@ no Desktop equivalent.
 - Done. `AnnotationStore` keeps a non-persisted `arrow uuid -> node id` map per network (set directly on create via `ArrowEnd.nodeId` and lazily resolved against `NetworkView` positions on first read).
 - Node boxes for that resolution use `nodeWidth`/`nodeHeight` from `NodeView.values`. A view read back from IndexedDB has empty values until the network renders (`serializeNetworkView`). A missing size then comes from the visual style and node table (`nodeSizeResolver`, `computeViewUtil.ts`). A node moved before its network is drawn still carries an off-centre arrow.
 - `ViewModelStore.updateNodePositions` and `setNodePosition` call `AnnotationStore.retargetNodeArrows`, which rewrites each moved node arrow's `targetNode` via `retargetNodeArrows` (`models/AnnotationModel/impl/arrowNodes.ts`) and writes `__Annotations` back without posting an undo entry. `SET_ANNOTATIONS` undo/redo also retargets restored arrows to current node centres.
+- Each side of a `SET_ANNOTATIONS` entry holds the arrow-to-node map taken with its list. Undo and redo put that map back (`AnnotationStore.restore`), so undo of an App API change to `targetNode` returns the arrow to its first node after any node move. The list is written once per undo, so `annotation:changed` fires once.
+- Undo and redo of a network summary edit (`SET_NETWORK_SUMMARY`) keep the current `__Annotations` property (`summaryKeepingAnnotations`, `annotationEdits.ts`). The entry holds the whole summary, and its copy of the list is older than any later arrow move.
 - Deleting the node turns the arrow into a point arrow at the node's last centre (`detachArrowsFromNodes`, `data/edit/nodeArrowTargets.ts`). The change is part of the delete's undo entry; undo restores `targetNode`. Desktop's behaviour is unverified.
 - Beats Desktop: `targetNode` stays in Desktop's `x,y` wire format, so exported CX2 files still open in Desktop and keep the arrow after moves and layouts.
 - Files: `models/AnnotationModel/impl/arrowNodes.ts`, `models/AnnotationModel/impl/create.ts`, `data/hooks/stores/AnnotationStore.ts`, `data/hooks/stores/ViewModelStore.ts`, `data/edit/annotationEdits.ts`, `NetworkPanel/CyjsRenderer/annotations/annotationEditor.ts`.
@@ -179,7 +181,9 @@ no Desktop equivalent.
 - Nudge: arrow keys move the selection 2 screen px (Shift: 15), merged into one undo
   entry per burst. A burst ends at any other edit, undo or redo on the network: the merge
   checks that the network's `undoStack` array is the one the last nudge left
-  (`nudgeAnnotations`, `coreAmendLastEdit` in `app-api/core/undo.ts`). The zoom comes from
+  (`nudgeAnnotations`, `coreAmendLastEdit` in `app-api/core/undo.ts`). A burst also ends
+  when the nudge moves other annotations than the last one, or comes more than 1 second
+  (`NUDGE_MERGE_MS`) after it. The zoom comes from
   the renderer's registered `zoom` function.
 - Cmd+D duplicates with a +15 offset (`duplicateSelectedAnnotations`).
 - Cmd+] / Cmd+[ and their Shift variants reorder. The keys match on `event.code`, so Shift

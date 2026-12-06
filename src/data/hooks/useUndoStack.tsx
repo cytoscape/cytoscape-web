@@ -6,7 +6,10 @@ import {
 } from '../../app-api/core/elementApi'
 import { markNetworkModified } from '../../app-api/core/undo'
 import { AppConfigContext } from '../../AppConfigContext'
-import { replayAnnotationSnapshot } from '../edit/annotationEdits'
+import {
+  replayAnnotationSnapshot,
+  summaryKeepingAnnotations,
+} from '../edit/annotationEdits'
 import {
   detachArrowsFromNodes,
   reattachArrowsToNodes,
@@ -295,7 +298,10 @@ export const useUndoStack = () => {
 
     const commandMap = {
       [UndoCommandType.SET_NETWORK_SUMMARY]: (params: any[]) => {
-        updateNetworkSummary(params[0], params[1])
+        updateNetworkSummary(
+          params[0],
+          summaryKeepingAnnotations(params[0], params[1]),
+        )
       },
       [UndoCommandType.SET_CELL_VALUE]: (params: any[]) => {
         setCellValue(params[0], params[1], params[2], params[3], params[4])
@@ -636,7 +642,10 @@ export const useUndoStack = () => {
 
     const commandMap = {
       [UndoCommandType.SET_NETWORK_SUMMARY]: (params: any[]) => {
-        updateNetworkSummary(params[0], params[1])
+        updateNetworkSummary(
+          params[0],
+          summaryKeepingAnnotations(params[0], params[1]),
+        )
       },
       [UndoCommandType.SET_CELL_VALUE]: (params: any[]) => {
         setCellValue(params[0], params[1], params[2], params[3], params[4])

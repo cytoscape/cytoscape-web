@@ -95,6 +95,41 @@ const nodeBoxesOf = (
   return boxes
 }
 
+/**
+ * `existing` plus the node under each node arrow of `list` that it does not
+ * bind yet. Returns `existing` itself when `view` places none on a node.
+ */
+const resolveBindings = (
+  networkId: IdType,
+  list: readonly Annotation[],
+  existing: Readonly<Record<string, string>>,
+  view: NetworkView,
+): Readonly<Record<string, string>> => {
+  const unresolved: Array<{ key: string; x: number; y: number }> = []
+  for (const a of list) {
+    const saved = nodeTargetOf(a)
+    if (saved === undefined) continue
+    const key = a.uuid.toLowerCase()
+    if (existing[key] === undefined) {
+      unresolved.push({ key, x: saved.x, y: saved.y })
+    }
+  }
+  if (unresolved.length === 0) {
+    return existing
+  }
+  const boxes = nodeBoxesOf(networkId, view)
+  const resolved: Record<string, string> = {}
+  let found = false
+  for (const u of unresolved) {
+    const nodeId = nodeAtPoint(boxes, u)
+    if (nodeId !== undefined) {
+      resolved[u.key] = nodeId
+      found = true
+    }
+  }
+  return found ? { ...existing, ...resolved } : existing
+}
+
 const touchesArrowTarget = (fields?: Record<string, unknown>): boolean =>
   fields !== undefined &&
   ('targetNode' in fields ||
@@ -403,29 +438,8 @@ export const useAnnotationStore = create(
         if (view === undefined) {
           return existing
         }
-        const unresolved: Array<{ key: string; x: number; y: number }> = []
-        for (const a of list) {
-          const saved = nodeTargetOf(a)
-          if (saved === undefined) continue
-          const key = a.uuid.toLowerCase()
-          if (existing[key] === undefined) {
-            unresolved.push({ key, x: saved.x, y: saved.y })
-          }
-        }
-        if (unresolved.length === 0) {
-          return existing
-        }
-        const boxes = nodeBoxesOf(networkId, view)
-        const resolved: Record<string, string> = {}
-        let found = false
-        for (const u of unresolved) {
-          const nodeId = nodeAtPoint(boxes, u)
-          if (nodeId !== undefined) {
-            resolved[u.key] = nodeId
-            found = true
-          }
-        }
-        if (found) {
+        const resolved = resolveBindings(networkId, list, existing, view)
+        if (resolved !== existing) {
           set((state) => {
             state.arrowNodes[networkId] = {
               ...state.arrowNodes[networkId],
@@ -434,6 +448,48 @@ export const useAnnotationStore = create(
           })
         }
         return get().arrowNodes[networkId] ?? {}
+      },
+
+      restore(networkId, value, view, arrowNodes) {
+        // Read first: a list read again from a changed summary drops the
+        // bindings, which must not happen after they are set below.
+        get().get(networkId)
+        const restored = readAnnotations([...value]).annotations
+        const known = arrowNodes ?? get().arrowNodes[networkId] ?? {}
+        const kept: Record<string, string> = {}
+        for (const a of restored) {
+          const key = a.uuid.toLowerCase()
+          if (nodeTargetOf(a) !== undefined && known[key] !== undefined) {
+            kept[key] = known[key]
+          }
+        }
+        let bindings: Readonly<Record<string, string>> = kept
+        let next: readonly Annotation[] = restored
+        if (view !== undefined) {
+          bindings = resolveBindings(networkId, restored, bindings, view)
+          const nodeOf = bindings
+          next = retargetNodeArrowsModel(
+            restored,
+            (nodeId) => {
+              const nv = view.nodeViews[nodeId]
+              return nv === undefined ? undefined : { x: nv.x, y: nv.y }
+            },
+            (uuid) => nodeOf[uuid.toLowerCase()],
+          )
+        }
+        const result = commit<void>(networkId, () => ({
+          ok: true,
+          value: undefined,
+          annotations: next,
+          diagnostics: [],
+        }))
+        if (result.ok) {
+          const written = bindings
+          set((state) => {
+            state.arrowNodes[networkId] = { ...written }
+          })
+        }
+        return result
       },
 
       retargetNodeArrows(networkId, view, resolveFrom) {
