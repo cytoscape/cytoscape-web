@@ -190,7 +190,9 @@ export const buildVisualStyleAspects = (
   // A slot's Size and Position are exported on their own terms: a mapping or
   // bypass on either survives export even when the graphic itself has none.
   // Their defaults are written whenever anything in the slot is in use. The
-  // graphic's own default is written only when it is not None.
+  // graphic's own default is written when it is not None, or when the graphic
+  // has a mapping or bypass. `vpToCX` then writes None as Desktop's null
+  // graphic. An unused slot writes nothing.
   for (let i = 1; i <= 9; i++) {
     const customGraphicVp = customGraphicNodeVps.find(
       (v) => v.name === `nodeImageChart${i}`,
@@ -202,7 +204,6 @@ export const buildVisualStyleAspects = (
       (vp): vp is VisualProperty<VisualPropertyValueType> => vp !== undefined,
     )
 
-    // Desktop CX2 has no None sentinel, so a None default is never written.
     const hasGraphicDefault =
       customGraphicVp !== undefined &&
       !isEqual(customGraphicVp.defaultValue, DEFAULT_CUSTOM_GRAPHICS)
@@ -224,7 +225,7 @@ export const buildVisualStyleAspects = (
     )
 
     if (customGraphicVp !== undefined) {
-      if (hasGraphicDefault) {
+      if (graphicInUse) {
         customGraphicNodeVpsForDefaults.push(customGraphicVp)
       }
       if (customGraphicVp.mapping !== undefined) {

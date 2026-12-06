@@ -914,8 +914,12 @@ describe('exporter', () => {
           )
           const nodeDefaults =
             visualPropertiesAspect.visualProperties[0].default.node
-          // The None default has no Desktop equivalent, so it is omitted
-          expect(nodeDefaults).not.toHaveProperty('NODE_CUSTOMGRAPHICS_1')
+          // The None default of a slot in use is Desktop's null graphic
+          expect(nodeDefaults.NODE_CUSTOMGRAPHICS_1).toEqual({
+            type: 'image',
+            name: 'org.cytoscape.cg.model.NullCustomGraphics',
+            properties: { id: 0, url: '[ Remove Graphics ]', tag: '' },
+          })
           expect(nodeDefaults).toHaveProperty('NODE_CUSTOMGRAPHICS_SIZE_1')
           expect(nodeDefaults).toHaveProperty('NODE_CUSTOMGRAPHICS_POSITION_1')
           // Desktop casts the size to a Double, so it must carry a decimal point
@@ -1008,10 +1012,11 @@ describe('exporter', () => {
         expect(
           visualPropertiesAspect.visualProperties[0].default.node,
         ).toHaveProperty('NODE_CUSTOMGRAPHICS_POSITION_1')
-        // The None default has no Desktop equivalent, so it is omitted
+        // The None default of a slot in use is Desktop's null graphic
         expect(
-          visualPropertiesAspect.visualProperties[0].default.node,
-        ).not.toHaveProperty('NODE_CUSTOMGRAPHICS_1')
+          visualPropertiesAspect.visualProperties[0].default.node
+            .NODE_CUSTOMGRAPHICS_1,
+        ).toMatchObject({ name: 'org.cytoscape.cg.model.NullCustomGraphics' })
       })
 
       it('should exclude custom graphics without defaults, mappings, or bypasses', () => {

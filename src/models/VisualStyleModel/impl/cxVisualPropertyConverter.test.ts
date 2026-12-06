@@ -33,6 +33,13 @@ const NONE_GRAPHIC: CustomGraphicsType = {
   properties: {},
 }
 
+// Desktop's null graphic, as the CX2 export writes a None value.
+const NULL_GRAPHIC_CX = {
+  type: 'image',
+  name: 'org.cytoscape.cg.model.NullCustomGraphics',
+  properties: { id: 0, url: '[ Remove Graphics ]', tag: '' },
+}
+
 const PIE_GRAPHIC: CustomGraphicsType = {
   type: 'chart',
   name: 'org.cytoscape.PieChart',
@@ -210,7 +217,7 @@ describe('cxVisualPropertyConverter', () => {
       expect(result.definition.type).toBe(ValueTypeName.String)
     })
 
-    it('drops None entries from a custom graphics discrete mapping', () => {
+    it('writes None entries of a custom graphics discrete mapping as NullCustomGraphics', () => {
       const vs = createVisualStyle()
       const vp = vs.nodeImageChart1
       const mapping: DiscreteMappingFunction = {
@@ -228,14 +235,20 @@ describe('cxVisualPropertyConverter', () => {
 
       const result = convertDiscreteMappingToCX(vs, vp, mapping, true)
 
-      expect(result.definition.map).toEqual([{ v: 'b', vp: PIE_GRAPHIC }])
+      expect(result.definition.map).toEqual([
+        { v: 'a', vp: NULL_GRAPHIC_CX },
+        { v: 'b', vp: PIE_GRAPHIC },
+        { v: 'c', vp: NULL_GRAPHIC_CX },
+      ])
       expect(JSON.stringify(result)).not.toContain('"none"')
 
-      // Round trip: the kept entry reads back unchanged.
+      // Round trip: each entry reads back as the value it was written from.
       const { valueConverter } = VPCustomGraphicsConverter(
         'NODE_CUSTOMGRAPHICS_1',
       )
-      expect(valueConverter(result.definition.map[0].vp)).toEqual(PIE_GRAPHIC)
+      expect(
+        result.definition.map.map((entry) => valueConverter(entry.vp)),
+      ).toEqual([NONE_GRAPHIC, PIE_GRAPHIC, NONE_GRAPHIC])
     })
 
     it('keeps a "none" string value on a property that is not a custom graphic', () => {
@@ -259,7 +272,7 @@ describe('cxVisualPropertyConverter', () => {
   })
 
   describe('convertContinuousMappingToCX', () => {
-    it('keeps None regions of a custom graphics continuous mapping', () => {
+    it('writes None regions of a custom graphics continuous mapping as NullCustomGraphics', () => {
       const vs = createVisualStyle()
       const vp = vs.nodeImageChart1
       const mapping: ContinuousMappingFunction = {
@@ -283,14 +296,14 @@ describe('cxVisualPropertyConverter', () => {
       expect(result.definition.map).toEqual([
         {
           max: 0,
-          maxVPValue: NONE_GRAPHIC,
+          maxVPValue: NULL_GRAPHIC_CX,
           includeMax: true,
           includeMin: false,
         },
         {
           min: 0,
           max: 100,
-          minVPValue: NONE_GRAPHIC,
+          minVPValue: NULL_GRAPHIC_CX,
           maxVPValue: PIE_GRAPHIC,
           includeMin: true,
           includeMax: true,
@@ -485,6 +498,53 @@ describe('cxVisualPropertyConverter', () => {
       const result = converter.valueConverter(undefined as any)
       expect(result.type).toBe('none')
       expect(result.name).toBe('none')
+    })
+
+    it.each([
+      ['the exported null graphic', NULL_GRAPHIC_CX],
+      [
+        'the null graphic with other properties',
+        { type: 'chart', name: 'org.cytoscape.cg.model.NullCustomGraphics' },
+      ],
+      [
+        'the older null graphic class',
+        {
+          type: 'image',
+          name: 'org.cytoscape.ding.customgraphics.NullCustomGraphics',
+          properties: { id: 3 },
+        },
+      ],
+      [
+        'the CX1 string',
+        'org.cytoscape.cg.model.NullCustomGraphics,0,[ Remove Graphics ],',
+      ],
+      [
+        'the older CX1 string',
+        'org.cytoscape.ding.customgraphics.NullCustomGraphics,0,[ Remove Graphics ],',
+      ],
+      ['a none value', { type: 'none', name: 'none', properties: {} }],
+      ['a none type with a stray name', { type: 'none', name: 'x' }],
+    ])('reads %s as None', (_label, written) => {
+      const converter = VPCustomGraphicsConverter('NODE_CUSTOMGRAPHICS_1')
+      expect(converter.valueConverter(written as any)).toEqual(NONE_GRAPHIC)
+    })
+
+    it('keeps an unknown class whose name only contains NullCustomGraphics', () => {
+      const converter = VPCustomGraphicsConverter('NODE_CUSTOMGRAPHICS_1')
+      const value = {
+        type: 'image',
+        name: 'org.example.NullCustomGraphicsPlus',
+        properties: { a: 1 },
+      }
+      expect(converter.valueConverter(value as any)).toEqual(value)
+    })
+
+    it('writes a None value as the null graphic and nothing else as it', () => {
+      expect(vpToCX('nodeImageChart1', NONE_GRAPHIC)).toEqual(NULL_GRAPHIC_CX)
+      expect(vpToCX('nodeImageChart9', { ...NONE_GRAPHIC })).toEqual(
+        NULL_GRAPHIC_CX,
+      )
+      expect(vpToCX('nodeImageChart1', PIE_GRAPHIC)).toEqual(PIE_GRAPHIC)
     })
 
     it.each([

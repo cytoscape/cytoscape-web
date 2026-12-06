@@ -119,6 +119,49 @@ const isNoneCustomGraphic = (vpValue: VisualPropertyValueType): boolean =>
   vpValue !== null &&
   (vpValue as CustomGraphicsType).type === 'none'
 
+/**
+ * The class names of Cytoscape Desktop's null custom graphic, its "no graphic"
+ * value: the current class and the one older Desktop versions wrote.
+ */
+export const NULL_CUSTOM_GRAPHICS_NAMES: readonly string[] = [
+  'org.cytoscape.cg.model.NullCustomGraphics',
+  'org.cytoscape.ding.customgraphics.NullCustomGraphics',
+]
+
+/**
+ * The CX2 form of a None custom graphic: Desktop's null graphic. Desktop has
+ * no custom graphics factory named `none`, so `{type:'none'}` is never
+ * written. ndex-object-model's `CustomGraphics.toCX1String` turns this value
+ * into Desktop's own serialization,
+ * `org.cytoscape.cg.model.NullCustomGraphics,0,[ Remove Graphics ],`.
+ */
+export const nullCustomGraphicsCx = (): CXCustomGraphicsType =>
+  ({
+    type: 'image',
+    name: NULL_CUSTOM_GRAPHICS_NAMES[0],
+    properties: { id: 0, url: '[ Remove Graphics ]', tag: '' },
+  }) as CXCustomGraphicsType
+
+/**
+ * Whether a CX2 custom graphics value means "no graphic": Desktop's null
+ * graphic under either class name, with any type and properties, its CX1
+ * string (`<class>,<id>,<name>,<tag>`), or the `{type:'none'}` value
+ * Cytoscape Web wrote before it exported the null graphic.
+ */
+const isNoneCustomGraphicCx = (cxVPValue: unknown): boolean => {
+  if (typeof cxVPValue === 'string') {
+    return NULL_CUSTOM_GRAPHICS_NAMES.some(
+      (name) => cxVPValue === name || cxVPValue.startsWith(`${name},`),
+    )
+  }
+  if (typeof cxVPValue !== 'object' || cxVPValue === null) return false
+  const { type, name } = cxVPValue as { type?: unknown; name?: unknown }
+  return (
+    type === 'none' ||
+    (typeof name === 'string' && NULL_CUSTOM_GRAPHICS_NAMES.includes(name))
+  )
+}
+
 export const vpToCX = (
   vpName: VisualPropertyName,
   vpValue: VisualPropertyValueType,
@@ -157,6 +200,11 @@ export const vpToCX = (
   // Only the two image classes this build knows are rewritten; any other class (e.g. one a
   // Desktop app registers) exports unchanged, as the App API validation promises.
   if (isCustomGraphicVpName(vpName)) {
+    // None is written as Desktop's null graphic in a default, a bypass and
+    // both mapping types. `VPCustomGraphicsConverter` reads it back as None.
+    if (isNoneCustomGraphic(vpValue)) {
+      return nullCustomGraphicsCx()
+    }
     const cg = vpValue as CustomGraphicsType
     if (cg.type === 'image' && isImageCustomGraphicsName(cg.name)) {
       const imgProps = customGraphicsProperties(
@@ -220,18 +268,14 @@ export const convertDiscreteMappingToCX = (
 ): CXDiscreteMappingFunction<CXVisualPropertyValue> => {
   const { vpValueMap, attribute } = mapping
 
-  // Desktop has no custom graphics factory named `none`, so a None entry is
-  // not written. A value without an entry takes the slot default in Desktop.
-  const entries = Array.from(vpValueMap.entries()).filter(
-    ([, vpValue]) =>
-      !(isCustomGraphicVpName(vp.name) && isNoneCustomGraphic(vpValue)),
-  )
-
+  // A None custom graphics entry is kept: `vpToCX` writes it as Desktop's
+  // null graphic, so the attribute value shows no graphic instead of the slot
+  // default.
   return {
     type: 'DISCRETE',
     definition: {
       attribute,
-      map: entries.map(([value, vpValue]) => ({
+      map: Array.from(vpValueMap.entries()).map(([value, vpValue]) => ({
         v: value,
         vp: vpToCX(vp.name, vpValue),
       })),
@@ -250,11 +294,8 @@ export const convertContinuousMappingToCX = (
 
   const intervals = []
 
-  // A None custom graphic in a region is written as
-  // `{type:'none', name:'none', properties:{}}`, unlike in a discrete mapping:
-  // a continuous region cannot be omitted. Desktop's importer finds no factory named `none` and gives the region no
-  // graphic (traced in source, not run). The CX2 form of Desktop's own
-  // NullCustomGraphics is unverified, so the value is not rewritten.
+  // A None custom graphic in a region, in ltMin or in gtMax is written by
+  // `vpToCX` as Desktop's null graphic.
   for (let i = 0; i < controlPoints.length - 1; i++) {
     const curr = controlPoints[i]
     const next = controlPoints[i + 1]
@@ -441,12 +482,17 @@ export const VPCustomGraphicsConverter = (
   return {
     cxVPName,
     // A value without a plain-object `properties` gets `{}`, so the renderer
-    // and editors never read a key of undefined.
-    // A string in the CX1 form `<class>:<json>` is read as that chart or
-    // gradient. Any other non-object value is returned unchanged, so export
+    // and editors never read a key of undefined. Desktop's null graphic (as an
+    // object or its CX1 string) and the older `{type:'none'}` become the
+    // internal None value here, before the Style panel or App API validation
+    // reads them.
+    // Any other string in the CX1 form `<class>:<json>` is read as that chart
+    // or gradient. Any other non-object value is returned unchanged, so export
     // writes back what the file held.
     valueConverter: (cxVPValue?: CXVisualPropertyValue): CustomGraphicsType => {
-      if (!cxVPValue) return DEFAULT_CUSTOM_GRAPHICS
+      if (!cxVPValue || isNoneCustomGraphicCx(cxVPValue)) {
+        return DEFAULT_CUSTOM_GRAPHICS
+      }
       if (typeof cxVPValue === 'string') {
         const parsed = parseDesktopGraphicText(cxVPValue)
         return parsed?.status === 'ok'

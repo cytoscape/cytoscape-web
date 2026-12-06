@@ -35,7 +35,10 @@ export type CustomGraphicsKind =
 
 const KIND_BY_NAME: Readonly<Record<string, CustomGraphicsKind>> = {
   [CustomGraphicsNameType.None]: 'none',
+  // Desktop's null graphic. CX2 import turns it into None; a stored style may
+  // still hold it.
   'org.cytoscape.cg.model.NullCustomGraphics': 'none',
+  'org.cytoscape.ding.customgraphics.NullCustomGraphics': 'none',
   [CustomGraphicsNameType.PieChart]: 'pie',
   [CustomGraphicsNameType.RingChart]: 'ring',
   [CustomGraphicsNameType.BarChart]: 'bar',

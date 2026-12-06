@@ -141,15 +141,37 @@ JFreeChart reserves space for axis labels outside the data area. The SVG documen
 - A mapping on `nodeImageChartSize<n>` or `nodeImageChartPosition<n>` is exported even when the slot graphic has no mapping.
 - A Size or Position bypass is exported even when the slot graphic has no bypass on that node.
 - Size and Position defaults are written when the slot graphic, Size or Position is in use (non-default value, mapping or bypass).
-- The slot graphic's own default (`NODE_CUSTOMGRAPHICS_<n>`) is written only when it differs from `DEFAULT_CUSTOM_GRAPHICS`. Desktop CX2 has no None value, so a slot with a mapping or bypass and the None default exports the mapping or bypass and no default.
+- The slot graphic's own default (`NODE_CUSTOMGRAPHICS_<n>`) is written when it differs from `DEFAULT_CUSTOM_GRAPHICS`, or when the slot graphic has a mapping or bypass. A None default is then written as Desktop's null graphic (next section).
+- A slot with no graphic, mapping or bypass writes no `NODE_CUSTOMGRAPHICS_<n>`, so a network without custom graphics exports as before.
 
-## CX2 Export of None in Mappings
+## CX2 Form of None
 
-Cytoscape Desktop has no custom graphics factory named `none`. Its CX2 importer gives such a value no graphic (traced in Desktop source, not run).
+Cytoscape Desktop has no custom graphics factory named `none`. Its "no graphic" value is the null graphic, class `org.cytoscape.cg.model.NullCustomGraphics`. `vpToCX` (`cxVisualPropertyConverter.ts`) writes each None value as:
 
-- Discrete mapping: `convertDiscreteMappingToCX` omits each entry whose value is None. Desktop and Cytoscape Web then apply the slot default to that attribute value. With a slot default other than None, a reloaded file shows the default graphic where the mapping said None.
-- Continuous mapping: `convertContinuousMappingToCX` writes a None region as `{type:'none', name:'none', properties:{}}`. A region cannot be omitted. The CX2 form of Desktop's `NullCustomGraphics` is unverified, so the value is not rewritten.
-- Import: `VPCustomGraphicsConverter` reads `none` values unchanged, in both mapping types, so older files load as before.
+```json
+{
+  "type": "image",
+  "name": "org.cytoscape.cg.model.NullCustomGraphics",
+  "properties": { "id": 0, "url": "[ Remove Graphics ]", "tag": "" }
+}
+```
+
+ndex-object-model's `CustomGraphics.toCX1String` turns this into Desktop's own serialization, `org.cytoscape.cg.model.NullCustomGraphics,0,[ Remove Graphics ],`. Untested: no exported file has been loaded in Desktop.
+
+Export writes the null graphic in four places:
+
+- Discrete mapping: `convertDiscreteMappingToCX` writes a None entry. That attribute value shows no graphic, whatever the slot default.
+- Continuous mapping: `convertContinuousMappingToCX` writes None regions, `ltMinVpValue` and `gtMaxVpValue`.
+- Bypass: a None bypass hides the slot default or mapping on that node.
+- Default: the None default of a slot whose graphic has a mapping or bypass.
+
+Import: `VPCustomGraphicsConverter` returns `DEFAULT_CUSTOM_GRAPHICS` for each of these values, in a default, a bypass and both mapping types:
+
+- A value named `org.cytoscape.cg.model.NullCustomGraphics` or `org.cytoscape.ding.customgraphics.NullCustomGraphics`, with any `type` and `properties`.
+- A CX1 string that starts with either class name.
+- A value with `type: 'none'`, which Cytoscape Web wrote before. Such a file re-exports with the null graphic.
+
+An imported style holds only the internal None value (`{type:'none', name:'none', properties:{}}`), so the renderer, the Style panel and the App API read and write None as before. A style stored before this conversion may still hold a null graphic value. `customGraphicsKind` classifies it as `none`, and export writes it unchanged.
 
 Import binds `VPCustomGraphicsSizeConverter` to `NODE_CUSTOMGRAPHICS_SIZE_1..9`. It parses Cytoscape Web's `"50.0"` strings and falls back to `DEFAULT_CUSTOM_GRAPHICS_SIZE` for a missing or unparseable size.
 
