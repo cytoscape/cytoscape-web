@@ -41,6 +41,11 @@ export const AnnotationWriteCode = {
   MalformedDeclaration: 'MALFORMED_ATTRIBUTE_DECLARATION',
   /** A key or value holds `|` or `=`, which the format cannot escape (AS4). */
   ParseFailure: 'PARSE_FAILURE',
+  /**
+   * The network's list was loaded without a summary to save it to (a Sub
+   * Network Viewer network), so a write would be lost on the next load.
+   */
+  ReadOnly: 'ANNOTATIONS_READ_ONLY',
 } as const
 
 export type AnnotationCode =

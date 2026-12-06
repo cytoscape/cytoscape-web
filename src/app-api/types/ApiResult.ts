@@ -400,15 +400,14 @@ export const AnnotationCodes = {
   AMBIGUOUS_ARROW_TARGET: annotationCode(
     AnnotationWriteCode.AmbiguousArrowTarget,
   ),
-  UNRESOLVED_REFERENCE: annotationCode(
-    AnnotationWriteCode.UnresolvedReference,
-  ),
+  UNRESOLVED_REFERENCE: annotationCode(AnnotationWriteCode.UnresolvedReference),
   NOT_FOUND: annotationCode(AnnotationWriteCode.NotFound),
   INVALID_INDEX: annotationCode(AnnotationWriteCode.InvalidIndex),
   MALFORMED_DECLARATION: annotationCode(
     AnnotationWriteCode.MalformedDeclaration,
   ),
   PARSE_FAILURE: annotationCode(AnnotationWriteCode.ParseFailure),
+  READ_ONLY: annotationCode(AnnotationWriteCode.ReadOnly),
 } as const satisfies Record<string, ApiErrorCodeDef>
 
 /**

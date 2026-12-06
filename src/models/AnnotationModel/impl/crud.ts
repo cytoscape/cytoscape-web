@@ -71,6 +71,10 @@ const findIndex = (list: List, uuid: string): number => {
   return list.findIndex((a) => a.uuid.toLowerCase() === key)
 }
 
+/** The lower-case uuid of every annotation in `list`. */
+const uuidSet = (list: List): Set<string> =>
+  new Set(list.map((a) => a.uuid.toLowerCase()))
+
 const notFound = <T>(list: List, uuid: string): AnnotationResult<T> =>
   failed(list, [
     error(AnnotationWriteCode.NotFound, `no annotation has uuid ${uuid}`),
@@ -123,11 +127,12 @@ const with_ = (
 
 /**
  * The structural errors in one annotation, as an add or update would write
- * it (§8, §9.1). `list` is the list it will be part of, for references.
+ * it (§8, §9.1). `uuids` holds the lower-case uuid of every annotation in
+ * the list it will be part of, for references.
  */
 const writeErrors = (
   annotation: Annotation,
-  list: List,
+  uuids: ReadonlySet<string>,
   index?: number,
 ): AnnotationDiagnostic[] => {
   const errors: AnnotationDiagnostic[] = []
@@ -212,7 +217,7 @@ const writeErrors = (
     const own = annotation.uuid.toLowerCase()
     const resolves = (ref: AnnotationValue | undefined): boolean => {
       const key = String(ref ?? '').toLowerCase()
-      return key !== own && list.some((a) => a.uuid.toLowerCase() === key)
+      return key !== own && uuids.has(key)
     }
     if (!resolves(fields['sourceAnnotation'])) {
       report(
@@ -286,7 +291,12 @@ export const addAnnotation = (
     : failed(list, result.diagnostics)
 }
 
-/** Adds every input or none (AW2); errors carry the input's index. */
+/**
+ * Adds every input or none (AW2); errors carry the input's index. Each input
+ * goes to the front of its canvas, so a batch ends in input order, the last
+ * input front-most. The cost is linear in the list plus the batch: uuids are
+ * looked up in a set, and each canvas is sorted and renumbered once.
+ */
 export const addAnnotations = (
   list: List,
   inputs: readonly AnnotationInput[],
@@ -294,6 +304,9 @@ export const addAnnotations = (
   const next = [...list]
   const errors: AnnotationDiagnostic[] = []
   const uuids: string[] = []
+  const used = uuidSet(list)
+  /** Per canvas that gains an annotation: the indices in `next` added to it. */
+  const added = new Map<AnnotationCanvas, number[]>()
   inputs.forEach((input, index) => {
     const className = Object.prototype.hasOwnProperty.call(
       CLASS_NAMES,
@@ -322,7 +335,7 @@ export const addAnnotations = (
       return
     }
     const uuid = input.uuid ?? uuidv4()
-    if (input.uuid !== undefined && findIndex(next, uuid) !== -1) {
+    if (input.uuid !== undefined && used.has(uuid.toLowerCase())) {
       errors.push(
         error(
           AnnotationWriteCode.UuidCollision,
@@ -358,17 +371,25 @@ export const addAnnotations = (
       fields,
       {},
     )
-    const own = writeErrors(annotation, [...next, annotation], index)
+    const own = writeErrors(annotation, used, index)
     if (own.length > 0) {
       errors.push(...own)
       return
     }
-    const order = paintOrder(next, input.canvas)
+    used.add(uuid.toLowerCase())
+    const indices = added.get(input.canvas) ?? []
+    indices.push(next.length)
+    added.set(input.canvas, indices)
     next.push(annotation)
-    renumber(next, [...order, next.length - 1])
     uuids.push(uuid)
   })
-  return errors.length > 0 ? failed(list, errors) : succeeded(next, uuids)
+  if (errors.length > 0) {
+    return failed(list, errors)
+  }
+  for (const [canvas, indices] of added) {
+    renumber(next, [...paintOrder(list, canvas), ...indices])
+  }
+  return succeeded(next, uuids)
 }
 
 /**
@@ -444,8 +465,10 @@ export const updateAnnotation = (
   const after = with_(before, { fields })
   const next = [...list]
   next[index] = after
-  const known = new Set(writeErrors(before, list).map((d) => d.message))
-  const added = writeErrors(after, next).filter((d) => !known.has(d.message))
+  // An update keeps the uuid, so both lists hold the same uuids.
+  const uuids = uuidSet(list)
+  const known = new Set(writeErrors(before, uuids).map((d) => d.message))
+  const added = writeErrors(after, uuids).filter((d) => !known.has(d.message))
   if (added.length > 0) {
     return failed(list, added)
   }

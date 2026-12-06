@@ -190,6 +190,41 @@ describe('add', () => {
     ])
     expect(result.ok).toBe(true)
   })
+
+  it('puts a batch at the front of each canvas in input order', () => {
+    const list = read([
+      rect(UUID_A, '0'),
+      rect(UUID_B, '1'),
+      rect(UUID_C, '0', 'background'),
+    ])
+    const result = addAnnotations(list, [
+      shapeInput(),
+      { ...shapeInput(), canvas: 'background' },
+      shapeInput(),
+    ])
+    const [first, onBackground, last] = result.value ?? []
+    const next = result.annotations
+    const order = (canvas: 'foreground' | 'background'): string[] =>
+      paintOrder(next, canvas).map((i) => next[i].uuid)
+    expect(order('foreground')).toEqual([UUID_B, UUID_A, first, last])
+    expect(order('background')).toEqual([UUID_C, onBackground])
+    expect(next.map((a) => a.fields['z'])).toEqual([2, 3, 1, 1, 0, 0])
+  })
+
+  it('adds 4,000 annotations to a list of 1,000 in under 500 ms', () => {
+    const inputs = (count: number): AnnotationInput[] =>
+      Array.from({ length: count }, (_, i) => ({
+        ...shapeInput(),
+        canvas: i % 2 === 0 ? 'foreground' : 'background',
+      }))
+    const list = addAnnotations(read([]), inputs(1000)).annotations
+    const started = performance.now()
+    const result = addAnnotations(list, inputs(4000))
+    const elapsed = performance.now() - started
+    expect(result.ok).toBe(true)
+    expect(result.annotations).toHaveLength(5000)
+    expect(elapsed).toBeLessThan(500)
+  })
 })
 
 describe('update', () => {

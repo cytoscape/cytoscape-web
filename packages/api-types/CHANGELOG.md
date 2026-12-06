@@ -29,7 +29,9 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   New types `Annotation`, `AnnotationInput`, `AnnotationPatch`,
   `AnnotationUpdate`, `AnnotationType`, `ListAnnotationsOptions`; new code
   catalog `AnnotationCodes`; new event `annotation:changed`
-  (`{ networkId, addedIds, updatedIds, removedIds }`).
+  (`{ networkId, addedIds, updatedIds, removedIds }`). A Sub Network Viewer
+  network is read-only: reads succeed, every write fails with
+  `AnnotationCodes.READ_ONLY` (`ANNOTATIONS_READ_ONLY`).
 - **Apps-menu show/hide toggles** (#1015). `RegisterMenuItemOptions` gains
   `isChecked?: (apis) => boolean`: the host calls it each time the Apps menu
   opens, like `isEnabled`, and draws a checkmark when it returns `true`; the

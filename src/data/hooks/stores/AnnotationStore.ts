@@ -472,6 +472,16 @@ export const useAnnotationStore = create(
           delete state.arrowNodes[networkId]
         })
       },
+
+      removeAll() {
+        set((state) => {
+          state.annotations = {}
+          state.sources = {}
+          state.detached = {}
+          state.selected = {}
+          state.arrowNodes = {}
+        })
+      },
     }
   }),
 )

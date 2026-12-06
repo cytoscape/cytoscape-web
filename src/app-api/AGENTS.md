@@ -210,8 +210,10 @@ src/app-api/
     wraps `AnnotationStore`, which writes `__Annotations` back to the summary
     and marks the network modified on every change; the API adds the
     network check, the `AnnotationCodes` mapping and the try/catch. A network
-    exists for it once it has a summary or a directly loaded list (HCX
-    subnetwork). API writes and canvas edits both record undo through
+    exists for it once it has a summary or a directly loaded list (a Sub
+    Network Viewer network). A loaded list with no summary is read-only:
+    every write returns `AnnotationCodes.READ_ONLY`, because the viewer
+    reloads the list on each fetch. API writes and canvas edits both record undo through
     `editAnnotations` in `src/data/edit/annotationEdits.ts`
     (`SET_ANNOTATIONS`, a patch from each list to the other,
     `diffAnnotationStrings` in `models/AnnotationModel/impl/listPatch.ts`;

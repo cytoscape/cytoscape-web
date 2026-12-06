@@ -2900,8 +2900,14 @@ are in `src/models/AnnotationModel/AnnotationModel_docs/AnnotationModel.md`.
   rejected or no-op write records no step. Undo of an earlier canvas edit
   keeps every API write made after it.
 - A network counts as existing once it has a summary (every workspace
-  network), or once its annotations were loaded directly (an HCX
-  subnetwork). Otherwise every method fails with `APP1`.
+  network), or once its annotations were loaded directly (a Sub Network
+  Viewer network). Otherwise every method fails with `APP1`.
+- A Sub Network Viewer network is read-only, as in the UI. Reads succeed;
+  every write fails with `ANNOTATIONS_READ_ONLY` and records no undo step.
+  The viewer reloads the list on each fetch, so a write would be lost.
+- Deleting a network drops its list. No `annotation:changed` fires for it.
+- `addAnnotations` puts each input at the front of its canvas, so the last
+  input ends front-most. Its cost grows linearly with the list and the batch.
 - Returned `Annotation` objects are the store's frozen objects. Copy before
   mutating.
 - Uuids compare without case.

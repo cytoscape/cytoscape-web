@@ -208,6 +208,8 @@ export interface AnnotationActions {
   ) => void
   /** Drops a network's annotations from memory; the summary is untouched. */
   remove: (networkId: IdType) => void
+  /** Drops every network's annotations from memory, as `remove` does for one. */
+  removeAll: () => void
 }
 
 export type AnnotationStoreModel = AnnotationState & AnnotationActions

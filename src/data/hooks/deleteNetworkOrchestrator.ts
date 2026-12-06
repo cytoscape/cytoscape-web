@@ -1,5 +1,6 @@
 import { useHcxValidatorStore } from '../../features/HierarchyViewer/store/HcxValidatorStore'
 import { IdType } from '../../models/IdType'
+import { useAnnotationStore } from './stores/AnnotationStore'
 import { useAppDataStore } from './stores/AppDataStore'
 import { useFilterStore } from './stores/FilterStore'
 import { useNetworkStore } from './stores/NetworkStore'
@@ -40,6 +41,8 @@ export const deleteNetworkFromAllStores = (
 ): DeleteNetworkCascadeResult => {
   useNetworkStore.getState().delete(networkId)
   useNetworkSummaryStore.getState().delete(networkId)
+  // The list, its selection and its arrow map; the summary held the saved copy
+  useAnnotationStore.getState().remove(networkId)
   useViewModelStore.getState().delete(networkId)
   useVisualStyleStore.getState().delete(networkId)
   useTableStore.getState().delete(networkId)
@@ -84,6 +87,7 @@ export const deleteNetworkFromAllStores = (
 export const deleteAllNetworksFromAllStores = (): void => {
   useNetworkStore.getState().deleteAll()
   useNetworkSummaryStore.getState().deleteAll()
+  useAnnotationStore.getState().removeAll()
   useViewModelStore.getState().deleteAll()
   useVisualStyleStore.getState().deleteAll()
   useTableStore.getState().deleteAll()

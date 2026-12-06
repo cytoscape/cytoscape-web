@@ -572,6 +572,7 @@ nothing.
 | `INVALID_INDEX`          | `INVALID_INDEX`                   | A `reorderAnnotation` index outside `0..n-1`                                                                                           |
 | `MALFORMED_DECLARATION`  | `MALFORMED_ATTRIBUTE_DECLARATION` | The network declares `__Annotations` with a type other than `list_of_string` or `string`; a write retypes `string` to `list_of_string` |
 | `PARSE_FAILURE`          | `PARSE_FAILURE`                   | A key or value holds `\|` or `=`, which the format cannot escape                                                                       |
+| `READ_ONLY`              | `ANNOTATIONS_READ_ONLY`           | A write to a Sub Network Viewer network, whose list is reloaded on every fetch; reads succeed                                          |
 
 Not `APP*` codes: each enforces a rule of the annotation format, as `FK1` or
 `BV1` enforce CX2 rules. A missing network is `APP1`; a thrown exception is

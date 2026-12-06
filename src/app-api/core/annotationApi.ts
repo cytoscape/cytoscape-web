@@ -125,12 +125,16 @@ const CODE_DEFS: ReadonlyMap<string, ApiErrorCodeDef> = new Map(
   Object.values(AnnotationCodes).map((def) => [def.code, def]),
 )
 
+/** A workspace network: a write has a summary to save `__Annotations` to. */
+const hasSummary = (networkId: IdType): boolean =>
+  useNetworkSummaryStore.getState().summaries[networkId] !== undefined
+
 /**
- * A network has annotations to read or write once it has a summary, or once
- * its annotations were loaded directly (an HCX subnetwork).
+ * A network has annotations to read once it has a summary, or once its
+ * annotations were loaded directly (a Sub Network Viewer network).
  */
 const networkExists = (networkId: IdType): boolean =>
-  useNetworkSummaryStore.getState().summaries[networkId] !== undefined ||
+  hasSummary(networkId) ||
   useAnnotationStore.getState().detached[networkId] === true
 
 /**
@@ -171,7 +175,8 @@ const guarded = <T>(networkId: IdType, body: () => ApiResult<T>) => {
 
 /**
  * Runs a store change as one undo entry labelled `label` and maps its
- * result. A rejected or no-op change posts no entry.
+ * result. A rejected or no-op change posts no entry. A network with a loaded
+ * list and no summary is read-only.
  */
 const change = <T, R>(
   networkId: IdType,
@@ -181,6 +186,15 @@ const change = <T, R>(
   batch = false,
 ): ApiResult<R> =>
   guarded(networkId, () => {
+    if (!hasSummary(networkId)) {
+      // The Sub Network Viewer reloads this list on every fetch and shows it
+      // read-only. A write here would be dropped, after recording an undo
+      // step and a modified flag for a network outside the workspace.
+      return fail(
+        AnnotationCodes.READ_ONLY,
+        `network ${networkId} is a Sub Network Viewer network; its annotations are read-only`,
+      )
+    }
     const held: { result?: AnnotationResult<T> } = {}
     editAnnotations(networkId, label, () => {
       held.result = run()

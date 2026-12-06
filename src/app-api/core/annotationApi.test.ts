@@ -140,6 +140,52 @@ describe('annotationApi', () => {
     })
   })
 
+  describe('Sub Network Viewer network', () => {
+    const SUB = 'sub-1'
+
+    beforeEach(() => {
+      act(() => {
+        useAnnotationStore.getState().remove(SUB)
+        useUndoStore.getState().deleteStack(SUB)
+        useAnnotationStore.getState().load(SUB, [shape()])
+      })
+    })
+
+    it('reads the loaded list', () => {
+      const result = annotationApi.listAnnotations(SUB)
+      expect(result.success && result.data.map((a) => a.uuid)).toEqual([UUID_A])
+    })
+
+    it('rejects every write with ANNOTATIONS_READ_ONLY', () => {
+      const before = useAnnotationStore.getState().annotations[SUB]
+      for (const result of [
+        annotationApi.addAnnotation(SUB, shapeInput('x')),
+        annotationApi.addAnnotations(SUB, [shapeInput('x')]),
+        annotationApi.updateAnnotation(SUB, UUID_A, { fields: { x: 5 } }),
+        annotationApi.updateAnnotations(SUB, [
+          { uuid: UUID_A, patch: { fields: { x: 5 } } },
+        ]),
+        annotationApi.deleteAnnotation(SUB, UUID_A),
+        annotationApi.deleteAnnotations(SUB, [UUID_A]),
+        annotationApi.reorderAnnotation(SUB, UUID_A, 0),
+        annotationApi.moveToFront(SUB, UUID_A),
+        annotationApi.moveToBack(SUB, UUID_A),
+        annotationApi.moveForward(SUB, UUID_A),
+        annotationApi.moveBackward(SUB, UUID_A),
+        annotationApi.moveToCanvas(SUB, UUID_A, 'background'),
+      ]) {
+        expect(!result.success && result.error.code).toBe(
+          AnnotationCodes.READ_ONLY.code,
+        )
+      }
+      expect(useAnnotationStore.getState().annotations[SUB]).toBe(before)
+      expect(
+        useWorkspaceStore.getState().workspace.networkModified[SUB],
+      ).toBeUndefined()
+      expect(useUndoStore.getState().undoRedoStacks[SUB]).toBeUndefined()
+    })
+  })
+
   describe('writes', () => {
     it('adds one annotation and marks the network modified', () => {
       addSummary()
