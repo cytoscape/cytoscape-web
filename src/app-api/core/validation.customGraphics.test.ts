@@ -257,6 +257,37 @@ describe('custom graphics values (CX2 VP9)', () => {
   })
 })
 
+// 1.0.0-beta.5 stored these three values unchanged. The changelog for
+// 1.0.0-beta.6 lists each as a breaking change with its migration.
+describe('custom graphics values 1.0.0-beta.5 accepted', () => {
+  it.each<[string, unknown, string]>([
+    [
+      'cy_values of numeric strings',
+      {
+        type: 'chart',
+        name: N.PieChart,
+        properties: { cy_values: ['1', '2'] },
+      },
+      'properties.cy_values must be an array of finite numbers',
+    ],
+    [
+      'nested cy_values',
+      { type: 'chart', name: N.PieChart, properties: { cy_values: [[1, 2]] } },
+      'properties.cy_values must be an array of finite numbers',
+    ],
+    [
+      'an image without a url',
+      { type: 'image', name: N.Image, properties: {} },
+      'properties.url must be a string',
+    ],
+  ])('rejects %s and names the rule', (_label, value, rule) => {
+    const result = graphic(value)
+    expect(result?.success).toBe(false)
+    expect(result?.error.code).toBe(StyleCodes.INVALID_CUSTOM_GRAPHICS.code)
+    expect(result?.error.message).toContain(rule)
+  })
+})
+
 describe('custom graphics position values (CX2 VP10)', () => {
   const base = {
     JUSTIFICATION: 'center',

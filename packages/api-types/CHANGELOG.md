@@ -63,6 +63,35 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   default: without the option the call records nothing, as before, so an app
   that animates nodes does not fill the undo stack. New type:
   `UpdateNodePositionsOptions`.
+- **More custom graphics values pass `setDefault` and `setBypass`.** The
+  slots `nodeImageChart1..9` now take six more classes:
+  `org.cytoscape.BarChart`, `BoxChart`, `HeatMapChart`, `LineChart`,
+  `LinearGradient` and `RadialGradient`, each with `type: 'chart'`. A `name`
+  this build does not know, such as a class a Cytoscape Desktop app
+  registers, passes with `type: 'chart'` or `'image'`; its `properties` are
+  stored and exported unchanged. Before, each returned `VP9`.
+  `nodeImageChartPosition1..9` take the diagonal anchors `NE`, `NW`, `SE` and
+  `SW` in `ENTITY_ANCHOR` and `GRAPHICS_ANCHOR`; before, each returned `VP10`.
+
+### Changed — BREAKING
+
+- **`setDefault` and `setBypass` check a custom graphics value's
+  `properties`.** beta.5 checked only `type`, `name` and that `properties`
+  was an object, and stored the rest unchanged. A value that fails a rule
+  below now returns `VP9` and writes nothing; the `message` names the rule.
+  The accepted shapes are in `Api.md`, "Custom graphics values".
+
+  | beta.5 accepted                                                                                    | beta.6 returns `VP9` with                                 | Migration                                                                                   |
+  | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+  | A chart with `cy_values: ['1', '2']`                                                               | `properties.cy_values must be an array of finite numbers` | Pass numbers: `cy_values.map(Number)`.                                                      |
+  | A chart with `cy_values: [[1, 2]]`                                                                 | the same message                                          | Pass one flat series: `[1, 2]`. A chart draws one inline series.                            |
+  | An image with no `properties.url`                                                                  | `properties.url must be a string`                         | Set `url`. To clear a slot, write `{ type: 'none', name: 'none', properties: {} }`.         |
+  | A `type` that does not match a known `name`, such as `type: 'image'` with `org.cytoscape.PieChart` | `name '…' requires type '…'`                              | Charts and gradients take `chart`, the two image classes take `image`, `none` takes `none`. |
+
+  The same check covers `cy_dataColumns` (string array), `cy_colors` (string
+  array), `cy_range` (`[min, max]` of finite numbers), the gradient
+  properties `cy_gradientFractions`, `cy_gradientColors` and `cy_center`, and
+  a bar chart's `cy_type`. Every chart and gradient property stays optional.
 
 ### Changed
 
