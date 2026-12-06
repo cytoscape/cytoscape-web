@@ -49,15 +49,16 @@
       "measured": {
         "ssim": 0.9138,
         "pixelDiffRatio": 0.028,
-        "inkIoU": 0.326,
-        "webInkRatio": 0.0292
+        "inkIoU": 0.2599,
+        "webInkRatio": 0.01943
       },
       "limits": {
         "minSsim": 0.8738,
         "maxPixelDiffRatio": 0.048,
-        "minInkIoU": 0.266,
-        "minWebInkRatio": 0.02336
-      }
+        "minInkIoU": 0.1999,
+        "minWebInkRatio": 0.01554
+      },
+      "measuredNote": "inkIoU and webInkRatio from Linux CI Chromium, the lower of the two platforms: thin arrow lines anti-alias to less ink there than on darwin (0.326, 0.0292)."
     },
     "annotations-custom-shape-background": {
       "measured": {

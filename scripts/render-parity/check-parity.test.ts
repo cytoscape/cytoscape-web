@@ -249,7 +249,9 @@ describe('diffFixture', () => {
     expect(summary.pixelDiffRatio).toBe(0)
     expect(summary.inkIoU).toBe(1)
     expect(summary.webInkRatio).toBeGreaterThan(0)
-  })
+    // Decoding and diffing a full baseline takes about 3 s on a CI runner with
+    // coverage on, past the 1 s default.
+  }, 10_000)
 
   // Several baselines are cropped or blank, so the Desktop-relative scores
   // alone let an empty Web render through; webInkRatio must catch it.

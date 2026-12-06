@@ -88,7 +88,8 @@ const readLayers = (page: Page) =>
       width: node.width() as number,
       height: node.height() as number,
       images: list('background-image').map((url) => decodeURIComponent(url)),
-      clip: list('background-clip'),
+      // 'none' is a real clip value here, not an empty list
+      clip: String(node.style('background-clip') ?? '').split(' '),
       positionX: list('background-position-x'),
       positionY: list('background-position-y'),
       layerWidth: list('background-width'),
@@ -213,8 +214,9 @@ test.describe('Custom graphics authoring', () => {
       .toBe(1)
     const locked = await readLayers(page)
     expect(locked.images[0]).toContain('<rect')
-    // Lock Size to Node: the graphic is the node's size, at the node
-    expect(parseFloat(locked.layerWidth[0])).toBeCloseTo(locked.width, 0)
+    // Lock Size to Node: the graphic fills the node box ('auto' size), so it
+    // follows the node's size
+    expect(locked.layerWidth[0]).toBe('auto')
 
     // Size and Position sit behind the slot's toggle. Size is not editable
     // while the lock is on.
