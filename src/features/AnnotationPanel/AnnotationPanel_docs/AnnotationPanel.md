@@ -60,7 +60,9 @@ Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboa
   on every visit, so edits there would not persist.
 - `cloneAnnotations` (`models/AnnotationModel/impl/clone.ts`) remaps `sourceAnnotation`,
   `targetAnnotation`, `memberUUIDs` and `parent` to the copies. It drops an arrow whose source
-  was not copied, and one whose uncopied target is not in the destination network.
+  was not copied, and one whose uncopied target is not in the destination network. It copies
+  a group when at least one member is copied: one listed in `memberUUIDs`, or one that names
+  the group by `parent` only.
 - A copied arrow to a node keeps its `targetNode` unmoved, so it ends on the same node.
   Duplicate, and a paste into the copied network, bind the copy to the original's node
   with `setArrowNode`; copy snapshots the bindings, so a cut arrow pastes back bound. A

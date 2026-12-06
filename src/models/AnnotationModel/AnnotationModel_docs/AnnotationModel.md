@@ -56,7 +56,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 - A field value that is not a string, a number or a boolean is rejected (`FIELD_TYPE_MISMATCH`). So is a negative `width` or `height`.
 - A group needs a member: `memberUUIDs` naming at least one annotation, or an annotation naming the group by `parent` (`MISSING_REQUIRED_FIELD`). Each uuid in `memberUUIDs` names another annotation in the list (`UNRESOLVED_ANNOTATION_REFERENCE`).
 - A group that contains itself through its member groups is rejected, as is an arrow that reaches itself through other arrows (`UNRESOLVED_ANNOTATION_REFERENCE`). An arrow on another arrow is allowed.
-- `z` on add is the annotation's place on its canvas: 0 (the default) is the front, the canvas count the back. `z` on update moves the annotation to that place. The canvas is renumbered either way. A `z` outside the canvas is rejected (`INVALID_INDEX`).
+- `z` on add is the annotation's place on its canvas: 0 (the default) is the front, the canvas count the back. `z` on update moves the annotation to that place. The canvas is renumbered either way. A `z` outside the canvas is rejected (`INVALID_INDEX`). An update that changes the canvas and gives `z` places the annotation at that `z` on the new canvas, even when `z` equals the old value; without `z` it goes to the front.
 - An update is blocked only by errors it introduces. An annotation read with a problem can still be moved.
 - Removing `z` is rejected (`MISSING_REQUIRED_FIELD`). A `z` that is not an integer, as number or text, is rejected (`FIELD_TYPE_MISMATCH`).
 - A delete removes every arrow whose `sourceAnnotation` or `targetAnnotation` names a deleted annotation, transitively. `value.cascaded` lists them.

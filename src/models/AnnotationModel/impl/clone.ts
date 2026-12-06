@@ -53,6 +53,8 @@ const zOf = (a: Annotation): number => {
  *
  * - `sourceAnnotation`, `targetAnnotation`, `memberUUIDs` and `parent` name
  *   the copies. A `parent` or member that was not copied is dropped.
+ * - A group is copied when at least one member is: one it lists in
+ *   `memberUUIDs`, or one that names it by `parent` only.
  * - An arrow whose source was not copied is dropped. A `targetAnnotation`
  *   that was not copied is kept when `destination` has it, else the arrow is
  *   dropped. An arrow from or to a dropped arrow is dropped too.
@@ -98,6 +100,15 @@ export const cloneAnnotations = (
       (index.get(a) ?? 0) - (index.get(b) ?? 0),
   )
 
+  /** Per group key: the keys of the copied annotations whose `parent` names it. */
+  const byParent = new Map<string, string[]>()
+  for (const [k, a] of byKey) {
+    const parent = refOf(a, 'parent')
+    if (parent !== undefined && parent !== k) {
+      byParent.set(parent, [...(byParent.get(parent) ?? []), k])
+    }
+  }
+
   const visited = new Set<string>()
   const emitted = new Set<string>()
   const order: Annotation[] = []
@@ -108,12 +119,18 @@ export const cloneAnnotations = (
     const deps = depsOf(a)
     if (deps === undefined) return
     // A group follows its members, so a nested group is added before the
-    // group that lists it. It is copied with the members that were.
+    // group that lists it. It is copied with the members that were. A member
+    // is one the group lists or one that names the group by `parent`.
     const members =
       a.type === AnnotationType.Group
-        ? memberUuidsOf(a)
-            .map(key)
-            .filter((m) => byKey.has(m))
+        ? [
+            ...new Set([
+              ...memberUuidsOf(a)
+                .map(key)
+                .filter((m) => byKey.has(m)),
+              ...(byParent.get(k) ?? []),
+            ]),
+          ]
         : []
     members.forEach((m) => visit(byKey.get(m)!))
     if (
@@ -165,10 +182,16 @@ export const cloneAnnotations = (
       }
     }
     if (a.type === AnnotationType.Group) {
-      fields['memberUUIDs'] = memberUuidsOf(a)
+      const listed = memberUuidsOf(a)
         .map(copyOf)
         .filter((m): m is string => m !== undefined)
         .join(',')
+      // No listed member was copied: the copies name the group by `parent`.
+      if (listed === '') {
+        delete fields['memberUUIDs']
+      } else {
+        fields['memberUUIDs'] = listed
+      }
     }
     return {
       uuid: uuids.get(key(a.uuid))!,

@@ -211,19 +211,35 @@ describe('add', () => {
     expect(next.map((a) => a.fields['z'])).toEqual([2, 3, 1, 1, 0, 0])
   })
 
-  it('adds 4,000 annotations to a list of 1,000 in under 500 ms', () => {
+  it('reads a list of 1,000 no more often for a batch of 4,000 than of 1,000', () => {
     const inputs = (count: number): AnnotationInput[] =>
       Array.from({ length: count }, (_, i) => ({
         ...shapeInput(),
         canvas: i % 2 === 0 ? 'foreground' : 'background',
       }))
-    const list = addAnnotations(read([]), inputs(1000)).annotations
-    const started = performance.now()
-    const result = addAnnotations(list, inputs(4000))
-    const elapsed = performance.now() - started
-    expect(result.ok).toBe(true)
-    expect(result.annotations).toHaveLength(5000)
-    expect(elapsed).toBeLessThan(500)
+    const existing = addAnnotations(read([]), inputs(1000)).annotations
+    /** Property reads of the existing annotations while adding `count`. */
+    const readsFor = (count: number): number => {
+      let reads = 0
+      const counted = existing.map(
+        (annotation) =>
+          new Proxy(annotation, {
+            get: (target, key, receiver) => {
+              reads += 1
+              return Reflect.get(target, key, receiver)
+            },
+          }),
+      )
+      const result = addAnnotations(counted, inputs(count))
+      expect(result.ok).toBe(true)
+      expect(result.annotations).toHaveLength(1000 + count)
+      return reads
+    }
+    const small = readsFor(1000)
+    const large = readsFor(4000)
+    // Work per input that scans the list would make this 4.
+    expect(small).toBeGreaterThan(0)
+    expect(large / small).toBeLessThan(1.5)
   })
 })
 
@@ -887,6 +903,51 @@ describe('z as a place in the paint order', () => {
       UUID_B,
       UUID_C,
     ])
+  })
+
+  it('places by a z equal to the old one on the canvas a patch moves to', () => {
+    const list = read([
+      rect(UUID_A, '1'),
+      rect(UUID_D, '0'),
+      rect(UUID_B, '1', 'background'),
+      rect(UUID_C, '0', 'background'),
+    ])
+    const result = updateAnnotation(list, UUID_A, {
+      canvas: 'background',
+      fields: { z: 1 },
+    })
+    expect(result.ok).toBe(true)
+    expect(stack(result.annotations, 'background')).toEqual([
+      UUID_B,
+      UUID_A,
+      UUID_C,
+    ])
+    expect(zs(result.annotations)).toEqual({
+      [UUID_A]: 1,
+      [UUID_D]: 0,
+      [UUID_B]: 2,
+      [UUID_C]: 0,
+    })
+  })
+
+  it('rejects a z outside the target canvas, even one equal to the old z', () => {
+    const list = read([rect(UUID_A, '1'), rect(UUID_D, '0')])
+    const result = updateAnnotation(list, UUID_A, {
+      canvas: 'background',
+      fields: { z: 1 },
+    })
+    expect(codes(result)).toEqual(['INVALID_INDEX'])
+    expect(result.annotations).toBe(list)
+  })
+
+  it('moves to the front of the new canvas when the patch gives no z', () => {
+    const list = read([
+      rect(UUID_A, '1'),
+      rect(UUID_D, '0'),
+      rect(UUID_B, '0', 'background'),
+    ])
+    const result = updateAnnotation(list, UUID_A, { canvas: 'background' })
+    expect(stack(result.annotations, 'background')).toEqual([UUID_B, UUID_A])
   })
 })
 

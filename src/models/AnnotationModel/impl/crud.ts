@@ -628,7 +628,9 @@ export const updateAnnotation = (
     return failed(list, added)
   }
   let result: List = next
-  if (patch.canvas !== undefined && patch.canvas !== before.canvas) {
+  const canvasChanged =
+    patch.canvas !== undefined && patch.canvas !== before.canvas
+  if (patch.canvas !== undefined && canvasChanged) {
     const moved = moveToCanvas(next, before.uuid, patch.canvas)
     if (!moved.ok) {
       return failed(list, moved.diagnostics)
@@ -636,9 +638,13 @@ export const updateAnnotation = (
     result = moved.annotations
   }
   // A new `z` is a place in the paint order: the rest of the canvas makes
-  // room, so the canvas stays numbered 0..n-1.
+  // room, so the canvas stays numbered 0..n-1. On a canvas move the patch's
+  // `z` is a place on the new canvas, even when it equals the old value.
   const z = after.fields['z']
-  if (z !== before.fields['z'] && typeof z === 'number') {
+  const placed =
+    z !== before.fields['z'] ||
+    (canvasChanged && patchFields['z'] !== undefined)
+  if (placed && typeof z === 'number') {
     const order = paintOrder(result, result[index].canvas).filter(
       (i) => i !== index,
     )
@@ -650,10 +656,10 @@ export const updateAnnotation = (
         ),
       ])
     }
-    const placed = [...result]
+    const renumbered = [...result]
     order.splice(order.length - z, 0, index)
-    renumber(placed, order)
-    result = placed
+    renumber(renumbered, order)
+    result = renumbered
   }
   return succeeded(result, result[index])
 }

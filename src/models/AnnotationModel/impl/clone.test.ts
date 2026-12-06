@@ -135,6 +135,42 @@ describe('cloneAnnotations', () => {
     expect(annotations[annotations.length - 1].uuid).toBe(uuids.get(UUID_C))
   })
 
+  it('keeps a group whose members name it by parent only', () => {
+    const list = read([
+      shape({ parent: UUID_C }),
+      shape({ uuid: UUID_B, name: 'B', parent: UUID_C }),
+      pipe({
+        type: `${CLASS}.GroupAnnotation`,
+        uuid: UUID_C,
+        canvas: 'foreground',
+        name: 'Group 1',
+        x: '0.0',
+        y: '0.0',
+        z: '2',
+      }),
+    ])
+    const { annotations, uuids } = paste(list, [])
+
+    expect(annotations).toHaveLength(3)
+    const groupCopy = getAnnotation(annotations, uuids.get(UUID_C)!)!
+    expect(groupCopy.fields['memberUUIDs']).toBeUndefined()
+    for (const member of [UUID_A, UUID_B]) {
+      expect(
+        getAnnotation(annotations, uuids.get(member)!)!.fields['parent'],
+      ).toBe(uuids.get(UUID_C))
+    }
+  })
+
+  it('keeps a group that lists an uncopied member and has a copied parent-only one', () => {
+    const list = read([shape({ parent: UUID_C }), group(UUID_D)])
+    const { annotations, uuids } = paste(list, [])
+
+    expect(annotations).toHaveLength(2)
+    expect(
+      getAnnotation(annotations, uuids.get(UUID_A)!)!.fields['parent'],
+    ).toBe(uuids.get(UUID_C))
+  })
+
   it('drops the parent of a member copied without its group', () => {
     const list = read([shape({ parent: UUID_C }), group(UUID_A)])
     const { annotations, uuids } = paste([list[0]], list)

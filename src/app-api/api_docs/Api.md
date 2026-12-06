@@ -2979,6 +2979,11 @@ within `0..n-1`. The rest of the canvas is renumbered around it. A `z`
 outside the range fails with `INVALID_INDEX`; one that is not an integer
 fails with `FIELD_TYPE_MISMATCH`.
 
+An update that gives both a new `canvas` and `fields.z` places the annotation
+at that `z` on the new canvas, within `0..m`, `m` being that canvas's count
+before the move. This holds when `z` equals the annotation's old value. With
+no `fields.z`, the annotation goes to the front of the new canvas.
+
 ### Errors
 
 Every method checks its arguments in this order:
