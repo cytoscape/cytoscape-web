@@ -53,13 +53,14 @@ export const exportCyNetworkToCx2 = (
   const edgeTable = cyNetwork.edgeTable
   const visualStyleOptions = cyNetwork.visualStyleOptions
   const networkView = cyNetwork.networkViews?.[0] // Use first view if available
+  // `otherAspects` arrives in two shapes: one object per aspect (the CX2
+  // converter, the database) or a single object holding every aspect (an
+  // OpaqueAspectStore record). Read every key of every element.
   const opaqueAspects: OpaqueAspects | undefined = cyNetwork.otherAspects
     ? Object.fromEntries(
-        cyNetwork.otherAspects.map((aspect: OpaqueAspects, index: number) => {
-          const key = Object.keys(aspect)[0] || `aspect${index}`
-          const value = Object.values(aspect)[0]
-          return [key, value]
-        }),
+        cyNetwork.otherAspects.flatMap((aspect: OpaqueAspects) =>
+          Object.entries(aspect ?? {}),
+        ),
       )
     : undefined
   // accumulate node/edge attributes into an object

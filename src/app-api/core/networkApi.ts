@@ -176,14 +176,14 @@ function assembleCyNetworkFromEdgeList(
 // ── Implementation ────────────────────────────────────────────────────────────
 
 export const networkApi: NetworkApi = {
-  createNetworkFromEdgeList({
-    name,
-    description,
-    edgeList,
-    addToWorkspace = true,
-  }) {
+  createNetworkFromEdgeList(props) {
     try {
-      if (!name || name.trim() === '') {
+      // Destructure inside the try: an untyped caller can pass null.
+      if (props === null || typeof props !== 'object') {
+        return fail(AppCodes.INVALID_INPUT, 'props must be an object')
+      }
+      const { name, description, edgeList, addToWorkspace = true } = props
+      if (typeof name !== 'string' || name.trim() === '') {
         return fail(
           AppCodes.INVALID_INPUT,
           'name is required and must be non-empty',
@@ -394,8 +394,13 @@ export const networkApi: NetworkApi = {
     }
   },
 
-  createNetworkFromCx2({ cxData, navigate = true, addToWorkspace = true }) {
+  createNetworkFromCx2(props) {
     try {
+      // Destructure inside the try: an untyped caller can pass null.
+      if (props === null || typeof props !== 'object') {
+        return fail(AppCodes.INVALID_INPUT, 'props must be an object')
+      }
+      const { cxData, navigate = true, addToWorkspace = true } = props
       const validation = validateCX2(cxData)
       if (!validation.isValid) {
         return fail(

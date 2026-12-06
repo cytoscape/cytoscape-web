@@ -504,9 +504,9 @@ the network is added to WorkspaceStore and set as the current network (firing
 layout tools and toolbar search then act on. Pass `addToWorkspace: false` to
 create the network without adding it to the workspace.
 
-| Error Code | Condition                              |
-| ---------- | -------------------------------------- |
-| `APP9`     | `name` is empty or `edgeList` is empty |
+| Error Code | Condition                                                        |
+| ---------- | ---------------------------------------------------------------- |
+| `APP9`     | `props` is not an object, `name` is empty or `edgeList` is empty |
 
 #### `createNetworkFromNodeList(networkId, nodeIds, edgeIds?, options?): ApiResult<{ networkId, cyNetwork }>`
 
@@ -554,6 +554,7 @@ named `id` still imports as a column.
 | Error Code | Condition                                                                                                 |
 | ---------- | --------------------------------------------------------------------------------------------------------- |
 | `APP8`     | CX2 structural validation failed, or a value would be written to a merged column of another declared type |
+| `APP9`     | `props` is not an object                                                                                  |
 
 #### `deleteNetwork(networkId, options?): ApiResult`
 
@@ -2674,8 +2675,13 @@ Removes all resources registered by this app, closing any open modals.
 
 #### `registerAll(entries): ApiResult<{ registered, errors }>`
 
-Batch registration. Always returns `ok()`. Check `result.data.errors` for
-partial failures.
+Batch registration. Returns `ok()` for any array. Check `result.data.errors`
+for partial failures. An entry that is not an object is reported there with
+the id `entries[<index>]`, and the other entries still register.
+
+| Error Code | Condition                 |
+| ---------- | ------------------------- |
+| `APP9`     | `entries` is not an array |
 
 ```typescript
 const result = apis.resource.registerAll([

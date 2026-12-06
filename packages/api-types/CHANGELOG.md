@@ -147,6 +147,16 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   `[1]`) was written into the view as it was. The call now fails with `APP9`
   and moves no node; a record that is not an object fails the same way
   instead of with `APP3`.
+- **`export.exportToCx2` keeps every opaque aspect.** A network with more
+  than one opaque aspect (for example `filterWidgets` and `cyAppData`)
+  exported only the first. All of them are now written.
+- **Three creators no longer throw on a missing argument.**
+  `network.createNetworkFromEdgeList` and `network.createNetworkFromCx2`
+  called with `undefined`, `null` or a non-object threw a `TypeError`; they
+  now fail with `APP9`. `resource.registerAll` threw on an `entries` value
+  that is not an array and on a `null` or non-object entry. A non-array now
+  fails with `APP9`; a bad entry is reported in `data.errors` with the id
+  `entries[<index>]` and the other entries still register.
 
 ## 1.0.0-beta.5 (2026-10-05)
 

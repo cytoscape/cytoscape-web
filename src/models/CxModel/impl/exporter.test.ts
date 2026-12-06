@@ -374,6 +374,65 @@ describe('exporter', () => {
       }
     })
 
+    it('keeps every opaque aspect when one object holds them all', () => {
+      const networkId = 'test-network-opaque'
+      const network: Network = NetworkFn.createNetwork(networkId)
+      // The shape of an OpaqueAspectStore record: one object, many aspects.
+      const storeRecord = {
+        myAspect: [{ a: 1 }],
+        filterWidgets: [{ b: 2 }],
+        cyAppData: [{ c: 3 }],
+        emptyAspect: [],
+        lastAspect: [{ e: 5 }, { f: 6 }],
+      }
+      const cyNetwork: CyNetwork = {
+        network,
+        nodeTable: createTable(`${networkId}-nodes`),
+        edgeTable: createTable(`${networkId}-edges`),
+        visualStyle: VisualStyleFn.createVisualStyle(),
+        networkViews: [createViewModel(network)],
+        networkAttributes: { id: networkId, attributes: {} },
+        otherAspects: [storeRecord],
+        undoRedoStack: { undoStack: [], redoStack: [] },
+      }
+
+      const cx2 = exportCyNetworkToCx2(cyNetwork)
+
+      for (const [name, data] of Object.entries(storeRecord)) {
+        const exported = cx2.filter((aspect: any) =>
+          Object.hasOwn(aspect, name),
+        )
+        expect(exported).toEqual([{ [name]: data }])
+      }
+
+      // Round trip: the import reads all five back.
+      const imported = createCyNetworkFromCx2('round-trip', cx2 as Cx2)
+      const importedRecord = Object.assign({}, ...(imported.otherAspects ?? []))
+      expect(importedRecord).toEqual(storeRecord)
+    })
+
+    it('keeps every opaque aspect when each has its own object', () => {
+      const networkId = 'test-network-opaque-list'
+      const network: Network = NetworkFn.createNetwork(networkId)
+      const cyNetwork: CyNetwork = {
+        network,
+        nodeTable: createTable(`${networkId}-nodes`),
+        edgeTable: createTable(`${networkId}-edges`),
+        visualStyle: VisualStyleFn.createVisualStyle(),
+        networkViews: [createViewModel(network)],
+        networkAttributes: { id: networkId, attributes: {} },
+        otherAspects: [{ one: [{ a: 1 }] }, {}, { two: [{ b: 2 }] }],
+        undoRedoStack: { undoStack: [], redoStack: [] },
+      }
+
+      const cx2 = exportCyNetworkToCx2(cyNetwork)
+      const names = cx2.flatMap((aspect: any) => Object.keys(aspect))
+
+      expect(names.filter((n: string) => n === 'one')).toHaveLength(1)
+      expect(names.filter((n: string) => n === 'two')).toHaveLength(1)
+      expect(names).not.toContain('aspect1')
+    })
+
     it('should export a CyNetwork with node positions from network view', () => {
       const networkId = 'test-network-7'
       const network = NetworkFn.createNetworkFromLists(

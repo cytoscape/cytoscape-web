@@ -295,6 +295,18 @@ describe('networkApi', () => {
       }
     })
 
+    it.each([undefined, null])(
+      'returns fail(InvalidInput) when props is %s',
+      (props) => {
+        const result = networkApi.createNetworkFromEdgeList(props as any)
+        expect(result.success).toBe(false)
+        if (!result.success) {
+          expect(result.error.code).toBe(AppCodes.INVALID_INPUT.code)
+        }
+        expect(mockNetworkActions.add).not.toHaveBeenCalled()
+      },
+    )
+
     it('adds to all 5 core stores', () => {
       networkApi.createNetworkFromEdgeList({ name: 'Net', edgeList })
       expect(mockNetworkActions.add).toHaveBeenCalledTimes(1)
@@ -556,6 +568,18 @@ describe('networkApi', () => {
         })
       })
     })
+
+    it.each([undefined, null])(
+      'returns fail(InvalidInput) when props is %s',
+      (props) => {
+        const result = networkApi.createNetworkFromCx2(props as any)
+        expect(result.success).toBe(false)
+        if (!result.success) {
+          expect(result.error.code).toBe(AppCodes.INVALID_INPUT.code)
+        }
+        expect(mockCreateCyNetworkFromCx2).not.toHaveBeenCalled()
+      },
+    )
 
     it('returns fail(OperationFailed) when converter throws', () => {
       mockCreateCyNetworkFromCx2.mockImplementationOnce(() => {

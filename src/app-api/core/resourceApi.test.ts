@@ -1505,6 +1505,39 @@ describe('createResourceApi', () => {
 
       expect(result.success).toBe(true)
     })
+
+    it.each([undefined, null, 'right-panel', {}])(
+      'returns fail(InvalidInput) when entries is %s',
+      (entries) => {
+        const api = createResourceApi('app1')
+        const result = api.registerAll(entries as any)
+
+        expect(result.success).toBe(false)
+        if (!result.success) {
+          expect(result.error.code).toBe(AppCodes.INVALID_INPUT.code)
+        }
+      },
+    )
+
+    it.each([null, undefined, 'right-panel'])(
+      'reports a %s entry as an error and registers the rest',
+      (bad) => {
+        const api = createResourceApi('app1')
+        const result = api.registerAll([
+          bad as any,
+          { slot: 'right-panel', id: 'Panel', component: DummyComponent },
+        ])
+
+        expect(result.success).toBe(true)
+        if (result.success) {
+          expect(result.data.registered).toHaveLength(1)
+          expect(result.data.errors).toHaveLength(1)
+          expect(result.data.errors[0].error.code).toBe(
+            AppCodes.INVALID_INPUT.code,
+          )
+        }
+      },
+    )
   })
 
   // ── getRegisteredResources ──────────────────────────────────────
