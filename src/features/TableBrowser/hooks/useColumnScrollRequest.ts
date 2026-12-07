@@ -13,6 +13,12 @@ export interface UseColumnScrollRequestProps {
   allColumns: readonly { id: string; isVirtual?: boolean }[]
   nodeDataEditorRef: RefObject<DataEditorRef>
   edgeDataEditorRef: RefObject<DataEditorRef>
+  /**
+   * The grids have their measured width. Before that (the first render after
+   * the panel opens) they are sized to the window, and a scroll measured
+   * against that width can leave the column out of the pane.
+   */
+  gridSized: boolean
 }
 
 const tableTypeOfTab = (tabIndex: number): TableType | undefined =>
@@ -26,7 +32,8 @@ const tableTypeOfTab = (tabIndex: number): TableType | undefined =>
  * Carry out the TableScrollStore's request to bring a column into view
  * (#1042), then clear it.
  *
- * The request is honoured only when it names the network and table this
+ * Waits until the grids have their measured width. The request is honoured
+ * only when it names the network and table this
  * browser shows and a column the grid lists; any other request is dropped,
  * never kept for later. Glide scrolls only when the column is outside the
  * viewport, and only horizontally. Row -1 is the header, which has bounds
@@ -38,12 +45,14 @@ export const useColumnScrollRequest = ({
   allColumns,
   nodeDataEditorRef,
   edgeDataEditorRef,
+  gridSized,
 }: UseColumnScrollRequestProps): void => {
   const request = useTableScrollStore((state) => state.request)
   const clearRequest = useTableScrollStore((state) => state.clearRequest)
 
   useEffect(() => {
-    if (request === null) return
+    // Not yet: kept for the render that has the measured width
+    if (request === null || !gridSized) return
     const tableType = tableTypeOfTab(currentTabIndex)
     if (request.networkId === networkId && request.tableType === tableType) {
       const col = allColumns.findIndex(
@@ -61,6 +70,7 @@ export const useColumnScrollRequest = ({
     allColumns,
     nodeDataEditorRef,
     edgeDataEditorRef,
+    gridSized,
     clearRequest,
   ])
 }

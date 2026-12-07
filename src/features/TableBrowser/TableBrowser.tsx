@@ -210,6 +210,7 @@ export default function TableBrowser(props: {
     allColumns,
     nodeDataEditorRef,
     edgeDataEditorRef,
+    gridSized: containerWidth > 0,
   })
 
   const handleChange = (

@@ -59,6 +59,12 @@ The TableBrowser is a complex component that manages three separate data grids:
   Otherwise nothing happens: a request never opens the panel, switches the
   tab or the network, and is not kept for later. The browser drops any
   request it cannot carry out, including one for a hidden column
+- A recorded request is dropped by the store itself as soon as the browser
+  stops showing its table (panel collapsed, tab or network changed), since a
+  collapsed browser is unmounted and could not drop it
+- The hook waits for the grids' measured width (`useContainerWidth` reads 0
+  on the first render after the panel opens, and the grids are then sized to
+  the window), so `panel.open` followed at once by a scroll request lands
 - Glide draws whole columns from the first one in view, so after a scroll to
   the last column the space past it can be blank
 

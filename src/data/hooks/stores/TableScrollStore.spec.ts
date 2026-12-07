@@ -105,6 +105,61 @@ describe('TableScrollStore', () => {
     expect(Object.isFrozen(stored)).toBe(true)
   })
 
+  // A request the browser has not carried out yet must not outlive the
+  // table it was for: the browser unmounts when the panel collapses, and a
+  // request left behind would run when it opens again
+  describe('drops a pending request when the browser stops showing its table', () => {
+    const record = (): void => {
+      act(() => {
+        useTableScrollStore.getState().requestScrollToColumn({
+          networkId: NET,
+          tableType: 'node',
+          columnName: 'score',
+        })
+      })
+      expect(useTableScrollStore.getState().request).not.toBeNull()
+    }
+
+    it('when the panel collapses, and it stays dropped on reopening', () => {
+      record()
+      act(() => {
+        useUiStateStore
+          .getState()
+          .setPanelState(Panel.BOTTOM, PanelState.CLOSED)
+      })
+      expect(useTableScrollStore.getState().request).toBeNull()
+
+      act(() => {
+        useUiStateStore.getState().setPanelState(Panel.BOTTOM, PanelState.OPEN)
+      })
+      expect(useTableScrollStore.getState().request).toBeNull()
+    })
+
+    it('when the tab changes', () => {
+      record()
+      act(() => {
+        useUiStateStore.getState().setActiveTableBrowserIndex(1)
+      })
+      expect(useTableScrollStore.getState().request).toBeNull()
+    })
+
+    it('when the network changes', () => {
+      record()
+      act(() => {
+        useWorkspaceStore.getState().setCurrentNetworkId('other-net')
+      })
+      expect(useTableScrollStore.getState().request).toBeNull()
+    })
+
+    it('but not on a change that keeps the table shown', () => {
+      record()
+      act(() => {
+        useUiStateStore.getState().setPanelState(Panel.LEFT, PanelState.CLOSED)
+      })
+      expect(useTableScrollStore.getState().request?.columnName).toBe('score')
+    })
+  })
+
   it('clears the request', () => {
     act(() => {
       useTableScrollStore.getState().requestScrollToColumn({

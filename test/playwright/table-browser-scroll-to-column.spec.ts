@@ -195,6 +195,37 @@ test.describe('Table Browser scrolls to a column (#1042)', () => {
     expect(await scrollLeft(page)).toBe(0)
   })
 
+  // The documented sequence for an app: open the panel, then scroll, with
+  // nothing in between. The browser mounts on the open and first renders the
+  // grid at the window's width; the scroll has to wait for the pane's width.
+  test('panel.open followed at once by table.scrollToColumn shows the column', async ({
+    page,
+  }) => {
+    const networkId = await seedWideNetwork(page)
+    await page
+      .getByTestId('table-browser')
+      .getByTestId('network-browser-panel-close-button')
+      .click()
+    await expect(
+      page.locator('[data-testid="workspace-editor-bottom-panel-closed"]'),
+    ).toBeVisible()
+
+    const results = await page.evaluate((id) => {
+      const api = (window as any).CyWebApi
+      return [
+        api.panel.open('bottom', 'nodes').success,
+        api.table.scrollToColumn(id, 'node', 'filler_20').success,
+      ]
+    }, networkId)
+    expect(results).toEqual([true, true])
+
+    await expect(page.locator(NODE_GRID)).toBeVisible()
+    await expect.poll(() => scrollLeft(page)).toBeGreaterThan(0)
+    await expect
+      .poll(() => columnInView(page, 'filler_20'), { timeout: 30000 })
+      .toBe(true)
+  })
+
   test('Table from File scrolls to the first column it added', async ({
     page,
   }) => {

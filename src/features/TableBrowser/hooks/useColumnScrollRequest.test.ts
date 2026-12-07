@@ -42,15 +42,45 @@ describe('useColumnScrollRequest (#1042)', () => {
   })
 
   const render = (tab: number, allColumns: any[], networkId = NET) =>
-    renderHook(() =>
-      useColumnScrollRequest({
-        networkId,
-        currentTabIndex: tab,
-        allColumns,
-        nodeDataEditorRef: nodeRef,
-        edgeDataEditorRef: edgeRef,
-      }),
+    renderHook(
+      ({ gridSized }) =>
+        useColumnScrollRequest({
+          networkId,
+          currentTabIndex: tab,
+          allColumns,
+          nodeDataEditorRef: nodeRef,
+          edgeDataEditorRef: edgeRef,
+          gridSized,
+        }),
+      { initialProps: { gridSized: true } },
     )
+
+  // Opened and asked to scroll at once, the browser first renders the grid at
+  // the window's width, before it has measured its pane; a scroll then would
+  // be measured against the wrong width
+  it('waits until the grid has its measured width', () => {
+    setRequest('node', 'score')
+    const { rerender } = renderHook(
+      ({ gridSized }) =>
+        useColumnScrollRequest({
+          networkId: NET,
+          currentTabIndex: TableBrowserTab.NODES,
+          allColumns: columns,
+          nodeDataEditorRef: nodeRef,
+          edgeDataEditorRef: edgeRef,
+          gridSized,
+        }),
+      { initialProps: { gridSized: false } },
+    )
+
+    expect(nodeScrollTo).not.toHaveBeenCalled()
+    expect(useTableScrollStore.getState().request).not.toBeNull()
+
+    rerender({ gridSized: true })
+
+    expect(nodeScrollTo).toHaveBeenCalledWith(2, -1, 'horizontal')
+    expect(useTableScrollStore.getState().request).toBeNull()
+  })
 
   it('scrolls the node grid horizontally to the column, then clears the request', () => {
     render(TableBrowserTab.NODES, columns)
