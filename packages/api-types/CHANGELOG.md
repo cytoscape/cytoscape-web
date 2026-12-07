@@ -6,6 +6,17 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ### Added
 
+- **`table.scrollToColumn(networkId, tableType, columnName)`** (#1042)
+  scrolls the Table Browser horizontally so the column is visible; a column
+  already in view stays put. It acts only on what the Table Browser shows: when
+  the panel is collapsed, the other tab is selected or another network is
+  shown, it does nothing and returns `ok` — it never opens the panel, switches
+  the tab or switches the network, and does not remember the request. Call
+  `panel.open('bottom', 'nodes' | 'edges')` and
+  `workspace.switchCurrentNetwork` first for that. Fails with `APP1` for an
+  unknown network, `APP10` for an unknown column (exact name) and `APP9` for
+  arguments of the wrong type. Also on `forNetwork(...).table`. New method on
+  `TableApi`.
 - **Apps-menu show/hide toggles** (#1015). `RegisterMenuItemOptions` gains
   `isChecked?: (apis) => boolean`: the host calls it each time the Apps menu
   opens, like `isEnabled`, and draws a checkmark when it returns `true`; the

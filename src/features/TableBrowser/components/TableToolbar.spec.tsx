@@ -2,6 +2,12 @@ import { CompactSelection, GridSelection } from '@glideapps/glide-data-grid'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
+import {
+  DEFAULT_UI_STATE,
+  useUiStateStore,
+} from '../../../data/hooks/stores/UiStateStore'
+import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { Table, ValueTypeName } from '../../../models/TableModel'
 import { TableToolbar, TableToolbarProps } from './TableToolbar'
 
@@ -130,6 +136,55 @@ describe('TableToolbar column names (#951)', () => {
         ValueTypeName.String,
         'x',
       )
+    })
+
+    // #1042: the new column comes last, like a column added any other way.
+    // The Table Browser lists a column its stored configuration does not
+    // name at the end, so the toolbar must not write one ahead of the rest.
+    it('leaves the stored column order alone', () => {
+      const props = renderToolbar(1, {
+        tableDisplayConfiguration: {
+          nodeTable: {
+            columnConfiguration: nodeTable.columns.map((c) => ({
+              attributeName: c.name,
+              visible: true,
+            })),
+          },
+          edgeTable: { columnConfiguration: [] },
+        } as any,
+      })
+
+      submitCreate('fresh')
+
+      expect(props.addColumn).toHaveBeenCalled()
+      expect(props.setTableDisplayConfiguration).not.toHaveBeenCalled()
+      expect(props.setNetworkModified).toHaveBeenCalledWith('net', true)
+    })
+
+    it('selects the new column, which comes after the existing ones', () => {
+      const props = renderToolbar()
+
+      submitCreate('fresh')
+
+      const selection = (props.setSelection as any).mock.calls.at(-1)[0]
+      expect(selection.columns.first()).toBe(nodeTable.columns.length)
+    })
+
+    it('asks the Table Browser to scroll to the new column', () => {
+      act(() => {
+        useUiStateStore.setState({ ui: DEFAULT_UI_STATE })
+        useWorkspaceStore.getState().setCurrentNetworkId('net')
+        useTableScrollStore.setState({ request: null })
+      })
+      renderToolbar()
+
+      submitCreate('fresh')
+
+      expect(useTableScrollStore.getState().request).toEqual({
+        networkId: 'net',
+        tableType: 'node',
+        columnName: 'fresh',
+      })
     })
   })
 

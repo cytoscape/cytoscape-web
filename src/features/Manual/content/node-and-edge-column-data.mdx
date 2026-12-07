@@ -151,7 +151,9 @@ the **Create New Column** dialog, enter:
 | Data type | One of the types listed above. |
 | Default value | The value every row starts with. It must match the data type. For a list type, click the field to open the **Edit list** dialog. |
 
-Click **Confirm**. The new column appears first in the table.
+Click **Confirm**. The new column is added after the existing columns, which
+keep their order. It is selected, and the table scrolls to it if it is out of
+view.
 
 ### Duplicating, Renaming and Deleting a Column
 
@@ -245,6 +247,10 @@ row can hold the column names.
 
 Confirm stays disabled until one column is the key and every imported
 value fits its data type. Hover over it to see why.
+
+New columns are added after the existing ones. If the table panel shows the
+table you imported into, it scrolls to the first new column. A collapsed table
+panel stays collapsed.
 
 When several rows of the file share a key, the last of them supplies the
 values. An import cannot be undone with **Edit → Undo**.

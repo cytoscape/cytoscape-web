@@ -11,6 +11,7 @@ import {
   deserializeValue,
   serializedStringIsValid,
 } from '../../../models/TableModel/impl/valueTypeImpl'
+import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
 import { useJoinTableToNetworkStore } from '../../TableDataLoader/store/joinTableToNetworkStore'
 import { VisualProperty } from '../../../models/VisualStyleModel'
 import { columnNameProblem } from '../utils/columnNameProblem'
@@ -774,54 +775,31 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               )
             } else {
               const valueType = deserializeValue(dataType, value)
+              const tableType = currentTable === nodeTable ? 'node' : 'edge'
               addColumn(
                 currentNetworkId,
-                currentTable === nodeTable ? 'node' : 'edge',
+                tableType,
                 columnName,
                 dataType,
                 valueType,
               )
               setNetworkModified(currentNetworkId, true)
 
-              const defaultConfig = {
-                columnConfiguration:
-                  (currentTable === nodeTable
-                    ? nodeTable
-                    : edgeTable
-                  )?.columns?.map((col: any) => ({
-                    attributeName: col.name,
-                    visible: true,
-                    columnWidth: undefined,
-                  })) ?? [],
-                sortColumn: undefined,
-                sortDirection: undefined,
-              }
-              const currentConfig =
-                currentTable === nodeTable
-                  ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
-                  : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
-              const newColumnConfig = [
-                {
-                  attributeName: columnName,
-                  visible: true,
-                  columnWidth: undefined,
-                },
-                ...currentConfig.columnConfiguration,
-              ]
-              const newTableDisplayConfiguration =
-                createUpdatedTableDisplayConfiguration({
-                  columnConfiguration: newColumnConfig,
-                })
-              setTableDisplayConfiguration(
-                currentNetworkId,
-                newTableDisplayConfiguration,
-              )
-              setNetworkModified(currentNetworkId, true)
-
+              // No display configuration entry: the Table Browser lists a
+              // column its configuration does not name last, so the new
+              // column comes after the existing ones, which keep their
+              // order (#1042). It is selected and scrolled into view.
               setCreateColumnFormError(undefined)
               setSelection({
                 ...selection,
-                columns: CompactSelection.fromSingleSelection(0),
+                columns: CompactSelection.fromSingleSelection(
+                  allColumns?.length ?? 0,
+                ),
+              })
+              useTableScrollStore.getState().requestScrollToColumn({
+                networkId: currentNetworkId,
+                tableType,
+                columnName,
               })
               setShowCreateColumnForm(false)
             }

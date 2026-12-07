@@ -5,7 +5,7 @@ import { Table, ValueTypeName } from '../../../../models/TableModel'
 import { ColumnTypeConflictError } from '../../../../models/TableModel/impl/columnNames'
 import { ColumnAppendState } from '../ColumnAppendState'
 import { ColumnAppendType } from '../ColumnAppendType'
-import { joinRowsToTable } from './JoinTableToNetwork'
+import { firstAddedColumn, joinRowsToTable } from './JoinTableToNetwork'
 
 const append = (
   name: string,
@@ -255,5 +255,43 @@ describe('joinRowsToTable into an existing column (#1038)', () => {
       ),
     ).toThrow(ColumnTypeConflictError)
     expect(table.rows.get('1')).toEqual({ key: 'a', label: 'old', count: 3 })
+  })
+})
+
+describe('firstAddedColumn (#1042)', () => {
+  it('names the first column the join added, in file order', () => {
+    const before = makeTable()
+    const joined = joinRowsToTable(
+      before,
+      [{ key: 'a', zeta: 'z', alpha: 'y' }],
+      [key, append('zeta'), append('alpha')],
+      networkKey,
+    )
+
+    expect(firstAddedColumn(before, joined)?.name).toBe('zeta')
+  })
+
+  it('skips a file column that writes to an existing column', () => {
+    const before = makeTable()
+    const joined = joinRowsToTable(
+      before,
+      [{ key: 'a', label: 'new', extra: 'e' }],
+      [key, append('label'), append('extra')],
+      networkKey,
+    )
+
+    expect(firstAddedColumn(before, joined)?.name).toBe('extra')
+  })
+
+  it('is undefined when the join added no column', () => {
+    const before = makeTable()
+    const joined = joinRowsToTable(
+      before,
+      [{ key: 'a', Label: 'new' }],
+      [key, append('Label')],
+      networkKey,
+    )
+
+    expect(firstAddedColumn(before, joined)).toBeUndefined()
   })
 })

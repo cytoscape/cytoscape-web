@@ -4,8 +4,17 @@ All notable changes to Cytoscape Web are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `table.scrollToColumn` in the App API scrolls the table panel to a column. It never
+  opens a collapsed panel, switches its tab or switches the network (#1042)
+
 ### Changed
 
+- **Insert new column** adds the column after the existing columns, which keep their
+  order, as in Cytoscape Desktop and as every other way of adding a column already did.
+  The table scrolls to the new column, and **Table from File** scrolls to the first
+  column it added; neither opens a collapsed table panel (#1042)
 - The light/dark mode button in the toolbar opens a menu with System, Light and Dark.
   System follows the operating system setting again after Light or Dark was picked,
   which the old toggle could not undo. The button shows the current choice (#850)

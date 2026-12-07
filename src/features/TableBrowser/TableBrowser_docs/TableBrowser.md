@@ -43,6 +43,24 @@ The TableBrowser is a complex component that manages three separate data grids:
   App API, an undo) therefore changes only the table. Any edit in the browser
   writes the resolved configuration back (#1039)
 
+### Scrolling to a Column
+- `useColumnScrollRequest` brings one column into view: it reads the
+  non-persisted `TableScrollStore`, calls Glide's
+  `DataEditorRef.scrollTo(col, -1, 'horizontal')` (row -1 is the header, so
+  an empty table scrolls too; Glide scrolls only when the column is outside
+  the viewport) and clears the request (#1042)
+- Requests come from code that cannot reach the grid: Insert new column,
+  Table from File (the first column the join added) and the App API's
+  `table.scrollToColumn`
+- `requestScrollToColumn` records a request only while the browser shows
+  that table: the bottom panel open, on the matching Nodes or Edges tab, for
+  that network (`getTableBrowserTable` in `models/UiModel/impl/uiImpl.ts`).
+  Otherwise nothing happens: a request never opens the panel, switches the
+  tab or the network, and is not kept for later. The browser drops any
+  request it cannot carry out, including one for a hidden column
+- Glide draws whole columns from the first one in view, so after a scroll to
+  the last column the space past it can be blank
+
 ### Cell Editing
 - Cells are editable inline based on their data type
 - Changes are tracked in the undo/redo system
@@ -56,7 +74,7 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Multi-select is supported with checkboxes
 
 ### Column Operations
-- **Create Column**: Add new attribute columns to node or edge tables. Names are compared ignoring case, as in Cytoscape Desktop: a name another column already has is rejected, and so is `id` in any letter case
+- **Create Column**: Add new attribute columns to node or edge tables. The new column comes last, after the existing columns, which keep their order; it is selected and scrolled into view (#1042). Insert new column writes no configuration entry, so the column is listed last the same way a column added by any other path is. Names are compared ignoring case, as in Cytoscape Desktop: a name another column already has is rejected, and so is `id` in any letter case
 - **Edit Column**: Modify column name and data type. The same name rules apply, but changing only the case of the column's own name is allowed (except to a variant of `id`)
 - **Delete Column**: Remove columns from tables
 - **Sort**: Sort table rows by column values (ascending/descending)
@@ -68,6 +86,7 @@ The TableBrowser is a complex component that manages three separate data grids:
 - **TableStore**: Reads and writes table data (node/edge attributes)
 - **ViewModelStore**: Synchronizes selections between table and visualization
 - **UiStateStore**: Manages tab state, column widths, and panel visibility
+- **TableScrollStore**: Short-lived requests to scroll a column into view
 - **UndoStore**: Tracks edits for undo/redo functionality
 - **VisualStyleStore**: Accesses visual style information for display
 

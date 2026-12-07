@@ -104,6 +104,7 @@ All stores use Zustand with Immer middleware, which wraps state in Immer proxies
 - `UndoStore`: Undo/redo stacks and commands
 - `CredentialStore`: Auth tokens and credentials
 - `MessageStore`: User-facing messages and notifications
+- `TableScrollStore`: Short-lived request for the Table Browser to scroll a column into view (not persisted)
 
 ## Future Improvements
 

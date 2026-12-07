@@ -960,6 +960,44 @@ if (result.success) {
 | `A8`        | A new column is named `"s"`/`"t"` on an edge table    |
 | `A1`        | A value would be written to a merged column of another declared type |
 
+#### `scrollToColumn(networkId, tableType, columnName): ApiResult`
+
+Scrolls the Table Browser horizontally so the column is visible. A column
+already in view stays where it is (#1042). Not a write: no event fires and the
+network is not marked modified.
+
+The call acts only on what the Table Browser shows at that moment. In each of
+these cases it does nothing and still returns `ok`:
+
+- The Table Browser (bottom panel) is collapsed. It is not opened, and the
+  request is not remembered for when it is.
+- The other table's tab, or the Network tab, is selected. The tab is not
+  switched.
+- The Table Browser shows another network than `networkId`. The network is not
+  switched.
+- The column is hidden in the Table Browser.
+
+To make sure the column is shown, switch to the network and open the panel on
+the right tab first. Both calls take effect at once, so `scrollToColumn` can
+follow them directly. A workspace network loads its tables the first time it
+becomes current, so for one that was not loaded yet wait for `network:loaded`
+before scrolling, or the call fails with `APP1`:
+
+```typescript
+const { panel, workspace, table } = window.CyWebApi
+workspace.switchCurrentNetwork(networkId)
+panel.open('bottom', 'nodes')
+table.scrollToColumn(networkId, 'node', 'pagerank')
+```
+
+`columnName` must match the column's name exactly.
+
+| Error Code | Condition                                                                       |
+| ---------- | ------------------------------------------------------------------------------- |
+| `APP1`     | `networkId` does not exist                                                      |
+| `APP10`    | `columnName` does not exist in the table                                        |
+| `APP9`     | An argument has the wrong type, or `tableType` is neither `'node'` nor `'edge'` |
+
 All methods in this API return `APP1` if the table record for `networkId` is not found.
 
 ---
