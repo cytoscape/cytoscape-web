@@ -240,13 +240,24 @@ Sequences:
 | `general-style` | Styles › Copy a General Style to Two Networks | 8 |
 | `embed-network` | Sharing and Embedding Networks › Using the Embed Dialog | 5 |
 | `add-annotation` | Annotations › Add an Annotation | 3 |
+| `annotations-tab-select` | Annotations › Select and Rename in the Annotations Tab | 5 |
+| `annotations-tab-group` | Annotations › Group and Ungroup | 4 |
+| `annotations-tab-arrange` | Annotations › Reorder, Move and Remove in the Annotations Tab | 5 |
+| `select-annotations` | Annotations › Select Annotations | 4 |
+| `move-annotation` | Annotations › Move, Resize and Rotate | 4 |
+| `edit-annotation` | Annotations › Edit Text and Style | 4 |
+| `modify-annotations` | Annotations › Restyle Several Annotations | 3 |
+| `remove-annotation` | Annotations › Remove an Annotation | 3 |
+| `copy-annotations` | Annotations › Copy, Paste and Duplicate | 4 |
+| `annotation-menu` | Annotations › Use the Right-Click Menu | 3 |
 
 Recipe steps (`ScreenshotStep`):
 
 | Step | Does |
 | --- | --- |
 | `importNetwork` | Data → Import → Network from File..., upload a repo file, wait for its name and the renderer |
-| `click`, `hover`, `waitFor` | Act on a target: `testid`, `role` + `name`, `text`, `label` (exact `aria-label`), or `selector` (a Playwright selector, for elements with neither, such as a Style panel row's boxes). Role targets include elements an open popover hides from assistive technology. `click` takes an optional `position` in pixels from the target's top-left corner: a point on the network canvas. |
+| `click`, `hover`, `waitFor` | Act on a target: `testid`, `role` + `name`, `text`, `label` (exact `aria-label`), or `selector` (a Playwright selector, for elements with neither, such as a Style panel row's boxes). Role targets include elements an open popover hides from assistive technology. `click` takes an optional `position` in pixels from the target's top-left corner: a point on the network canvas. It also takes `modifiers` (held keys), `button: 'right'` and `clickCount: 2`. |
+| `drag` | Press at `from` and release at `to`, in pixels from a target's top-left corner, holding `modifiers`: move, resize or rotate an annotation, or Shift-drag a selection rectangle |
 | `upload` | Set the file of the `<input type="file">` inside a target |
 | `press` | Press a key |
 | `fill` | Replace a field's text |
@@ -256,7 +267,12 @@ Recipe steps (`ScreenshotStep`):
 Before each capture the pointer moves to the bottom-right corner, so no
 hover tooltip shows. Before a sequence frame the focused element also loses
 focus, so no focus ring shows, unless it is inside an open menu, which would
-close.
+close, or is a text field, which would commit and close.
+
+Canvas points in the annotation sequences are fixed pixels on the
+annotated pathway at a 1280×800 viewport (`AT_NOTE` and the others in
+`recipes.ts`). A change to the fixture, the fit or the panel sizes moves
+them: check the frames after recapturing.
 
 A page may hold several sequences, each once.
 

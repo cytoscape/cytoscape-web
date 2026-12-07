@@ -23,16 +23,34 @@ export type ScreenshotTarget =
    */
   | { readonly selector: string }
 
+/** A key held during a click or drag, as Playwright names it. */
+export type KeyModifier = 'Shift' | 'ControlOrMeta' | 'Alt'
+
 export type ScreenshotStep =
   /** Data → Import → Network from File..., then upload `file` (repo path). */
   | { readonly importNetwork: string; readonly expectText: string }
   /**
    * Click `click`; at `position`, in pixels from its top-left corner, when
    * given (a point on the network canvas, which has no element to target).
+   * `modifiers` are held during the click; `button: 'right'` opens a context
+   * menu; `clickCount: 2` double-clicks.
    */
   | {
       readonly click: ScreenshotTarget
       readonly position?: { readonly x: number; readonly y: number }
+      readonly modifiers?: readonly KeyModifier[]
+      readonly button?: 'left' | 'right'
+      readonly clickCount?: 1 | 2
+    }
+  /**
+   * Press the mouse at `from` and release it at `to`, both in pixels from the
+   * top-left corner of `drag`, holding `modifiers` throughout.
+   */
+  | {
+      readonly drag: ScreenshotTarget
+      readonly from: { readonly x: number; readonly y: number }
+      readonly to: { readonly x: number; readonly y: number }
+      readonly modifiers?: readonly KeyModifier[]
     }
   | { readonly hover: ScreenshotTarget }
   | { readonly waitFor: ScreenshotTarget }
@@ -324,6 +342,47 @@ const WORKSPACE_STYLE_TILE = '[data-testid^="style-picker-library-"]'
 const EGFR_IMAGES_NETWORK =
   'src/features/Manual/screenshots/fixtures/egfr-images.cx2'
 const EGFR_IMAGES_NAME = 'EGFR to ERK'
+
+// Points on the annotated pathway, in pixels from the renderer's top-left
+// corner at a 1280×800 viewport. The note spans x 461-629, y 274-316 there.
+const RENDERER = { testid: 'cyjs-renderer' } as const
+/** The "Drug target" note, clear of the arrow that starts on it. */
+const AT_NOTE = { x: 515, y: 292 } as const
+/** The "MAPK signalling" title. */
+const AT_TITLE = { x: 417, y: 113 } as const
+/** The Nucleus ellipse (background), left of the ELK1 node. */
+const AT_NUCLEUS = { x: 175, y: 392 } as const
+/** The Membrane box (background), above the EGFR node. */
+const AT_MEMBRANE = { x: 224, y: 155 } as const
+/** Empty canvas below the network, left of the floating toolbar. */
+const AT_EMPTY = { x: 300, y: 520 } as const
+/** Rows of the fixture's other annotations in the ANNOTATIONS tab. */
+const TITLE_ROW = {
+  testid: 'annotation-row-a1c2e3f4-0003-4a5b-8c6d-7e8f9a0b1c23',
+} as const
+const FOREGROUND_TREE = {
+  selector: '[data-testid="annotation-layer-foreground"] [role="tree"]',
+} as const
+const ANNOTATIONS_TAB = {
+  testid: 'network-browser-panel-annotations-tab',
+} as const
+const OPEN_ANNOTATED: readonly ScreenshotStep[] = [
+  { importNetwork: ANNOTATED_NETWORK, expectText: ANNOTATED_NAME },
+]
+const OPEN_ANNOTATIONS_TAB: readonly ScreenshotStep[] = [
+  ...OPEN_ANNOTATED,
+  { click: ANNOTATIONS_TAB },
+  { waitFor: { testid: 'annotation-panel' } },
+]
+const ANNOTATION_MENU = {
+  selector: '[data-testid="annotation-context-menu"] .MuiPaper-root',
+} as const
+const EDIT_MENU = { testid: 'toolbar-edit-menu-menu-button' } as const
+const UNDO_ITEM = { role: 'menuitem', name: 'Undo' } as const
+const ANNOTATION_PANEL_SOURCES = [
+  'src/features/AnnotationPanel/**',
+  'src/data/edit/annotationEdits.ts',
+]
 
 export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
   {
@@ -1141,6 +1200,421 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       },
     ],
     sources: ANNOTATION_CANVAS_SOURCES,
+  },
+  {
+    id: 'annotations-tab-select',
+    title: 'Select and Rename in the Annotations Tab',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'open',
+        alt: 'The ANNOTATIONS tab, ringed, listing the Foreground Layer and the Background Layer',
+        step: 1,
+        steps: OPEN_ANNOTATIONS_TAB,
+        highlight: [ANNOTATIONS_TAB],
+      },
+      {
+        id: 'select',
+        alt: 'The Drug target row selected, and the note selected in the network view',
+        step: 2,
+        steps: [{ click: DRUG_TARGET_ROW }],
+        highlight: [DRUG_TARGET_ROW],
+      },
+      {
+        id: 'add',
+        alt: 'The MAPK signalling and Drug target rows both selected after a Shift-click',
+        step: 3,
+        steps: [{ click: TITLE_ROW, modifiers: ['Shift'] }],
+        highlight: [FOREGROUND_TREE],
+      },
+      {
+        id: 'rename',
+        alt: 'The Drug target row turned into a name field',
+        step: 4,
+        steps: [
+          { click: DRUG_TARGET_ROW, clickCount: 2 },
+          { waitFor: { testid: 'annotation-rename-input' } },
+          { fill: { testid: 'annotation-rename-input' }, text: 'RAF note' },
+        ],
+        highlight: [{ testid: 'annotation-rename-input' }],
+      },
+      {
+        id: 'renamed',
+        alt: 'The row now named RAF note',
+        step: 5,
+        steps: [{ press: 'Enter' }],
+        highlight: [DRUG_TARGET_ROW],
+      },
+    ],
+    sources: ANNOTATION_PANEL_SOURCES,
+  },
+  {
+    id: 'annotations-tab-group',
+    title: 'Group and Ungroup',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'select',
+        alt: 'The MAPK signalling and Drug target rows selected in the Foreground Layer',
+        step: 1,
+        steps: [
+          ...OPEN_ANNOTATIONS_TAB,
+          { click: TITLE_ROW },
+          { click: DRUG_TARGET_ROW, modifiers: ['Shift'] },
+        ],
+        highlight: [FOREGROUND_TREE],
+      },
+      {
+        id: 'group-button',
+        alt: 'The Group button ringed',
+        step: 2,
+        steps: [],
+        highlight: [{ testid: 'annotation-group' }],
+      },
+      {
+        id: 'grouped',
+        alt: 'A Group 1 row with MAPK signalling and Drug target listed under it',
+        step: 3,
+        steps: [{ click: { testid: 'annotation-group' } }],
+        highlight: [FOREGROUND_TREE],
+      },
+      {
+        id: 'ungroup-button',
+        alt: 'The group selected and the Ungroup button ringed',
+        step: 4,
+        steps: [],
+        highlight: [{ testid: 'annotation-ungroup' }],
+      },
+    ],
+    sources: ANNOTATION_PANEL_SOURCES,
+  },
+  {
+    id: 'annotations-tab-arrange',
+    title: 'Reorder, Move and Remove in the Annotations Tab',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'select',
+        alt: 'The Drug target row selected, second in the Foreground Layer',
+        step: 1,
+        steps: [...OPEN_ANNOTATIONS_TAB, { click: DRUG_TARGET_ROW }],
+        highlight: [DRUG_TARGET_ROW],
+      },
+      {
+        id: 'arrows',
+        alt: 'The up and down arrows beside the Foreground Layer title ringed',
+        step: 2,
+        steps: [],
+        highlight: [
+          { testid: 'annotation-forward-foreground' },
+          { testid: 'annotation-backward-foreground' },
+        ],
+      },
+      {
+        id: 'push',
+        alt: 'Drug target now first in the Foreground Layer, and the Push to Background button ringed',
+        step: 3,
+        steps: [{ click: { testid: 'annotation-forward-foreground' } }],
+        highlight: [{ testid: 'annotation-push-background' }],
+      },
+      {
+        id: 'remove',
+        alt: 'Drug target now in the Background Layer, and the Remove button ringed',
+        step: 4,
+        steps: [{ click: { testid: 'annotation-push-background' } }],
+        highlight: [{ testid: 'annotation-remove' }],
+      },
+      {
+        id: 'undo',
+        alt: 'Drug target gone from both lists, and Undo ringed in the Edit menu',
+        step: 5,
+        steps: [
+          { click: { testid: 'annotation-remove' } },
+          { click: EDIT_MENU },
+          { waitFor: UNDO_ITEM },
+        ],
+        highlight: [UNDO_ITEM],
+      },
+    ],
+    sources: ANNOTATION_PANEL_SOURCES,
+  },
+  {
+    id: 'select-annotations',
+    title: 'Select Annotations',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'click',
+        alt: 'The Drug target note selected: handles around it and, at the top left, the note listing the gestures',
+        step: 1,
+        steps: [
+          ...OPEN_ANNOTATED,
+          { click: RENDERER, position: AT_NOTE },
+          { waitFor: { testid: 'annotation-selection-hint' } },
+        ],
+        highlight: [{ testid: 'annotation-selection-hint' }],
+      },
+      {
+        id: 'shift-click',
+        alt: 'The note and the MAPK signalling title selected together',
+        step: 2,
+        steps: [{ click: RENDERER, position: AT_TITLE, modifiers: ['Shift'] }],
+      },
+      {
+        id: 'rectangle',
+        alt: 'The title, the note, the Membrane box and the nodes of the top row selected by a Shift-drag',
+        step: 3,
+        steps: [
+          { click: RENDERER, position: AT_EMPTY },
+          {
+            drag: RENDERER,
+            from: { x: 120, y: 40 },
+            to: { x: 660, y: 340 },
+            modifiers: ['Shift'],
+          },
+        ],
+      },
+      {
+        id: 'deselect',
+        alt: 'Nothing selected after a click on empty canvas',
+        step: 4,
+        steps: [{ click: RENDERER, position: AT_EMPTY }],
+      },
+    ],
+    sources: ANNOTATION_CANVAS_SOURCES,
+  },
+  {
+    id: 'move-annotation',
+    title: 'Move, Resize and Rotate',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'select',
+        alt: 'The Drug target note selected, with its handles',
+        step: 1,
+        steps: [...OPEN_ANNOTATED, { click: RENDERER, position: AT_NOTE }],
+      },
+      {
+        id: 'move',
+        alt: 'The note dragged up and to the left; its arrow still points at RAF1',
+        step: 2,
+        steps: [
+          {
+            drag: RENDERER,
+            from: AT_NOTE,
+            to: { x: AT_NOTE.x - 65, y: AT_NOTE.y - 40 },
+          },
+        ],
+      },
+      {
+        id: 'resize',
+        alt: 'The note made larger by dragging its bottom-right handle',
+        step: 3,
+        steps: [
+          {
+            drag: RENDERER,
+            // The bottom-right handle of the moved note (x 396-564, y 234-276).
+            from: { x: 564, y: 276 },
+            to: { x: 614, y: 306 },
+          },
+        ],
+      },
+      {
+        id: 'rotate',
+        alt: 'The note turned by dragging the round handle above it',
+        step: 4,
+        steps: [
+          {
+            drag: RENDERER,
+            // The round handle, 24 pixels above the top edge's middle.
+            from: { x: 505, y: 210 },
+            to: { x: 545, y: 217 },
+          },
+        ],
+      },
+    ],
+    sources: ANNOTATION_CANVAS_SOURCES,
+  },
+  {
+    id: 'edit-annotation',
+    title: 'Edit Text and Style',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'text-box',
+        alt: 'A text box open over the MAPK signalling title',
+        step: 1,
+        steps: [
+          ...OPEN_ANNOTATED,
+          { click: RENDERER, position: AT_TITLE, clickCount: 2 },
+          { waitFor: { testid: 'annotation-text-editor' } },
+        ],
+        highlight: [{ testid: 'annotation-text-editor' }],
+      },
+      {
+        id: 'type',
+        alt: 'The text box holding the new title, MAPK/ERK signalling',
+        step: 2,
+        steps: [
+          {
+            fill: { testid: 'annotation-text-editor' },
+            text: 'MAPK/ERK signalling',
+          },
+        ],
+        highlight: [{ testid: 'annotation-text-editor' }],
+      },
+      {
+        id: 'properties',
+        alt: 'The Nucleus ellipse selected and its properties panel open at the top right',
+        step: 3,
+        steps: [
+          { press: 'Enter' },
+          { click: RENDERER, position: AT_NUCLEUS, clickCount: 2 },
+          { waitFor: { testid: 'annotation-properties' } },
+        ],
+        highlight: [{ testid: 'annotation-properties' }],
+      },
+      {
+        id: 'close',
+        alt: 'The × button of the properties panel ringed',
+        step: 4,
+        steps: [],
+        highlight: [{ testid: 'annotation-properties-close' }],
+      },
+    ],
+    sources: ANNOTATION_CANVAS_SOURCES,
+  },
+  {
+    id: 'modify-annotations',
+    title: 'Restyle Several Annotations',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'select',
+        alt: 'The Nucleus and Membrane shapes selected together',
+        step: 1,
+        steps: [
+          ...OPEN_ANNOTATED,
+          { click: RENDERER, position: AT_NUCLEUS },
+          { click: RENDERER, position: AT_MEMBRANE, modifiers: ['Shift'] },
+        ],
+      },
+      {
+        id: 'menu',
+        alt: 'The annotation right-click menu, with Modify Annotation... ringed',
+        step: 2,
+        steps: [
+          { click: RENDERER, position: AT_NUCLEUS, button: 'right' },
+          { waitFor: { testid: 'annotation-menu-modify' } },
+        ],
+        highlight: [{ testid: 'annotation-menu-modify' }],
+      },
+      {
+        id: 'panel',
+        alt: 'The properties panel for both shapes, showing only the properties they share',
+        step: 3,
+        steps: [
+          { click: { testid: 'annotation-menu-modify' } },
+          { waitFor: { testid: 'annotation-properties' } },
+        ],
+        highlight: [{ testid: 'annotation-properties' }],
+      },
+    ],
+    sources: [...ANNOTATION_CANVAS_SOURCES, 'src/data/edit/annotationEdits.ts'],
+  },
+  {
+    id: 'annotation-menu',
+    title: 'Use the Right-Click Menu',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'select',
+        alt: 'The Drug target note selected',
+        step: 1,
+        steps: [...OPEN_ANNOTATED, { click: RENDERER, position: AT_NOTE }],
+      },
+      {
+        id: 'menu',
+        alt: 'The annotation right-click menu open beside the note',
+        step: 2,
+        steps: [
+          { click: RENDERER, position: AT_NOTE, button: 'right' },
+          { waitFor: { testid: 'annotation-menu-modify' } },
+        ],
+        highlight: [ANNOTATION_MENU],
+      },
+      {
+        id: 'command',
+        alt: 'Push Annotations to Background Layer ringed in the menu',
+        step: 3,
+        steps: [],
+        highlight: [{ testid: 'annotation-menu-background' }],
+      },
+    ],
+    sources: ANNOTATION_CANVAS_SOURCES,
+  },
+  {
+    id: 'remove-annotation',
+    title: 'Remove an Annotation',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'select',
+        alt: 'The Drug target note selected',
+        step: 1,
+        steps: [...OPEN_ANNOTATED, { click: RENDERER, position: AT_NOTE }],
+      },
+      {
+        id: 'removed',
+        alt: 'The note gone from the network view',
+        step: 2,
+        steps: [{ press: 'Delete' }],
+      },
+      {
+        id: 'undo',
+        alt: 'The Edit menu open, with Undo ringed',
+        step: 3,
+        steps: [{ click: EDIT_MENU }, { waitFor: UNDO_ITEM }],
+        highlight: [UNDO_ITEM],
+      },
+    ],
+    sources: ANNOTATION_CANVAS_SOURCES,
+  },
+  {
+    id: 'copy-annotations',
+    title: 'Copy, Paste and Duplicate',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'select',
+        alt: 'The Drug target note selected',
+        step: 1,
+        steps: [...OPEN_ANNOTATED, { click: RENDERER, position: AT_NOTE }],
+      },
+      {
+        id: 'cut',
+        alt: 'The note cut: gone from the network view',
+        step: 2,
+        steps: [{ press: 'ControlOrMeta+x' }],
+      },
+      {
+        id: 'paste',
+        alt: 'The pasted note, selected, a little lower and to the right of where it was',
+        step: 3,
+        steps: [{ press: 'ControlOrMeta+v' }],
+      },
+      {
+        id: 'duplicate',
+        alt: 'A duplicate of the note, selected, a little lower and to the right of it',
+        step: 4,
+        steps: [{ press: 'ControlOrMeta+d' }],
+      },
+    ],
+    sources: [
+      ...ANNOTATION_CANVAS_SOURCES,
+      'src/features/ToolBar/EditMenu/useAnnotationClipboardShortcuts.ts',
+      'src/features/ToolBar/EditMenu/useAnnotationShortcuts.ts',
+    ],
   },
 ]
 
