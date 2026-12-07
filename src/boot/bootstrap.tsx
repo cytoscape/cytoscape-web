@@ -21,7 +21,7 @@ import { markBoot } from './metrics/bootMarks'
 import { openDatabasePhase } from './openDatabasePhase'
 import { isBootAborted, runPhase } from './runBoot'
 import { repaintBootShell } from './shell/showBootShell'
-import { signedOutResolution, startAuthentication } from './startAuthentication'
+import { resolveBootAuthentication } from './startAuthentication'
 import { initializeTabManager } from './tabManager'
 import { runOnIdle } from '@/utils/idlePrefetch'
 
@@ -101,8 +101,13 @@ const initializeApp = async (): Promise<void> => {
     }
   })
 
-  const { keycloak, handleVerify, handleCancel, checkUserVerification } =
-    initializeKeycloak()
+  const {
+    enabled: keycloakEnabled,
+    keycloak,
+    handleVerify,
+    handleCancel,
+    checkUserVerification,
+  } = initializeKeycloak()
 
   // Started before the database gate on purpose: the silent-SSO check is
   // network-bound while the database open is disk-bound, so the two overlap.
@@ -115,13 +120,16 @@ const initializeApp = async (): Promise<void> => {
   //
   // The embed never signs in: a third-party frame cannot rely on Keycloak's
   // cookies. Its NDEx requests go out anonymously, with the share-link key.
-  const authResolution = isEmbed
-    ? signedOutResolution()
-    : startAuthentication({
-        keycloak,
-        checkUserVerification,
-        urlBaseName: appConfig.urlBaseName,
-      })
+  // An instance with Keycloak disabled (VITE_DISABLE_KEYCLOAK=1, or no
+  // keycloakConfig) boots signed out the same way, so a second local server
+  // on a port Keycloak does not accept starts cleanly.
+  const authResolution = resolveBootAuthentication({
+    isEmbed,
+    keycloakEnabled,
+    keycloak,
+    checkUserVerification,
+    urlBaseName: appConfig.urlBaseName,
+  })
 
   // The gate. A dead database is the one failure the app cannot render over —
   // AppShell's first act is to read the workspace from it — so on failure the

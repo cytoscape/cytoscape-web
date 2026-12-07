@@ -1,6 +1,11 @@
 /// <reference types="vite/client" />
 /// <reference types="mdx" />
 
+interface ImportMetaEnv {
+  /** `1` or `true` turns Keycloak sign-in off; the app boots signed out. */
+  readonly VITE_DISABLE_KEYCLOAK?: string
+}
+
 declare module '*.jpg'
 declare module '*.png'
 declare module '*.woff2'
