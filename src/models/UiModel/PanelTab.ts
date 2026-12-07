@@ -24,6 +24,11 @@ export const BottomPanelTabId = {
 export const RightPanelTabId = {
   /** Only present while the current network is a hierarchy (HCX). */
   SUB_NETWORK_VIEWER: 'sub-network-viewer',
+  /**
+   * Experimental: only present while the user has turned it on
+   * (Analysis > Explore).
+   */
+  EXPLORE: 'explore',
 } as const
 
 /**

@@ -121,7 +121,7 @@ The Layout tab in this demo lists the same algorithms as the Layout menu.
 
 ## Analysis
 
-The **Analysis** menu has two items:
+The **Analysis** menu has three items:
 
 - **Run LLM Query** — sends the genes of the selected systems to a large
   language model (LLM), which describes the biological processes they share.
@@ -130,6 +130,8 @@ The **Analysis** menu has two items:
   **Regenerate response** asks again.
 - **LLM Query Options...** — choose the **Provider**, the **LLM Model**, the
   API key and the **Prompt**.
+- **Explore (experimental)** — adds the **Explore** tab to the side panel, or
+  removes it. See [Explore](#explore) below.
 
 Three providers are available:
 
@@ -158,6 +160,39 @@ the API key.
   only to the provider you entered it for, and only over HTTPS or to your own
   computer. Use a dedicated key with only the permissions it needs and a
   spending limit, not a key you use elsewhere.
+</Note>
+
+<a id="explore" />
+
+### Explore (experimental)
+
+The **Explore** tab turns a network's tables into interactive charts and
+tools. It is a prototype: turn it on with **Analysis → Explore
+(experimental)**, which also opens it, and off the same way. Cytoscape Web
+remembers the choice in this browser.
+
+- **Chart from columns** — choose **Nodes** or **Edges**, a chart type
+  (**Histogram**, **Scatter**, **Volcano**, **Bar chart**, **Box plot**) and
+  its columns, then **Create chart**. This needs no LLM.
+- **Extra requirements** — text typed here ("log scale", "highlight values
+  above 2") sends the chart to the LLM set up in **LLM Query Options**, which
+  adapts it.
+- **Describe what you want** — the LLM builds the panel from your words alone.
+
+The charts are linked to the network: hover for values, click a bar, a box or
+a point to select those elements, or drag across a histogram or a scatter plot
+to select a range. Generated panels can also have sliders, a button that
+selects the elements past a threshold, a button that saves that condition as
+a new filter in the **FILTER** tab (not applied: you review it there), and a
+button that maps a column to node or edge color or size. The style changes
+only after you confirm it, and **Edit → Undo** reverts it. **Show the OpenUI
+program** (the `<>` button on a panel) shows what was generated.
+
+<Note>
+  The LLM never receives your data. It gets the column names and types, how
+  many values are missing, the range of each numeric column and the number of
+  distinct values of the others — never a cell value. Your network and table
+  contents stay in the browser. Generated panels are kept until you reload.
 </Note>
 
 <a id="tools" />

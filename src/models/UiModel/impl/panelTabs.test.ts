@@ -7,6 +7,7 @@ import { RegisteredAppResource } from '../../AppModel/RegisteredAppResource'
 import { Panel } from '../Panel'
 import { PanelTab } from '../PanelTab'
 import {
+  BUILTIN_EXPLORE_RESOURCE_ID,
   BUILTIN_SUB_NETWORK_RESOURCE_ID,
   listBottomPanelTabs,
   listLeftPanelTabs,
@@ -154,6 +155,32 @@ describe('listRightPanelTabs', () => {
 
   it('has no tabs for a non-hierarchy without app panels', () => {
     expect(listRightPanelTabs(false, { a: app('a') }, [], 'net1')).toEqual([])
+  })
+
+  it('puts the Explore tab after the viewer and before app tabs when on', () => {
+    const tabs = listRightPanelTabs(
+      true,
+      { a: app('a') },
+      [panel('a', 'P1')],
+      'net1',
+      true,
+    )
+
+    expect(tabs.map((t) => t.tabId)).toEqual([
+      'sub-network-viewer',
+      'explore',
+      'P1',
+    ])
+    expect(tabs[1]).toEqual({
+      panel: Panel.RIGHT,
+      tabId: 'explore',
+      resourceId: BUILTIN_EXPLORE_RESOURCE_ID,
+    })
+  })
+
+  it('leaves the Explore tab out unless it is on', () => {
+    expect(listRightPanelTabs(false, {}, [], 'net1', false)).toEqual([])
+    expect(listRightPanelTabs(false, {}, [], 'net1')).toEqual([])
   })
 })
 

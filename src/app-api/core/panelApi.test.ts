@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { useAppResourceStore } from '../../data/hooks/stores/AppResourceStore'
 import { useAppStore } from '../../data/hooks/stores/AppStore'
+import { useExploreSettingsStore } from '../../data/hooks/stores/ExploreSettingsStore'
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
 import { useSidePanelStore } from '../../data/hooks/stores/SidePanelStore'
 import {
@@ -63,6 +64,7 @@ describe('panelApi.open', () => {
     useSidePanelStore.setState({ selectedTabId: null })
     useAppStore.setState({ apps: { a: app('a'), b: app('b') } })
     useAppResourceStore.setState({ resources: [] })
+    useExploreSettingsStore.setState({ enabled: false, hydrated: true })
     setCurrentNetwork('net1')
   })
 
@@ -125,6 +127,28 @@ describe('panelApi.open', () => {
       })
       expect(panels().right).toBe(PanelState.CLOSED)
       expect(selectedRightTab()).toBeNull()
+    })
+
+    it('selects the built-in Explore tab while it is on', () => {
+      useExploreSettingsStore.setState({ enabled: true })
+
+      const result = panelApi.open('right', 'explore')
+
+      expect(result).toEqual({
+        success: true,
+        data: { panel: 'right', tabId: 'explore' },
+      })
+      expect(panels().right).toBe(PanelState.OPEN)
+      expect(selectedRightTab()).toBe('__builtin__::right-panel::explore')
+    })
+
+    it("does not match 'explore' while it is off or there is no network", () => {
+      expect(panelApi.open('right', 'explore').success).toBe(false)
+
+      useExploreSettingsStore.setState({ enabled: true })
+      setCurrentNetwork('')
+      expect(panelApi.open('right', 'explore').success).toBe(false)
+      expect(panels().right).toBe(PanelState.CLOSED)
     })
 
     it("prefers the calling app's own tab among duplicate ids", () => {

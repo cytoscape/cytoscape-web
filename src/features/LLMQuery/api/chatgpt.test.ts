@@ -17,7 +17,11 @@ vi.mock('openai', () => ({
   },
 }))
 
-import { analyzeSubsystemGeneSet, listLLMModels } from './chatgpt'
+import {
+  analyzeSubsystemGeneSet,
+  listLLMModels,
+  streamChatCompletion,
+} from './chatgpt'
 
 describe('analyzeSubsystemGeneSet', () => {
   beforeEach(() => {
@@ -116,5 +120,68 @@ describe('listLLMModels', () => {
 
     expect(ids).toEqual(['llama3.1', 'qwen2.5'])
     expect(ctorSpy.mock.calls[0][0].baseURL).toBe('http://localhost:11434/v1')
+  })
+})
+
+describe('streamChatCompletion', () => {
+  const chunks = (...texts: string[]) => ({
+    async *[Symbol.asyncIterator]() {
+      for (const t of texts) {
+        yield { choices: [{ delta: { content: t } }] }
+      }
+      yield { choices: [] }
+    },
+  })
+
+  beforeEach(() => {
+    ctorSpy.mockReset()
+    createSpy.mockReset()
+  })
+
+  it('reports the text so far after each chunk and resolves with all of it', async () => {
+    createSpy.mockResolvedValue(chunks('root = ', 'Stack([])'))
+    const seen: string[] = []
+
+    const text = await streamChatCompletion(
+      [{ role: 'user', content: 'hi' }],
+      { apiKey: 'sk-test', baseUrl: '', model: 'm', maxTokens: 50 },
+      (t) => seen.push(t),
+    )
+
+    expect(text).toBe('root = Stack([])')
+    expect(seen).toEqual(['root = ', 'root = Stack([])'])
+    expect(createSpy).toHaveBeenCalledWith(
+      {
+        messages: [{ role: 'user', content: 'hi' }],
+        model: 'm',
+        stream: true,
+        max_tokens: 50,
+      },
+      undefined,
+    )
+  })
+
+  it('passes the abort signal to the request', async () => {
+    createSpy.mockResolvedValue(chunks())
+    const controller = new AbortController()
+
+    await streamChatCompletion(
+      [],
+      { apiKey: 'sk-test', baseUrl: '', model: 'm', signal: controller.signal },
+      () => undefined,
+    )
+
+    expect(createSpy.mock.calls[0][1]).toEqual({ signal: controller.signal })
+  })
+
+  it('refuses to send a key over plain HTTP to a remote host', async () => {
+    await expect(
+      streamChatCompletion(
+        [],
+        { apiKey: 'sk-test', baseUrl: 'http://example.com/v1', model: 'm' },
+        () => undefined,
+      ),
+    ).rejects.toThrow()
+    expect(ctorSpy).not.toHaveBeenCalled()
   })
 })

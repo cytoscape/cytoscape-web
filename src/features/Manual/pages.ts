@@ -121,6 +121,8 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
       'src/features/Login/**',
       'src/features/LLMQuery/model/**',
       'src/features/LLMQuery/store/**',
+      'src/features/Explore/components/**',
+      'src/features/Explore/model/**',
       'src/models/LayoutModel/impl/layoutSelection.ts',
     ],
     load: () => import('./content/menus.mdx'),

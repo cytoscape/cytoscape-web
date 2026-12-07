@@ -105,6 +105,7 @@ All stores use Zustand with Immer middleware, which wraps state in Immer proxies
 - `CredentialStore`: Auth tokens and credentials
 - `MessageStore`: User-facing messages and notifications
 - `TableScrollStore`: Short-lived request for the Table Browser to scroll a column into view (not persisted)
+- `ExploreSettingsStore`: Whether the experimental Explore tab of the right pane is on (a browser setting in the profile database)
 
 ## Future Improvements
 

@@ -1632,7 +1632,7 @@ interface OpenPanelResult {
 | Pane       | Holds                                        | Tab ids                                                                                                                                                            |
 | ---------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `'left'`   | Workspace / Style / Filter (network browser) | `'workspace'`, `'style'`, `'filter'`, `'llm-query'` (only while the current network is a hierarchy)                                                                |
-| `'right'`  | Side panel — `'right-panel'` app tabs        | `'sub-network-viewer'` (only while the current network is a hierarchy), plus the `id` each app tab was registered with (`registerPanel` or a resource declaration) |
+| `'right'`  | Side panel — `'right-panel'` app tabs        | `'sub-network-viewer'` (only while the current network is a hierarchy), `'explore'` (experimental; only while the user has turned it on and a network is current), plus the `id` each app tab was registered with (`registerPanel` or a resource declaration) |
 | `'bottom'` | Table browser                                | `'nodes'`, `'edges'`, `'network'`                                                                                                                                  |
 
 The built-in ids are exported as the `LeftPanelTabId`, `RightPanelTabId` and

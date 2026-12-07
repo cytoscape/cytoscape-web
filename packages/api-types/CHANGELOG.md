@@ -6,6 +6,12 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ### Added
 
+- **`RightPanelTabId.EXPLORE` (`'explore'`)**, the right pane's experimental
+  Explore tab. `panel.open('right', 'explore')` selects it while the user has
+  turned it on (Analysis → Explore (experimental)) and a network is current,
+  and fails with `RESOURCE_NOT_FOUND` otherwise, like `'sub-network-viewer'`
+  on a network that is not a hierarchy. Experimental: the id may be removed.
+
 - **`table.scrollToColumn(networkId, tableType, columnName)`** (#1042)
   scrolls the Table Browser horizontally so the column is visible; a column
   already in view stays put. It acts only on what the Table Browser shows: when

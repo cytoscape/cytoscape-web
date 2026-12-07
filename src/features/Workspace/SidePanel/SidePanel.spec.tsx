@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAppResourceStore } from '@/data/hooks/stores/AppResourceStore'
 import { useAppStore } from '@/data/hooks/stores/AppStore'
+import { useExploreSettingsStore } from '@/data/hooks/stores/ExploreSettingsStore'
 import { useNetworkSummaryStore } from '@/data/hooks/stores/NetworkSummaryStore'
 import { useSidePanelStore } from '@/data/hooks/stores/SidePanelStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
@@ -36,6 +37,9 @@ vi.mock('../../../app-api/core/perAppApis', () => ({
 }))
 vi.mock('@/features/HierarchyViewer/components/MainPanel', () => ({
   MainPanel: () => <div>viewer content</div>,
+}))
+vi.mock('@/features/Explore/components/ExplorePanel', () => ({
+  ExplorePanel: () => <div>explore content</div>,
 }))
 
 const panel = (appId: string, id: string): RegisteredAppResource => ({
@@ -80,6 +84,8 @@ describe('SidePanel', () => {
       resources: [panel('app1', 'P1'), panel('app1', 'P2')],
     })
     setCurrentNetwork('hcx1', true)
+    // Off, and already read, so the saved value does not change it mid-test
+    useExploreSettingsStore.setState({ enabled: false, hydrated: true })
   })
 
   it('selects the first tab when nothing was selected', () => {
@@ -189,6 +195,44 @@ describe('SidePanel', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'P1 title' }))
 
       expect(useUiStateStore.getState().ui.activeNetworkView).toBe('')
+    })
+  })
+
+  describe('with the experimental Explore tab on', () => {
+    beforeEach(() => {
+      useExploreSettingsStore.setState({ enabled: true })
+    })
+
+    it('shows it after the viewer, before app tabs', () => {
+      render(<SidePanel />)
+
+      expect(tabLabels()).toEqual([
+        'Sub Network Viewer',
+        'Explore',
+        'P1 title',
+        'P2 title',
+      ])
+    })
+
+    it('shows it first on a network that is not a hierarchy', async () => {
+      setCurrentNetwork('net1', false)
+      useSidePanelStore
+        .getState()
+        .setSelectedTabId('__builtin__::right-panel::explore')
+      render(<SidePanel />)
+
+      expect(tabLabels()).toEqual(['Explore', 'P1 title', 'P2 title'])
+      expect(selectedTabLabel()).toBe('Explore')
+      expect(await screen.findByText('explore content')).toBeTruthy()
+    })
+
+    it('disappears when it is turned off', () => {
+      render(<SidePanel />)
+      act(() => {
+        useExploreSettingsStore.setState({ enabled: false })
+      })
+
+      expect(tabLabels()).not.toContain('Explore')
     })
   })
 })

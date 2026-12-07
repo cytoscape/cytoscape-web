@@ -43,7 +43,8 @@ export interface PanelApi {
    *
    * A tab the pane is not showing right now (its app is disabled, its
    * `requires.network` is unmet, 'llm-query' in the left pane or
-   * 'sub-network-viewer' in the right pane on a non-hierarchy network) does
+   * 'sub-network-viewer' in the right pane on a non-hierarchy network,
+   * 'explore' in the right pane while the user has not turned it on) does
    * not match.
    *
    * The right pane is shown only while it has a tab: on a non-hierarchy

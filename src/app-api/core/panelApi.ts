@@ -8,6 +8,7 @@
 
 import { useAppResourceStore } from '../../data/hooks/stores/AppResourceStore'
 import { useAppStore } from '../../data/hooks/stores/AppStore'
+import { useExploreSettingsStore } from '../../data/hooks/stores/ExploreSettingsStore'
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
 import { useSidePanelStore } from '../../data/hooks/stores/SidePanelStore'
 import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
@@ -49,6 +50,8 @@ const listPanelTabs = (panel: PanelId): PanelTab[] => {
     useAppStore.getState().apps,
     useAppResourceStore.getState().resources,
     currentNetworkId,
+    // Same rule as the strip (SidePanel/TabContents.tsx): on, and a network
+    useExploreSettingsStore.getState().enabled && currentNetworkId !== '',
   )
 }
 

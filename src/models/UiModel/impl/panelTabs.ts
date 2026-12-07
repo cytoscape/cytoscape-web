@@ -18,6 +18,9 @@ export const rightPanelResourceId = (appId: string, id: string): string =>
 export const BUILTIN_SUB_NETWORK_RESOURCE_ID =
   '__builtin__::right-panel::sub-network-viewer'
 
+/** Selection key of the built-in, experimental Explore tab. */
+export const BUILTIN_EXPLORE_RESOURCE_ID = '__builtin__::right-panel::explore'
+
 /** An app tab shown in the right pane: a registered 'right-panel' resource. */
 export interface RightPanelAppTab {
   readonly resourceId: string
@@ -92,15 +95,18 @@ export const listRightPanelAppTabs = (
 }
 
 /**
- * The right pane's tabs, in strip order: the built-in viewer, then apps.
- * `hasSubNetworkViewer` is the caller's call (the viewer exists only for a
- * hierarchy network), as for the left pane's LLM QUERY tab.
+ * The right pane's tabs, in strip order: the built-in viewer, the built-in
+ * Explore tab, then apps. `hasSubNetworkViewer` is the caller's call (the
+ * viewer exists only for a hierarchy network), as for the left pane's LLM
+ * QUERY tab; so is `hasExplore` (the tab is on only when the user turned it
+ * on). `SidePanel/TabContents.tsx` lists the same built-ins in the same order.
  */
 export const listRightPanelTabs = (
   hasSubNetworkViewer: boolean,
   apps: Record<string, CyApp>,
   resources: readonly RegisteredAppResource[],
   currentNetworkId: IdType,
+  hasExplore = false,
 ): PanelTab[] => [
   ...(hasSubNetworkViewer
     ? [
@@ -108,6 +114,15 @@ export const listRightPanelTabs = (
           panel: Panel.RIGHT,
           tabId: RightPanelTabId.SUB_NETWORK_VIEWER,
           resourceId: BUILTIN_SUB_NETWORK_RESOURCE_ID,
+        },
+      ]
+    : []),
+  ...(hasExplore
+    ? [
+        {
+          panel: Panel.RIGHT,
+          tabId: RightPanelTabId.EXPLORE,
+          resourceId: BUILTIN_EXPLORE_RESOURCE_ID,
         },
       ]
     : []),

@@ -1,11 +1,13 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 
 import { useAppResourceStore } from '../../../data/hooks/stores/AppResourceStore'
 import { useAppStore } from '../../../data/hooks/stores/AppStore'
+import { useExploreSettingsStore } from '../../../data/hooks/stores/ExploreSettingsStore'
 import { useNetworkSummaryStore } from '../../../data/hooks/stores/NetworkSummaryStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { CyApp } from '../../../models/AppModel'
 import {
+  BUILTIN_EXPLORE_RESOURCE_ID,
   BUILTIN_SUB_NETWORK_RESOURCE_ID,
   listRightPanelAppTabs,
 } from '../../../models/UiModel/impl/panelTabs'
@@ -19,6 +21,12 @@ import { isHCX } from '../../HierarchyViewer/utils/hierarchyUtil'
 const ViewerPanel = lazy(() =>
   import('@/features/HierarchyViewer/components/MainPanel').then((m) => ({
     default: m.MainPanel,
+  })),
+)
+// Lazy for the same reason: Explore pulls the OpenUI runtime and the charts.
+const ExplorePanel = lazy(() =>
+  import('@/features/Explore/components/ExplorePanel').then((m) => ({
+    default: m.ExplorePanel,
   })),
 )
 import { TabPanel } from './TabPanel'
@@ -51,6 +59,14 @@ export function usePanelEntries(): PanelEntry[] {
   const isHierarchy = useNetworkSummaryStore((state) =>
     isHCX(state.summaries[currentNetworkId]),
   )
+  const exploreEnabled = useExploreSettingsStore((state) => state.enabled)
+  const hydrateExplore = useExploreSettingsStore((state) => state.hydrate)
+
+  // The saved on/off choice is read once per page; the workspace calls this
+  // hook at mount, so the tab is back after a reload.
+  useEffect(() => {
+    void hydrateExplore()
+  }, [hydrateExplore])
 
   // Identity, visibility and order come from the model, which the App API's
   // `panel.open` shares — so the tab it selects is one this strip shows.
@@ -68,19 +84,26 @@ export function usePanelEntries(): PanelEntry[] {
     }),
   )
 
-  if (!isHierarchy) {
-    return appPanels
-  }
+  // Same rule as panelApi's listing: on, and a network to explore.
+  const hasExplore = exploreEnabled && currentNetworkId !== ''
 
-  // Prepend built-in Sub Network Viewer
-  return [
-    {
+  // Built-ins first, in the order listRightPanelTabs uses.
+  const builtIns: PanelEntry[] = []
+  if (isHierarchy) {
+    builtIns.push({
       resourceId: BUILTIN_SUB_NETWORK_RESOURCE_ID,
       label: 'Sub Network Viewer',
       component: ViewerPanel,
-    },
-    ...appPanels,
-  ]
+    })
+  }
+  if (hasExplore) {
+    builtIns.push({
+      resourceId: BUILTIN_EXPLORE_RESOURCE_ID,
+      label: 'Explore',
+      component: ExplorePanel,
+    })
+  }
+  return builtIns.length === 0 ? appPanels : [...builtIns, ...appPanels]
 }
 
 /**

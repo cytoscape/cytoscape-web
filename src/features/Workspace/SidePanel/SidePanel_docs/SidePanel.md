@@ -8,7 +8,8 @@
 
 ### Tab Navigation
 
-- Displays one tab per entry from `usePanelEntries()` (`TabContents.tsx`): the built-in "Sub Network Viewer", then the registered `'right-panel'` app resources
+- Displays one tab per entry from `usePanelEntries()` (`TabContents.tsx`): the built-in "Sub Network Viewer", the built-in, experimental "Explore" tab, then the registered `'right-panel'` app resources
+- "Explore" (`src/features/Explore`) is listed only while the user has turned it on (Analysis → Explore (experimental), kept in `ExploreSettingsStore` and the profile database) and a network is current. `usePanelEntries()` reads the saved choice once per page (`hydrate()`), so the tab is back after a reload. With it off nothing in this panel changes
 - The "Sub Network Viewer" is listed only while the current network is a hierarchy (`isHCX` on its summary). Other networks have nothing to show in it, so it is left out rather than taking the first slot (#877). The App API resolves the same tabs through `listRightPanelTabs` in `src/models/UiModel/impl/panelTabs.ts`
 - Uses MUI `Tabs` component with scrollable variant for tab navigation
 - The selection is a resource id in `SidePanelStore.selectedTabId`, not an index, because the panel is unmounted while the pane is closed and `panel.open` selects before opening. A selected tab that disappears is replaced by the first tab, except the Sub Network Viewer: it is only hidden, so its selection is kept and comes back with the next hierarchy, while the strip shows the first tab. A click on that first tab is recorded by its `onClick`, since MUI fires no `onChange` for the tab it already shows selected
@@ -16,7 +17,7 @@
 
 ### When the pane is shown
 
-`WorkspaceEditor` renders the right pane, and its open button, only while `usePanelEntries()` has an entry. A non-hierarchy network with no app panels therefore shows neither; the stored `ui.panels.right` state is not changed, so the pane comes back as it was once a tab exists.
+`WorkspaceEditor` renders the right pane, and its open button, only while `usePanelEntries()` has an entry. A non-hierarchy network with no app panels (and Explore off) therefore shows neither; the stored `ui.panels.right` state is not changed, so the pane comes back as it was once a tab exists.
 
 `useHierarchyViewerManager` opens the pane on switching to a hierarchy. On switching away from one it closes the pane only while the Sub Network Viewer is the selected tab (or nothing was selected yet, which shows the viewer). When an app tab is selected, that tab is still there on the next network, so the pane stays open (#881). The selected tab does not decide whether a hierarchy gets its Tree View and Cell View tabs: the same hook registers the Cell View renderer, because the Sub Network Viewer is unmounted while an app tab is selected (#946).
 
@@ -49,6 +50,7 @@ SidePanel
 └── Box (content area)
     └── TabPanel[] (one per panel, only selected one is visible)
         └── ViewerPanel (for Sub Network Viewer)
+        └── ExplorePanel (for Explore, lazily loaded)
         └── AppPanel[] (for dynamically loaded app panels)
 ```
 
@@ -62,6 +64,7 @@ SidePanel
 - **AppStore** / **AppResourceStore**: Active apps and their registered `'right-panel'` resources
 - **NetworkSummaryStore**: The current network's summary, to decide whether it is a hierarchy
 - **SidePanelStore**: The selected tab's resource id
+- **ExploreSettingsStore**: Whether the Explore tab is on
 
 ## Helper Functions
 
