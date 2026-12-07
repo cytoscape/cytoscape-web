@@ -101,7 +101,7 @@ drive it.
   exists) and is opt-in (`OPENUI_RUNTIME_TELEMETRY_ENABLED`). Its install
   script is not run by npm here (`allowScripts`); setting
   `OPENUI_TELEMETRY_DISABLED=1` turns it off where scripts do run.
-- **Limits:** request text 2,000 characters, reply 2,000 tokens, scatter plots
+- **Limits:** request text 2,000 characters, reply 16,000 tokens (on OpenAI's reasoning models this includes the hidden reasoning; the cap is sent as `max_completion_tokens` to OpenAI and `max_tokens` to other endpoints), scatter plots
   draw at most 5,000 points, bar charts 50 bars, box plots 12 groups.
 
 ## Adding a component

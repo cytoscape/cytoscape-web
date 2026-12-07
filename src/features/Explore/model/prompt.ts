@@ -21,8 +21,12 @@ export interface PromptLibrary {
 /** Most components (besides Rule) a generated program should use. */
 export const MAX_GENERATED_COMPONENTS = 12
 
-/** Upper bound on a reply, in tokens: a program is a few hundred. */
-export const MAX_REPLY_TOKENS = 2000
+/**
+ * Upper bound on a reply, in tokens. A program is a few hundred, but on
+ * OpenAI's reasoning models the cap also covers the hidden reasoning, which
+ * can take thousands: too low a cap returns an empty reply.
+ */
+export const MAX_REPLY_TOKENS = 16000
 
 /** Longest request accepted from the panel, in characters. */
 export const MAX_REQUEST_LENGTH = 2000

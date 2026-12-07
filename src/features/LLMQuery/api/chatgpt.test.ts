@@ -155,10 +155,30 @@ describe('streamChatCompletion', () => {
         messages: [{ role: 'user', content: 'hi' }],
         model: 'm',
         stream: true,
-        max_tokens: 50,
+        // OpenAI's reasoning models refuse max_tokens (deprecated there)
+        max_completion_tokens: 50,
       },
       undefined,
     )
+  })
+
+  it('caps a reply with max_tokens on an OpenAI-compatible endpoint', async () => {
+    createSpy.mockResolvedValue(chunks('x'))
+
+    await streamChatCompletion(
+      [{ role: 'user', content: 'hi' }],
+      {
+        apiKey: '',
+        baseUrl: 'http://localhost:11434/v1',
+        model: 'llama3',
+        maxTokens: 50,
+      },
+      () => undefined,
+    )
+
+    const body = createSpy.mock.calls[0][0] as Record<string, unknown>
+    expect(body.max_tokens).toBe(50)
+    expect(body).not.toHaveProperty('max_completion_tokens')
   })
 
   it('passes the abort signal to the request', async () => {

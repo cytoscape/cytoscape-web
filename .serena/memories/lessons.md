@@ -18,6 +18,7 @@
 
 ## Coding Patterns
 
+- [2026-12-07] OpenAI's reasoning models (gpt-5 and later, the default `gpt-6-luna`) reject `max_tokens` with a 400 ("Use 'max_completion_tokens'"), and that cap also counts hidden reasoning tokens, so a small cap returns an EMPTY reply. Send `max_completion_tokens` to OpenAI and `max_tokens` to OpenAI-compatible endpoints (`tokenCap` in `LLMQuery/api/chatgpt.ts`); mocked-SDK tests cannot catch this.
 - [2026-12-07] A filter added with `FilterStore.createWorkspaceFilter` is NOT what the FILTER tab shows: the tab shows `selectedWorkspaceFilterId`, else the first by name ("Default filter" in a fresh profile). Call `setSelectedWorkspaceFilterId(filter.id)` when the user should see the new one (Explore's FilterButton passed a dev-profile check and failed in a fresh e2e profile).
 - [2026-12-07] `@openuidev/react-lang` (Explore tab) auto-mounts its Inspect widget in DEV builds by loading `cdn.jsdelivr.net/npm/@openuidev/devtools@0` — unpinned remote code in every dev server. Import OpenUI only through `src/features/Explore/openui/index.ts`, which sets react-lang's opt-out flag first; a direct `from '@openuidev/react-lang'` in app code can run react-lang before the flag is set. Check `read_network_requests` for jsdelivr after touching it.
 - [2026-12-01] zod `z.string().url()` accepts any scheme, `javascript:` and `data:` included. Where a URL names code to load or an endpoint to call, check the protocol too (`isHttpUrl` in `models/AppModel/impl/installedAppRecord.ts`); `parseManifest` alone lets `javascript:alert(1)` through (#1026).

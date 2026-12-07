@@ -70,6 +70,13 @@ describe('generate', () => {
     expect(opts.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it('reports an empty reply instead of showing a blank card', async () => {
+    llm.streamChatCompletion.mockResolvedValue('')
+    generateWithLLM('net1', 'x', options)
+    await vi.waitFor(() => expect(items()[0].status).toBe('error'))
+    expect(items()[0].error).toMatch(/no program/)
+  })
+
   it('shows the error when the request fails', async () => {
     llm.streamChatCompletion.mockRejectedValue(new Error('401 bad key'))
     generateWithLLM('net1', 'x', options)

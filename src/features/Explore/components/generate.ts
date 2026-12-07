@@ -108,10 +108,20 @@ export const generateWithLLM = (
     },
   )
     .then((text) => {
-      useExploreStore.getState().updateItem(networkId, id, {
-        source: extractProgram(text),
-        status: 'done',
-      })
+      const source = extractProgram(text)
+      useExploreStore.getState().updateItem(
+        networkId,
+        id,
+        source === ''
+          ? {
+              source,
+              status: 'error',
+              // Typically a reasoning model that spent its token cap thinking
+              error:
+                'The model returned no program. Try again, or a different model.',
+            }
+          : { source, status: 'done' },
+      )
     })
     .catch((e: unknown) => {
       if (controller.signal.aborted) return

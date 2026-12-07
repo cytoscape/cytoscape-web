@@ -60,10 +60,29 @@ export interface LLMChatMessage {
 }
 
 export interface StreamChatOptions extends LLMRequestOptions {
-  /** Upper bound on the reply, so a runaway generation stops on its own. */
+  /**
+   * Upper bound on the reply, so a runaway generation stops on its own. For
+   * OpenAI's reasoning models it also covers the hidden reasoning tokens.
+   */
   maxTokens?: number
   /** Aborts the request; the promise then rejects with the abort error. */
   signal?: AbortSignal
+}
+
+/**
+ * The request field that caps the reply. OpenAI deprecated `max_tokens`, and
+ * its reasoning models (gpt-5 and later) reject it with a 400 asking for
+ * `max_completion_tokens`; OpenAI-compatible servers such as Ollama read
+ * `max_tokens`. An empty `baseUrl` is the OpenAI endpoint.
+ */
+const tokenCap = (
+  baseUrl: string,
+  maxTokens: number | undefined,
+): { max_tokens?: number; max_completion_tokens?: number } => {
+  if (maxTokens === undefined) return {}
+  return baseUrl.trim() === ''
+    ? { max_completion_tokens: maxTokens }
+    : { max_tokens: maxTokens }
 }
 
 /**
@@ -84,9 +103,7 @@ export const streamChatCompletion = async (
         messages: messages.map((m) => ({ role: m.role, content: m.content })),
         model: options.model,
         stream: true,
-        ...(options.maxTokens !== undefined
-          ? { max_tokens: options.maxTokens }
-          : {}),
+        ...tokenCap(options.baseUrl, options.maxTokens),
       },
       options.signal !== undefined ? { signal: options.signal } : undefined,
     )
