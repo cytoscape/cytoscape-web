@@ -19,6 +19,12 @@ All notable changes to Cytoscape Web are documented here.
   System follows the operating system setting again after Light or Dark was picked,
   which the old toggle could not undo. The button shows the current choice (#850)
 
+### Fixed
+
+- **Duplicate** in the table toolbar puts the copy right after the original column, as
+  the manual says, and selects it. It used to list the copy last and keep the original
+  selected (#1042)
+
 ## [1.1.1] — 2026-10-28
 
 An in-app user manual, keyboard shortcuts for undo, redo and delete, a Select menu, a new

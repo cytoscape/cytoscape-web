@@ -2,8 +2,9 @@ import { type Page } from '@playwright/test'
 
 import { expect, gotoAndSeedNetwork, test } from './fixtures'
 
-// #1042: a column added to a table comes last in the Table Browser, so when
-// the browser is narrow it lands outside the viewport. Insert new column and
+// #1042: a column added to a table comes last in the Table Browser (a
+// duplicate comes right after its original), so when the browser is narrow
+// it lands outside the viewport. Insert new column and
 // Table from File scroll to the column they add, and `table.scrollToColumn`
 // lets an app do the same. None of them opens a collapsed Table Browser.
 //
@@ -227,5 +228,55 @@ test.describe('Table Browser scrolls to a column (#1042)', () => {
     await expect
       .poll(() => columnInView(page, 'joined_first'), { timeout: 30000 })
       .toBe(true)
+  })
+
+  test('Duplicate puts the copy right after the original', async ({ page }) => {
+    await gotoAndSeedNetwork(page)
+    await acceptCookies(page)
+    const networkId = await currentNetworkId(page)
+    await page.evaluate((id) => {
+      const api = (window as any).CyWebApi
+      for (const name of ['alpha', 'beta', 'gamma']) {
+        api.table.createColumn(id, 'node', name, 'string', name)
+      }
+    }, networkId)
+    await expect(page.locator(NODE_GRID)).toBeVisible()
+
+    // Header names left to right, one per column: the step is narrower than
+    // the narrowest column, so a column can be read twice but never skipped
+    const headers = async (): Promise<string[]> => {
+      const width = (await page.locator(NODE_GRID).boundingBox())?.width ?? 0
+      const names: string[] = []
+      for (let x = 170; x < width; x += 60) {
+        const name = await headerAt(page, x)
+        if (name === undefined) break
+        if (names.at(-1) !== name) names.push(name)
+      }
+      return names
+    }
+
+    const before = await headers()
+    expect(before.slice(-3)).toEqual(['alpha', 'beta', 'gamma'])
+
+    // Select alpha by its header, then duplicate it
+    const width = (await page.locator(NODE_GRID).boundingBox())?.width ?? 0
+    let alphaX: number | undefined
+    for (let x = 170; x < width && alphaX === undefined; x += 60) {
+      if ((await headerAt(page, x)) === 'alpha') alphaX = x
+    }
+    expect(alphaX).toBeDefined()
+    await page.locator(NODE_GRID).click({ position: { x: alphaX!, y: 15 } })
+    await page
+      .locator('[data-testid="table-toolbar-duplicate-column-button"]')
+      .click()
+
+    await expect
+      .poll(async () => (await headers()).slice(-4), { timeout: 30000 })
+      .toEqual([
+        'alpha',
+        expect.stringMatching(/^alpha_copy_/),
+        'beta',
+        'gamma',
+      ])
   })
 })

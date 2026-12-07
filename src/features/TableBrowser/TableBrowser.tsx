@@ -187,7 +187,6 @@ export default function TableBrowser(props: {
     currentTable,
     setSort,
     allColumns,
-    columns,
     rows,
     selectedElements,
     createUpdatedTableDisplayConfiguration,
@@ -434,7 +433,6 @@ export default function TableBrowser(props: {
       setMapping={setMapping}
       setSort={setSort}
       duplicateColumn={duplicateColumn}
-      columns={columns}
       selectedElementIds={selectedElements ?? []}
     />
   )

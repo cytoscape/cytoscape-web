@@ -243,7 +243,8 @@ export const useTableStore = create(
           networkId: IdType,
           tableType: 'node' | 'edge',
           columnName: AttributeName,
-        ) {
+        ): AttributeName | undefined {
+          let copyName: AttributeName | undefined
           set((state) => {
             const table = state.tables
             const nodeTable = table[networkId]?.nodeTable
@@ -252,15 +253,25 @@ export const useTableStore = create(
               tableType === VisualPropertyGroup.Node ? nodeTable : edgeTable
 
             if (tableToUpdate != null) {
+              const duplicated = TableImpl.duplicateColumn(
+                tableToUpdate,
+                columnName,
+              )
+              // The copy is the one column the table did not have before
+              const before = new Set(tableToUpdate.columns.map((c) => c.name))
+              copyName = duplicated.columns.find(
+                (c) => !before.has(c.name),
+              )?.name
               state.tables[networkId][
                 tableType === VisualPropertyGroup.Node
                   ? 'nodeTable'
                   : 'edgeTable'
-              ] = TableImpl.duplicateColumn(tableToUpdate, columnName)
+              ] = duplicated
             }
 
             return state
           })
+          return copyName
         },
 
         setTable: (networkId: IdType, tableType: TableType, table: Table) => {

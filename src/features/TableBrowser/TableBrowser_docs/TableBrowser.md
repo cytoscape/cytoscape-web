@@ -50,6 +50,7 @@ The TableBrowser is a complex component that manages three separate data grids:
   an empty table scrolls too; Glide scrolls only when the column is outside
   the viewport) and clears the request (#1042)
 - Requests come from code that cannot reach the grid: Insert new column,
+  Duplicate,
   Table from File (the first column the join added) and the App API's
   `table.scrollToColumn`
 - `requestScrollToColumn` records a request only while the browser shows
@@ -75,6 +76,7 @@ The TableBrowser is a complex component that manages three separate data grids:
 
 ### Column Operations
 - **Create Column**: Add new attribute columns to node or edge tables. The new column comes last, after the existing columns, which keep their order; it is selected and scrolled into view (#1042). Insert new column writes no configuration entry, so the column is listed last the same way a column added by any other path is. Names are compared ignoring case, as in Cytoscape Desktop: a name another column already has is rejected, and so is `id` in any letter case
+- **Duplicate Column**: Adds a copy right after the original, with its width, and selects and scrolls to it. `TableStore.duplicateColumn` returns the copy's name, and the toolbar writes the copy's configuration entry after the original's entry (counting hidden columns); without that entry the copy would be listed last (#1042)
 - **Edit Column**: Modify column name and data type. The same name rules apply, but changing only the case of the column's own name is allowed (except to a variant of `id`)
 - **Delete Column**: Remove columns from tables
 - **Sort**: Sort table rows by column values (ascending/descending)

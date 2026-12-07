@@ -60,7 +60,6 @@ const renderToolbar = (
     rows: [],
     // Grid columns have an id and a title, and no name
     allColumns: nodeTable.columns.map((c) => ({ id: c.name, title: c.name })),
-    columns: nodeTable.columns.map((c) => ({ id: c.name, title: c.name })),
     tableDisplayConfiguration: undefined,
     createUpdatedTableDisplayConfiguration: vi.fn(() => ({})),
     setTableDisplayConfiguration: vi.fn(),
@@ -185,6 +184,135 @@ describe('TableToolbar column names (#951)', () => {
         tableType: 'node',
         columnName: 'fresh',
       })
+    })
+  })
+
+  // #1042: the copy comes right after the original, which is where the
+  // Duplicate button has always meant to put it
+  describe('duplicate', () => {
+    const COPY = 'foo_copy_1'
+    const entry = (name: string, visible = true) => ({
+      attributeName: name,
+      visible,
+      columnWidth: undefined,
+    })
+    const configOf = (entries: ReturnType<typeof entry>[]) =>
+      ({
+        nodeTable: { columnConfiguration: entries },
+        edgeTable: { columnConfiguration: [] },
+      }) as any
+
+    const clickDuplicate = (): void => {
+      fireEvent.click(
+        screen.getByTestId('table-toolbar-duplicate-column-button'),
+      )
+    }
+
+    const writtenOrder = (props: TableToolbarProps): string[] => {
+      const update = (props.createUpdatedTableDisplayConfiguration as any).mock
+        .calls[0][0]
+      return update.columnConfiguration.map((c: any) => c.attributeName)
+    }
+
+    it('puts the copy right after the original', () => {
+      const props = renderToolbar(1, {
+        duplicateColumn: vi.fn(() => COPY),
+        tableDisplayConfiguration: configOf([
+          entry('name'),
+          entry('foo'),
+          entry('id'),
+        ]),
+      })
+
+      clickDuplicate()
+
+      expect(props.duplicateColumn).toHaveBeenCalledWith('net', 'node', 'foo')
+      expect(writtenOrder(props)).toEqual(['name', 'foo', COPY, 'id'])
+      expect(props.setTableDisplayConfiguration).toHaveBeenCalled()
+    })
+
+    it('counts hidden columns when it places the copy', () => {
+      const props = renderToolbar(1, {
+        duplicateColumn: vi.fn(() => COPY),
+        tableDisplayConfiguration: configOf([
+          entry('name'),
+          entry('hidden', false),
+          entry('foo'),
+          entry('id'),
+        ]),
+      })
+
+      clickDuplicate()
+
+      expect(writtenOrder(props)).toEqual(['name', 'hidden', 'foo', COPY, 'id'])
+    })
+
+    it('puts the copy of the last column last', () => {
+      const props = renderToolbar(2, {
+        duplicateColumn: vi.fn(() => 'id_copy_1'),
+        tableDisplayConfiguration: configOf([
+          entry('name'),
+          entry('foo'),
+          entry('id'),
+        ]),
+      })
+
+      clickDuplicate()
+
+      expect(writtenOrder(props)).toEqual(['name', 'foo', 'id', 'id_copy_1'])
+    })
+
+    it('keeps the width of the original', () => {
+      const props = renderToolbar(1, {
+        duplicateColumn: vi.fn(() => COPY),
+        tableDisplayConfiguration: configOf([
+          entry('name'),
+          { ...entry('foo'), columnWidth: 210 } as any,
+          entry('id'),
+        ]),
+      })
+
+      clickDuplicate()
+
+      const update = (props.createUpdatedTableDisplayConfiguration as any).mock
+        .calls[0][0]
+      expect(update.columnConfiguration[2]).toEqual({
+        attributeName: COPY,
+        visible: true,
+        columnWidth: 210,
+      })
+    })
+
+    it('selects the copy and scrolls to it', () => {
+      act(() => {
+        useUiStateStore.setState({ ui: DEFAULT_UI_STATE })
+        useWorkspaceStore.getState().setCurrentNetworkId('net')
+        useTableScrollStore.setState({ request: null })
+      })
+      const props = renderToolbar(1, {
+        duplicateColumn: vi.fn(() => COPY),
+      })
+
+      clickDuplicate()
+
+      const selection = (props.setSelection as any).mock.calls.at(-1)[0]
+      expect(selection.columns.first()).toBe(2)
+      expect(useTableScrollStore.getState().request).toEqual({
+        networkId: 'net',
+        tableType: 'node',
+        columnName: COPY,
+      })
+    })
+
+    it('writes nothing when the copy was not made', () => {
+      const props = renderToolbar(1, {
+        duplicateColumn: vi.fn(() => undefined),
+      })
+
+      clickDuplicate()
+
+      expect(props.setTableDisplayConfiguration).not.toHaveBeenCalled()
+      expect(props.setNetworkModified).not.toHaveBeenCalled()
     })
   })
 
