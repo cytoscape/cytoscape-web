@@ -113,6 +113,18 @@ slot that already has a graphic. Click **Add Custom Graphic Slot** to list
 the next slot, up to nine. A slot you add and leave empty is not listed the
 next time you open the tab.
 
+To stack a second graphic on a node that has one:
+
+<Steps sequence="custom-graphic-slot">
+
+1. Click **Add Custom Graphic Slot**, below the last **Image/Chart** row.
+2. The section lists **Image/Chart 2**. Click its Default box.
+3. Make the graphic, as in [Charts](#charts) or [Gradients](#gradients), and
+   click **Confirm**. Each node draws **Image/Chart 2** over
+   **Image/Chart 1**.
+
+</Steps>
+
 When more than 1,000 nodes have a chart, charts are not drawn, and a warning
 says so. Nodes without a chart do not count toward the 1,000. Images, gradients, and the first pie or donut centered on the node
 with up to 16 slices still draw.
@@ -128,6 +140,8 @@ A chart shows several numeric columns of a node.
 | **Box Chart**                  | The median, quartiles and outliers of the columns' values.                                                                              |
 | **Heat Map**                   | One cell per column, colored by value.                                                                                                  |
 | **Line Chart**                 | One line through the columns' values.                                                                                                   |
+
+<Steps sequence="node-chart">
 
 1. Click the Default box of an **Image/Chart** row. The **Custom Graphics**
    dialog opens.
@@ -152,7 +166,9 @@ A chart shows several numeric columns of a node.
      the categories. They show when **Show category axis** is on.
    - **Domain Label Position** turns the category labels: **Standard**,
      **Up 45°**, **Down 45°**, **Up 90°** or **Down 90°**.
-6. Click **Confirm**.
+6. Click **Confirm**. Every node draws the chart.
+
+</Steps>
 
 The preview on the right draws a bar, box, heat map or line chart with the
 first node's values and labels. A pie or donut preview shows equal slices.
@@ -168,8 +184,18 @@ node. Bar, box and line charts share one value axis across all nodes the same
 way, so a taller bar means a larger value on every node. Bar and line axes
 start at zero.
 
-To change an existing chart's type, open the dialog and choose the other
-type. The selected attributes, their colors and palette carry over; between a
+To change an existing chart's type:
+
+<Steps sequence="chart-type">
+
+1. Click the Default box of the chart's **Image/Chart** row. The dialog lists
+   the chart's settings in sections.
+2. Open **Graphic Type** and choose the other type.
+3. Click **Confirm**.
+
+</Steps>
+
+The selected attributes, their colors and palette carry over; between a
 pie and a donut the start angle does too. The donut's **Hole Size** is kept
 separately. Settings the dialog has no control for, such as those Cytoscape
 Desktop wrote, are kept as they are.
@@ -185,14 +211,37 @@ keeps it.
 
 The chart types are grayed out when the node table has no numeric columns
 and no number list columns.
+
 To chart only some nodes, select them and use the Bypass box instead of the
-Default box. To remove a graphic, open the dialog again and click the red
-**Remove custom graphic** button at the top right.
+Default box:
+
+<Steps sequence="chart-bypass">
+
+1. Select the nodes.
+2. Click the Bypass box of an **Image/Chart** row.
+3. Click the value box after **Apply the bypass value to all selected
+   nodes**. The **Custom Graphics** dialog opens.
+4. Make the chart as in steps 2 to 6 above, then click **Close**. Only the
+   selected nodes draw the chart.
+
+</Steps>
+
+To remove a graphic:
+
+<Steps sequence="chart-remove">
+
+1. Click the Default box of the graphic's **Image/Chart** row.
+2. Click the red **Remove custom graphic** button at the top right. The
+   dialog closes and the nodes no longer draw the graphic.
+
+</Steps>
 
 ### Gradients
 
 A **Linear Gradient** or **Radial Gradient** fills the node with a blend of
 colors. Gradients need no columns.
+
+<Steps sequence="node-gradient">
 
 1. Click the Default box of an **Image/Chart** row.
 2. Choose **Linear Gradient** or **Radial Gradient**, then click **Next**.
@@ -202,6 +251,8 @@ colors. Gradients need no columns.
    bottom to top. For a radial gradient, set **Center X**, **Center Y** and
    **Radius**.
 5. Click **Confirm**.
+
+</Steps>
 
 ### Size and Position
 
@@ -226,6 +277,24 @@ Click the arrow at the right of an **Image/Chart** row to show its
   still applies. The Position editor shows a note when the slot holds a
   gradient.
 
+To place a chart outside its node, corner to corner:
+
+<Steps sequence="graphic-size-position">
+
+1. Uncheck **Lock Size to Node**, at the top of the **Custom Graphics**
+   section.
+2. Click the arrow at the right of the chart's **Image/Chart** row.
+3. The **Image/Chart Size** and **Image/Chart Position** rows show. Click
+   the Default box of **Image/Chart Position**.
+4. In the Position editor, click the top right point of **Node anchor** and
+   the bottom left point of **Graphic anchor**.
+5. Click **Confirm**. The chart's bottom left corner meets the node's top
+   right corner.
+
+</Steps>
+
+### Mappings
+
 An **Image/Chart** row takes a discrete, passthrough or continuous mapping.
 An **Image/Chart Position** row takes a discrete or continuous mapping: no
 column holds a position, so it has no passthrough. A continuous mapping steps
@@ -233,6 +302,19 @@ from one value to the next at each threshold, as described in
 [Continuous Mappings on Shapes and Line Types](#continuous-mappings-on-shapes-and-line-types).
 For example, map **Image/Chart 2** from **BetweennessCentrality** to show a
 different image on the most central nodes.
+
+To give the nodes with one column value their own graphic:
+
+<Steps sequence="graphic-mapping">
+
+1. Click the **Mapping** box of an **Image/Chart** row.
+2. Choose the **Column** and **discrete** as the **Mapping Type**. The form
+   lists each value of the column.
+3. Click the value box of a row. The **Custom Graphics** dialog opens. Make
+   the graphic and click **Confirm**.
+4. Click **Close**. The nodes with that value draw the graphic.
+
+</Steps>
 
 A passthrough mapping also reads a chart or gradient from a String column
 written by Cytoscape Desktop. Each cell holds the class name, a colon, and the

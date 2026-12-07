@@ -342,6 +342,78 @@ const WORKSPACE_STYLE_TILE = '[data-testid^="style-picker-library-"]'
 const EGFR_IMAGES_NETWORK =
   'src/features/Manual/screenshots/fixtures/egfr-images.cx2'
 const EGFR_IMAGES_NAME = 'EGFR to ERK'
+/** Nine galFiltered nodes with expression columns and no custom graphics. */
+const GAL_EXPRESSION_NETWORK =
+  'src/features/Manual/screenshots/fixtures/gal-expression.cx2'
+const GAL_EXPRESSION_NAME = 'Galactose expression'
+/** The fixture loaded and the NODES tab of the STYLE tab open. */
+const OPEN_NODE_STYLE: readonly ScreenshotStep[] = [
+  { importNetwork: GAL_EXPRESSION_NETWORK, expectText: GAL_EXPRESSION_NAME },
+  // The first fit runs before the 80px node size applies and clips the ends.
+  { click: { testid: 'fit-button' } },
+  { wait: 1000 },
+  { click: { testid: 'network-browser-panel-style-tab' } },
+  { click: { testid: 'vizmapper-nodes-tab' } },
+]
+/** The Custom Graphics dialog. */
+const GRAPHIC_DIALOG = {
+  selector: '[role="dialog"]:has-text("Custom Graphics")',
+} as const
+// Exact button text: a role name matches "Next Result" of the search box too.
+const NEXT = { selector: '[role="dialog"] button:text-is("Next")' } as const
+const CONFIRM = {
+  selector: '[role="dialog"] button:text-is("Confirm")',
+} as const
+const GRAPHIC_KIND = (kind: string): ScreenshotTarget => ({
+  testid: `custom-graphic-kind-${kind}`,
+})
+/** A column in the Available Attributes list: "<n>. <column>". */
+const AVAILABLE_COLUMN = (column: string): ScreenshotTarget => ({
+  selector: `[role="dialog"] li >> text=/^\\d+\\. ${column}$/`,
+})
+const MOVE_TO_SELECTED = {
+  selector: '[aria-label="Move selected to Selected Attributes"] button',
+} as const
+/** In the open wizard: the chart's columns moved to Selected Attributes. */
+const PICK_CHART_COLUMNS: readonly ScreenshotStep[] = [
+  { click: AVAILABLE_COLUMN('gal1RGexp') },
+  { click: AVAILABLE_COLUMN('gal4RGexp') },
+  { click: AVAILABLE_COLUMN('gal80Rexp') },
+  { click: MOVE_TO_SELECTED },
+]
+/** The Colors step's palette button: "Select Color Palette", then its name. */
+const PALETTE_BUTTON = {
+  selector: '[role="dialog"] button:has-text("Palette")',
+} as const
+/** In the Colors step: a palette, so the chart is not all gray. */
+const PICK_PALETTE: readonly ScreenshotStep[] = [
+  { click: PALETTE_BUTTON },
+  { click: { testid: 'palette-category-tab-viridis' } },
+  { click: { testid: 'palette-card-Viridis1' } },
+  { wait: 500 },
+]
+/** From the open wizard's first step to its last, Properties. */
+const MAKE_CHART = (kind: string): readonly ScreenshotStep[] => [
+  { click: GRAPHIC_KIND(kind) },
+  { click: NEXT },
+  ...PICK_CHART_COLUMNS,
+  { click: NEXT },
+  ...PICK_PALETTE,
+  { click: NEXT },
+]
+/** A bar chart of the three expression columns in Image/Chart 1. */
+const ADD_BAR_CHART: readonly ScreenshotStep[] = [
+  { click: styleBox('Image/Chart 1', 0) },
+  { waitFor: GRAPHIC_KIND('bar') },
+  ...MAKE_CHART('bar'),
+  { click: CONFIRM },
+  { wait: 1000 },
+]
+/** The sources every Custom Graphics sequence shows. */
+const CUSTOM_GRAPHICS_SOURCES = [
+  'src/features/Vizmapper/CustomGraphicsSection.tsx',
+  'src/features/Vizmapper/VisualPropertyRender/CustomGraphics/**',
+]
 
 // Points on the annotated pathway, in pixels from the renderer's top-left
 // corner at a 1280×800 viewport. The note spans x 461-629, y 274-316 there.
@@ -1614,6 +1686,418 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       ...ANNOTATION_CANVAS_SOURCES,
       'src/features/ToolBar/EditMenu/useAnnotationClipboardShortcuts.ts',
       'src/features/ToolBar/EditMenu/useAnnotationShortcuts.ts',
+    ],
+  },
+  {
+    id: 'custom-graphic-slot',
+    title: 'Charts and Images on Nodes',
+    viewport: { width: 1280, height: 900 },
+    frames: [
+      {
+        id: 'add-slot',
+        alt: 'The Custom Graphics section with a gradient in Image/Chart 1, and Add Custom Graphic Slot ringed',
+        step: 1,
+        steps: [
+          ...OPEN_NODE_STYLE,
+          { click: styleBox('Image/Chart 1', 0) },
+          { click: GRAPHIC_KIND('linearGradient') },
+          { click: NEXT },
+          { click: CONFIRM },
+          { wait: 1000 },
+          { hover: { testid: 'add-custom-graphic-slot' } },
+        ],
+        highlight: [{ testid: 'add-custom-graphic-slot' }],
+      },
+      {
+        id: 'slot-2',
+        alt: 'The Image/Chart 2 row under Image/Chart 1, with its Default box ringed',
+        step: 2,
+        steps: [
+          { click: { testid: 'add-custom-graphic-slot' } },
+          { hover: styleBox('Image/Chart 2', 0) },
+        ],
+        highlight: [styleBox('Image/Chart 2', 0)],
+      },
+      {
+        id: 'stacked',
+        alt: 'Each node drawn with a line chart over the gradient, and both rows ringed',
+        step: 3,
+        steps: [
+          { click: styleBox('Image/Chart 2', 0) },
+          { waitFor: GRAPHIC_KIND('line') },
+          ...MAKE_CHART('line'),
+          { click: CONFIRM },
+          { wait: 1000 },
+        ],
+        highlight: [
+          { testid: 'custom-graphic-slot-1' },
+          { testid: 'custom-graphic-slot-2' },
+        ],
+      },
+    ],
+    sources: CUSTOM_GRAPHICS_SOURCES,
+  },
+  {
+    id: 'node-chart',
+    title: 'Charts',
+    viewport: { width: 1280, height: 900 },
+    frames: [
+      {
+        id: 'default-box',
+        alt: 'The Custom Graphics section of the NODES tab, with the Default box of Image/Chart 1 ringed',
+        step: 1,
+        steps: [...OPEN_NODE_STYLE, { hover: styleBox('Image/Chart 1', 0) }],
+        highlight: [styleBox('Image/Chart 1', 0)],
+      },
+      {
+        id: 'chart-type',
+        alt: 'The first step of the Custom Graphics dialog, with Bar Chart chosen',
+        step: 2,
+        steps: [
+          { click: styleBox('Image/Chart 1', 0) },
+          { click: GRAPHIC_KIND('bar') },
+        ],
+        highlight: [GRAPHIC_KIND('bar')],
+        capture: GRAPHIC_DIALOG,
+      },
+      {
+        id: 'columns',
+        alt: 'Three expression columns moved to Selected Attributes',
+        step: 3,
+        steps: [{ click: NEXT }, ...PICK_CHART_COLUMNS],
+        highlight: [MOVE_TO_SELECTED],
+        capture: GRAPHIC_DIALOG,
+      },
+      {
+        id: 'colors',
+        alt: 'The Colors step of the dialog, one color per column from the palette ringed',
+        step: 4,
+        steps: [{ click: NEXT }, ...PICK_PALETTE],
+        highlight: [PALETTE_BUTTON],
+        capture: GRAPHIC_DIALOG,
+      },
+      {
+        id: 'properties',
+        alt: 'The Properties step of a bar chart, with Bar Type ringed',
+        step: 5,
+        steps: [{ click: NEXT }],
+        highlight: [{ testid: 'custom-graphic-bar-type' }],
+        capture: GRAPHIC_DIALOG,
+      },
+      {
+        id: 'result',
+        alt: 'Every node drawn with a bar chart of its three expression values',
+        step: 6,
+        steps: [{ click: CONFIRM }, { wait: 1000 }],
+        highlight: [styleBox('Image/Chart 1', 0)],
+      },
+    ],
+    sources: CUSTOM_GRAPHICS_SOURCES,
+  },
+  {
+    id: 'chart-type',
+    title: 'Charts',
+    viewport: { width: 1280, height: 900 },
+    frames: [
+      {
+        id: 'default-box',
+        alt: 'A bar chart in Image/Chart 1, with its Default box ringed',
+        step: 1,
+        steps: [
+          ...OPEN_NODE_STYLE,
+          ...ADD_BAR_CHART,
+          { hover: styleBox('Image/Chart 1', 0) },
+        ],
+        highlight: [styleBox('Image/Chart 1', 0)],
+      },
+      {
+        id: 'graphic-type',
+        alt: 'The dialog of an existing chart, with Donut Chart chosen under Graphic Type',
+        step: 2,
+        steps: [
+          { click: styleBox('Image/Chart 1', 0) },
+          { click: { text: 'Graphic Type' } },
+          { click: GRAPHIC_KIND('ring') },
+        ],
+        highlight: [GRAPHIC_KIND('ring')],
+        capture: GRAPHIC_DIALOG,
+      },
+      {
+        id: 'result',
+        alt: 'Every node drawn with a donut chart of the same three columns',
+        step: 3,
+        steps: [{ click: CONFIRM }, { wait: 1000 }],
+      },
+    ],
+    sources: CUSTOM_GRAPHICS_SOURCES,
+  },
+  {
+    id: 'chart-bypass',
+    title: 'Charts',
+    viewport: { width: 1280, height: 900 },
+    frames: [
+      {
+        id: 'select',
+        alt: 'HSF1 and SSA4 selected in the network view',
+        step: 1,
+        steps: [...OPEN_NODE_STYLE, { selectNodes: ['5', '7'] }],
+      },
+      {
+        id: 'bypass-box',
+        alt: 'The Bypass box of Image/Chart 1 ringed',
+        step: 2,
+        steps: [{ hover: styleBox('Image/Chart 1', 2) }],
+        highlight: [styleBox('Image/Chart 1', 2)],
+      },
+      {
+        id: 'bypass-value',
+        alt: 'The Bypass form of Image/Chart 1, with its value box ringed',
+        step: 3,
+        steps: [
+          { click: styleBox('Image/Chart 1', 2) },
+          { waitFor: { testid: 'bypass-form-popover' } },
+        ],
+        highlight: [{ selector: BYPASS_VALUE }],
+      },
+      {
+        id: 'result',
+        alt: 'Only HSF1 and SSA4 drawn with a pie chart',
+        step: 4,
+        steps: [
+          { click: { selector: BYPASS_VALUE } },
+          { waitFor: GRAPHIC_KIND('pie') },
+          ...MAKE_CHART('pie'),
+          { click: CONFIRM },
+          { click: { testid: 'bypass-form-close-button' } },
+          { wait: 1000 },
+        ],
+      },
+    ],
+    sources: [
+      ...CUSTOM_GRAPHICS_SOURCES,
+      'src/features/Vizmapper/Forms/BypassForm.tsx',
+    ],
+  },
+  {
+    id: 'chart-remove',
+    title: 'Charts',
+    viewport: { width: 1280, height: 900 },
+    frames: [
+      {
+        id: 'default-box',
+        alt: 'A bar chart in Image/Chart 1, with its Default box ringed',
+        step: 1,
+        steps: [
+          ...OPEN_NODE_STYLE,
+          ...ADD_BAR_CHART,
+          { hover: styleBox('Image/Chart 1', 0) },
+        ],
+        highlight: [styleBox('Image/Chart 1', 0)],
+      },
+      {
+        id: 'remove',
+        alt: 'The dialog of the bar chart, with Remove custom graphic ringed at the top right',
+        step: 2,
+        steps: [
+          { click: styleBox('Image/Chart 1', 0) },
+          { waitFor: { role: 'button', name: 'Remove custom graphic' } },
+        ],
+        highlight: [{ role: 'button', name: 'Remove custom graphic' }],
+        capture: GRAPHIC_DIALOG,
+      },
+    ],
+    sources: CUSTOM_GRAPHICS_SOURCES,
+  },
+  {
+    id: 'node-gradient',
+    title: 'Gradients',
+    viewport: { width: 1280, height: 900 },
+    frames: [
+      {
+        id: 'default-box',
+        alt: 'The Custom Graphics section of the NODES tab, with the Default box of Image/Chart 1 ringed',
+        step: 1,
+        steps: [...OPEN_NODE_STYLE, { hover: styleBox('Image/Chart 1', 0) }],
+        highlight: [styleBox('Image/Chart 1', 0)],
+      },
+      {
+        id: 'gradient-type',
+        alt: 'The Custom Graphics dialog with Linear Gradient chosen, and both gradient types ringed',
+        step: 2,
+        steps: [
+          { click: styleBox('Image/Chart 1', 0) },
+          { click: GRAPHIC_KIND('linearGradient') },
+        ],
+        highlight: [
+          GRAPHIC_KIND('linearGradient'),
+          GRAPHIC_KIND('radialGradient'),
+        ],
+        capture: GRAPHIC_DIALOG,
+      },
+      {
+        id: 'color-stops',
+        alt: 'The color stops of a linear gradient, with their colors, positions and Add stop ringed',
+        step: 3,
+        steps: [
+          { click: NEXT },
+          { waitFor: { testid: 'custom-graphic-gradient-color-0' } },
+        ],
+        highlight: [
+          { testid: 'custom-graphic-gradient-color-0' },
+          { testid: 'custom-graphic-gradient-fraction-1' },
+          { testid: 'custom-graphic-gradient-add-stop' },
+        ],
+        capture: GRAPHIC_DIALOG,
+      },
+      {
+        id: 'angle',
+        alt: 'Angle (degrees) set to 90, so the gradient runs bottom to top',
+        step: 4,
+        steps: [
+          { fill: { testid: 'custom-graphic-gradient-angle' }, text: '90' },
+        ],
+        highlight: [{ testid: 'custom-graphic-gradient-angle' }],
+        capture: GRAPHIC_DIALOG,
+      },
+      {
+        id: 'result',
+        alt: 'Every node filled with the gradient',
+        step: 5,
+        steps: [{ click: CONFIRM }, { wait: 1000 }],
+        highlight: [styleBox('Image/Chart 1', 0)],
+      },
+    ],
+    sources: CUSTOM_GRAPHICS_SOURCES,
+  },
+  {
+    id: 'graphic-size-position',
+    title: 'Size and Position',
+    viewport: { width: 1280, height: 900 },
+    frames: [
+      {
+        id: 'lock-size',
+        alt: 'A bar chart in Image/Chart 1, with Lock Size to Node ringed',
+        step: 1,
+        steps: [
+          ...OPEN_NODE_STYLE,
+          ...ADD_BAR_CHART,
+          { hover: { testid: 'custom-graphics-size-sync-checkbox' } },
+        ],
+        highlight: [{ testid: 'custom-graphics-size-sync-checkbox' }],
+      },
+      {
+        id: 'toggle',
+        alt: 'Lock Size to Node unchecked, and the arrow of Image/Chart 1 ringed',
+        step: 2,
+        steps: [
+          {
+            click: {
+              selector:
+                '[data-testid="custom-graphics-size-sync-checkbox"] input',
+            },
+          },
+          { wait: 500 },
+        ],
+        highlight: [{ testid: 'custom-graphic-slot-1-placement-toggle' }],
+      },
+      {
+        id: 'position-box',
+        alt: 'The Image/Chart Size 1 and Image/Chart Position 1 rows, with the Default box of Image/Chart Position 1 ringed',
+        step: 3,
+        steps: [
+          { click: { testid: 'custom-graphic-slot-1-placement-toggle' } },
+          { hover: styleBox('Image/Chart Position 1', 0) },
+        ],
+        highlight: [styleBox('Image/Chart Position 1', 0)],
+      },
+      {
+        id: 'anchors',
+        alt: 'The Position editor with node anchor top right and graphic anchor bottom left ringed',
+        step: 4,
+        steps: [
+          { click: styleBox('Image/Chart Position 1', 0) },
+          { click: { testid: 'cg-position-entity-anchor-NE' } },
+          { click: { testid: 'cg-position-graphics-anchor-SW' } },
+        ],
+        highlight: [
+          { testid: 'cg-position-entity-anchor-NE' },
+          { testid: 'cg-position-graphics-anchor-SW' },
+        ],
+      },
+      {
+        id: 'result',
+        alt: 'Each bar chart drawn outside its node, its bottom left corner on the node top right corner',
+        step: 5,
+        steps: [
+          {
+            click: {
+              selector:
+                '[data-testid="cg-position-picker"] button:text-is("Confirm")',
+            },
+          },
+          { wait: 1000 },
+        ],
+      },
+    ],
+    sources: [
+      ...CUSTOM_GRAPHICS_SOURCES,
+      'src/features/Vizmapper/VisualPropertyRender/CustomGraphicPosition.tsx',
+    ],
+  },
+  {
+    id: 'graphic-mapping',
+    title: 'Mappings',
+    viewport: { width: 1280, height: 900 },
+    frames: [
+      {
+        id: 'mapping-box',
+        alt: 'The Mapping box of Image/Chart 1 ringed',
+        step: 1,
+        steps: [...OPEN_NODE_STYLE, { hover: styleBox('Image/Chart 1', 1) }],
+        highlight: [styleBox('Image/Chart 1', 1)],
+      },
+      {
+        id: 'discrete',
+        alt: 'The mapping form of Image/Chart 1: column COMMON, mapping type discrete, one row per gene',
+        step: 2,
+        steps: [
+          { click: styleBox('Image/Chart 1', 1) },
+          { waitFor: { testid: 'mapping-form-popover' } },
+          { click: { testid: 'mapping-form-column-select' } },
+          { click: { role: 'option', name: 'COMMON' } },
+          { click: { testid: 'mapping-form-type-select' } },
+          { click: { role: 'option', name: 'discrete' } },
+        ],
+        highlight: [
+          { testid: 'mapping-form-column-select' },
+          { testid: 'mapping-form-type-select' },
+        ],
+      },
+      {
+        id: 'value-box',
+        alt: 'The value box of the HSF1 row ringed',
+        step: 3,
+        steps: [],
+        highlight: [DISCRETE_VALUE('HSF1')],
+      },
+      {
+        id: 'result',
+        alt: 'HSF1 drawn with a radial gradient, the other nodes plain',
+        step: 4,
+        steps: [
+          { click: DISCRETE_VALUE('HSF1') },
+          { waitFor: GRAPHIC_KIND('radialGradient') },
+          { click: GRAPHIC_KIND('radialGradient') },
+          { click: NEXT },
+          { click: CONFIRM },
+          { click: { testid: 'mapping-form-close-button' } },
+          { wait: 1000 },
+        ],
+      },
+    ],
+    sources: [
+      ...CUSTOM_GRAPHICS_SOURCES,
+      'src/features/Vizmapper/Forms/MappingForm/**',
     ],
   },
 ]

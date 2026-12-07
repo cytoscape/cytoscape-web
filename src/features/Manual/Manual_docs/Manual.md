@@ -236,6 +236,14 @@ Sequences:
 | `merge` | Merging Networks › Basic Operations | 7 |
 | `column-filter` | Filters › Select Nodes with a Column Filter | 7 |
 | `styles-tutorial` | Styles › Creating a Basic Style with Discrete and Continuous Mappings | 10 |
+| `custom-graphic-slot` | Styles › Charts and Images on Nodes | 3 |
+| `node-chart` | Styles › Charts | 6 |
+| `chart-type` | Styles › Charts (change the type) | 3 |
+| `chart-bypass` | Styles › Charts (only some nodes) | 4 |
+| `chart-remove` | Styles › Charts (remove a graphic) | 2 |
+| `node-gradient` | Styles › Gradients | 5 |
+| `graphic-size-position` | Styles › Size and Position | 5 |
+| `graphic-mapping` | Styles › Mappings | 4 |
 | `node-images` | Styles › Images | 4 |
 | `general-style` | Styles › Copy a General Style to Two Networks | 8 |
 | `embed-network` | Sharing and Embedding Networks › Using the Embed Dialog | 5 |
@@ -283,6 +291,10 @@ capture loads no image from another site.
 `make-annotated-pathway.mjs` writes `annotated-pathway.cx2`, a pathway with
 Desktop annotations in `__Annotations`. The view fits the nodes, not the
 annotations, so its shapes stay inside the nodes' box.
+`gal-expression.cx2` is hand-written: nine galFiltered nodes with three
+expression columns and no custom graphics, for the Custom Graphics
+sequences. Those sequences click the fit button after the import, because
+the first fit runs before the 80px node size applies.
 
 | Task | How |
 | --- | --- |
