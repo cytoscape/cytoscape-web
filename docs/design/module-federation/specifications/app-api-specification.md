@@ -560,6 +560,15 @@ interface TableApi {
     value: ValueType,
     elementIds?: IdType[],
   ): ApiResult
+
+  // --- Table Browser ---
+  // Scrolls the Table Browser to the column when it shows this table now;
+  // otherwise does nothing and returns ok (#1042)
+  scrollToColumn(
+    networkId: IdType,
+    tableType: AppTableType,
+    columnName: string,
+  ): ApiResult
 }
 
 const useTableApi: () => TableApi // React hook — returns tableApi from core/
@@ -1836,8 +1845,9 @@ describe('moveEdge', () => {
 | `setValues(networkId, tableType, cellEdits)`                                 | `TableStore.setValues(networkId, tableType, cellEdits)`                                | Map app API `CellEdit` → store `CellEdit` (`{row→id, column, value}`)                       | Void → `ok()`            | Table missing → `NetworkNotFound`. Catch → `OperationFailed`                      |
 | `editRows(networkId, tableType, rows)`                                       | `TableStore.editRows(networkId, tableType, rows)`                                      | Convert app API `Record<IdType, Record<...>>` → store `Map<IdType, Record<...>>` internally | Void → `ok()`            | Table missing → `NetworkNotFound`. Catch → `OperationFailed`                      |
 | `applyValueToElements(networkId, tableType, columnName, value, elementIds?)` | `TableStore.applyValueToElements(networkId, tableType, columnName, value, elementIds)` | Pass directly. `undefined` elementIds → apply to all                                        | Void → `ok()`            | Table missing → `NetworkNotFound`. Catch → `OperationFailed`                      |
+| `scrollToColumn(networkId, tableType, columnName)` | `TableScrollStore.requestScrollToColumn({ networkId, tableType, columnName })`, recorded only while the Table Browser shows that table | Pass directly | Void → `ok()`, also when nothing is recorded | Table missing → `NetworkNotFound`. Column missing → `ColumnNotFound`. Bad argument → `InvalidInput` |
 
-**Stores involved (1):** `TableStore` only.
+**Stores involved (2):** `TableStore`; `TableScrollStore` for `scrollToColumn`.
 
 **App API validation pattern:** The app API checks `tables[networkId]` existence before every operation. The internal store methods have **inconsistent null-safety** (some fail silently, some throw on undefined) — the app API normalizes this into consistent `NetworkNotFound` errors.
 

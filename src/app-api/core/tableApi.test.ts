@@ -21,6 +21,8 @@ vi.mock('../../data/hooks/stores/WorkspaceStore', () => ({
       workspace: { currentNetworkId: 'net1', networkModified: {} },
       setNetworkModified: mockSetNetworkModified,
     })),
+    // TableScrollStore subscribes when it is imported
+    subscribe: vi.fn(() => () => {}),
   },
 }))
 

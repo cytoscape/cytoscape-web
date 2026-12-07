@@ -52,6 +52,7 @@ import {
 } from './components/TableBrowserTabs'
 import { useTableMinMaxIds } from './hooks/useTableMinMaxIds'
 import { useTableScrollToTop } from './hooks/useTableScrollToTop'
+import { useColumnScrollRequest } from './hooks/useColumnScrollRequest'
 import { useIsContextCellVirtual } from './hooks/useIsContextCellVirtual'
 import { useDataEditorTheme } from './hooks/useDataEditorTheme'
 import { useHeaderTooltip } from './hooks/useHeaderTooltip'
@@ -186,7 +187,6 @@ export default function TableBrowser(props: {
     currentTable,
     setSort,
     allColumns,
-    columns,
     rows,
     selectedElements,
     createUpdatedTableDisplayConfiguration,
@@ -201,6 +201,17 @@ export default function TableBrowser(props: {
   })
 
   useTableScrollToTop(nodeDataEditorRef, edgeDataEditorRef, selectedElements)
+
+  // After the scroll to top: a column added by Insert new column, Table from
+  // File or `table.scrollToColumn` is brought into view (#1042)
+  useColumnScrollRequest({
+    networkId,
+    currentTabIndex,
+    allColumns,
+    nodeDataEditorRef,
+    edgeDataEditorRef,
+    gridSized: containerWidth > 0,
+  })
 
   const handleChange = (
     event: React.SyntheticEvent,
@@ -423,7 +434,6 @@ export default function TableBrowser(props: {
       setMapping={setMapping}
       setSort={setSort}
       duplicateColumn={duplicateColumn}
-      columns={columns}
       selectedElementIds={selectedElements ?? []}
     />
   )

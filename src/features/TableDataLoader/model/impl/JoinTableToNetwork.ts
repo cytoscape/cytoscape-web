@@ -276,6 +276,20 @@ export const joinRowsToTable = (
   return newTable
 }
 
+/**
+ * The first column `joined` has that `before` did not: the column Table from
+ * File scrolls the Table Browser to (#1042). A join adds its new columns at
+ * the end, in file order. Undefined when the join only wrote to existing
+ * columns.
+ */
+export const firstAddedColumn = (
+  before: Table,
+  joined: Table,
+): Column | undefined => {
+  const existing = new Set(before.columns.map((c) => c.name))
+  return joined.columns.find((c) => !existing.has(c.name))
+}
+
 export const submitDisabled = (
   columns: ColumnAppendState[],
   selectedTable: Table,

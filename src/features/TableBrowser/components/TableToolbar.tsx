@@ -11,6 +11,8 @@ import {
   deserializeValue,
   serializedStringIsValid,
 } from '../../../models/TableModel/impl/valueTypeImpl'
+import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
+import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useJoinTableToNetworkStore } from '../../TableDataLoader/store/joinTableToNetworkStore'
 import { VisualProperty } from '../../../models/VisualStyleModel'
 import { columnNameProblem } from '../utils/columnNameProblem'
@@ -186,12 +188,12 @@ export interface TableToolbarProps {
   visualPropertiesDependentOnSelectedColumn: VisualProperty<any>[]
   setMapping: (networkId: IdType, vpName: any, mapping: any) => void
   setSort: (sort: any) => void
+  /** Returns the copy's name, or undefined when nothing was copied */
   duplicateColumn: (
     networkId: IdType,
     tableType: 'node' | 'edge',
     colName: string,
-  ) => void
-  columns: any[]
+  ) => string | undefined
   // Elements selected in the network view, for the current table
   selectedElementIds: IdType[]
 }
@@ -220,7 +222,6 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   setMapping,
   setSort,
   duplicateColumn,
-  columns,
   selectedElementIds,
 }) => {
   const showTableJoinForm = useJoinTableToNetworkStore(
@@ -324,68 +325,70 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             testId="table-toolbar-duplicate-column-button"
             onClick={() => {
               if (
-                selectedColumn !== null &&
-                !(selectedColumn as any)?.isVirtual
+                selectedColumn === null ||
+                selectedColumnIndex === undefined ||
+                (selectedColumn as any)?.isVirtual
               ) {
-                const columnKey = selectedColumn.id
-                duplicateColumn(
-                  currentNetworkId,
-                  currentTable === nodeTable ? 'node' : 'edge',
-                  columnKey,
-                )
-                setNetworkModified(currentNetworkId, true)
-                setSelection({
-                  ...selection,
-                  columns: CompactSelection.fromSingleSelection(
-                    selectedColumn.index + 1,
-                  ),
-                })
-
-                const defaultConfig = {
-                  columnConfiguration:
-                    (currentTable === nodeTable
-                      ? nodeTable
-                      : edgeTable
-                    )?.columns?.map((col: any) => ({
-                      attributeName: col.name,
-                      visible: true,
-                      columnWidth: undefined,
-                    })) ?? [],
-                  sortColumn: undefined,
-                  sortDirection: undefined,
-                }
-                const currentConfig =
-                  currentTable === nodeTable
-                    ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
-                    : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
-                const duplicatedCol = currentConfig.columnConfiguration.find(
-                  (col: any) => col.attributeName === columnKey,
-                )
-                const allColumnNames = columns.map((c: any) => c.id)
-                const originalIndex = allColumnNames.indexOf(columnKey)
-                const newColumnName = allColumnNames[originalIndex + 1]
-                if (duplicatedCol && newColumnName) {
-                  const newColConfig = [
-                    ...currentConfig.columnConfiguration.slice(
-                      0,
-                      originalIndex + 1,
-                    ),
-                    { ...duplicatedCol, attributeName: newColumnName },
-                    ...currentConfig.columnConfiguration.slice(
-                      originalIndex + 1,
-                    ),
-                  ]
-                  const newTableDisplayConfiguration =
-                    createUpdatedTableDisplayConfiguration({
-                      columnConfiguration: newColConfig,
-                    })
-                  setTableDisplayConfiguration(
-                    currentNetworkId,
-                    newTableDisplayConfiguration,
-                  )
-                  setNetworkModified(currentNetworkId, true)
-                }
+                return
               }
+              const columnKey = selectedColumn.id
+              const tableType = currentTable === nodeTable ? 'node' : 'edge'
+              const copyName = duplicateColumn(
+                currentNetworkId,
+                tableType,
+                columnKey,
+              )
+              if (copyName === undefined) return
+              setNetworkModified(currentNetworkId, true)
+
+              // The copy goes right after the original (#1042). Placed by
+              // the original's entry in the configuration, which also lists
+              // hidden columns, and with its width. Without an entry the
+              // Table Browser would list the copy last.
+              const entries =
+                (tableType === 'node'
+                  ? tableDisplayConfiguration?.nodeTable
+                  : tableDisplayConfiguration?.edgeTable
+                )?.columnConfiguration ??
+                (currentTable?.columns ?? [])
+                  .filter((col) => col.name !== copyName)
+                  .map((col) => ({
+                    attributeName: col.name,
+                    visible: true,
+                    columnWidth: undefined,
+                  }))
+              const originalAt = entries.findIndex(
+                (col) => col.attributeName === columnKey,
+              )
+              if (originalAt !== -1) {
+                const copyEntry = {
+                  ...entries[originalAt],
+                  attributeName: copyName,
+                }
+                setTableDisplayConfiguration(
+                  currentNetworkId,
+                  createUpdatedTableDisplayConfiguration({
+                    columnConfiguration: [
+                      ...entries.slice(0, originalAt + 1),
+                      copyEntry,
+                      ...entries.slice(originalAt + 1),
+                    ],
+                  }),
+                )
+              }
+
+              // The grid lists the copy right after the selected original
+              setSelection({
+                ...selection,
+                columns: CompactSelection.fromSingleSelection(
+                  selectedColumnIndex + 1,
+                ),
+              })
+              useTableScrollStore.getState().requestScrollToColumn({
+                networkId: currentNetworkId,
+                tableType,
+                columnName: copyName,
+              })
             }}
           >
             Duplicate
@@ -774,54 +777,48 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               )
             } else {
               const valueType = deserializeValue(dataType, value)
+              const tableType = currentTable === nodeTable ? 'node' : 'edge'
+              // Save the resolved configuration first when it differs from
+              // the stored one: that drops entries whose column is gone (an
+              // undone rename leaves one), which would otherwise claim a new
+              // column of that name and its old position (#1042)
+              const stored =
+                useUiStateStore.getState().ui.visualStyleOptions?.[
+                  currentNetworkId
+                ]?.visualEditorProperties?.tableDisplayConfiguration
+              if (
+                tableDisplayConfiguration !== undefined &&
+                tableDisplayConfiguration !== stored
+              ) {
+                setTableDisplayConfiguration(
+                  currentNetworkId,
+                  tableDisplayConfiguration,
+                )
+              }
               addColumn(
                 currentNetworkId,
-                currentTable === nodeTable ? 'node' : 'edge',
+                tableType,
                 columnName,
                 dataType,
                 valueType,
               )
               setNetworkModified(currentNetworkId, true)
 
-              const defaultConfig = {
-                columnConfiguration:
-                  (currentTable === nodeTable
-                    ? nodeTable
-                    : edgeTable
-                  )?.columns?.map((col: any) => ({
-                    attributeName: col.name,
-                    visible: true,
-                    columnWidth: undefined,
-                  })) ?? [],
-                sortColumn: undefined,
-                sortDirection: undefined,
-              }
-              const currentConfig =
-                currentTable === nodeTable
-                  ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
-                  : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
-              const newColumnConfig = [
-                {
-                  attributeName: columnName,
-                  visible: true,
-                  columnWidth: undefined,
-                },
-                ...currentConfig.columnConfiguration,
-              ]
-              const newTableDisplayConfiguration =
-                createUpdatedTableDisplayConfiguration({
-                  columnConfiguration: newColumnConfig,
-                })
-              setTableDisplayConfiguration(
-                currentNetworkId,
-                newTableDisplayConfiguration,
-              )
-              setNetworkModified(currentNetworkId, true)
-
+              // No entry for the new column: the Table Browser lists a
+              // column its configuration does not name last, so the new
+              // column comes after the existing ones, which keep their
+              // order (#1042). It is selected and scrolled into view.
               setCreateColumnFormError(undefined)
               setSelection({
                 ...selection,
-                columns: CompactSelection.fromSingleSelection(0),
+                columns: CompactSelection.fromSingleSelection(
+                  allColumns?.length ?? 0,
+                ),
+              })
+              useTableScrollStore.getState().requestScrollToColumn({
+                networkId: currentNetworkId,
+                tableType,
+                columnName,
               })
               setShowCreateColumnForm(false)
             }

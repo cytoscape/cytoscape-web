@@ -3,6 +3,7 @@
 // All store access via .getState(); no React hook subscriptions.
 
 import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
+import { useTableScrollStore } from '../../data/hooks/stores/TableScrollStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
@@ -191,6 +192,33 @@ export interface TableApi {
     columnName: string,
     value: ValueType,
     elementIds?: IdType[],
+  ): ApiResult
+
+  // --- Table Browser ---
+  /**
+   * Scroll the Table Browser horizontally so `columnName` is visible. A
+   * column already in view stays where it is.
+   *
+   * Acts only on what the Table Browser shows now. When the bottom panel is
+   * collapsed, when the other table's tab (or the Network tab) is selected,
+   * or when it shows another network, the call does nothing and still
+   * returns `ok` — it never opens the panel, switches the tab or switches the
+   * network, and it is not remembered for later. Call `panel.open('bottom',
+   * 'nodes' | 'edges')` and `workspace.switchCurrentNetwork` first for that.
+   * A column hidden in the Table Browser is not scrolled to either.
+   *
+   * The column name must match a stored column exactly. The edge table's
+   * `source` and `target`, which `getColumns` reports, are not stored
+   * columns and fail with `COLUMN_NOT_FOUND`.
+   *
+   * @returns `NETWORK_NOT_FOUND` (APP1) for an unknown network;
+   * `COLUMN_NOT_FOUND` (APP10) when the table has no such column;
+   * `INVALID_INPUT` for arguments of the wrong type.
+   */
+  scrollToColumn(
+    networkId: IdType,
+    tableType: AppTableType,
+    columnName: string,
   ): ApiResult
 }
 
@@ -730,6 +758,43 @@ export const tableApi: TableApi = {
   },
 
   // --- getColumns -------------------------------------------------------------
+
+  scrollToColumn(networkId, tableType, columnName): ApiResult {
+    try {
+      // typeof guards first: arguments can arrive from untyped JS callers
+      if (typeof networkId !== 'string') {
+        return fail(AppCodes.INVALID_INPUT, 'networkId must be a string')
+      }
+      if (tableType !== 'node' && tableType !== 'edge') {
+        return fail(AppCodes.INVALID_INPUT, "tableType must be 'node' | 'edge'")
+      }
+      if (typeof columnName !== 'string') {
+        return fail(AppCodes.INVALID_INPUT, 'columnName must be a string')
+      }
+      // Own keys only: `tables` is a plain object, so '__proto__' or
+      // 'constructor' would otherwise read an inherited property
+      const { tables } = useTableStore.getState()
+      const tableRecord = Object.hasOwn(tables, networkId)
+        ? tables[networkId]
+        : undefined
+      if (tableRecord === undefined) {
+        return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
+      }
+      const columns = tableRecord[tableKey(tableType)]?.columns ?? []
+      if (!columns.some((c) => c.name === columnName)) {
+        return fail(AppCodes.COLUMN_NOT_FOUND, columnName, tableType)
+      }
+
+      // Recorded only when the Table Browser shows this table now; otherwise
+      // nothing happens, by design (#1042)
+      useTableScrollStore
+        .getState()
+        .requestScrollToColumn({ networkId, tableType, columnName })
+      return ok()
+    } catch (e) {
+      return fail(AppCodes.OPERATION_FAILED, String(e))
+    }
+  },
 
   getColumns(networkId, tableType): ApiResult<{ columns: ColumnInfo[] }> {
     try {
