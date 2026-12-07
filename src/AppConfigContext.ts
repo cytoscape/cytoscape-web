@@ -19,7 +19,11 @@ export interface AppConfig {
   ndexBaseUrl: string
   options?: Record<string, unknown>
   defaultServices: string[]
-  keycloakConfig: KeycloakConfig
+  /**
+   * Omitted (or missing `url`, `realm` or `clientId`): sign-in is off and the
+   * app boots signed out — see `isKeycloakEnabled` in `src/boot/keycloak.ts`.
+   */
+  keycloakConfig?: KeycloakConfig
   maxNetworkElementsThreshold: number
   maxEdgeCountThreshold: number
   maxNetworkFileSize: number
