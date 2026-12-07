@@ -979,9 +979,15 @@ these cases it does nothing and still returns `ok`:
 
 To make sure the column is shown, switch to the network and open the panel on
 the right tab first. Both calls take effect at once, so `scrollToColumn` can
-follow them directly. A workspace network loads its tables the first time it
-becomes current, so for one that was not loaded yet wait for `network:loaded`
-before scrolling, or the call fails with `APP1`:
+follow them directly. Two limits:
+
+- The network's tables must already be loaded (`table.getColumns` succeeds).
+  After a page reload a workspace network has no tables until it has been
+  opened, and `switchCurrentNetwork` alone does not load them: the call fails
+  with `APP1`.
+- When a Sub Network Viewer subnetwork of the network is selected, switching to
+  the network keeps it, and the Table Browser shows the subnetwork's table. The
+  call then does nothing.
 
 ```typescript
 const { panel, workspace, table } = window.CyWebApi
@@ -990,7 +996,11 @@ panel.open('bottom', 'nodes')
 table.scrollToColumn(networkId, 'node', 'pagerank')
 ```
 
-`columnName` must match the column's name exactly.
+`columnName` must match the name of a column stored in the table exactly. The
+edge table's `source` and `target`, which `getColumns` and `getTable` report,
+are not stored columns: the Table Browser shows them as its Source Node and
+Target Node columns, and `scrollToColumn` fails for them with `APP10` (unless
+the table also has a stored column of that name).
 
 | Error Code | Condition                                                                       |
 | ---------- | ------------------------------------------------------------------------------- |

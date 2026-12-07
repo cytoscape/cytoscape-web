@@ -91,6 +91,20 @@ describe('TableScrollStore', () => {
     expect(useTableScrollStore.getState().request).toBeNull()
   })
 
+  it('stores a frozen copy of the request', () => {
+    const request = {
+      networkId: NET,
+      tableType: 'node' as const,
+      columnName: 'a',
+    }
+    act(() => {
+      useTableScrollStore.getState().requestScrollToColumn(request)
+    })
+    const stored = useTableScrollStore.getState().request
+    expect(stored).not.toBe(request)
+    expect(Object.isFrozen(stored)).toBe(true)
+  })
+
   it('clears the request', () => {
     act(() => {
       useTableScrollStore.getState().requestScrollToColumn({

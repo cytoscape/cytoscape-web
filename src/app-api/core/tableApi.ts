@@ -207,7 +207,9 @@ export interface TableApi {
    * 'nodes' | 'edges')` and `workspace.switchCurrentNetwork` first for that.
    * A column hidden in the Table Browser is not scrolled to either.
    *
-   * The column name must match exactly.
+   * The column name must match a stored column exactly. The edge table's
+   * `source` and `target`, which `getColumns` reports, are not stored
+   * columns and fail with `COLUMN_NOT_FOUND`.
    *
    * @returns `NETWORK_NOT_FOUND` (APP1) for an unknown network;
    * `COLUMN_NOT_FOUND` (APP10) when the table has no such column;
@@ -769,7 +771,12 @@ export const tableApi: TableApi = {
       if (typeof columnName !== 'string') {
         return fail(AppCodes.INVALID_INPUT, 'columnName must be a string')
       }
-      const tableRecord = useTableStore.getState().tables[networkId]
+      // Own keys only: `tables` is a plain object, so '__proto__' or
+      // 'constructor' would otherwise read an inherited property
+      const { tables } = useTableStore.getState()
+      const tableRecord = Object.hasOwn(tables, networkId)
+        ? tables[networkId]
+        : undefined
       if (tableRecord === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }

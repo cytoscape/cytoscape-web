@@ -134,6 +134,17 @@ describe('tableApi.scrollToColumn (#1042)', () => {
     expect(request()).toBeNull()
   })
 
+  it.each(['__proto__', 'constructor', 'toString'])(
+    'fails with NETWORK_NOT_FOUND for the inherited key %s',
+    (networkId) => {
+      const result = tableApi.scrollToColumn(networkId, 'node', 'score')
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.code).toBe(AppCodes.NETWORK_NOT_FOUND.code)
+      }
+    },
+  )
+
   it('fails with COLUMN_NOT_FOUND for an unknown column', () => {
     const result = tableApi.scrollToColumn(NET, 'node', 'no-such-column')
     expect(result.success).toBe(false)

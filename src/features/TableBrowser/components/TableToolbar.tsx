@@ -12,6 +12,7 @@ import {
   serializedStringIsValid,
 } from '../../../models/TableModel/impl/valueTypeImpl'
 import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
+import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useJoinTableToNetworkStore } from '../../TableDataLoader/store/joinTableToNetworkStore'
 import { VisualProperty } from '../../../models/VisualStyleModel'
 import { columnNameProblem } from '../utils/columnNameProblem'
@@ -777,6 +778,23 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             } else {
               const valueType = deserializeValue(dataType, value)
               const tableType = currentTable === nodeTable ? 'node' : 'edge'
+              // Save the resolved configuration first when it differs from
+              // the stored one: that drops entries whose column is gone (an
+              // undone rename leaves one), which would otherwise claim a new
+              // column of that name and its old position (#1042)
+              const stored =
+                useUiStateStore.getState().ui.visualStyleOptions?.[
+                  currentNetworkId
+                ]?.visualEditorProperties?.tableDisplayConfiguration
+              if (
+                tableDisplayConfiguration !== undefined &&
+                tableDisplayConfiguration !== stored
+              ) {
+                setTableDisplayConfiguration(
+                  currentNetworkId,
+                  tableDisplayConfiguration,
+                )
+              }
               addColumn(
                 currentNetworkId,
                 tableType,
@@ -786,7 +804,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               )
               setNetworkModified(currentNetworkId, true)
 
-              // No display configuration entry: the Table Browser lists a
+              // No entry for the new column: the Table Browser lists a
               // column its configuration does not name last, so the new
               // column comes after the existing ones, which keep their
               // order (#1042). It is selected and scrolled into view.

@@ -140,24 +140,64 @@ describe('TableToolbar column names (#951)', () => {
     // #1042: the new column comes last, like a column added any other way.
     // The Table Browser lists a column its stored configuration does not
     // name at the end, so the toolbar must not write one ahead of the rest.
-    it('leaves the stored column order alone', () => {
-      const props = renderToolbar(1, {
-        tableDisplayConfiguration: {
-          nodeTable: {
-            columnConfiguration: nodeTable.columns.map((c) => ({
-              attributeName: c.name,
-              visible: true,
-            })),
+    // The stored configuration as UiStateStore holds it for network 'net'
+    const storeConfig = (config: unknown): void => {
+      act(() => {
+        useUiStateStore.setState({
+          ui: {
+            ...DEFAULT_UI_STATE,
+            visualStyleOptions: {
+              net: {
+                visualEditorProperties: { tableDisplayConfiguration: config },
+              },
+            } as any,
           },
-          edgeTable: { columnConfiguration: [] },
-        } as any,
+        })
       })
+    }
+
+    const configOf = (names: string[]) =>
+      ({
+        nodeTable: {
+          columnConfiguration: names.map((name) => ({
+            attributeName: name,
+            visible: true,
+          })),
+        },
+        edgeTable: { columnConfiguration: [] },
+      }) as any
+
+    it('leaves the stored column order alone', () => {
+      // Resolving changed nothing: the browser got the stored object itself
+      const config = configOf(nodeTable.columns.map((c) => c.name))
+      storeConfig(config)
+      const props = renderToolbar(1, { tableDisplayConfiguration: config })
 
       submitCreate('fresh')
 
       expect(props.addColumn).toHaveBeenCalled()
       expect(props.setTableDisplayConfiguration).not.toHaveBeenCalled()
       expect(props.setNetworkModified).toHaveBeenCalledWith('net', true)
+    })
+
+    // An entry whose column is gone, such as the one a rename leaves behind
+    // when it is undone, would otherwise claim a new column of that name:
+    // its position, width and visibility instead of last, shown
+    it('drops stale entries before adding, so one cannot place the column', () => {
+      storeConfig(configOf(['name', 'fresh', 'foo', 'id']))
+      const resolved = configOf(['name', 'foo', 'id'])
+      const props = renderToolbar(1, { tableDisplayConfiguration: resolved })
+
+      submitCreate('fresh')
+
+      expect(props.setTableDisplayConfiguration).toHaveBeenCalledWith(
+        'net',
+        resolved,
+      )
+      const write = (props.setTableDisplayConfiguration as any).mock
+        .invocationCallOrder[0]
+      const add = (props.addColumn as any).mock.invocationCallOrder[0]
+      expect(write).toBeLessThan(add)
     })
 
     it('selects the new column, which comes after the existing ones', () => {
