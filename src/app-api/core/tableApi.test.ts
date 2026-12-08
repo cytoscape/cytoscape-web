@@ -1855,9 +1855,12 @@ describe('undo recording (#680)', () => {
 
     tableApi.renameColumn('net1', 'node', 'score', 'weight')
 
+    // The trailing record keeps the cascade's choice for redo even when no
+    // mapping reads the column (#1053)
+    const record = { kind: 'columnMappings', action: 'rename', mappings: [] }
     expect(lastEdit()).toMatchObject({
-      undoParams: ['net1', 'node', 'weight', 'score'],
-      redoParams: ['net1', 'node', 'score', 'weight'],
+      undoParams: ['net1', 'node', 'weight', 'score', record],
+      redoParams: ['net1', 'node', 'score', 'weight', record],
     })
   })
 

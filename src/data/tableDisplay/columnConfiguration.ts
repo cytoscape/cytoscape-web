@@ -76,8 +76,8 @@ export const updateStoredColumnConfiguration = (
  * - then, optional: the style mappings the delete removes
  *   (`ColumnMappingUndo`, #1053), which undo puts back and redo removes
  *   again. Found by its `kind` tag, not by position, since `[4]` may be
- *   absent. Absent when the delete leaves mappings alone or none reads the
- *   column, and in entries recorded before #1053.
+ *   absent. Absent when the delete leaves mappings alone, and in entries
+ *   recorded before #1053; lists no mappings when none read the column.
  */
 export const deleteColumnUndoParams = (
   networkId: IdType,

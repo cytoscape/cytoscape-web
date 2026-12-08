@@ -257,7 +257,7 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
       expect(mappingOf('edgeWidth')).toEqual(before.edgeWidth)
     })
 
-    it('delete of a column no mapping reads records nothing and undo leaves the style alone', () => {
+    it('delete of a column no mapping reads records the choice with no mappings, and undo leaves the style alone', () => {
       const before = snapshot()
       const { result } = renderUndo()
 
@@ -266,7 +266,12 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
       })
       const entry =
         useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack[0]
-      expect(findColumnMappingUndo(entry.undoParams)).toBeUndefined()
+      // The choice is kept so redo can apply it (see the listener tests)
+      expect(findColumnMappingUndo(entry.undoParams)).toEqual({
+        kind: 'columnMappings',
+        action: 'delete',
+        mappings: [],
+      })
 
       act(() => result.current.undoLastEdit())
       expect(snapshot()).toEqual(before)
@@ -406,6 +411,61 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
       }
       expect(mappingOf('nodeBackgroundColor')).toEqual(BLUE_ON_NAME)
       expect(mappingOf('nodeWidth')).toBeUndefined()
+    })
+
+    /**
+     * Map Edge Width to edge `weight` once the edge table loses `weight`:
+     * a listener that maps the old column during the write.
+     */
+    const mapWeightWhenItGoes = (): (() => void) =>
+      useTableStore.subscribe((state, prev) => {
+        const had = prev.tables[NETWORK_ID]?.edgeTable.columns.some(
+          (c) => c.name === 'weight',
+        )
+        const has = state.tables[NETWORK_ID]?.edgeTable.columns.some(
+          (c) => c.name === 'weight',
+        )
+        if (had === true && has === false) {
+          useVisualStyleStore.getState().setMapping(NETWORK_ID, 'edgeWidth', {
+            ...mappingOf('edgeWidth'),
+            attribute: 'weight',
+          })
+        }
+      })
+
+    // No mapping read `weight` when it was deleted or renamed, so the record
+    // lists none; redo must still apply the choice to what a listener maps
+    // during the write, as the edit itself does (PR #1055 review)
+    it('redo of an App API delete that no mapping read still deletes a mapping a listener adds', () => {
+      const { result } = renderUndo()
+      act(() => {
+        tableApi.deleteColumn(NETWORK_ID, 'edge', 'weight')
+      })
+      act(() => result.current.undoLastEdit())
+
+      const unsubscribe = mapWeightWhenItGoes()
+      try {
+        act(() => result.current.redoLastEdit())
+      } finally {
+        unsubscribe()
+      }
+      expect(mappingOf('edgeWidth')).toBeUndefined()
+    })
+
+    it('redo of an App API rename that no mapping read still retargets a mapping a listener adds', () => {
+      const { result } = renderUndo()
+      act(() => {
+        tableApi.renameColumn(NETWORK_ID, 'edge', 'weight', 'w2')
+      })
+      act(() => result.current.undoLastEdit())
+
+      const unsubscribe = mapWeightWhenItGoes()
+      try {
+        act(() => result.current.redoLastEdit())
+      } finally {
+        unsubscribe()
+      }
+      expect(mappingOf('edgeWidth').attribute).toBe('w2')
     })
 
     it('toolbar rename and redo leave the mapping the listener set', () => {

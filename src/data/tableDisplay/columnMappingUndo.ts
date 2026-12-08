@@ -134,9 +134,10 @@ export const dependentColumnMappings = (
 
 /**
  * Record the dependent mappings of a column edit, for its undo entry.
- * Returns undefined when the edit leaves mappings alone (the "Leave the
- * mapping(s) as is" choice) or when no mapping reads the column: there is
- * then nothing to restore.
+ * Returns undefined only when the edit leaves mappings alone (the "Leave the
+ * mapping(s) as is" choice). When no mapping reads the column the record
+ * lists none but keeps the action: redo applies it to the mappings that read
+ * the column after the write, and a store listener may add one during it.
  */
 export const recordColumnMappings = (
   networkId: IdType,
@@ -146,7 +147,6 @@ export const recordColumnMappings = (
 ): ColumnMappingUndo | undefined => {
   if (action === undefined) return undefined
   const mappings = dependentColumnMappings(networkId, tableType, columnName)
-  if (mappings.length === 0) return undefined
   return { kind: 'columnMappings', action, mappings }
 }
 

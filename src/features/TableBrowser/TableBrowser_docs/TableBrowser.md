@@ -150,9 +150,10 @@ The TableBrowser is a complex component that manages three separate data grids:
   column after the table write, not the recorded copies: the write notifies
   store listeners synchronously (the App API's `data:changed`), and one may
   set a mapping first. A continuous mapping in a record must have `min`,
-  `max` and `controlPoints`. The toolbar records only when the dialog's
-  choice changes mappings, so "Leave the mapping(s) as is" records nothing,
-  and entries recorded before #1053 undo the column only. The dialogs list
+  `max` and `controlPoints`. A delete or rename records its choice even
+  when no mapping reads the column (the record then lists none), so redo
+  still applies it. "Leave the mapping(s) as is" records nothing, and
+  entries recorded before #1053 undo the column only. The dialogs list
   only mappings of the column's own table: an edge mapping that reads an edge
   column of the same name as a node column is not affected (the toolbar used
   to delete or retarget it too)
