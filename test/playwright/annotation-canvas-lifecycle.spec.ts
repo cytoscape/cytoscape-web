@@ -81,6 +81,41 @@ const openNetwork = async (page: Page, name: string): Promise<void> => {
 }
 
 /**
+ * Wait until a network with no stored positions has its initial layout and fit.
+ *
+ * G6 layouts run in a Web Worker, so the positions and the fit land after the
+ * canvases attach. A test that reads the camera before then works in stale view
+ * coordinates, and the late fit moves the camera under it. The Apply Layout
+ * button stays disabled while a layout runs; the camera check then waits out
+ * the fit.
+ */
+const waitForInitialLayout = async (page: Page): Promise<void> => {
+  await expect(page.getByTestId('apply-layout-button')).toBeEnabled({
+    timeout: 30000,
+  })
+  const camera = (): Promise<string> =>
+    page.evaluate(() => {
+      const canvas = Array.from(
+        document.querySelectorAll<HTMLCanvasElement>('#cy-container canvas'),
+      ).find((c) => c.style.zIndex === '1')
+      const t = canvas?.getContext('2d')?.getTransform()
+      return t === undefined ? '' : [t.a, t.e, t.f].join(',')
+    })
+  let previous: string | undefined
+  await expect
+    .poll(
+      async () => {
+        const current = await camera()
+        const stable = current !== '' && current === previous
+        previous = current
+        return stable
+      },
+      { intervals: [300], timeout: 10000 },
+    )
+    .toBe(true)
+}
+
+/**
  * Wait until the renderer has put canvases on screen.
  *
  * A file import can reach the workspace before its network row is readable from
@@ -110,7 +145,10 @@ const waitForRenderedNetwork = async (page: Page): Promise<void> => {
         .then(() => true)
         .catch(() => false)
       const stillRendered = (await countCanvases(page)) >= EXPECTED_CANVAS_COUNT
-      if (!loadFailed && stillRendered) return
+      if (!loadFailed && stillRendered) {
+        await waitForInitialLayout(page)
+        return
+      }
     }
 
     await page.reload()
