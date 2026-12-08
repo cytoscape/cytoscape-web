@@ -8,7 +8,7 @@ structural commands on them. Behaviour follows Desktop's annotation panel.
 
 | File                                        | Role                                                                            |
 | ------------------------------------------- | ------------------------------------------------------------------------------- |
-| `AnnotationPanel.tsx`                       | The two layer trees, rename input, action buttons.                              |
+| `AnnotationPanel.tsx`                       | Add/Edit bar, the two layer trees, row menu, rename input, action buttons.      |
 | `annotationTree.ts`                         | Pure: builds one layer's tree from the annotation list.                         |
 | `src/data/edit/annotationEdits.ts`          | The commands; each records one `SET_ANNOTATIONS` undo entry.                    |
 | `src/models/AnnotationModel/impl/groups.ts` | `groupParents`, `memberUuidsOf`: group membership by `parent` or `memberUUIDs`. |
@@ -27,8 +27,37 @@ structural commands on them. Behaviour follows Desktop's annotation panel.
 - Click selects one row. Shift/Ctrl/⌘ + click toggles a row.
 - The canvas draws the selection at once; there is no Annotate mode to turn on.
 - A row is the way to select a background annotation that a node covers.
+- A row scrolls into view (`scrollIntoView({ block: 'nearest' })`) when it becomes selected,
+  so a canvas selection shows its row.
+
+## Read-only networks
+
+The panel edits only the current network. It is read-only when `networkId` differs from
+`workspace.currentNetworkId` (the Sub Network Viewer's network is the active view) or
+`useAnnotationsReadOnly()` is true. The rule matches `getDeleteTargetNetworkId`. Read-only
+disables Add, Edit, the layer arrows and every bottom button except Select All / Select None.
+Rows still select. They open no context menu and do not rename.
 
 ## Actions
+
+Bar above the trees:
+
+| Control                    | Effect                                                                                                                                                                                             | Undo label                 |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Add annotation             | `FloatingToolBar/AddAnnotationButton` with `testIdPrefix="annotation-panel-add"`. Picking a type sets `AnnotationStore.creating`; the next canvas click runs `createAnnotation`, which selects it. | Create `<Type>` Annotation |
+| Edit annotation properties | `setPropertiesOpen(true)`: the canvas `AnnotationPropertiesPanel` opens on the selection. Disabled unless a non-group annotation is selected.                                                      | —                          |
+
+Row context menu. Right-click on an unselected row selects it alone; on a selected row the
+menu acts on the whole selection.
+
+| Item      | Effect                                       | Undo label              |
+| --------- | -------------------------------------------- | ----------------------- |
+| Edit…     | As the Edit button.                          | —                       |
+| Rename    | Starts the in-place rename on that row.      | Rename Annotation       |
+| Duplicate | `duplicateSelectedAnnotations`, as Ctrl/⌘+D. | Duplicate Annotation(s) |
+| Delete    | `deleteSelectedAnnotations`, as Remove.      | Remove Annotation(s)    |
+
+Buttons below the trees:
 
 | Control                                 | Effect                                                                                                                                 | Undo label           |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |

@@ -29,7 +29,9 @@ In the Hierarchy Viewer, the **Sub Network Viewer** shows a subnetwork's
 annotations but does not edit them. The subnetwork is fetched again each
 time you select its subsystem, so an edit there would be lost. The view has
 no **Add annotation** button, a click does not select an annotation, and
-the annotation keys do nothing while the view is active.
+the annotation keys do nothing while the view is active. The
+**ANNOTATIONS** tab still lists and selects its annotations, but every
+button that changes them is disabled and rows have no right-click menu.
 
 ## The Annotations Tab
 
@@ -41,7 +43,21 @@ current network.
 The tab has a list for each layer, **Foreground Layer** and **Background
 Layer**. The front-most annotation is at the top of each list. A group
 lists its members under it. A row is the way to select a background
-annotation that a node covers.
+annotation that a node covers. When you select an annotation in the
+network view, the tab scrolls its row into view.
+
+Two buttons above the lists add and edit annotations:
+
+| Button                                       | What it does                                                                                                                                                          |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Add annotation** (the note-with-plus icon) | Opens the same menu as the floating toolbar's **Add annotation**: Text, Bounded Text, Shape, Image or Arrow. Click the network view to place it, as from the toolbar. |
+| **Edit annotation properties** (pencil)      | Opens the properties panel in the network view for the selected annotations. Disabled while nothing but groups is selected.                                           |
+
+Right-click a row for **Edit…**, **Rename**, **Duplicate** and **Delete**.
+A right-click on a row outside the selection selects that row first; on a
+selected row, the menu acts on the whole selection. **Duplicate** adds
+copies 15 units right and down and selects them, as Ctrl/⌘+D does.
+**Delete** removes as **Remove** does.
 
 The buttons below the lists act on the selection:
 
@@ -54,6 +70,18 @@ The buttons below the lists act on the selection:
 | **Push to Background** / **Pull to Foreground** | Moves the selection to the front of the other layer.                                                                                                            |
 
 Every action in the tab, a rename included, is one step of **Edit → Undo**.
+
+To add and edit an annotation from the tab alone:
+
+1. Open the **ANNOTATIONS** tab of the side panel.
+2. Click **Add annotation** above the lists and pick a type.
+3. Click the network view where it goes. A Shape or Bounded Text can be
+   dragged out to size instead; an Arrow takes a second click for its end.
+   The new annotation is selected, its row shows in the list, and the
+   properties panel opens.
+4. After closing the properties panel, click the pencil button, or
+   right-click the row and pick **Edit…**, to open it again.
+5. Right-click the row and pick **Duplicate** or **Delete**.
 
 ### Select and Rename in the Annotations Tab
 

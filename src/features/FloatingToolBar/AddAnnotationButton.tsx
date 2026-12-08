@@ -11,52 +11,78 @@ import {
 /** The button's icon. */
 export const AddAnnotationIcon = PostAdd
 
+interface AddAnnotationButtonProps {
+  /**
+   * Prefix of the button's, menu's and items' test ids. The ANNOTATIONS tab
+   * passes its own so both copies can be on screen at once.
+   */
+  readonly testIdPrefix?: string
+  /** Where the menu opens: above the floating toolbar, below a panel bar. */
+  readonly menuPlacement?: 'above' | 'below'
+  readonly disabled?: boolean
+}
+
 /**
  * Creates an annotation, Desktop's per-type toolbar toggles in one
  * menu. Picking a type enters create mode: the next canvas click places it
  * (an arrow takes two). Clicking the button again while a create is pending
- * cancels it, as un-toggling does in Desktop.
+ * cancels it, as un-toggling does in Desktop. The floating toolbar and the
+ * ANNOTATIONS tab both render it.
  */
-export const AddAnnotationButton = (): JSX.Element => {
+export const AddAnnotationButton = ({
+  testIdPrefix = 'add-annotation',
+  menuPlacement = 'above',
+  disabled = false,
+}: AddAnnotationButtonProps): JSX.Element => {
   const creating = useAnnotationStore((state) => state.creating)
   const setCreating = useAnnotationStore((state) => state.setCreating)
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const pending = creating !== undefined
   const label = pending ? 'Cancel new annotation' : 'Add annotation'
+  const above = menuPlacement === 'above'
   return (
     <>
-      <Tooltip title={label} placement="top" arrow>
-        <IconButton
-          data-testid="add-annotation-button"
-          aria-label={label}
-          aria-pressed={pending}
-          aria-haspopup="menu"
-          color={pending ? 'primary' : 'default'}
-          size="small"
-          disableFocusRipple={true}
-          onClick={(event) => {
-            if (pending) {
-              setCreating(undefined)
-            } else {
-              setAnchor(event.currentTarget)
-            }
-          }}
-        >
-          <AddAnnotationIcon fontSize="inherit" />
-        </IconButton>
+      <Tooltip title={label} placement={above ? 'top' : 'bottom'} arrow>
+        <span>
+          <IconButton
+            data-testid={`${testIdPrefix}-button`}
+            aria-label={label}
+            aria-pressed={pending}
+            aria-haspopup="menu"
+            color={pending ? 'primary' : 'default'}
+            size="small"
+            disabled={disabled}
+            disableFocusRipple={true}
+            onClick={(event) => {
+              if (pending) {
+                setCreating(undefined)
+              } else {
+                setAnchor(event.currentTarget)
+              }
+            }}
+          >
+            <AddAnnotationIcon fontSize="inherit" />
+          </IconButton>
+        </span>
       </Tooltip>
       <Menu
-        data-testid="add-annotation-menu"
+        data-testid={`${testIdPrefix}-menu`}
         anchorEl={anchor}
         open={anchor !== null}
         onClose={() => setAnchor(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        anchorOrigin={{
+          vertical: above ? 'top' : 'bottom',
+          horizontal: 'center',
+        }}
+        transformOrigin={{
+          vertical: above ? 'bottom' : 'top',
+          horizontal: 'center',
+        }}
       >
         {CREATABLE_TYPES.map((type) => (
           <MenuItem
             key={type}
-            data-testid={`add-annotation-${type}`}
+            data-testid={`${testIdPrefix}-${type}`}
             onClick={() => {
               setAnchor(null)
               setCreating({ type })

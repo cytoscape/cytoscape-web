@@ -1,5 +1,6 @@
 import ArrowRightAltIcon from '@mui/icons-material/ArrowRightAlt'
 import CropSquareIcon from '@mui/icons-material/CropSquare'
+import EditIcon from '@mui/icons-material/Edit'
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
 import ImageIcon from '@mui/icons-material/Image'
@@ -12,6 +13,8 @@ import {
   Button,
   IconButton,
   InputBase,
+  Menu,
+  MenuItem,
   Tooltip,
   Typography,
 } from '@mui/material'
@@ -20,6 +23,7 @@ import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   canGroup,
   deleteSelectedAnnotations,
+  duplicateSelectedAnnotations,
   groupSelectedAnnotations,
   moveSelectedToCanvas,
   paintedTargetsOf,
@@ -29,13 +33,17 @@ import {
 } from '@/data/edit/annotationEdits'
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
 import { useNetworkSummaryStore } from '@/data/hooks/stores/NetworkSummaryStore'
+import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
+import { AddAnnotationButton } from '@/features/FloatingToolBar/AddAnnotationButton'
 import {
   type Annotation,
   type AnnotationCanvas,
   ANNOTATIONS_KEY,
   AnnotationType,
+  CREATABLE_TYPES,
 } from '@/models/AnnotationModel'
 import type { IdType } from '@/models/IdType'
+import { useAnnotationsReadOnly } from '@/ReadOnlyContext'
 
 import { annotationTree, type AnnotationTreeNode } from './annotationTree'
 
@@ -70,6 +78,8 @@ interface RowProps {
   onSelect: (uuid: string, event: MouseEvent) => void
   onRename: (uuid: string | undefined) => void
   onCommitName: (uuid: string, name: string) => void
+  /** Undefined when the network's annotations are read-only. */
+  onContextMenu: ((uuid: string, event: MouseEvent) => void) | undefined
 }
 
 const TreeRow = ({
@@ -80,12 +90,18 @@ const TreeRow = ({
   onSelect,
   onRename,
   onCommitName,
+  onContextMenu,
 }: RowProps): JSX.Element => {
   const { annotation } = node
   const Icon = TYPE_ICONS[annotation.type]
   const isSelected = selected.has(lower(annotation.uuid))
   const isRenaming = renaming === annotation.uuid
   const [draft, setDraft] = useState(labelOf(annotation))
+  // A selection made on the canvas brings its row into view.
+  const rowRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (isSelected) rowRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [isSelected])
   // Enter, Esc and blur each end a rename; only the first one counts.
   const ended = useRef(false)
   useEffect(() => {
@@ -105,11 +121,17 @@ const TreeRow = ({
   return (
     <>
       <Box
+        ref={rowRef}
         role="treeitem"
         aria-selected={isSelected}
         data-testid={`annotation-row-${annotation.uuid}`}
         tabIndex={0}
         onClick={(e) => onSelect(annotation.uuid, e)}
+        onContextMenu={
+          onContextMenu === undefined
+            ? undefined
+            : (e) => onContextMenu(annotation.uuid, e)
+        }
         onDoubleClick={() => onRename(annotation.uuid)}
         onKeyDown={(e) => {
           if (!isRenaming && (e.key === ' ' || e.key === 'F2')) {
@@ -169,6 +191,7 @@ const TreeRow = ({
           onSelect={onSelect}
           onRename={onRename}
           onCommitName={onCommitName}
+          onContextMenu={onContextMenu}
         />
       ))}
     </>
@@ -247,17 +270,32 @@ const Layer = ({
   </Box>
 )
 
+const isCreatable = (a: Annotation): boolean =>
+  (CREATABLE_TYPES as readonly string[]).includes(a.type)
+
 /**
  * The ANNOTATIONS tab: a network's annotations in a Foreground Layer and a
- * Background Layer tree, front-most first, with reorder, layer moves,
- * group/ungroup, rename and remove, as in Desktop's Annotation panel. Each
- * action is one undo entry (`annotationEdits.ts`).
+ * Background Layer tree, front-most first, with add, edit, duplicate,
+ * reorder, layer moves, group/ungroup, rename and remove, as in Desktop's
+ * Annotation panel. Each edit is one undo entry (`annotationEdits.ts`).
+ *
+ * The panel edits only the current network. A Sub Network Viewer network
+ * (the active view is not the current network) and the embed are read-only:
+ * rows still select, every edit control is disabled.
  */
 export const AnnotationPanel = ({
   networkId,
 }: {
   networkId: IdType
 }): JSX.Element => {
+  const currentNetworkId = useWorkspaceStore(
+    (state) => state.workspace.currentNetworkId,
+  )
+  const readOnly = useAnnotationsReadOnly() || networkId !== currentNetworkId
+  const [rowMenu, setRowMenu] = useState<
+    | { top: number; left: number; canvas: AnnotationCanvas; uuid: string }
+    | undefined
+  >(undefined)
   const held = useAnnotationStore((state) => state.annotations[networkId])
   const selectedUuids =
     useAnnotationStore((state) => state.selected[networkId]) ?? EMPTY
@@ -318,28 +356,121 @@ export const AnnotationPanel = ({
     renameAnnotation(networkId, uuid, name)
   }
 
+  /** Opens the properties editor on the canvas for the selection. */
+  const openEditor = (): void => {
+    useAnnotationStore.getState().setPropertiesOpen(true)
+  }
+  const canEdit = !readOnly && selectedAnnotations.some(isCreatable)
+
+  /**
+   * A right-click on a row outside the selection selects that row alone, as
+   * on the canvas; inside it, the menu acts on the whole selection.
+   */
+  const onContextMenu = (
+    canvas: AnnotationCanvas,
+    uuid: string,
+    event: MouseEvent,
+  ): void => {
+    event.preventDefault()
+    if (!selected.has(lower(uuid))) select([uuid])
+    setRowMenu({ top: event.clientY, left: event.clientX, canvas, uuid })
+  }
+
   const layerProps = (canvas: AnnotationCanvas) => ({
     canvas,
     selected,
     renaming: renaming?.canvas === canvas ? renaming.uuid : undefined,
     onSelect,
     onRename: (uuid: string | undefined) =>
-      setRenaming(uuid === undefined ? undefined : { canvas, uuid }),
+      setRenaming(
+        uuid === undefined || readOnly ? undefined : { canvas, uuid },
+      ),
     onCommitName,
-    canReorder: canReorder(canvas),
+    onContextMenu: readOnly
+      ? undefined
+      : (uuid: string, event: MouseEvent) => onContextMenu(canvas, uuid, event),
+    canReorder: !readOnly && canReorder(canvas),
     onReorder: (kind: 'forward' | 'backward') =>
       reorderSelectedAnnotations(networkId, kind, canvas),
   })
 
+  const header = (
+    <Box
+      data-testid="annotation-panel-toolbar"
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 0.5,
+        px: 1,
+        borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
+      }}
+    >
+      <AddAnnotationButton
+        testIdPrefix="annotation-panel-add"
+        menuPlacement="below"
+        disabled={readOnly}
+      />
+      <Tooltip title="Edit annotation properties" arrow>
+        <span>
+          <IconButton
+            size="small"
+            aria-label="Edit annotation properties"
+            data-testid="annotation-edit"
+            disabled={!canEdit}
+            onClick={openEditor}
+          >
+            <EditIcon fontSize="inherit" />
+          </IconButton>
+        </span>
+      </Tooltip>
+    </Box>
+  )
+
   if (list.length === 0) {
     return (
-      <Box data-testid="annotation-panel" sx={{ p: 2 }}>
-        <Typography variant="body2" color="text.secondary">
+      <Box data-testid="annotation-panel">
+        {header}
+        <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
           This network has no annotations.
         </Typography>
       </Box>
     )
   }
+
+  const closeRowMenu = (): void => setRowMenu(undefined)
+  const rowMenuItems: {
+    label: string
+    testId: string
+    disabled: boolean
+    run: () => unknown
+  }[] = [
+    {
+      label: 'Edit…',
+      testId: 'annotation-row-menu-edit',
+      disabled: !canEdit,
+      run: openEditor,
+    },
+    {
+      label: 'Rename',
+      testId: 'annotation-row-menu-rename',
+      disabled: false,
+      run: () =>
+        rowMenu !== undefined &&
+        setRenaming({ canvas: rowMenu.canvas, uuid: rowMenu.uuid }),
+    },
+    {
+      label: 'Duplicate',
+      testId: 'annotation-row-menu-duplicate',
+      disabled: false,
+      run: () => duplicateSelectedAnnotations(networkId),
+    },
+    {
+      label: 'Delete',
+      testId: 'annotation-row-menu-delete',
+      disabled: false,
+      run: () => deleteSelectedAnnotations(networkId),
+    },
+  ]
 
   const actions: {
     label: string
@@ -396,11 +527,46 @@ export const AnnotationPanel = ({
     },
   ]
 
+  // Selecting stays possible on a read-only network; editing does not.
+  const selecting = new Set(['annotation-select-all', 'annotation-select-none'])
+  const shown = actions.map((action) =>
+    readOnly && !selecting.has(action.testId)
+      ? { ...action, disabled: true }
+      : action,
+  )
+
   return (
     <Box
       data-testid="annotation-panel"
       sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}
     >
+      {header}
+      <Menu
+        data-testid="annotation-row-menu"
+        open={rowMenu !== undefined}
+        onClose={closeRowMenu}
+        anchorReference="anchorPosition"
+        anchorPosition={
+          rowMenu === undefined
+            ? undefined
+            : { top: rowMenu.top, left: rowMenu.left }
+        }
+      >
+        {rowMenuItems.map((item) => (
+          <MenuItem
+            key={item.testId}
+            dense
+            data-testid={item.testId}
+            disabled={item.disabled}
+            onClick={() => {
+              closeRowMenu()
+              item.run()
+            }}
+          >
+            {item.label}
+          </MenuItem>
+        ))}
+      </Menu>
       <Layer
         title="Foreground Layer"
         nodes={foreground}
@@ -420,7 +586,7 @@ export const AnnotationPanel = ({
           borderTop: (theme) => `1px solid ${theme.palette.divider}`,
         }}
       >
-        {actions.map((action) => (
+        {shown.map((action) => (
           <Button
             key={action.testId}
             size="small"

@@ -123,14 +123,14 @@ Status values:
 
 ### Annotation panel
 
-| Feature                           | Desktop behaviour                        | cw5     | Evidence                                                                     |
-| --------------------------------- | ---------------------------------------- | ------- | ---------------------------------------------------------------------------- |
-| Two layer trees, front-most first | Yes                                      | done    | `AnnotationPanel.tsx:404-413`                                                |
-| Type icon + name rows             | Yes                                      | done    | `AnnotationPanel.tsx:45-53`, `:136-160`                                      |
-| Tree context menu                 | Modify, Rename, Front, Back, layer moves | missing | Rows handle click, double-click and keys only, `AnnotationPanel.tsx:112-119` |
-| Create buttons in the panel       | One per type                             | missing | Empty state is a sentence, `AnnotationPanel.tsx:334-341`                     |
-| Drag rows to reorder              | Not in Desktop                           | missing | —                                                                            |
-| Hide or lock                      | Not in Desktop                           | missing | —                                                                            |
+| Feature                           | Desktop behaviour                        | cw5     | Evidence                                                                                        |
+| --------------------------------- | ---------------------------------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| Two layer trees, front-most first | Yes                                      | done    | `AnnotationPanel.tsx:404-413`                                                                   |
+| Type icon + name rows             | Yes                                      | done    | `AnnotationPanel.tsx:45-53`, `:136-160`                                                         |
+| Tree context menu                 | Modify, Rename, Front, Back, layer moves | partial | Edit…, Rename, Duplicate, Delete; no Front, Back or layer moves, `AnnotationPanel.tsx:440-569`  |
+| Create buttons in the panel       | One per type                             | done    | One Add annotation menu with all five types, also in the empty state, `AnnotationPanel.tsx:408` |
+| Drag rows to reorder              | Not in Desktop                           | missing | —                                                                                               |
+| Hide or lock                      | Not in Desktop                           | missing | —                                                                                               |
 
 ### Drawing: shapes, arrow heads, images, fonts
 
@@ -242,13 +242,14 @@ no Desktop equivalent.
 - Files: `annotations/annotationEditor.ts`, `annotations/annotationEditing.ts`,
   `annotations/AnnotationContextMenu.tsx`.
 
-### 9. Panel: context menu, drag to reorder, create buttons, count
+### 9. Panel: drag to reorder, count, canvas-menu grouping
 
-- Problem: the panel lacks Desktop's tree menu. The empty state gives no way to start.
-  Reordering a long list takes many ▲ presses.
-- Change: a row context menu with the canvas menu's items. Drag rows to reorder or to move
-  between layers. Create buttons in the empty state. An "N of M selected" label. Group and
-  Ungroup in the canvas context menu too.
+- Done: a row context menu (Edit…, Rename, Duplicate, Delete) and an Add annotation menu
+  in the panel bar, shown in the empty state too.
+- Open: the row menu has no Front, Back or layer moves. Reordering a long list takes many
+  ▲ presses.
+- Change: drag rows to reorder or to move between layers. An "N of M selected" label.
+  Group and Ungroup in the canvas context menu too.
 - Files: `AnnotationPanel/AnnotationPanel.tsx`, `annotations/AnnotationContextMenu.tsx`.
 
 ### 10. Hide and lock per annotation

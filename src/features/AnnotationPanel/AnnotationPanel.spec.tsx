@@ -189,4 +189,105 @@ describe('AnnotationPanel', () => {
     render(<AnnotationPanel networkId={NET} />)
     expect(screen.getByText('This network has no annotations.')).toBeTruthy()
   })
+
+  it.each(['Text', 'Shape', 'Image', 'Arrow', 'BoundedText'])(
+    'Add enters create mode for %s, as the floating toolbar does',
+    (type) => {
+      seed([])
+      render(<AnnotationPanel networkId={NET} />)
+      fireEvent.click(screen.getByTestId('annotation-panel-add-button'))
+      fireEvent.click(screen.getByTestId(`annotation-panel-add-${type}`))
+      expect(useAnnotationStore.getState().creating).toEqual({ type })
+      // A second press cancels the pending create
+      fireEvent.click(screen.getByTestId('annotation-panel-add-button'))
+      expect(useAnnotationStore.getState().creating).toBeUndefined()
+    },
+  )
+
+  it('Edit opens the properties editor for the selection', () => {
+    seed([shape()])
+    render(<AnnotationPanel networkId={NET} />)
+    const edit = screen.getByTestId('annotation-edit') as HTMLButtonElement
+    expect(edit.disabled).toBe(true)
+    fireEvent.click(screen.getByTestId(`annotation-row-${UUID_A}`))
+    fireEvent.click(edit)
+    expect(useAnnotationStore.getState().propertiesOpen).toBe(true)
+  })
+
+  it('the row menu edits, duplicates and deletes, one undo entry each', () => {
+    seed([shape(), shape({ uuid: UUID_B, name: 'B', z: '1' })])
+    render(<AnnotationPanel networkId={NET} />)
+    const row = screen.getByTestId(`annotation-row-${UUID_B}`)
+
+    fireEvent.contextMenu(row)
+    expect(useAnnotationStore.getState().selected[NET]).toEqual([UUID_B])
+    fireEvent.click(screen.getByTestId('annotation-row-menu-edit'))
+    expect(useAnnotationStore.getState().propertiesOpen).toBe(true)
+
+    fireEvent.contextMenu(row)
+    fireEvent.click(screen.getByTestId('annotation-row-menu-duplicate'))
+    expect(list()).toHaveLength(3)
+    expect(stack().undoStack).toHaveLength(1)
+    expect(stack().undoStack[0].description).toBe('Duplicate Annotation(s)')
+
+    fireEvent.contextMenu(screen.getByTestId(`annotation-row-${UUID_A}`))
+    fireEvent.click(screen.getByTestId('annotation-row-menu-delete'))
+    expect(list().map((a) => a.uuid)).not.toContain(UUID_A)
+    expect(list()).toHaveLength(2)
+    expect(stack().undoStack).toHaveLength(2)
+    expect(stack().undoStack[1].description).toBe('Remove Annotation(s)')
+  })
+
+  it('the row menu acts on the whole selection when the row is in it', () => {
+    seed([shape(), shape({ uuid: UUID_B, name: 'B', z: '1' })])
+    render(<AnnotationPanel networkId={NET} />)
+    fireEvent.click(screen.getByTestId(`annotation-row-${UUID_A}`))
+    fireEvent.click(screen.getByTestId(`annotation-row-${UUID_B}`), {
+      shiftKey: true,
+    })
+    fireEvent.contextMenu(screen.getByTestId(`annotation-row-${UUID_A}`))
+    fireEvent.click(screen.getByTestId('annotation-row-menu-delete'))
+    expect(list()).toHaveLength(0)
+    expect(stack().undoStack).toHaveLength(1)
+  })
+
+  it('disables every edit control for a Sub Network Viewer network', () => {
+    seed([shape()])
+    act(() => {
+      useWorkspaceStore.getState().setCurrentNetworkId('the-hierarchy')
+    })
+    render(<AnnotationPanel networkId={NET} />)
+    fireEvent.click(screen.getByTestId(`annotation-row-${UUID_A}`))
+    for (const id of [
+      'annotation-panel-add-button',
+      'annotation-edit',
+      'annotation-remove',
+      'annotation-push-background',
+    ]) {
+      expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(true)
+    }
+    fireEvent.contextMenu(screen.getByTestId(`annotation-row-${UUID_A}`))
+    expect(screen.queryByTestId('annotation-row-menu-delete')).toBeNull()
+    fireEvent.doubleClick(screen.getByTestId(`annotation-row-${UUID_A}`))
+    expect(screen.queryByTestId('annotation-rename-input')).toBeNull()
+  })
+
+  it('scrolls the row a canvas selection picks into view', () => {
+    seed([shape(), shape({ uuid: UUID_B, name: 'B', z: '1' })])
+    // jsdom has no scrollIntoView
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      render(<AnnotationPanel networkId={NET} />)
+      act(() => {
+        useAnnotationStore.getState().setSelected(NET, [UUID_B])
+      })
+      expect(scrolled).toHaveBeenCalledTimes(1)
+      expect(scrolled.mock.contexts[0]).toBe(
+        screen.getByTestId(`annotation-row-${UUID_B}`),
+      )
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
 })
