@@ -21,6 +21,21 @@ All notable changes to Cytoscape Web are documented here.
 
 ### Fixed
 
+- **Edit → Undo** of a column delete puts the column back where it was in the table
+  panel, at its width and shown or hidden as before. It used to come back last, shown,
+  at the default width. This holds for **Delete Column** in the table toolbar and for
+  `table.deleteColumn` in the App API (#1051)
+- **Edit → Undo** of a column rename keeps the column where it was in the table panel,
+  with its width and shown or hidden state. It used to come back last at default
+  settings (#1051)
+- **Edit → Undo** of a column delete or rename puts back the style mappings it
+  deleted or updated, and **Edit → Redo** changes them again. An undone delete used
+  to leave the style without those mappings, and an undone rename left them reading
+  the new name, which no longer existed. This holds for the table toolbar and for
+  `table.deleteColumn` and `table.renameColumn` in the App API (#1053)
+- Renaming or deleting a node column in the table toolbar no longer updates or
+  deletes edge mappings that read an edge column of the same name, and the other
+  way round. The App API already left them alone (#1053)
 - **Duplicate** in the table toolbar puts the copy right after the original column, as
   the manual says, and selects it. It used to list the copy last and keep the original
   selected (#1042)

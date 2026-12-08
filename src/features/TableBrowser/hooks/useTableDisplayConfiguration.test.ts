@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { Table, ValueTypeName } from '../../../models/TableModel'
-import { TableDisplayConfiguration } from '../../../models/VisualStyleModel/VisualStyleOptions'
+import { TableDisplayConfiguration } from '../../../models/TableModel/TableDisplayConfiguration'
 import { useTableDisplayConfiguration } from './useTableDisplayConfiguration'
 
 const NET = 'net1'

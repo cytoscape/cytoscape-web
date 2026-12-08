@@ -1,3 +1,4 @@
+import AddBoxOutlinedIcon from '@mui/icons-material/AddBoxOutlined'
 import DownloadIcon from '@mui/icons-material/Download'
 import UploadIcon from '@mui/icons-material/Upload'
 import { ToolbarMenuItem as MenuItem } from '@/features/ToolBar/menuItemModel'
@@ -10,6 +11,7 @@ import { useCytoscapeDesktopPermissionNotice } from '../../../data/hooks/useCyto
 import { useOpenNetworkInCytoscapeFromStores } from '../../../data/hooks/useOpenInCytoscapeDesktop'
 import { useDeleteCyNetwork } from '../../../data/hooks/useDeleteCyNetwork'
 import { RootMenu } from '../../../models/AppModel/RootMenu'
+import { SubnetworkEdgeMode } from '../../../models/CyNetworkModel/impl/subnetwork'
 import { ConfirmationDialog } from '../../ConfirmationDialog'
 import { LazyDialogBoundary } from '@/features/LazyDialogBoundary'
 import { CytoscapeDesktopPermissionDialog } from '../../CytoscapeDesktopPermissionDialog'
@@ -44,6 +46,7 @@ import { LoadFromNdexDialog } from './LoadFromNdexDialog'
 import { LoadFromNdexMenuItem } from './LoadFromNdexMenuItem'
 import LoadWorkspaceDialog from './LoadWorkspaceDialog'
 import { LoadWorkspaceMenuItem } from './LoadWorkspaceMenuItem'
+import { NewNetworkFromSelectionMenuItem } from './NewNetworkFromSelectionMenuItem'
 import { useFileUploadDialogStore } from './store/fileUploadDialogStore'
 import { useLoadFromNdexDialogStore } from './store/loadFromNdexDialogStore'
 import { useSaveNetworkCopyToNDExFlow } from './useSaveNetworkCopyToNDExFlow'
@@ -236,7 +239,35 @@ export const DataMenu = () => {
       separator: true,
     },
     {
-      template: <DuplicateNetworkMenuItem onClick={handleClose} />,
+      label: 'New Network',
+      icon: <AddBoxOutlinedIcon sx={{ mr: 1 }} />,
+      items: [
+        {
+          template: (
+            <NewNetworkFromSelectionMenuItem
+              mode={SubnetworkEdgeMode.AllEdges}
+              onClick={handleClose}
+            />
+          ),
+        },
+        {
+          template: (
+            <NewNetworkFromSelectionMenuItem
+              mode={SubnetworkEdgeMode.SelectedEdges}
+              onClick={handleClose}
+            />
+          ),
+        },
+        {
+          separator: true,
+        },
+        {
+          template: <DuplicateNetworkMenuItem onClick={handleClose} />,
+        },
+      ],
+    },
+    {
+      separator: true,
     },
     {
       template: <SaveToNDExMenuItem onClick={handleSaveToNDEx} />,

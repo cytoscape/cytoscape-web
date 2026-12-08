@@ -145,10 +145,13 @@ export const exportCyNetworkToCx2 = (
 
   const nodes = network.nodes.map((node) => {
     const nodeRow = nodeTable.rows.get(node.id)
+    const nodeView = networkView?.nodeViews[node.id]
     return {
       id: parseInt(node.id),
-      x: networkView?.nodeViews[node.id].x ?? 0,
-      y: networkView?.nodeViews[node.id].y ?? 0,
+      x: nodeView?.x ?? 0,
+      y: nodeView?.y ?? 0,
+      // CX2 nodes carry an optional z, and the importer reads it back.
+      ...(nodeView?.z !== undefined ? { z: nodeView.z } : {}),
       v: nodeRow,
     }
   })

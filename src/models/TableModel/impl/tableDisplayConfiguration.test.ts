@@ -1,8 +1,16 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { TableConfig, TableDisplayConfiguration } from '../VisualStyleOptions'
 import {
+  ColumnConfiguration,
+  TableConfig,
+  TableDisplayConfiguration,
+} from '../TableDisplayConfiguration'
+import {
+  findColumnEntry,
+  insertColumnEntry,
+  isDeletedColumnEntry,
+  renameColumnEntry,
   resolveTableConfig,
   resolveTableDisplayConfiguration,
 } from './tableDisplayConfiguration'
@@ -231,5 +239,113 @@ describe('resolveTableDisplayConfiguration', () => {
       },
       edgeTable: { columnConfiguration: [] },
     })
+  })
+})
+
+describe('deleted column entries (#1051)', () => {
+  const entries: ColumnConfiguration[] = [
+    { attributeName: 'name', visible: true, columnWidth: 100 },
+    { attributeName: 'B', visible: false, columnWidth: 210 },
+    { attributeName: 'C', visible: true },
+  ]
+
+  it('findColumnEntry returns the entry and its index, by exact name', () => {
+    expect(findColumnEntry(entries, 'B')).toEqual({
+      entry: entries[1],
+      index: 1,
+    })
+    expect(findColumnEntry(entries, 'b')).toBeUndefined()
+    expect(findColumnEntry([], 'B')).toBeUndefined()
+  })
+
+  it('insertColumnEntry puts the entry back at its index', () => {
+    const without = [entries[0], entries[2]]
+    expect(insertColumnEntry(without, { entry: entries[1], index: 1 })).toEqual(
+      entries,
+    )
+  })
+
+  it('insertColumnEntry clamps an index past the end', () => {
+    expect(
+      insertColumnEntry([entries[0]], { entry: entries[1], index: 5 }),
+    ).toEqual([entries[0], entries[1]])
+  })
+
+  it('insertColumnEntry replaces a stale entry that has the column name', () => {
+    // The column did not exist while it was deleted, so an entry with its
+    // name belongs to another column (a rename the undo did not revert):
+    // the saved entry wins, at its recorded index
+    const stale = { attributeName: 'B', visible: true, columnWidth: 55 }
+    const result = insertColumnEntry([entries[0], entries[2], stale], {
+      entry: entries[1],
+      index: 1,
+    })
+    expect(result).toEqual(entries)
+  })
+
+  it('renameColumnEntry renames the entry in place and drops a stale one', () => {
+    expect(renameColumnEntry(entries, 'B', 'X')).toEqual([
+      entries[0],
+      { ...entries[1], attributeName: 'X' },
+      entries[2],
+    ])
+    // An entry already named `to` is stale: the renamed one replaces it
+    expect(renameColumnEntry(entries, 'name', 'C')).toEqual([
+      { ...entries[0], attributeName: 'C' },
+      entries[1],
+    ])
+    // Nothing to rename, or the same name: unchanged
+    expect(renameColumnEntry(entries, 'Z', 'C')).toEqual(entries)
+    expect(renameColumnEntry(entries, 'B', 'B')).toEqual(entries)
+    // A change of case only keeps the entry where it is
+    expect(renameColumnEntry(entries, 'B', 'b')[1]).toEqual({
+      ...entries[1],
+      attributeName: 'b',
+    })
+  })
+
+  it('isDeletedColumnEntry accepts only a well-formed value', () => {
+    expect(isDeletedColumnEntry({ entry: entries[1], index: 0 })).toBe(true)
+    expect(isDeletedColumnEntry(undefined)).toBe(false)
+    expect(isDeletedColumnEntry(null)).toBe(false)
+    expect(isDeletedColumnEntry('B')).toBe(false)
+    expect(isDeletedColumnEntry({ entry: entries[1] })).toBe(false)
+    expect(isDeletedColumnEntry({ entry: entries[1], index: -1 })).toBe(false)
+    expect(isDeletedColumnEntry({ entry: entries[1], index: 1.5 })).toBe(false)
+    expect(
+      isDeletedColumnEntry({ entry: { attributeName: 42 }, index: 0 }),
+    ).toBe(false)
+    expect(
+      isDeletedColumnEntry(JSON.parse('{"__proto__":{"x":1},"index":0}')),
+    ).toBe(false)
+  })
+
+  it('isDeletedColumnEntry rejects an entry with malformed display fields', () => {
+    const at = (entry: unknown) => ({ entry, index: 1 })
+    // `visible` undefined would hide the column once restored
+    expect(isDeletedColumnEntry(at({ attributeName: 'B' }))).toBe(false)
+    expect(
+      isDeletedColumnEntry(at({ attributeName: 'B', visible: 'yes' })),
+    ).toBe(false)
+    for (const columnWidth of ['wide', NaN, Infinity, -5, 0, null]) {
+      expect(
+        isDeletedColumnEntry(
+          at({ attributeName: 'B', visible: true, columnWidth }),
+        ),
+      ).toBe(false)
+    }
+    expect(
+      isDeletedColumnEntry(at({ attributeName: 'B', visible: false })),
+    ).toBe(true)
+    expect(
+      isDeletedColumnEntry(
+        at({ attributeName: 'B', visible: true, columnWidth: undefined }),
+      ),
+    ).toBe(true)
+    expect(
+      isDeletedColumnEntry(
+        at({ attributeName: 'B', visible: true, columnWidth: 140 }),
+      ),
+    ).toBe(true)
   })
 })

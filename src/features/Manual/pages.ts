@@ -185,6 +185,8 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
       'src/features/TableDataLoader/components/ValueTypeNameForm.tsx',
       'src/features/TableDataLoader/model/impl/JoinTableToNetwork.ts',
       'src/models/TableModel/impl/valueTypeNameDisplay.ts',
+      'src/models/TableModel/TableDisplayConfiguration.ts',
+      'src/models/TableModel/impl/tableDisplayConfiguration.ts',
     ],
     load: () => import('./content/node-and-edge-column-data.mdx'),
   },

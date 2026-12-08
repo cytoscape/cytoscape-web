@@ -493,6 +493,40 @@ describe('exporter', () => {
       }
     })
 
+    it('exports z only for nodes that have one (#1057)', () => {
+      const networkId = 'test-network-z'
+      const network = NetworkFn.createNetworkFromLists(
+        networkId,
+        [{ id: '1' }, { id: '2' }],
+        [],
+      )
+      const networkView: NetworkView = createViewModel(network)
+      networkView.nodeViews['1'].x = 10
+      networkView.nodeViews['1'].y = 20
+      networkView.nodeViews['1'].z = 30
+
+      const cx2 = exportCyNetworkToCx2({
+        network,
+        nodeTable: createTable(`${networkId}-nodes`),
+        edgeTable: createTable(`${networkId}-edges`),
+        visualStyle: VisualStyleFn.createVisualStyle(),
+        networkViews: [networkView],
+        undoRedoStack: { undoStack: [], redoStack: [] },
+      })
+      const { nodes } = cx2.find((aspect: any) =>
+        Object.prototype.hasOwnProperty.call(aspect, 'nodes'),
+      )
+      const node1 = nodes.find((n: any) => n.id === 1)
+      const node2 = nodes.find((n: any) => n.id === 2)
+      expect(node1).toMatchObject({ x: 10, y: 20, z: 30 })
+      expect(Object.prototype.hasOwnProperty.call(node2, 'z')).toBe(false)
+
+      // And it survives the round-trip back into a view model.
+      const back = createCyNetworkFromCx2('copy', cx2 as Cx2)
+      expect(back.networkViews[0].nodeViews['1'].z).toBe(30)
+      expect(back.networkViews[0].nodeViews['2'].z).toBeUndefined()
+    })
+
     it('should export a CyNetwork with attribute declarations', () => {
       const networkId = 'test-network-8'
       const network = NetworkFn.createNetworkFromLists(

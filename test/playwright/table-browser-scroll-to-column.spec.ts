@@ -197,10 +197,55 @@ test.describe('Table Browser scrolls to a column (#1042)', () => {
 
   // The documented sequence for an app: open the panel, then scroll, with
   // nothing in between. The browser mounts on the open and first renders the
-  // grid at the window's width; the scroll has to wait for the pane's width.
+  // grid at the window's width, and Glide lays the grid out a frame or more
+  // later; the scroll has to wait for that layout at the pane's width. On
+  // WebKit the scroll used to run first and was a silent no-op.
   test('panel.open followed at once by table.scrollToColumn shows the column', async ({
     page,
   }) => {
+    const networkId = await seedWideNetwork(page)
+    await page
+      .getByTestId('table-browser')
+      .getByTestId('network-browser-panel-close-button')
+      .click()
+    await expect(
+      page.locator('[data-testid="workspace-editor-bottom-panel-closed"]'),
+    ).toBeVisible()
+
+    const results = await page.evaluate((id) => {
+      const api = (window as any).CyWebApi
+      return [
+        api.panel.open('bottom', 'nodes').success,
+        api.table.scrollToColumn(id, 'node', 'filler_20').success,
+      ]
+    }, networkId)
+    expect(results).toEqual([true, true])
+
+    await expect(page.locator(NODE_GRID)).toBeVisible()
+    await expect.poll(() => scrollLeft(page)).toBeGreaterThan(0)
+    await expect
+      .poll(() => columnInView(page, 'filler_20'), { timeout: 30000 })
+      .toBe(true)
+  })
+
+  // The same sequence with every ResizeObserver callback held back, as on a
+  // slow machine: Glide measures itself through one, and renders no scroller
+  // until it has, so a scroll asked for as soon as the pane is measured is a
+  // no-op. CI's Linux WebKit lost this race every time; delaying the
+  // observer forces it in every browser.
+  test('panel.open + table.scrollToColumn waits for the grid to lay out', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const Native = window.ResizeObserver
+      window.ResizeObserver = class extends Native {
+        constructor(callback: ResizeObserverCallback) {
+          super((entries, observer) => {
+            setTimeout(() => callback(entries, observer), 250)
+          })
+        }
+      }
+    })
     const networkId = await seedWideNetwork(page)
     await page
       .getByTestId('table-browser')

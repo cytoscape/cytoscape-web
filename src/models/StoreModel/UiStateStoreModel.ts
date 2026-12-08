@@ -2,10 +2,8 @@ import { IdType } from '../IdType'
 import { Ui } from '../UiModel'
 import { Panel } from '../UiModel/Panel'
 import { PanelState } from '../UiModel/PanelState'
-import {
-  TableDisplayConfiguration,
-  VisualStyleOptions,
-} from '../VisualStyleModel/VisualStyleOptions'
+import { TableDisplayConfiguration } from '../TableModel/TableDisplayConfiguration'
+import { VisualStyleOptions } from '../VisualStyleModel/VisualStyleOptions'
 import { TableType } from './TableStoreModel'
 
 export interface UiState {

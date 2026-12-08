@@ -71,7 +71,6 @@ const renderToolbar = (
     applyValueToElements: vi.fn(),
     exclusiveSelect: vi.fn(),
     visualPropertiesDependentOnSelectedColumn: [],
-    setMapping: vi.fn(),
     setSort: vi.fn(),
     duplicateColumn: vi.fn(),
     selectedElementIds: [],
