@@ -14,9 +14,10 @@ export interface UseColumnScrollRequestProps {
   nodeDataEditorRef: RefObject<DataEditorRef>
   edgeDataEditorRef: RefObject<DataEditorRef>
   /**
-   * The grids have their measured width. Before that (the first render after
-   * the panel opens) they are sized to the window, and a scroll measured
-   * against that width can leave the column out of the pane.
+   * The grid shown has laid itself out at the pane's measured width
+   * (`useGridLaidOut`). Before that a freshly mounted grid (panel opened, tab
+   * changed) has no scroller and Glide's `scrollTo` does nothing, or it is
+   * sized to the window and a scroll can leave the column out of the pane.
    */
   gridSized: boolean
 }

@@ -53,6 +53,7 @@ import {
 import { useTableMinMaxIds } from './hooks/useTableMinMaxIds'
 import { useTableScrollToTop } from './hooks/useTableScrollToTop'
 import { useColumnScrollRequest } from './hooks/useColumnScrollRequest'
+import { useGridLaidOut } from './hooks/useGridLaidOut'
 import { useIsContextCellVirtual } from './hooks/useIsContextCellVirtual'
 import { useDataEditorTheme } from './hooks/useDataEditorTheme'
 import { useHeaderTooltip } from './hooks/useHeaderTooltip'
@@ -203,13 +204,19 @@ export default function TableBrowser(props: {
 
   // After the scroll to top: a column added by Insert new column, Table from
   // File or `table.scrollToColumn` is brought into view (#1042)
+  // Only once the grid shown has laid itself out at the pane's width: a grid
+  // mounts on every panel open and tab change, and scrolls nowhere before that
+  const { gridSized, onGridLaidOut } = useGridLaidOut(
+    currentTabIndex,
+    containerWidth,
+  )
   useColumnScrollRequest({
     networkId,
     currentTabIndex,
     allColumns,
     nodeDataEditorRef,
     edgeDataEditorRef,
-    gridSized: containerWidth > 0,
+    gridSized,
   })
 
   const handleChange = (
@@ -520,6 +527,7 @@ export default function TableBrowser(props: {
           onCellEdited={onCellEdited}
           columns={allColumns}
           theme={dataEditorTheme}
+          onLaidOut={(w) => onGridLaidOut(TableBrowserTab.NODES, w)}
         />
       </TabPanel>
       <TabPanel value={currentTabIndex} index={TableBrowserTab.EDGES}>
@@ -544,6 +552,7 @@ export default function TableBrowser(props: {
           onCellEdited={onCellEdited}
           columns={allColumns}
           theme={dataEditorTheme}
+          onLaidOut={(w) => onGridLaidOut(TableBrowserTab.EDGES, w)}
         />
       </TabPanel>
       <TabPanel value={currentTabIndex} index={TableBrowserTab.NETWORK}>
