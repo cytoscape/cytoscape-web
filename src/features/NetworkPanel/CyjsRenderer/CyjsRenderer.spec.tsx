@@ -959,8 +959,8 @@ describe('CyjsRenderer PNG export background', () => {
   })
 })
 
-// An SVG export painted 'white' behind the network whatever its style's
-// background color, while the PNG export used the style color.
+// An SVG export passed background, which cytoscape-svg ignores (it reads bg),
+// so the file had no background while the PNG export used the style color.
 describe('CyjsRenderer SVG export background', () => {
   beforeEach(() => {
     created.instances.length = 0
@@ -987,7 +987,7 @@ describe('CyjsRenderer SVG export background', () => {
         .getFunction('cyjs', 'exportSvg', 'svg-bg-net')
       expect(exportSvg).toBeDefined()
       await exportSvg!(false)
-      expect(svg.mock.calls.at(-1)?.[0].background).toBe('#123456')
+      expect(svg.mock.calls.at(-1)?.[0].bg).toBe('#123456')
     })
   })
 })

@@ -1893,8 +1893,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
               cy.svg({
                 scale: 1,
                 full: fullBg,
-                // Paint the canvas color, as the screen and PNG export do
-                background: bgColor,
+                // Paint the canvas color, as the screen and PNG export do.
+                // cytoscape-svg reads bg; it ignores background.
+                bg: bgColor,
               }),
             warnReplacedImages,
           )
