@@ -128,7 +128,14 @@ The TableBrowser is a complex component that manages three separate data grids:
   `data/tableDisplay/columnConfiguration.ts`. Undo restores the table and
   re-inserts the entry at that index; redo deletes the column again and drops
   the entry. An undo entry recorded without one (no stored configuration, or
-  recorded before #1051) restores the column listed last
+  recorded before #1051) restores the column listed last. Restoring replaces
+  any entry already under the column's name: the column did not exist, so
+  that entry is stale
+- A column's entry follows its name on a rename and on undo and redo of one
+  (`renameStoredColumnEntry`), keeping its place and settings. An undone
+  rename used to leave the entry under the new name, so the column came back
+  last at default settings, and a column later restored under that name took
+  the stale entry's settings
 
 ## Future Improvements
 

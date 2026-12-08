@@ -9,6 +9,7 @@ import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
 import {
   deleteColumnUndoParams,
+  renameStoredColumnEntry,
   updateStoredColumnConfiguration,
 } from '../../data/tableDisplay/columnConfiguration'
 import { IdType } from '../../models/IdType'
@@ -512,13 +513,7 @@ export const tableApi: TableApi = {
       // Cascade: mappings follow the rename so they never dangle (MI1)
       cascadeColumnToMappings(networkId, tableType, currentName, newName)
 
-      updateStoredColumnConfiguration(networkId, tableType, (cols) =>
-        cols.map((c) =>
-          c.attributeName === currentName
-            ? { ...c, attributeName: newName }
-            : c,
-        ),
-      )
+      renameStoredColumnEntry(networkId, tableType, currentName, newName)
 
       return ok()
     } catch (e) {

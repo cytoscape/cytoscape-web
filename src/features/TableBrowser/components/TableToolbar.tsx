@@ -13,7 +13,10 @@ import {
 } from '../../../models/TableModel/impl/valueTypeImpl'
 import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
 import { deleteColumnUndoParams } from '../../../data/tableDisplay/columnConfiguration'
-import { findColumnEntry } from '../../../models/VisualStyleModel/impl/tableDisplayConfiguration'
+import {
+  findColumnEntry,
+  renameColumnEntry,
+} from '../../../models/VisualStyleModel/impl/tableDisplayConfiguration'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useJoinTableToNetworkStore } from '../../TableDataLoader/store/joinTableToNetworkStore'
 import { VisualProperty } from '../../../models/VisualStyleModel'
@@ -469,11 +472,10 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 currentTable === nodeTable
                   ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
                   : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
-              const newColumnConfig = currentConfig.columnConfiguration.map(
-                (col: any) =>
-                  col.attributeName === selectedColumn.id
-                    ? { ...col, attributeName: newColumnName }
-                    : col,
+              const newColumnConfig = renameColumnEntry(
+                currentConfig.columnConfiguration,
+                selectedColumn.id,
+                newColumnName,
               )
               const newTableDisplayConfiguration =
                 createUpdatedTableDisplayConfiguration({

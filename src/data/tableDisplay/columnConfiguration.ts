@@ -9,6 +9,7 @@ import {
   DeletedColumnEntry,
   insertColumnEntry,
   isDeletedColumnEntry,
+  renameColumnEntry,
 } from '../../models/VisualStyleModel/impl/tableDisplayConfiguration'
 import {
   ColumnConfiguration,
@@ -109,5 +110,23 @@ export const dropColumnEntry = (
 ): void => {
   updateStoredColumnConfiguration(networkId, tableType, (cols) =>
     cols.filter((c) => c.attributeName !== columnName),
+  )
+}
+
+/**
+ * Rename a column's entry, keeping its place and settings. Used by both
+ * rename paths and by undo and redo of a rename: an undone rename used to
+ * leave the entry under the new name, so the column came back listed last at
+ * default settings, and a column later restored under that name took the
+ * stale entry's settings.
+ */
+export const renameStoredColumnEntry = (
+  networkId: IdType,
+  tableType: ColumnTableType,
+  from: string,
+  to: string,
+): void => {
+  updateStoredColumnConfiguration(networkId, tableType, (cols) =>
+    renameColumnEntry(cols, from, to),
   )
 }

@@ -10,6 +10,7 @@ import {
   findColumnEntry,
   insertColumnEntry,
   isDeletedColumnEntry,
+  renameColumnEntry,
   resolveTableConfig,
   resolveTableDisplayConfiguration,
 } from './tableDisplayConfiguration'
@@ -270,13 +271,37 @@ describe('deleted column entries (#1051)', () => {
     ).toEqual([entries[0], entries[1]])
   })
 
-  it('insertColumnEntry leaves a list that already names the column alone', () => {
-    const result = insertColumnEntry(entries, {
-      entry: { attributeName: 'B', visible: true },
-      index: 0,
+  it('insertColumnEntry replaces a stale entry that has the column name', () => {
+    // The column did not exist while it was deleted, so an entry with its
+    // name belongs to another column (a rename the undo did not revert):
+    // the saved entry wins, at its recorded index
+    const stale = { attributeName: 'B', visible: true, columnWidth: 55 }
+    const result = insertColumnEntry([entries[0], entries[2], stale], {
+      entry: entries[1],
+      index: 1,
     })
     expect(result).toEqual(entries)
-    expect(result).not.toBe(entries)
+  })
+
+  it('renameColumnEntry renames the entry in place and drops a stale one', () => {
+    expect(renameColumnEntry(entries, 'B', 'X')).toEqual([
+      entries[0],
+      { ...entries[1], attributeName: 'X' },
+      entries[2],
+    ])
+    // An entry already named `to` is stale: the renamed one replaces it
+    expect(renameColumnEntry(entries, 'name', 'C')).toEqual([
+      { ...entries[0], attributeName: 'C' },
+      entries[1],
+    ])
+    // Nothing to rename, or the same name: unchanged
+    expect(renameColumnEntry(entries, 'Z', 'C')).toEqual(entries)
+    expect(renameColumnEntry(entries, 'B', 'B')).toEqual(entries)
+    // A change of case only keeps the entry where it is
+    expect(renameColumnEntry(entries, 'B', 'b')[1]).toEqual({
+      ...entries[1],
+      attributeName: 'b',
+    })
   })
 
   it('isDeletedColumnEntry accepts only a well-formed value', () => {

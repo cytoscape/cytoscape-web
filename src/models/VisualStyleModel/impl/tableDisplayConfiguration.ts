@@ -157,23 +157,46 @@ export const findColumnEntry = (
 
 /**
  * Put a deleted column's entry back at its index (clamped to the list's
- * length). Returns the list unchanged when it already names the column.
+ * length). The column did not exist while it was deleted, so an entry that
+ * already has its name belongs to another column (one renamed to it, whose
+ * rename an undo did not revert) and is stale: it is removed, and the saved
+ * entry takes the column's place.
  */
 export const insertColumnEntry = (
   columnConfiguration: readonly ColumnConfiguration[],
   deleted: DeletedColumnEntry,
 ): ColumnConfiguration[] => {
+  const others = columnConfiguration.filter(
+    (entry) => entry.attributeName !== deleted.entry.attributeName,
+  )
+  const index = Math.min(deleted.index, others.length)
+  return [
+    ...others.slice(0, index),
+    { ...deleted.entry },
+    ...others.slice(index),
+  ]
+}
+
+/**
+ * Rename a column's entry in place, keeping its position, width and
+ * visibility. An entry already named `to` is stale (the table cannot hold two
+ * columns of that name) and is dropped. Returns a copy of the list when no
+ * entry is named `from`, or when `from` and `to` are the same name.
+ */
+export const renameColumnEntry = (
+  columnConfiguration: readonly ColumnConfiguration[],
+  from: AttributeName,
+  to: AttributeName,
+): ColumnConfiguration[] => {
   if (
-    columnConfiguration.some(
-      (entry) => entry.attributeName === deleted.entry.attributeName,
-    )
+    from === to ||
+    !columnConfiguration.some((entry) => entry.attributeName === from)
   ) {
     return [...columnConfiguration]
   }
-  const index = Math.min(deleted.index, columnConfiguration.length)
-  return [
-    ...columnConfiguration.slice(0, index),
-    { ...deleted.entry },
-    ...columnConfiguration.slice(index),
-  ]
+  return columnConfiguration
+    .filter((entry) => entry.attributeName !== to)
+    .map((entry) =>
+      entry.attributeName === from ? { ...entry, attributeName: to } : entry,
+    )
 }

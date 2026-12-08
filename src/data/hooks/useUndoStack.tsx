@@ -31,6 +31,7 @@ import ViewModelFn from '../../models/ViewModel'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
 import {
   dropColumnEntry,
+  renameStoredColumnEntry,
   restoreDeletedColumnEntry,
 } from '../tableDisplay/columnConfiguration'
 import { useNetworkStore } from './stores/NetworkStore'
@@ -328,6 +329,8 @@ export const useUndoStack = () => {
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
+        // The display entry follows the name, as on the rename itself
+        renameStoredColumnEntry(params[0], params[1], params[2], params[3])
       },
       [UndoCommandType.DELETE_EDGES]: (params: any[]) => {
         // Undo function for deleting edges
@@ -669,6 +672,8 @@ export const useUndoStack = () => {
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
+        // The display entry follows the name, as on the rename itself
+        renameStoredColumnEntry(params[0], params[1], params[2], params[3])
       },
       [UndoCommandType.DELETE_EDGES]: (params: any[]) => {
         // Redo edge deletion

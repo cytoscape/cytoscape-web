@@ -779,6 +779,8 @@ Renames a column. Cascades: retargets any visual style mapping referencing the
 column, and updates the Table Browser display config. Renaming to the current
 name is a no-op, not a collision. The `data:changed` event reports the old name
 in `removedColumns`, the new name in `addedColumns`, and any affected rows.
+Edit ▸ Undo renames the column back and keeps its place, width and
+shown/hidden state in the Table Browser; it does not retarget the mappings.
 
 Names are compared ignoring case. Changing only the case of a column's own name
 (`foo` to `Foo`) is allowed, except to a variant of `id`, which is rejected.

@@ -178,6 +178,39 @@ describe('undo of a column delete keeps its Table Browser position (#1051)', () 
     expect(listed().nodeTable.columnConfiguration).toEqual(NODE_CONFIG)
   })
 
+  it('undo of a rename keeps the column where it was, with its settings', () => {
+    act(() => seedConfiguration())
+    const { result } = renderUndo()
+
+    act(() => {
+      tableApi.renameColumn(NETWORK_ID, 'node', 'A', 'X')
+    })
+    act(() => result.current.undoLastEdit())
+    expect(listed().nodeTable.columnConfiguration).toEqual(NODE_CONFIG)
+
+    act(() => result.current.redoLastEdit())
+    expect(listed().nodeTable.columnConfiguration[1]).toEqual({
+      ...NODE_CONFIG[1],
+      attributeName: 'X',
+    })
+  })
+
+  it('delete B, rename C to B, undo both: B and C get their own settings back', () => {
+    act(() => seedConfiguration())
+    const { result } = renderUndo()
+
+    act(() => {
+      tableApi.deleteColumn(NETWORK_ID, 'node', 'B')
+    })
+    act(() => {
+      tableApi.renameColumn(NETWORK_ID, 'node', 'C', 'B')
+    })
+    act(() => result.current.undoLastEdit())
+    act(() => result.current.undoLastEdit())
+
+    expect(listed().nodeTable.columnConfiguration).toEqual(NODE_CONFIG)
+  })
+
   it('App API delete with a stale stored configuration: undo restores the place the Table Browser showed', () => {
     // The stored configuration names X, which the table no longer has (a
     // rename that was undone leaves this), and does not name A. The Table
