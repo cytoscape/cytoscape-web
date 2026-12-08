@@ -14,6 +14,10 @@ import {
 import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
 import { deleteColumnUndoParams } from '../../../data/tableDisplay/columnConfiguration'
 import {
+  finishColumnMappingCascade,
+  pendingColumnMappings,
+} from '../../../data/tableDisplay/columnMappingUndo'
+import {
   findColumnEntry,
   renameColumnEntry,
 } from '../../../models/TableModel/impl/tableDisplayConfiguration'
@@ -191,7 +195,6 @@ export interface TableToolbarProps {
     edgeIds: string[],
   ) => void
   visualPropertiesDependentOnSelectedColumn: VisualProperty<any>[]
-  setMapping: (networkId: IdType, vpName: any, mapping: any) => void
   setSort: (sort: any) => void
   /** Returns the copy's name, or undefined when nothing was copied */
   duplicateColumn: (
@@ -224,7 +227,6 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   applyValueToElements,
   exclusiveSelect,
   visualPropertiesDependentOnSelectedColumn,
-  setMapping,
   setSort,
   duplicateColumn,
   selectedElementIds,
@@ -432,6 +434,12 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             if (nameProblem !== undefined) {
               setColumnFormError(nameProblem)
             } else {
+              // The dialog's choice for the mappings; the entry gets the
+              // record of what it changes once the cascade has run: undo
+              // puts them back, redo repeats the choice (#1053)
+              const pendingMappings = pendingColumnMappings(mappingUpdateType)
+              const mappingParams =
+                pendingMappings === undefined ? [] : [pendingMappings]
               postEdit(
                 UndoCommandType.RENAME_COLUMN,
                 `Rename column '${selectedColumn.title}' to '${newColumnName}'`,
@@ -440,12 +448,14 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                   currentTable === nodeTable ? 'node' : 'edge',
                   newColumnName,
                   selectedColumn.id,
+                  ...mappingParams,
                 ],
                 [
                   currentNetworkId,
                   currentTable === nodeTable ? 'node' : 'edge',
                   selectedColumn.id,
                   newColumnName,
+                  ...mappingParams,
                 ],
               )
               setColumnName(
@@ -486,20 +496,15 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 newTableDisplayConfiguration,
               )
 
-              if (mappingUpdateType === 'rename') {
-                visualPropertiesDependentOnSelectedColumn.forEach((vp) => {
-                  if (vp.mapping != null) {
-                    setMapping(currentNetworkId, vp.name, {
-                      ...vp.mapping,
-                      attribute: newColumnName,
-                    })
-                  }
-                })
-              } else if (mappingUpdateType === 'delete') {
-                visualPropertiesDependentOnSelectedColumn.forEach((vp) => {
-                  setMapping(currentNetworkId, vp.name, undefined)
-                })
-              }
+              // On the mappings as they are after the write, which a store
+              // listener may change
+              finishColumnMappingCascade(
+                currentNetworkId,
+                currentTable === nodeTable ? 'node' : 'edge',
+                selectedColumn.id,
+                pendingMappings,
+                newColumnName,
+              )
               setColumnFormError(undefined)
               setShowEditColumnForm(false)
             }
@@ -539,6 +544,10 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
                 : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
 
+            // The dialog's choice for the mappings; the entry gets the
+            // record of what it deletes once the cascade has run: undo puts
+            // them back, redo deletes them again (#1053)
+            const pendingMappings = pendingColumnMappings(mappingUpdateType)
             // The column's entry and index go into the undo params, so undo
             // puts the column back where it is listed now (#1051)
             const params = deleteColumnUndoParams(
@@ -550,6 +559,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 currentConfig.columnConfiguration,
                 selectedColumn.id,
               ),
+              pendingMappings,
             )
             postEdit(
               UndoCommandType.DELETE_COLUMN,
@@ -571,11 +581,14 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               newTableDisplayConfiguration,
             )
 
-            if (mappingUpdateType === 'delete') {
-              visualPropertiesDependentOnSelectedColumn.forEach((vp) => {
-                setMapping(currentNetworkId, vp.name, undefined)
-              })
-            }
+            // On the mappings as they are after the write, which a store
+            // listener may change
+            finishColumnMappingCascade(
+              currentNetworkId,
+              tableType,
+              selectedColumn.id,
+              pendingMappings,
+            )
             setShowDeleteColumnForm(false)
             setDeleteColumnFormError(undefined)
             setSelection({

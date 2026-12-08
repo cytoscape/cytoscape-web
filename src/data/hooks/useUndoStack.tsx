@@ -34,6 +34,12 @@ import {
   renameStoredColumnEntry,
   restoreDeletedColumnEntry,
 } from '../tableDisplay/columnConfiguration'
+import {
+  cascadeColumnMappings,
+  findColumnMappingUndo,
+  restoreColumnMappings,
+  withColumnMappingRecord,
+} from '../tableDisplay/columnMappingUndo'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useRendererFunctionStore } from './stores/RendererFunctionStore'
@@ -326,11 +332,16 @@ export const useUndoStack = () => {
         // Put the column back where the Table Browser listed it (#1051);
         // entries recorded before that carry no params[4]
         restoreDeletedColumnEntry(params[0], params[1], params[4])
+        // ...and the mappings the delete removed (#1053); none in entries
+        // recorded before that, or when the delete left mappings alone
+        restoreColumnMappings(params[0], findColumnMappingUndo(params.slice(4)))
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
         // The display entry follows the name, as on the rename itself
         renameStoredColumnEntry(params[0], params[1], params[2], params[3])
+        // The mappings the rename retargeted or deleted, as they were (#1053)
+        restoreColumnMappings(params[0], findColumnMappingUndo(params.slice(4)))
       },
       [UndoCommandType.DELETE_EDGES]: (params: any[]) => {
         // Undo function for deleting edges
@@ -669,11 +680,31 @@ export const useUndoStack = () => {
       [UndoCommandType.DELETE_COLUMN]: (params: any[]) => {
         deleteColumn(params[0], params[1], params[3].id)
         dropColumnEntry(params[0], params[1], params[3].id)
+        // Delete the column's mappings again (#1053), as they are after the
+        // write, which a store listener may have changed. The record of what
+        // this deleted replaces the entry's, so the next undo restores it.
+        return cascadeColumnMappings(
+          params[0],
+          params[1],
+          params[3].id,
+          findColumnMappingUndo(params.slice(4))?.action,
+        )
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
         // The display entry follows the name, as on the rename itself
         renameStoredColumnEntry(params[0], params[1], params[2], params[3])
+        // Repeat the mapping choice made with the rename (#1053): retarget
+        // the mappings reading the old name after the write, which a store
+        // listener may have changed, or delete them. The record of what this
+        // changed replaces the entry's, so the next undo restores it.
+        return cascadeColumnMappings(
+          params[0],
+          params[1],
+          params[2],
+          findColumnMappingUndo(params.slice(4))?.action,
+          params[3],
+        )
       },
       [UndoCommandType.DELETE_EDGES]: (params: any[]) => {
         // Redo edge deletion
@@ -993,8 +1024,19 @@ export const useUndoStack = () => {
         setRedoStack(latestTargetNetworkId, nextRedoStack)
         return
       }
+      let replayed = lastEdit
       try {
-        undoCommand(lastEdit.redoParams)
+        const result: unknown = undoCommand(lastEdit.redoParams)
+        // A column delete or rename returns the record of the mappings its
+        // cascade changed this time (#1053): the next undo restores those
+        const record = findColumnMappingUndo([result])
+        if (record !== undefined) {
+          replayed = {
+            ...lastEdit,
+            undoParams: withColumnMappingRecord(lastEdit.undoParams, record),
+            redoParams: withColumnMappingRecord(lastEdit.redoParams, record),
+          }
+        }
       } catch (e) {
         logHistory.warn(
           '[useUndoStack] Redo command failed; discarding edit:',
@@ -1007,7 +1049,7 @@ export const useUndoStack = () => {
       markNetworkModified(latestTargetNetworkId)
 
       setRedoStack(latestTargetNetworkId, nextRedoStack)
-      setUndoStack(latestTargetNetworkId, [...latestUndoStack, lastEdit])
+      setUndoStack(latestTargetNetworkId, [...latestUndoStack, replayed])
     }
   }, [
     updateNetworkSummary,

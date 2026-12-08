@@ -136,6 +136,35 @@ The TableBrowser is a complex component that manages three separate data grids:
   rename used to leave the entry under the new name, so the column came back
   last at default settings, and a column later restored under that name took
   the stale entry's settings
+- Undo of a column delete or rename also restores the style mappings it
+  changed, and redo changes them again (#1053). The cascade lives in
+  `data/tableDisplay/columnMappingUndo.ts`, shared by both paths. It acts on
+  the active style's mappings whose visual property belongs to the column's
+  table (node or edge) and that read the column AFTER the table write: the
+  write notifies store listeners synchronously (the App API's
+  `data:changed`), and one may set, replace or add a mapping during it.
+  - The record of what to restore is taken at cascade time: each mapping the
+    cascade changed, as it was just before, plus the action (`delete` or
+    `rename`). The edit posts its undo entry before the write, so an entry a
+    listener records lands after it, with a placeholder holding only the
+    action (`pendingColumnMappings`); `finishColumnMappingCascade` runs the
+    cascade and swaps the real record into that entry, found by the
+    placeholder object. Redo returns the record of its own cascade, and the
+    undo stack keeps it, so the next undo restores what that redo changed.
+    Undo restores only what the cascade changed: a mapping a listener
+    replaced with one on another column is left as the listener set it.
+  - The record is a trailing param of the DELETE_COLUMN or RENAME_COLUMN
+    entry, tagged `kind: 'columnMappings'` and found by
+    `findColumnMappingUndo`, which validates it with zod since undo stacks
+    are persisted; a malformed record is ignored. A continuous mapping in it
+    must have `min`, `max` and `controlPoints`, each with a `value`.
+  - A delete or rename keeps its action even when no mapping reads the
+    column (the record then lists none), so redo still applies it. "Leave the
+    mapping(s) as is" records nothing, and entries recorded before #1053 undo
+    the column only.
+  - The dialogs list only mappings of the column's own table: an edge
+    mapping that reads an edge column of the same name as a node column is
+    not affected (the toolbar used to delete or retarget it too)
 
 ## Future Improvements
 

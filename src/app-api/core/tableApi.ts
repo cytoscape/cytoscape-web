@@ -6,12 +6,15 @@ import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
 import { useTableScrollStore } from '../../data/hooks/stores/TableScrollStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
-import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
 import {
   deleteColumnUndoParams,
   renameStoredColumnEntry,
   updateStoredColumnConfiguration,
 } from '../../data/tableDisplay/columnConfiguration'
+import {
+  finishColumnMappingCascade,
+  pendingColumnMappings,
+} from '../../data/tableDisplay/columnMappingUndo'
 import { IdType } from '../../models/IdType'
 import {
   CellEdit as StoreCellEdit,
@@ -26,7 +29,6 @@ import {
 } from '../../models/TableModel'
 import { Column } from '../../models/TableModel/Column'
 import { findColumnByName } from '../../models/TableModel/impl/columnNames'
-import { VisualPropertyName } from '../../models/VisualStyleModel'
 import {
   findColumnEntry,
   resolveTableConfig,
@@ -235,35 +237,6 @@ function tableKey(tableType: AppTableType): 'nodeTable' | 'edgeTable' {
 }
 
 /**
- * Retarget (newName given) or remove (newName undefined) visual style
- * mappings that reference a column, limited to visual properties of the
- * matching element group. Mirrors the Table Browser cascade so external
- * column edits cannot leave mappings pointing at a non-existent
- * attribute (CX2 MI1 / RC3).
- */
-function cascadeColumnToMappings(
-  networkId: IdType,
-  tableType: AppTableType,
-  columnName: string,
-  newName?: string,
-): void {
-  const visualStyle = useVisualStyleStore.getState().visualStyles[networkId]
-  if (visualStyle === undefined) return
-
-  const setMapping = useVisualStyleStore.getState().setMapping
-  Object.entries(visualStyle).forEach(([vpName, vp]) => {
-    if (vp?.group !== tableType || vp?.mapping?.attribute !== columnName) {
-      return
-    }
-    setMapping(
-      networkId,
-      vpName as VisualPropertyName,
-      newName === undefined ? undefined : { ...vp.mapping, attribute: newName },
-    )
-  })
-}
-
-/**
  * Snapshot of the cells a write is about to overwrite, in the shape
  * `useUndoStack`'s APPLY_VALUE_TO_SELECTED handler replays (`setValues`).
  *
@@ -434,6 +407,10 @@ export const tableApi: TableApi = {
         storedTableConfig?.columnConfiguration === undefined
           ? undefined
           : resolveTableConfig(storedTableConfig, columns).columnConfiguration
+      // The API always cascades: mappings reading the column are deleted
+      // with it (CX2 RC3). The entry gets the record of what the cascade
+      // deletes once it has run (#1053)
+      const pendingMappings = pendingColumnMappings('delete')
       const params = deleteColumnUndoParams(
         networkId,
         tableType,
@@ -442,6 +419,7 @@ export const tableApi: TableApi = {
         listedColumns === undefined
           ? undefined
           : findColumnEntry(listedColumns, columnName),
+        pendingMappings,
       )
       corePostEdit(
         networkId,
@@ -453,8 +431,14 @@ export const tableApi: TableApi = {
 
       useTableStore.getState().deleteColumn(networkId, tableType, columnName)
 
-      // Cascade: mappings referencing the column are deleted (CX2 RC3)
-      cascadeColumnToMappings(networkId, tableType, columnName)
+      // Cascade: mappings referencing the column are deleted (CX2 RC3), as
+      // they are after the write, which a data:changed listener may change
+      finishColumnMappingCascade(
+        networkId,
+        tableType,
+        columnName,
+        pendingMappings,
+      )
 
       if (listedColumns !== undefined) {
         updateStoredColumnConfiguration(networkId, tableType, () =>
@@ -497,21 +481,35 @@ export const tableApi: TableApi = {
       )
       if (duplicateName) return duplicateName
 
+      // Mappings follow the rename so they never dangle (MI1). The undo
+      // entry gets the record of what the cascade retargets once it has run:
+      // undo points them back at the old name, redo at the new one (#1053).
+      const pendingMappings = pendingColumnMappings('rename')
+      const mappingParams =
+        pendingMappings === undefined ? [] : [pendingMappings]
+
       // Undo swaps the names back; redo replays the rename.
       corePostEdit(
         networkId,
         UndoCommandType.RENAME_COLUMN,
         `Rename column '${currentName}' to '${newName}'`,
-        [networkId, tableType, newName, currentName],
-        [networkId, tableType, currentName, newName],
+        [networkId, tableType, newName, currentName, ...mappingParams],
+        [networkId, tableType, currentName, newName, ...mappingParams],
       )
 
       useTableStore
         .getState()
         .setColumnName(networkId, tableType, currentName, newName)
 
-      // Cascade: mappings follow the rename so they never dangle (MI1)
-      cascadeColumnToMappings(networkId, tableType, currentName, newName)
+      // On the mappings as they are after the write, which a data:changed
+      // listener may change
+      finishColumnMappingCascade(
+        networkId,
+        tableType,
+        currentName,
+        pendingMappings,
+        newName,
+      )
 
       renameStoredColumnEntry(networkId, tableType, currentName, newName)
 
