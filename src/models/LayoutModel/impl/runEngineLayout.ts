@@ -32,6 +32,14 @@ export interface RunEngineLayoutParams {
    * waits on the run and must settle either way.
    */
   onFailed?: (error: unknown) => void
+  /**
+   * Whether `networkId` still exists, asked when the engine reports
+   * positions. Engines that run off the main thread (G6 in a worker, app
+   * engines) leave the page usable during the run, so the network can be
+   * deleted before the positions arrive. When it returns false nothing is
+   * written, no undo entry is recorded, and the flag is lowered.
+   */
+  hasNetwork?: (networkId: IdType) => boolean
 }
 
 /**
@@ -71,6 +79,7 @@ export const runEngineLayout = ({
   startLayout,
   setIsRunning,
   onFailed,
+  hasNetwork,
 }: RunEngineLayoutParams): boolean => {
   if (!startLayout(networkId)) {
     logUi.warn(
@@ -104,6 +113,16 @@ export const runEngineLayout = ({
       return
     }
     settled = true
+    if (hasNetwork !== undefined && !hasNetwork(networkId)) {
+      logUi.warn(
+        `[runEngineLayout]: ${label}: the network was deleted during the run; positions discarded`,
+      )
+      setIsRunning(false)
+      onFailed?.(
+        new Error(`Network ${networkId} was deleted during the layout`),
+      )
+      return
+    }
     try {
       afterLayout(positionMap)
     } catch (error) {

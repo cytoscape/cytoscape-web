@@ -3,6 +3,7 @@ import { Edge, Node } from '@/models/NetworkModel'
 import { LayoutAlgorithm } from '@/models/LayoutModel/LayoutAlgorithm'
 import { LayoutEngine } from '@/models/LayoutModel/LayoutEngine'
 import { G6Algorithms } from './Algorithms/g6Algorithms'
+import { runG6LayoutInWorker } from './g6LayoutWorkerClient'
 
 const DEFAULT_ALGORITHM: LayoutAlgorithm = G6Algorithms.gForce
 
@@ -26,8 +27,15 @@ export const G6Layout: LayoutEngine = {
     afterLayout: (positionMap: Map<IdType, [number, number]>) => void,
     algorithm: LayoutAlgorithm,
   ): Promise<void> => {
-    // Dynamic so the layout implementation stays out of the eager graph;
-    // this boundary is what keeps @antv/layout in its own chunk.
+    // A run is one synchronous task of up to seconds (gForce, dagre at
+    // 2000 elements), so it runs in a worker and the page stays responsive.
+    const inWorker = runG6LayoutInWorker(nodes, edges, algorithm)
+    if (inWorker !== undefined) {
+      return inWorker.then(afterLayout)
+    }
+    // No Worker (tests, old browsers): run inline. Dynamic so the layout
+    // implementation stays out of the eager graph; this boundary is what
+    // keeps @antv/layout in its own chunk.
     return import('./runAntvLayout').then(({ runAntvLayout }) => {
       runAntvLayout(nodes, edges, afterLayout, algorithm)
     })

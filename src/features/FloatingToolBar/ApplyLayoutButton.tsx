@@ -134,6 +134,7 @@ export const ApplyLayoutButton = ({
         afterLayout,
         startLayout,
         setIsRunning,
+        hasNetwork: (id) => useNetworkStore.getState().networks.has(id),
       })
     } else {
       logUi.warn(

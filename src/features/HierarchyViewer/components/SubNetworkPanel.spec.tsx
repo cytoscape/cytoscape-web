@@ -10,6 +10,7 @@ import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { CyNetwork } from '../../../models/CyNetworkModel'
 import { IdType } from '../../../models/IdType'
+import { disposeG6LayoutWorker } from '../../../models/LayoutModel/impl/G6/g6LayoutWorkerClient'
 import { useSubNetworkStore } from '../store/SubNetworkStore'
 import {
   fetchNdexSubnetworkByQuery,
@@ -677,6 +678,8 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       screen.queryByTestId('subnetwork-load-status')?.textContent ?? null
 
     afterEach(() => {
+      // The G6 layout client keeps the worker it created from the stub
+      disposeG6LayoutWorker()
       vi.unstubAllGlobals()
     })
 
@@ -722,7 +725,21 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
         'Worker',
         class {
           onmessage: ((event: { data: unknown }) => void) | null = null
-          postMessage(): void {
+          postMessage(data: { requestId?: number }): void {
+            // The preferred layout (G6) runs in its own worker after the
+            // Cell View positions: answer it at once, with no positions.
+            if (data?.requestId !== undefined) {
+              setTimeout(() =>
+                this.onmessage?.({
+                  data: {
+                    requestId: data.requestId,
+                    success: true,
+                    positions: [],
+                  },
+                }),
+              )
+              return
+            }
             answer = () =>
               this.onmessage?.({ data: { success: true, positions: [] } })
           }

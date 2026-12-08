@@ -636,6 +636,7 @@ export const SubNetworkPanel = ({
                 startLayout: claim,
                 setIsRunning,
                 onFailed: () => resolve(),
+                hasNetwork: (id) => useNetworkStore.getState().networks.has(id),
               }),
             resolve,
           )

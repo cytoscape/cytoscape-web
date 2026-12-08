@@ -62,6 +62,21 @@ Core rows carry the test id `layout-menu-item-<engine>-<algorithm>`.
 5. A `useEffect` on `fitTarget` calls that network's `fit` in the default renderer via `RendererFunctionStore.getFunction(DEFAULT_RENDERER_ID, 'fit', networkId)`, aligning its viewport with the new layout. The renderer-wide `fit` slot holds whichever canvas registered last, so it never stands in for the laid-out network's own (#964); a network with no canvas yet is not fitted.
 6. If `apply` throws or its promise rejects (an app engine rejects on any failure), `runEngineLayout` logs it and resets `isRunning`; `afterLayout` is never reached, so nothing moves and no undo entry is recorded.
 
+### G6 layouts run in a Web Worker
+
+gForce, dagre and radial (the `G6` engine, `src/models/LayoutModel/impl/G6/`) run off the main thread. Inline, one run was a single task of up to seconds (gForce 2978 ms and dagre 15848 ms at 2000 elements, headless Chromium), and the page froze for its length.
+
+- `g6Layout.ts`: `apply` posts the run through `runG6LayoutInWorker` and calls `afterLayout` with the returned positions. Its promise rejects when the algorithm throws or the worker fails, so `runEngineLayout` lowers the flag and records nothing.
+- `g6LayoutWorkerClient.ts`: one module worker, created on first use and reused. It posts node ids, edge endpoints and the algorithm parameters without function values (structured clone rejects them). A worker error rejects every run in flight and drops the worker; the next run starts a new one. It imports the protocol module as types only, so `@antv/layout` stays out of the main bundle.
+- `g6LayoutWorker.ts` and `g6LayoutWorkerProtocol.ts`: the worker runs `runAntvLayout` unchanged and posts the final positions. There is no streaming, progress or cancel.
+- **Inline fallback**: with no `Worker` (unit tests, old browsers) or when the worker cannot be created, `apply` loads `runAntvLayout` with a dynamic import and runs it on the main thread, as before.
+
+The page stays usable during a run, so the network can change under it:
+
+- **Switching networks**: every `afterLayout` writes to the network id captured when the layout started, so the positions and the undo entry go to that network.
+- **Deleting the network**: host paths pass `hasNetwork` to `runEngineLayout`; when the network is gone on completion, nothing is written, no undo entry is recorded, the flag is lowered and `onFailed` is called. The App API's `applyLayout` resolves `fail(APP1)` in the same case.
+- Still one undo entry per layout.
+
 `layout:started` / `layout:completed` events are dispatched only by the Layout API's `applyLayout`, not by the menu paths.
 
 ### One layout at a time

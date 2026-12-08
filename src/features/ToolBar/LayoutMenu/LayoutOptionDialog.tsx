@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CyDialog } from '@/components/CyDialog'
 import { DragPosition, PointerDraggable } from '@/components/PointerDraggable'
 import { useLayoutStore } from '../../../data/hooks/stores/LayoutStore'
+import { useNetworkStore } from '../../../data/hooks/stores/NetworkStore'
 import { ParameterValue } from '../../../models/AppModel/AppParameter'
 import { IdType } from '../../../models/IdType'
 import { LayoutAlgorithm, LayoutEngine } from '../../../models/LayoutModel'
@@ -177,6 +178,7 @@ export const LayoutOptionDialog = ({
       afterLayout,
       startLayout,
       setIsRunning,
+      hasNetwork: (id) => useNetworkStore.getState().networks.has(id),
     })
   }
 

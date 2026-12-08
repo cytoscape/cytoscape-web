@@ -1517,18 +1517,23 @@ Lifecycle:
 
 Pre-layout positions are snapshotted for undo.
 
+The built-in G6 algorithms (`gForce`, `dagre`, `radial`) run in a Web Worker,
+so the page stays usable during the run. If the network is deleted before the
+positions arrive, nothing is written, no undo entry is recorded, `isRunning`
+is reset, and the promise resolves to `fail(APP1)`.
+
 Never throws across the API boundary: if the layout engine throws synchronously
 (or its callback throws), the promise resolves to `fail(APP3)` and
 `LayoutStore.isRunning` is reset to `false` rather than leaving the rejection to
 escape.
 
-| Error Code | Condition                                        |
-| ---------- | ------------------------------------------------ |
-| `APP1`     | `networkId` does not exist                       |
-| `APP4`     | No engine registered for `algorithmName`         |
-| `APP16`    | Another layout is running (without `waitIfBusy`) |
-| `APP9`     | `waitIfBusy` is not a boolean                    |
-| `APP3`     | The layout engine or its callback threw          |
+| Error Code | Condition                                                 |
+| ---------- | --------------------------------------------------------- |
+| `APP1`     | `networkId` does not exist, or was deleted during the run |
+| `APP4`     | No engine registered for `algorithmName`                  |
+| `APP16`    | Another layout is running (without `waitIfBusy`)          |
+| `APP9`     | `waitIfBusy` is not a boolean                             |
+| `APP3`     | The layout engine or its callback threw                   |
 
 #### `getAvailableLayouts(): ApiResult<{ layouts: LayoutAlgorithmInfo[] }>`
 

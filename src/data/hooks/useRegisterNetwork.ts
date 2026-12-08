@@ -59,6 +59,7 @@ export const applyInitialLayout = (
       afterLayout,
       startLayout: claim,
       setIsRunning,
+      hasNetwork: (id) => useNetworkStore.getState().networks.has(id),
     })
   })
 }
