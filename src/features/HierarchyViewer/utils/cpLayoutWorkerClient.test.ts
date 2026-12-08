@@ -81,6 +81,27 @@ describe('createCpLayoutWorkerClient', () => {
     await expect(second).resolves.toEqual(new Map([['n1', [1, 2]]]))
   })
 
+  it('rejects only the run whose postMessage throws', async () => {
+    const client = createCpLayoutWorkerClient()!
+    const worker = FakeWorker.instances[0]
+    const inFlight = client.run(input)
+
+    const cloneError = new Error('DataCloneError')
+    vi.spyOn(worker, 'postMessage').mockImplementationOnce(() => {
+      throw cloneError
+    })
+    const failed = client.run(input)
+    await expect(failed).rejects.toBe(cloneError)
+
+    const next = client.run(input)
+    worker.answer([['first', [1, 1]]])
+    worker.answer([['next', [2, 2]]])
+    await expect(inFlight).resolves.toEqual(new Map([['first', [1, 1]]]))
+    await expect(next).resolves.toEqual(new Map([['next', [2, 2]]]))
+    expect(FakeWorker.instances).toHaveLength(1)
+    expect(worker.terminated).toBe(false)
+  })
+
   it('rejects runs after release', async () => {
     const client = createCpLayoutWorkerClient()!
     client.release()

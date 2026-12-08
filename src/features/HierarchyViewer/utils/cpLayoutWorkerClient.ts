@@ -25,6 +25,9 @@ interface Pending {
   reject: (error: Error) => void
 }
 
+const toError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error))
+
 const startWorker = (): Worker =>
   new Worker(new URL('../workers/cpLayoutWorker.ts', import.meta.url), {
     type: 'module',
@@ -37,6 +40,7 @@ const startWorker = (): Worker =>
  *
  * A worker error rejects the runs in flight and discards the worker. The next
  * run starts a new one, so one error does not fail every later subnetwork.
+ * A run whose `postMessage` throws rejects alone and keeps the worker.
  *
  * @returns undefined when this environment cannot start a module worker
  */
@@ -109,24 +113,33 @@ export const createCpLayoutWorkerClient = ():
           reject(new Error('Worker released'))
           return
         }
-        try {
-          if (worker === undefined) {
+        if (worker === undefined) {
+          try {
             worker = startWorker()
-            attach(worker)
+          } catch (error) {
+            logUi.error(
+              '[createCpLayoutWorkerClient]: Worker start failed:',
+              error,
+            )
+            reject(toError(error))
+            return
           }
-          pending.push({ resolve, reject })
+          attach(worker)
+        }
+        try {
           worker.postMessage(input)
         } catch (error) {
+          // A DataCloneError fails this run only: the worker never received
+          // it, so it neither answers it nor stops serving the runs in flight
           logUi.error(
-            '[createCpLayoutWorkerClient]: Worker start failed:',
+            '[createCpLayoutWorkerClient]: postMessage failed:',
             error,
           )
-          discardWorker(
-            error instanceof Error ? error : new Error(String(error)),
-          )
-          // The run may not have been queued when the worker failed to start
-          reject(error instanceof Error ? error : new Error(String(error)))
+          reject(toError(error))
+          return
         }
+        // Queue only a posted run, so every answer settles the run it answers
+        pending.push({ resolve, reject })
       }),
     release: () => {
       released = true

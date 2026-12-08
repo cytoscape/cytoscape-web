@@ -158,7 +158,9 @@ Displays the interaction network associated with a selected subsystem.
   mounts, so its start overlaps the first download. It is terminated on unmount once
   any pending run has its positions.
 - A worker error rejects the runs in flight and discards the worker; the next
-  run starts a new one. A rejected run places the nodes with `applyCpLayout` on
+  run starts a new one. A run whose `postMessage` throws (a `DataCloneError`)
+  rejects alone: it is never queued, and the worker keeps serving the runs in
+  flight. A rejected run places the nodes with `applyCpLayout` on
   the main thread, so the subnetwork still opens on its Cell View positions.
 - Displays error messages for failed network loads
 
