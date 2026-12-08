@@ -58,11 +58,15 @@ export const useGridLaidOut = (
     [],
   )
 
+  // Whole pixels only: the pane's width keeps its fractions, but Glide
+  // measures an integer `clientWidth` and reports nothing when a sub-pixel
+  // change leaves that and the visible region as they were. An exact match
+  // would then wait for a report that never comes
   const gridSized =
     containerWidth > 0 &&
     layout !== undefined &&
     layout.tab === currentTabIndex &&
-    layout.width === containerWidth
+    Math.abs(layout.width - containerWidth) < 1
 
   return { gridSized, onGridLaidOut }
 }

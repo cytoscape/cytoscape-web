@@ -42,6 +42,21 @@ describe('useGridLaidOut (#1042)', () => {
     expect(result.current.gridSized).toBe(true)
   })
 
+  // Glide measures whole pixels and does not report a sub-pixel resize
+  it('stays sized after a sub-pixel pane resize Glide does not report', () => {
+    const { result, rerender } = render(NODES, 800.125)
+    act(() => result.current.onGridLaidOut(NODES, 800.125))
+    rerender({ tab: NODES, containerWidth: 800.375 })
+    expect(result.current.gridSized).toBe(true)
+  })
+
+  it('is not sized after a resize of a pixel or more until Glide reports', () => {
+    const { result, rerender } = render(NODES, 800)
+    act(() => result.current.onGridLaidOut(NODES, 800))
+    rerender({ tab: NODES, containerWidth: 801 })
+    expect(result.current.gridSized).toBe(false)
+  })
+
   it('ignores a report from the grid of another tab', () => {
     const { result } = render(EDGES, 800)
     act(() => result.current.onGridLaidOut(NODES, 800))
