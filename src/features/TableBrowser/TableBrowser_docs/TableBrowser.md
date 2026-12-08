@@ -62,9 +62,16 @@ The TableBrowser is a complex component that manages three separate data grids:
 - A recorded request is dropped by the store itself as soon as the browser
   stops showing its table (panel collapsed, tab or network changed), since a
   collapsed browser is unmounted and could not drop it
-- The hook waits for the grids' measured width (`useContainerWidth` reads 0
-  on the first render after the panel opens, and the grids are then sized to
-  the window), so `panel.open` followed at once by a scroll request lands
+- The hook waits until the grid shown has laid itself out at the pane's
+  measured width (`useGridLaidOut`), so `panel.open` followed at once by a
+  scroll request lands. Two waits in one: `useContainerWidth` reads 0 on the
+  first render after the panel opens (the grids are then sized to the
+  window), and Glide sizes itself with its own ResizeObserver a frame or
+  more after it mounts, rendering no scroller until then, so `scrollTo` is a
+  silent no-op. `TableGrid` reports Glide's `onVisibleRegionChanged`, which
+  Glide fires as it records its size, with the width it was given; a grid
+  mounts on every panel open and tab change, and reports `undefined` on
+  unmount. Measuring the pane alone raced Glide and lost on WebKit
 - Glide draws whole columns from the first one in view, so after a scroll to
   the last column the space past it can be blank
 
