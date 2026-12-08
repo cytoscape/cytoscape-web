@@ -399,7 +399,7 @@ export default function TableBrowser(props: {
   // The mappings that read the selected column, listed in the column edit
   // dialogs. Only properties of the column's own table (node or edge): an
   // edge mapping that reads an edge column of the same name is not affected,
-  // and the cascade (`recordColumnMappings`) leaves it alone too (#1053).
+  // and the cascade (`cascadeColumnMappings`) leaves it alone too (#1053).
   const selectedTableGroup = currentTable === nodeTable ? 'node' : 'edge'
   const visualPropertiesDependentOnSelectedColumn = React.useMemo(() => {
     return Object.values(visualStyle ?? {}).filter(

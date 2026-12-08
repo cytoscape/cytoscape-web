@@ -38,6 +38,7 @@ import {
   cascadeColumnMappings,
   findColumnMappingUndo,
   restoreColumnMappings,
+  withColumnMappingRecord,
 } from '../tableDisplay/columnMappingUndo'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
@@ -679,10 +680,10 @@ export const useUndoStack = () => {
       [UndoCommandType.DELETE_COLUMN]: (params: any[]) => {
         deleteColumn(params[0], params[1], params[3].id)
         dropColumnEntry(params[0], params[1], params[3].id)
-        // Delete the column's mappings again (#1053): the record says the
-        // delete removed them; act on the mappings as they are after the
-        // write, which a store listener may have changed
-        cascadeColumnMappings(
+        // Delete the column's mappings again (#1053), as they are after the
+        // write, which a store listener may have changed. The record of what
+        // this deleted replaces the entry's, so the next undo restores it.
+        return cascadeColumnMappings(
           params[0],
           params[1],
           params[3].id,
@@ -694,10 +695,10 @@ export const useUndoStack = () => {
         // The display entry follows the name, as on the rename itself
         renameStoredColumnEntry(params[0], params[1], params[2], params[3])
         // Repeat the mapping choice made with the rename (#1053): retarget
-        // the mappings still reading the old name, or delete them. Not the
-        // recorded copies: a store listener may have changed one during the
-        // write. The record is for undo, and for the choice.
-        cascadeColumnMappings(
+        // the mappings reading the old name after the write, which a store
+        // listener may have changed, or delete them. The record of what this
+        // changed replaces the entry's, so the next undo restores it.
+        return cascadeColumnMappings(
           params[0],
           params[1],
           params[2],
@@ -1023,8 +1024,19 @@ export const useUndoStack = () => {
         setRedoStack(latestTargetNetworkId, nextRedoStack)
         return
       }
+      let replayed = lastEdit
       try {
-        undoCommand(lastEdit.redoParams)
+        const result: unknown = undoCommand(lastEdit.redoParams)
+        // A column delete or rename returns the record of the mappings its
+        // cascade changed this time (#1053): the next undo restores those
+        const record = findColumnMappingUndo([result])
+        if (record !== undefined) {
+          replayed = {
+            ...lastEdit,
+            undoParams: withColumnMappingRecord(lastEdit.undoParams, record),
+            redoParams: withColumnMappingRecord(lastEdit.redoParams, record),
+          }
+        }
       } catch (e) {
         logHistory.warn(
           '[useUndoStack] Redo command failed; discarding edit:',
@@ -1037,7 +1049,7 @@ export const useUndoStack = () => {
       markNetworkModified(latestTargetNetworkId)
 
       setRedoStack(latestTargetNetworkId, nextRedoStack)
-      setUndoStack(latestTargetNetworkId, [...latestUndoStack, lastEdit])
+      setUndoStack(latestTargetNetworkId, [...latestUndoStack, replayed])
     }
   }, [
     updateNetworkSummary,

@@ -14,8 +14,8 @@ import {
 import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
 import { deleteColumnUndoParams } from '../../../data/tableDisplay/columnConfiguration'
 import {
-  cascadeColumnMappings,
-  recordColumnMappings,
+  finishColumnMappingCascade,
+  pendingColumnMappings,
 } from '../../../data/tableDisplay/columnMappingUndo'
 import {
   findColumnEntry,
@@ -434,16 +434,12 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             if (nameProblem !== undefined) {
               setColumnFormError(nameProblem)
             } else {
-              // The mappings the dialog's choice changes, as they are now:
-              // undo puts them back, redo repeats the choice (#1053)
-              const mappingRecord = recordColumnMappings(
-                currentNetworkId,
-                currentTable === nodeTable ? 'node' : 'edge',
-                selectedColumn.id,
-                mappingUpdateType,
-              )
+              // The dialog's choice for the mappings; the entry gets the
+              // record of what it changes once the cascade has run: undo
+              // puts them back, redo repeats the choice (#1053)
+              const pendingMappings = pendingColumnMappings(mappingUpdateType)
               const mappingParams =
-                mappingRecord === undefined ? [] : [mappingRecord]
+                pendingMappings === undefined ? [] : [pendingMappings]
               postEdit(
                 UndoCommandType.RENAME_COLUMN,
                 `Rename column '${selectedColumn.title}' to '${newColumnName}'`,
@@ -500,13 +496,13 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 newTableDisplayConfiguration,
               )
 
-              // On the mappings as they are after the write: a store
-              // listener may have set one during it
-              cascadeColumnMappings(
+              // On the mappings as they are after the write, which a store
+              // listener may change
+              finishColumnMappingCascade(
                 currentNetworkId,
                 currentTable === nodeTable ? 'node' : 'edge',
                 selectedColumn.id,
-                mappingUpdateType,
+                pendingMappings,
                 newColumnName,
               )
               setColumnFormError(undefined)
@@ -548,14 +544,10 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
                 : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
 
-            // The mappings the dialog's choice deletes, as they are now:
-            // undo puts them back, redo deletes them again (#1053)
-            const mappingRecord = recordColumnMappings(
-              currentNetworkId,
-              tableType,
-              selectedColumn.id,
-              mappingUpdateType,
-            )
+            // The dialog's choice for the mappings; the entry gets the
+            // record of what it deletes once the cascade has run: undo puts
+            // them back, redo deletes them again (#1053)
+            const pendingMappings = pendingColumnMappings(mappingUpdateType)
             // The column's entry and index go into the undo params, so undo
             // puts the column back where it is listed now (#1051)
             const params = deleteColumnUndoParams(
@@ -567,7 +559,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 currentConfig.columnConfiguration,
                 selectedColumn.id,
               ),
-              mappingRecord,
+              pendingMappings,
             )
             postEdit(
               UndoCommandType.DELETE_COLUMN,
@@ -589,13 +581,13 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               newTableDisplayConfiguration,
             )
 
-            // On the mappings as they are after the write: a store
-            // listener may have set one during it
-            cascadeColumnMappings(
+            // On the mappings as they are after the write, which a store
+            // listener may change
+            finishColumnMappingCascade(
               currentNetworkId,
               tableType,
               selectedColumn.id,
-              mappingUpdateType,
+              pendingMappings,
             )
             setShowDeleteColumnForm(false)
             setDeleteColumnFormError(undefined)

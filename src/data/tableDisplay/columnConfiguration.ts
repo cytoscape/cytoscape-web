@@ -73,11 +73,13 @@ export const updateStoredColumnConfiguration = (
  *   which undo puts back so the column returns to its place (#1051). Absent
  *   when the configuration did not name the column, and in entries recorded
  *   before #1051.
- * - then, optional: the style mappings the delete removes
+ * - then, optional: the style mappings the delete removed
  *   (`ColumnMappingUndo`, #1053), which undo puts back and redo removes
- *   again. Found by its `kind` tag, not by position, since `[4]` may be
- *   absent. Absent when the delete leaves mappings alone, and in entries
- *   recorded before #1053; lists no mappings when none read the column.
+ *   again. Passed as the placeholder from `pendingColumnMappings`, which
+ *   `finishColumnMappingCascade` replaces once the cascade has run. Found by
+ *   its `kind` tag, not by position, since `[4]` may be absent. Absent when
+ *   the delete leaves mappings alone, and in entries recorded before #1053;
+ *   lists no mappings when none read the column.
  */
 export const deleteColumnUndoParams = (
   networkId: IdType,

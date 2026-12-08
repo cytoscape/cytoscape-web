@@ -8,12 +8,23 @@
  * and apply the cascade here, so they agree on which mappings a column edit
  * touches: the mappings of the network's active style whose visual property
  * belongs to the column's table (node or edge) and that read the column.
+ *
+ * The cascade acts on the mappings that read the column AFTER the table
+ * write: the write notifies store listeners synchronously (the App API's
+ * `data:changed`), and one may set, replace or add a mapping during it. So
+ * the record of what to restore is taken at cascade time, not before the
+ * write. The edit posts its undo entry before the write (keeping the stack
+ * in causal order: an edit a listener records lands after it) with a
+ * placeholder that holds only the choice (`pendingColumnMappings`), and
+ * `finishColumnMappingCascade` swaps in the real record afterwards. Redo
+ * returns the record of its own cascade, which the undo stack keeps.
  */
 import { z } from 'zod'
 
 import { IdType } from '../../models/IdType'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
 import { MappingFunctionType } from '../../models/VisualStyleModel/VisualMappingFunction/MappingFunctionType'
+import { useUndoStore } from '../hooks/stores/UndoStore'
 import { useVisualStyleStore } from '../hooks/stores/VisualStyleStore'
 import { ColumnTableType } from './columnConfiguration'
 
@@ -22,7 +33,7 @@ export type ColumnMappingAction = 'delete' | 'rename'
 
 export interface RecordedColumnMapping {
   readonly vpName: VisualPropertyName
-  /** The mapping as it was before the column edit */
+  /** The mapping as it was just before the cascade changed it */
   readonly mapping: any
 }
 
@@ -66,13 +77,23 @@ const MappingSchema = z
     { message: 'discrete mapping without a vpValueMap' },
   )
   .refine(
-    (m) =>
-      m.type !== MappingFunctionType.Continuous ||
-      (Array.isArray((m as { controlPoints?: unknown }).controlPoints) &&
-        isControlPoint((m as { min?: unknown }).min) &&
-        isControlPoint((m as { max?: unknown }).max)),
-    // The numeric mapper reads min.value and max.value; controlPoints may
-    // be empty (visualStyleConverter writes it so)
+    (m) => {
+      if (m.type !== MappingFunctionType.Continuous) return true
+      const { controlPoints, min, max } = m as {
+        controlPoints?: unknown
+        min?: unknown
+        max?: unknown
+      }
+      return (
+        Array.isArray(controlPoints) &&
+        controlPoints.every(isControlPoint) &&
+        isControlPoint(min) &&
+        isControlPoint(max)
+      )
+    },
+    // The numeric mapper reads min.value, max.value and each control
+    // point's value; controlPoints may be empty (visualStyleConverter
+    // writes it so)
     { message: 'continuous mapping without min, max or controlPoints' },
   )
 
@@ -132,50 +153,28 @@ export const dependentColumnMappings = (
   return recorded
 }
 
+const recordOf = (
+  action: ColumnMappingAction,
+  mappings: readonly RecordedColumnMapping[],
+): ColumnMappingUndo => ({ kind: 'columnMappings', action, mappings })
+
 /**
- * Record the dependent mappings of a column edit, for its undo entry.
- * Returns undefined only when the edit leaves mappings alone (the "Leave the
- * mapping(s) as is" choice). When no mapping reads the column the record
- * lists none but keeps the action: redo applies it to the mappings that read
- * the column after the write, and a store listener may add one during it.
+ * The record a column edit puts in its undo entry before the table write:
+ * the dialog's choice with no mappings yet. Undefined when the edit leaves
+ * mappings alone (the "Leave the mapping(s) as is" choice): nothing is then
+ * recorded. Pass the same object to `finishColumnMappingCascade`.
  */
-export const recordColumnMappings = (
-  networkId: IdType,
-  tableType: ColumnTableType,
-  columnName: string,
+export const pendingColumnMappings = (
   action: ColumnMappingAction | undefined,
-): ColumnMappingUndo | undefined => {
-  if (action === undefined) return undefined
-  const mappings = dependentColumnMappings(networkId, tableType, columnName)
-  return { kind: 'columnMappings', action, mappings }
-}
+): ColumnMappingUndo | undefined =>
+  action === undefined ? undefined : recordOf(action, [])
 
 /**
- * Apply the cascade a record describes: delete each mapping, or point it at
- * `newName`. Called by `cascadeColumnMappings` with a fresh record.
- */
-const applyColumnMappings = (
-  networkId: IdType,
-  record: ColumnMappingUndo | undefined,
-  newName?: string,
-): void => {
-  if (record === undefined) return
-  const { setMapping } = useVisualStyleStore.getState()
-  record.mappings.forEach(({ vpName, mapping }) => {
-    if (record.action === 'delete' || newName === undefined) {
-      setMapping(networkId, vpName, undefined)
-    } else {
-      setMapping(networkId, vpName, { ...mapping, attribute: newName })
-    }
-  })
-}
-
-/**
- * Apply a column edit's cascade to the mappings that read the column NOW:
- * the edit itself and redo call this after the table write. The write
- * notifies store listeners synchronously (the App API's `data:changed`), and
- * one may set a mapping first; writing back a copy recorded before the write
- * would undo that. The record taken before the write is for undo only.
+ * Apply a column edit's cascade to the mappings that read the column now,
+ * after the table write: delete each, or point it at `newName`. Returns the
+ * record of what it changed, each mapping as it was just before, for undo;
+ * it keeps the action even when nothing read the column, so redo can apply
+ * it again. Undefined when the action is.
  */
 export const cascadeColumnMappings = (
   networkId: IdType,
@@ -183,12 +182,75 @@ export const cascadeColumnMappings = (
   columnName: string,
   action: ColumnMappingAction | undefined,
   newName?: string,
+): ColumnMappingUndo | undefined => {
+  if (action === undefined) return undefined
+  const mappings = dependentColumnMappings(networkId, tableType, columnName)
+  const { setMapping } = useVisualStyleStore.getState()
+  mappings.forEach(({ vpName, mapping }) => {
+    if (action === 'delete' || newName === undefined) {
+      setMapping(networkId, vpName, undefined)
+    } else {
+      setMapping(networkId, vpName, { ...mapping, attribute: newName })
+    }
+  })
+  return recordOf(action, mappings)
+}
+
+/** `params` with its column mapping record replaced by `record`. */
+export const withColumnMappingRecord = (
+  params: readonly unknown[],
+  record: ColumnMappingUndo | undefined,
+): any[] => {
+  const rest = params.filter(
+    (p) =>
+      typeof p !== 'object' ||
+      p === null ||
+      (p as { kind?: unknown }).kind !== 'columnMappings',
+  )
+  return record === undefined ? rest : [...rest, record]
+}
+
+/**
+ * The edit's side of the cascade, after the table write: cascade, then put
+ * the record of what changed into the undo entry posted with `pending`.
+ * The entry is found by that object, which the undo store keeps as it is
+ * (Immer freezes it in place), so an entry a listener posted during the
+ * write is never mistaken for it. With `undoStackSize: 0` there is no entry
+ * and only the cascade runs.
+ */
+export const finishColumnMappingCascade = (
+  networkId: IdType,
+  tableType: ColumnTableType,
+  columnName: string,
+  pending: ColumnMappingUndo | undefined,
+  newName?: string,
 ): void => {
-  applyColumnMappings(
+  if (pending === undefined) return
+  const record = cascadeColumnMappings(
     networkId,
-    recordColumnMappings(networkId, tableType, columnName, action),
+    tableType,
+    columnName,
+    pending.action,
     newName,
   )
+  // Nothing changed: the placeholder already says all there is to say
+  if (record === undefined || record.mappings.length === 0) return
+
+  const undoState = useUndoStore.getState()
+  Object.entries(undoState.undoRedoStacks).forEach(([stackId, stack]) => {
+    const index = stack.undoStack.findIndex((edit) =>
+      edit.undoParams.includes(pending),
+    )
+    if (index === -1) return
+    const edit = stack.undoStack[index]
+    const next = [...stack.undoStack]
+    next[index] = {
+      ...edit,
+      undoParams: withColumnMappingRecord(edit.undoParams, record),
+      redoParams: withColumnMappingRecord(edit.redoParams, record),
+    }
+    undoState.setUndoStack(stackId, next)
+  })
 }
 
 /** Undo side: put every recorded mapping back exactly as it was. */

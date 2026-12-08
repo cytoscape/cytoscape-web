@@ -12,8 +12,8 @@ import {
   updateStoredColumnConfiguration,
 } from '../../data/tableDisplay/columnConfiguration'
 import {
-  cascadeColumnMappings,
-  recordColumnMappings,
+  finishColumnMappingCascade,
+  pendingColumnMappings,
 } from '../../data/tableDisplay/columnMappingUndo'
 import { IdType } from '../../models/IdType'
 import {
@@ -408,13 +408,9 @@ export const tableApi: TableApi = {
           ? undefined
           : resolveTableConfig(storedTableConfig, columns).columnConfiguration
       // The API always cascades: mappings reading the column are deleted
-      // with it (CX2 RC3)
-      const mappingRecord = recordColumnMappings(
-        networkId,
-        tableType,
-        columnName,
-        'delete',
-      )
+      // with it (CX2 RC3). The entry gets the record of what the cascade
+      // deletes once it has run (#1053)
+      const pendingMappings = pendingColumnMappings('delete')
       const params = deleteColumnUndoParams(
         networkId,
         tableType,
@@ -423,9 +419,7 @@ export const tableApi: TableApi = {
         listedColumns === undefined
           ? undefined
           : findColumnEntry(listedColumns, columnName),
-        // The mappings the cascade below removes, so undo puts them back
-        // and redo removes them again (#1053)
-        mappingRecord,
+        pendingMappings,
       )
       corePostEdit(
         networkId,
@@ -437,10 +431,14 @@ export const tableApi: TableApi = {
 
       useTableStore.getState().deleteColumn(networkId, tableType, columnName)
 
-      // Cascade: mappings referencing the column are deleted (CX2 RC3)
-      // On the mappings as they are after the write, not the recorded copy:
-      // a data:changed listener may have set one during it
-      cascadeColumnMappings(networkId, tableType, columnName, 'delete')
+      // Cascade: mappings referencing the column are deleted (CX2 RC3), as
+      // they are after the write, which a data:changed listener may change
+      finishColumnMappingCascade(
+        networkId,
+        tableType,
+        columnName,
+        pendingMappings,
+      )
 
       if (listedColumns !== undefined) {
         updateStoredColumnConfiguration(networkId, tableType, () =>
@@ -483,16 +481,12 @@ export const tableApi: TableApi = {
       )
       if (duplicateName) return duplicateName
 
-      // Mappings follow the rename so they never dangle (MI1). The record
-      // of them as they are now rides on the undo entry: undo points them
-      // back at the old name, redo at the new one (#1053).
-      const mappingRecord = recordColumnMappings(
-        networkId,
-        tableType,
-        currentName,
-        'rename',
-      )
-      const mappingParams = mappingRecord === undefined ? [] : [mappingRecord]
+      // Mappings follow the rename so they never dangle (MI1). The undo
+      // entry gets the record of what the cascade retargets once it has run:
+      // undo points them back at the old name, redo at the new one (#1053).
+      const pendingMappings = pendingColumnMappings('rename')
+      const mappingParams =
+        pendingMappings === undefined ? [] : [pendingMappings]
 
       // Undo swaps the names back; redo replays the rename.
       corePostEdit(
@@ -507,13 +501,13 @@ export const tableApi: TableApi = {
         .getState()
         .setColumnName(networkId, tableType, currentName, newName)
 
-      // On the mappings as they are after the write, not the recorded copy:
-      // a data:changed listener may have set one during it
-      cascadeColumnMappings(
+      // On the mappings as they are after the write, which a data:changed
+      // listener may change
+      finishColumnMappingCascade(
         networkId,
         tableType,
         currentName,
-        'rename',
+        pendingMappings,
         newName,
       )
 

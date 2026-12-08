@@ -25,9 +25,9 @@ import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyl
 import { VisualPropertyValueTypeName } from '../../models/VisualStyleModel/VisualPropertyValueTypeName'
 import {
   ColumnMappingAction,
-  cascadeColumnMappings,
+  finishColumnMappingCascade,
   findColumnMappingUndo,
-  recordColumnMappings,
+  pendingColumnMappings,
 } from '../tableDisplay/columnMappingUndo'
 import { deleteColumnUndoParams } from '../tableDisplay/columnConfiguration'
 import { useTableStore } from './stores/TableStore'
@@ -142,18 +142,18 @@ const toolbarDelete = (
     useTableStore.getState().tables[NETWORK_ID][
       tableType === 'node' ? 'nodeTable' : 'edgeTable'
     ]
-  const record = recordColumnMappings(NETWORK_ID, tableType, column, action)
+  const pending = pendingColumnMappings(action)
   const params = deleteColumnUndoParams(
     NETWORK_ID,
     tableType,
     table,
     column,
     undefined,
-    record,
+    pending,
   )
   postEdit(UndoCommandType.DELETE_COLUMN, 'delete', params, params)
   useTableStore.getState().deleteColumn(NETWORK_ID, tableType, column)
-  cascadeColumnMappings(NETWORK_ID, tableType, column, action)
+  finishColumnMappingCascade(NETWORK_ID, tableType, column, pending)
 }
 
 /** What TableToolbar's rename form does. */
@@ -164,8 +164,8 @@ const toolbarRename = (
   to: string,
   action: ColumnMappingAction | undefined,
 ): void => {
-  const record = recordColumnMappings(NETWORK_ID, tableType, from, action)
-  const tail = record === undefined ? [] : [record]
+  const pending = pendingColumnMappings(action)
+  const tail = pending === undefined ? [] : [pending]
   postEdit(
     UndoCommandType.RENAME_COLUMN,
     'rename',
@@ -173,7 +173,7 @@ const toolbarRename = (
     [NETWORK_ID, tableType, from, to, ...tail],
   )
   useTableStore.getState().setColumnName(NETWORK_ID, tableType, from, to)
-  cascadeColumnMappings(NETWORK_ID, tableType, from, action, to)
+  finishColumnMappingCascade(NETWORK_ID, tableType, from, pending, to)
 }
 
 describe('undo of a column edit restores the style mappings it changed (#1053)', () => {
@@ -400,6 +400,24 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
       })
     })
 
+    it('undo restores only what the cascade changed, not a mapping the listener replaced', () => {
+      const before = snapshot()
+      const { result } = renderUndo()
+      const unsubscribe = remapWhenColumnGoes('score')
+      try {
+        act(() => {
+          tableApi.renameColumn(NETWORK_ID, 'node', 'score', 'weight')
+        })
+      } finally {
+        unsubscribe()
+      }
+      act(() => result.current.undoLastEdit())
+      // The cascade never touched Node Fill Color: the listener's mapping
+      // stays, the cascaded Node Size reads `score` again
+      expect(mappingOf('nodeBackgroundColor')).toEqual(BLUE_ON_NAME)
+      expect(mappingOf('nodeWidth')).toEqual(before.width)
+    })
+
     it('App API delete leaves the mapping the listener set', () => {
       const unsubscribe = remapWhenColumnGoes('score')
       try {
@@ -450,6 +468,11 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
         unsubscribe()
       }
       expect(mappingOf('edgeWidth')).toBeUndefined()
+
+      // Undo restores what the redo's cascade deleted, which the record
+      // taken before the write did not list (PR #1055 review)
+      act(() => result.current.undoLastEdit())
+      expect(mappingOf('edgeWidth')?.attribute).toBe('weight')
     })
 
     it('redo of an App API rename that no mapping read still retargets a mapping a listener adds', () => {
@@ -466,6 +489,49 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
         unsubscribe()
       }
       expect(mappingOf('edgeWidth').attribute).toBe('w2')
+
+      // Undo points it back at the column that exists again, not at the
+      // now-missing w2 (PR #1055 review)
+      act(() => result.current.undoLastEdit())
+      expect(mappingOf('edgeWidth').attribute).toBe('weight')
+    })
+
+    it('undo of an App API delete restores a mapping a listener added during the write', () => {
+      const { result } = renderUndo()
+      const unsubscribe = mapWeightWhenItGoes()
+      try {
+        act(() => {
+          tableApi.deleteColumn(NETWORK_ID, 'edge', 'weight')
+        })
+      } finally {
+        unsubscribe()
+      }
+      expect(mappingOf('edgeWidth')).toBeUndefined()
+
+      act(() => result.current.undoLastEdit())
+      expect(mappingOf('edgeWidth')?.attribute).toBe('weight')
+    })
+
+    it('undo of a toolbar rename restores a mapping a listener added during the write', () => {
+      const { result } = renderUndo()
+      const unsubscribe = mapWeightWhenItGoes()
+      try {
+        act(() =>
+          toolbarRename(
+            result.current.postEdit,
+            'edge',
+            'weight',
+            'w2',
+            'rename',
+          ),
+        )
+      } finally {
+        unsubscribe()
+      }
+      expect(mappingOf('edgeWidth').attribute).toBe('w2')
+
+      act(() => result.current.undoLastEdit())
+      expect(mappingOf('edgeWidth').attribute).toBe('weight')
     })
 
     it('toolbar rename and redo leave the mapping the listener set', () => {
@@ -570,6 +636,24 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
           ],
         },
       ]
+      bad.push({
+        kind: 'columnMappings',
+        action: 'delete',
+        mappings: [
+          {
+            vpName: 'nodeWidth',
+            // valid endpoints, but a control point the mapper cannot read
+            mapping: {
+              type: 'continuous',
+              attribute: 'x',
+              visualPropertyType: 'number',
+              min: { value: 1, vpValue: 1 },
+              max: { value: 5, vpValue: 9 },
+              controlPoints: [null],
+            },
+          },
+        ],
+      } as any)
       bad.forEach((record) => {
         expect(findColumnMappingUndo([undefined, record])).toBeUndefined()
       })
