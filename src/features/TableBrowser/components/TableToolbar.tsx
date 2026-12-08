@@ -12,6 +12,8 @@ import {
   serializedStringIsValid,
 } from '../../../models/TableModel/impl/valueTypeImpl'
 import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
+import { deleteColumnUndoParams } from '../../../data/tableDisplay/columnConfiguration'
+import { findColumnEntry } from '../../../models/VisualStyleModel/impl/tableDisplayConfiguration'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useJoinTableToNetworkStore } from '../../TableDataLoader/store/joinTableToNetworkStore'
 import { VisualProperty } from '../../../models/VisualStyleModel'
@@ -511,28 +513,12 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             setDeleteColumnFormError(undefined)
           }}
           onSubmit={(mappingUpdateType?: 'delete') => {
-            postEdit(
-              UndoCommandType.DELETE_COLUMN,
-              `Delete ${currentTable === nodeTable ? 'node' : 'edge'} column ${selectedColumn.title}`,
-              [
-                currentNetworkId,
-                currentTable === nodeTable ? 'node' : 'edge',
-                currentTable,
-                selectedColumn,
-              ],
-              [
-                currentNetworkId,
-                currentTable === nodeTable ? 'node' : 'edge',
-                currentTable,
-                selectedColumn,
-              ],
-            )
-            deleteColumn(
-              currentNetworkId,
-              currentTable === nodeTable ? 'node' : 'edge',
-              selectedColumn.id,
-            )
-
+            // No table, nothing to delete or to restore on undo
+            if (currentTable === undefined) {
+              setShowDeleteColumnForm(false)
+              return
+            }
+            const tableType = currentTable === nodeTable ? 'node' : 'edge'
             const defaultConfig = {
               columnConfiguration:
                 (currentTable === nodeTable
@@ -550,6 +536,27 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               currentTable === nodeTable
                 ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
                 : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
+
+            // The column's entry and index go into the undo params, so undo
+            // puts the column back where it is listed now (#1051)
+            const params = deleteColumnUndoParams(
+              currentNetworkId,
+              tableType,
+              currentTable,
+              selectedColumn.id,
+              findColumnEntry(
+                currentConfig.columnConfiguration,
+                selectedColumn.id,
+              ),
+            )
+            postEdit(
+              UndoCommandType.DELETE_COLUMN,
+              `Delete ${tableType} column ${selectedColumn.title}`,
+              params,
+              params,
+            )
+            deleteColumn(currentNetworkId, tableType, selectedColumn.id)
+
             const newColumnConfig = currentConfig.columnConfiguration.filter(
               (col: any) => col.attributeName !== selectedColumn.id,
             )

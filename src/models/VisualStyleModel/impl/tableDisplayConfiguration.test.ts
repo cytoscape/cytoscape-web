@@ -1,8 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { TableConfig, TableDisplayConfiguration } from '../VisualStyleOptions'
 import {
+  ColumnConfiguration,
+  TableConfig,
+  TableDisplayConfiguration,
+} from '../VisualStyleOptions'
+import {
+  findColumnEntry,
+  insertColumnEntry,
+  isDeletedColumnEntry,
   resolveTableConfig,
   resolveTableDisplayConfiguration,
 } from './tableDisplayConfiguration'
@@ -231,5 +238,60 @@ describe('resolveTableDisplayConfiguration', () => {
       },
       edgeTable: { columnConfiguration: [] },
     })
+  })
+})
+
+describe('deleted column entries (#1051)', () => {
+  const entries: ColumnConfiguration[] = [
+    { attributeName: 'name', visible: true, columnWidth: 100 },
+    { attributeName: 'B', visible: false, columnWidth: 210 },
+    { attributeName: 'C', visible: true },
+  ]
+
+  it('findColumnEntry returns the entry and its index, by exact name', () => {
+    expect(findColumnEntry(entries, 'B')).toEqual({
+      entry: entries[1],
+      index: 1,
+    })
+    expect(findColumnEntry(entries, 'b')).toBeUndefined()
+    expect(findColumnEntry([], 'B')).toBeUndefined()
+  })
+
+  it('insertColumnEntry puts the entry back at its index', () => {
+    const without = [entries[0], entries[2]]
+    expect(insertColumnEntry(without, { entry: entries[1], index: 1 })).toEqual(
+      entries,
+    )
+  })
+
+  it('insertColumnEntry clamps an index past the end', () => {
+    expect(
+      insertColumnEntry([entries[0]], { entry: entries[1], index: 5 }),
+    ).toEqual([entries[0], entries[1]])
+  })
+
+  it('insertColumnEntry leaves a list that already names the column alone', () => {
+    const result = insertColumnEntry(entries, {
+      entry: { attributeName: 'B', visible: true },
+      index: 0,
+    })
+    expect(result).toEqual(entries)
+    expect(result).not.toBe(entries)
+  })
+
+  it('isDeletedColumnEntry accepts only a well-formed value', () => {
+    expect(isDeletedColumnEntry({ entry: entries[1], index: 0 })).toBe(true)
+    expect(isDeletedColumnEntry(undefined)).toBe(false)
+    expect(isDeletedColumnEntry(null)).toBe(false)
+    expect(isDeletedColumnEntry('B')).toBe(false)
+    expect(isDeletedColumnEntry({ entry: entries[1] })).toBe(false)
+    expect(isDeletedColumnEntry({ entry: entries[1], index: -1 })).toBe(false)
+    expect(isDeletedColumnEntry({ entry: entries[1], index: 1.5 })).toBe(false)
+    expect(
+      isDeletedColumnEntry({ entry: { attributeName: 42 }, index: 0 }),
+    ).toBe(false)
+    expect(
+      isDeletedColumnEntry(JSON.parse('{"__proto__":{"x":1},"index":0}')),
+    ).toBe(false)
   })
 })

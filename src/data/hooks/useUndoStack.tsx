@@ -29,6 +29,10 @@ import { DEFAULT_RENDERER_ID } from '../../models/RendererModel/impl/defaultRend
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import ViewModelFn from '../../models/ViewModel'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
+import {
+  dropColumnEntry,
+  restoreDeletedColumnEntry,
+} from '../tableDisplay/columnConfiguration'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useRendererFunctionStore } from './stores/RendererFunctionStore'
@@ -318,6 +322,9 @@ export const useUndoStack = () => {
       },
       [UndoCommandType.DELETE_COLUMN]: (params: any[]) => {
         setTable(params[0], params[1], params[2])
+        // Put the column back where the Table Browser listed it (#1051);
+        // entries recorded before that carry no params[4]
+        restoreDeletedColumnEntry(params[0], params[1], params[4])
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
@@ -658,6 +665,7 @@ export const useUndoStack = () => {
       },
       [UndoCommandType.DELETE_COLUMN]: (params: any[]) => {
         deleteColumn(params[0], params[1], params[3].id)
+        dropColumnEntry(params[0], params[1], params[3].id)
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])

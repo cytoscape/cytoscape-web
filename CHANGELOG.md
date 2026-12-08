@@ -21,6 +21,10 @@ All notable changes to Cytoscape Web are documented here.
 
 ### Fixed
 
+- **Edit → Undo** of a column delete puts the column back where it was in the table
+  panel, at its width and shown or hidden as before. It used to come back last, shown,
+  at the default width. This holds for **Delete Column** in the table toolbar and for
+  `table.deleteColumn` in the App API (#1051)
 - **Duplicate** in the table toolbar puts the copy right after the original column, as
   the manual says, and selects it. It used to list the copy last and keep the original
   selected (#1042)

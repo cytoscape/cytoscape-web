@@ -764,7 +764,9 @@ duplicates `name`.
 Deletes a column. Cascades: removes any visual style mapping referencing the
 column, and removes the column from the Table Browser display config. The
 `data:changed` event reports the name in `removedColumns` and includes affected
-rows.
+rows. Edit ▸ Undo brings the column back where the Table Browser listed it,
+with its width and shown/hidden state; it does not bring back the removed
+mappings.
 
 | Error Code | Condition                                |
 | ---------- | ---------------------------------------- |

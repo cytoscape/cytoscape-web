@@ -120,6 +120,15 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Each cell edit creates an undo command
 - Batch operations (like column operations) create single undo entries
 - Undo/redo operations restore both table data and network visualization state
+- Undoing a column delete puts the column back where it was listed: same
+  position, width and shown/hidden state (#1051). Both delete paths (the
+  toolbar's Delete Column, App API `table.deleteColumn`) drop the column's
+  configuration entry, so they record it and its index in the DELETE_COLUMN
+  undo params, built by `deleteColumnUndoParams` in
+  `data/tableDisplay/columnConfiguration.ts`. Undo restores the table and
+  re-inserts the entry at that index; redo deletes the column again and drops
+  the entry. An undo entry recorded without one (no stored configuration, or
+  recorded before #1051) restores the column listed last
 
 ## Future Improvements
 

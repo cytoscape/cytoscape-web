@@ -53,6 +53,13 @@ Task-related hooks and utilities:
 
 See [Task Documentation](../task/task_docs/Task.md) for details.
 
+### `tableDisplay/`
+
+Helpers for the stored Table Browser `tableDisplayConfiguration` shared by the
+App API, the table toolbar and the undo stack: updating one table's column
+entries through the persisting setter, and the DELETE_COLUMN undo params that
+let an undone delete put the column back where it was listed (#1051).
+
 ## Data Flow
 
 1. **UI Components** → Use hooks from `hooks/` for data operations

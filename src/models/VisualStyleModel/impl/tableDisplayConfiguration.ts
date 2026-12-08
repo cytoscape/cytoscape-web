@@ -109,3 +109,63 @@ export const resolveTableDisplayConfiguration = (
     ? config
     : { ...config, nodeTable, edgeTable }
 }
+
+/**
+ * A column's stored entry and where it stood, recorded when the column is
+ * deleted so that undoing the delete can put the column back where the Table
+ * Browser listed it (#1051).
+ */
+export interface DeletedColumnEntry {
+  readonly entry: ColumnConfiguration
+  readonly index: number
+}
+
+/**
+ * Runtime check for a `DeletedColumnEntry`. Undo stacks are persisted, so the
+ * value can come from IndexedDB written by another version of the app.
+ */
+export const isDeletedColumnEntry = (
+  value: unknown,
+): value is DeletedColumnEntry => {
+  if (typeof value !== 'object' || value === null) return false
+  const { entry, index } = value as DeletedColumnEntry
+  return isEntry(entry) && Number.isInteger(index) && index >= 0
+}
+
+/**
+ * The entry that names `columnName` (exact spelling, as the delete paths
+ * match it) and its index, or `undefined` when the configuration does not
+ * name the column.
+ */
+export const findColumnEntry = (
+  columnConfiguration: readonly ColumnConfiguration[],
+  columnName: AttributeName,
+): DeletedColumnEntry | undefined => {
+  const index = columnConfiguration.findIndex(
+    (entry) => entry.attributeName === columnName,
+  )
+  return index === -1 ? undefined : { entry: columnConfiguration[index], index }
+}
+
+/**
+ * Put a deleted column's entry back at its index (clamped to the list's
+ * length). Returns the list unchanged when it already names the column.
+ */
+export const insertColumnEntry = (
+  columnConfiguration: readonly ColumnConfiguration[],
+  deleted: DeletedColumnEntry,
+): ColumnConfiguration[] => {
+  if (
+    columnConfiguration.some(
+      (entry) => entry.attributeName === deleted.entry.attributeName,
+    )
+  ) {
+    return [...columnConfiguration]
+  }
+  const index = Math.min(deleted.index, columnConfiguration.length)
+  return [
+    ...columnConfiguration.slice(0, index),
+    { ...deleted.entry },
+    ...columnConfiguration.slice(index),
+  ]
+}
