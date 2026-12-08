@@ -14,7 +14,7 @@ import {
 import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
 import { deleteColumnUndoParams } from '../../../data/tableDisplay/columnConfiguration'
 import {
-  applyColumnMappings,
+  cascadeColumnMappings,
   recordColumnMappings,
 } from '../../../data/tableDisplay/columnMappingUndo'
 import {
@@ -500,9 +500,13 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 newTableDisplayConfiguration,
               )
 
-              applyColumnMappings(
+              // On the mappings as they are after the write: a store
+              // listener may have set one during it
+              cascadeColumnMappings(
                 currentNetworkId,
-                mappingRecord,
+                currentTable === nodeTable ? 'node' : 'edge',
+                selectedColumn.id,
+                mappingUpdateType,
                 newColumnName,
               )
               setColumnFormError(undefined)
@@ -585,7 +589,14 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               newTableDisplayConfiguration,
             )
 
-            applyColumnMappings(currentNetworkId, mappingRecord)
+            // On the mappings as they are after the write: a store
+            // listener may have set one during it
+            cascadeColumnMappings(
+              currentNetworkId,
+              tableType,
+              selectedColumn.id,
+              mappingUpdateType,
+            )
             setShowDeleteColumnForm(false)
             setDeleteColumnFormError(undefined)
             setSelection({

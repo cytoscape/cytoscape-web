@@ -45,6 +45,9 @@ const VISUAL_PROPERTY_NAMES: ReadonlySet<string> = new Set(
 // validated at runtime before any of it reaches the style store. `vpName` is
 // checked against the known visual property names: it becomes an object key
 // in `setMapping`, and `__proto__` must never get there.
+const isControlPoint = (point: unknown): boolean =>
+  typeof point === 'object' && point !== null && 'value' in point
+
 const MappingSchema = z
   .object({
     type: z.enum([
@@ -65,8 +68,12 @@ const MappingSchema = z
   .refine(
     (m) =>
       m.type !== MappingFunctionType.Continuous ||
-      Array.isArray((m as { controlPoints?: unknown }).controlPoints),
-    { message: 'continuous mapping without controlPoints' },
+      (Array.isArray((m as { controlPoints?: unknown }).controlPoints) &&
+        isControlPoint((m as { min?: unknown }).min) &&
+        isControlPoint((m as { max?: unknown }).max)),
+    // The numeric mapper reads min.value and max.value; controlPoints may
+    // be empty (visualStyleConverter writes it so)
+    { message: 'continuous mapping without min, max or controlPoints' },
   )
 
 const ColumnMappingUndoSchema = z.object({
@@ -145,9 +152,9 @@ export const recordColumnMappings = (
 
 /**
  * Apply the cascade a record describes: delete each mapping, or point it at
- * `newName`. Used by the edit itself and by redo.
+ * `newName`. Called by `cascadeColumnMappings` with a fresh record.
  */
-export const applyColumnMappings = (
+const applyColumnMappings = (
   networkId: IdType,
   record: ColumnMappingUndo | undefined,
   newName?: string,
@@ -161,6 +168,27 @@ export const applyColumnMappings = (
       setMapping(networkId, vpName, { ...mapping, attribute: newName })
     }
   })
+}
+
+/**
+ * Apply a column edit's cascade to the mappings that read the column NOW:
+ * the edit itself and redo call this after the table write. The write
+ * notifies store listeners synchronously (the App API's `data:changed`), and
+ * one may set a mapping first; writing back a copy recorded before the write
+ * would undo that. The record taken before the write is for undo only.
+ */
+export const cascadeColumnMappings = (
+  networkId: IdType,
+  tableType: ColumnTableType,
+  columnName: string,
+  action: ColumnMappingAction | undefined,
+  newName?: string,
+): void => {
+  applyColumnMappings(
+    networkId,
+    recordColumnMappings(networkId, tableType, columnName, action),
+    newName,
+  )
 }
 
 /** Undo side: put every recorded mapping back exactly as it was. */

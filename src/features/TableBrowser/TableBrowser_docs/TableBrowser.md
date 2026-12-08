@@ -145,8 +145,12 @@ The TableBrowser is a complex component that manages three separate data grids:
   The record is a trailing param of the DELETE_COLUMN or RENAME_COLUMN entry,
   tagged `kind: 'columnMappings'` and found by `findColumnMappingUndo`, which
   validates it with zod since undo stacks are persisted; a malformed record
-  is ignored. Undo puts each mapping back exactly; redo deletes them or
-  retargets them to the new name. The toolbar records only when the dialog's
+  is ignored. Undo puts each mapping back exactly. The edit and redo apply
+  the choice through `cascadeColumnMappings`, to the mappings that read the
+  column after the table write, not the recorded copies: the write notifies
+  store listeners synchronously (the App API's `data:changed`), and one may
+  set a mapping first. A continuous mapping in a record must have `min`,
+  `max` and `controlPoints`. The toolbar records only when the dialog's
   choice changes mappings, so "Leave the mapping(s) as is" records nothing,
   and entries recorded before #1053 undo the column only. The dialogs list
   only mappings of the column's own table: an edge mapping that reads an edge

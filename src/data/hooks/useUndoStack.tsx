@@ -35,7 +35,7 @@ import {
   restoreDeletedColumnEntry,
 } from '../tableDisplay/columnConfiguration'
 import {
-  applyColumnMappings,
+  cascadeColumnMappings,
   findColumnMappingUndo,
   restoreColumnMappings,
 } from '../tableDisplay/columnMappingUndo'
@@ -679,18 +679,29 @@ export const useUndoStack = () => {
       [UndoCommandType.DELETE_COLUMN]: (params: any[]) => {
         deleteColumn(params[0], params[1], params[3].id)
         dropColumnEntry(params[0], params[1], params[3].id)
-        // Delete the recorded mappings again (#1053)
-        applyColumnMappings(params[0], findColumnMappingUndo(params.slice(4)))
+        // Delete the column's mappings again (#1053): the record says the
+        // delete removed them; act on the mappings as they are after the
+        // write, which a store listener may have changed
+        cascadeColumnMappings(
+          params[0],
+          params[1],
+          params[3].id,
+          findColumnMappingUndo(params.slice(4))?.action,
+        )
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
         // The display entry follows the name, as on the rename itself
         renameStoredColumnEntry(params[0], params[1], params[2], params[3])
-        // Repeat the mapping choice made with the rename: retarget the
-        // recorded mappings to the new name, or delete them (#1053)
-        applyColumnMappings(
+        // Repeat the mapping choice made with the rename (#1053): retarget
+        // the mappings still reading the old name, or delete them. Not the
+        // recorded copies: a store listener may have changed one during the
+        // write. The record is for undo, and for the choice.
+        cascadeColumnMappings(
           params[0],
-          findColumnMappingUndo(params.slice(4)),
+          params[1],
+          params[2],
+          findColumnMappingUndo(params.slice(4))?.action,
           params[3],
         )
       },

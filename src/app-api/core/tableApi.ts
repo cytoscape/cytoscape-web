@@ -12,7 +12,7 @@ import {
   updateStoredColumnConfiguration,
 } from '../../data/tableDisplay/columnConfiguration'
 import {
-  applyColumnMappings,
+  cascadeColumnMappings,
   recordColumnMappings,
 } from '../../data/tableDisplay/columnMappingUndo'
 import { IdType } from '../../models/IdType'
@@ -438,7 +438,9 @@ export const tableApi: TableApi = {
       useTableStore.getState().deleteColumn(networkId, tableType, columnName)
 
       // Cascade: mappings referencing the column are deleted (CX2 RC3)
-      applyColumnMappings(networkId, mappingRecord)
+      // On the mappings as they are after the write, not the recorded copy:
+      // a data:changed listener may have set one during it
+      cascadeColumnMappings(networkId, tableType, columnName, 'delete')
 
       if (listedColumns !== undefined) {
         updateStoredColumnConfiguration(networkId, tableType, () =>
@@ -505,7 +507,15 @@ export const tableApi: TableApi = {
         .getState()
         .setColumnName(networkId, tableType, currentName, newName)
 
-      applyColumnMappings(networkId, mappingRecord, newName)
+      // On the mappings as they are after the write, not the recorded copy:
+      // a data:changed listener may have set one during it
+      cascadeColumnMappings(
+        networkId,
+        tableType,
+        currentName,
+        'rename',
+        newName,
+      )
 
       renameStoredColumnEntry(networkId, tableType, currentName, newName)
 

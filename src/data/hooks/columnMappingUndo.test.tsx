@@ -25,7 +25,7 @@ import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyl
 import { VisualPropertyValueTypeName } from '../../models/VisualStyleModel/VisualPropertyValueTypeName'
 import {
   ColumnMappingAction,
-  applyColumnMappings,
+  cascadeColumnMappings,
   findColumnMappingUndo,
   recordColumnMappings,
 } from '../tableDisplay/columnMappingUndo'
@@ -153,7 +153,7 @@ const toolbarDelete = (
   )
   postEdit(UndoCommandType.DELETE_COLUMN, 'delete', params, params)
   useTableStore.getState().deleteColumn(NETWORK_ID, tableType, column)
-  applyColumnMappings(NETWORK_ID, record)
+  cascadeColumnMappings(NETWORK_ID, tableType, column, action)
 }
 
 /** What TableToolbar's rename form does. */
@@ -173,7 +173,7 @@ const toolbarRename = (
     [NETWORK_ID, tableType, from, to, ...tail],
   )
   useTableStore.getState().setColumnName(NETWORK_ID, tableType, from, to)
-  applyColumnMappings(NETWORK_ID, record, to)
+  cascadeColumnMappings(NETWORK_ID, tableType, from, action, to)
 }
 
 describe('undo of a column edit restores the style mappings it changed (#1053)', () => {
@@ -348,6 +348,89 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
     })
   })
 
+  describe('a store listener that changes mappings during the column write', () => {
+    // initEventBus dispatches data:changed from a TableStore subscription,
+    // synchronously inside the write: an app's listener can set a mapping
+    // before the cascade runs. The cascade must work on the mappings as they
+    // are then, not write back the copy recorded before the write (PR #1055
+    // review).
+    const BLUE_ON_NAME = {
+      type: 'passthrough',
+      attribute: 'name',
+      visualPropertyType: 'color',
+      defaultValue: '#0000FF',
+    } as any
+
+    /** Map Node Fill Color to `name` once the node table loses `column`. */
+    const remapWhenColumnGoes = (column: string): (() => void) =>
+      useTableStore.subscribe((state, prev) => {
+        const had = prev.tables[NETWORK_ID]?.nodeTable.columns.some(
+          (c) => c.name === column,
+        )
+        const has = state.tables[NETWORK_ID]?.nodeTable.columns.some(
+          (c) => c.name === column,
+        )
+        if (had === true && has === false) {
+          useVisualStyleStore
+            .getState()
+            .setMapping(NETWORK_ID, 'nodeBackgroundColor', BLUE_ON_NAME)
+        }
+      })
+
+    it('App API rename leaves the mapping the listener set', () => {
+      const before = snapshot()
+      const unsubscribe = remapWhenColumnGoes('score')
+      try {
+        act(() => {
+          tableApi.renameColumn(NETWORK_ID, 'node', 'score', 'weight')
+        })
+      } finally {
+        unsubscribe()
+      }
+      expect(mappingOf('nodeBackgroundColor')).toEqual(BLUE_ON_NAME)
+      // The mapping still reading the column follows the rename
+      expect(mappingOf('nodeWidth')).toEqual({
+        ...before.width,
+        attribute: 'weight',
+      })
+    })
+
+    it('App API delete leaves the mapping the listener set', () => {
+      const unsubscribe = remapWhenColumnGoes('score')
+      try {
+        act(() => {
+          tableApi.deleteColumn(NETWORK_ID, 'node', 'score')
+        })
+      } finally {
+        unsubscribe()
+      }
+      expect(mappingOf('nodeBackgroundColor')).toEqual(BLUE_ON_NAME)
+      expect(mappingOf('nodeWidth')).toBeUndefined()
+    })
+
+    it('toolbar rename and redo leave the mapping the listener set', () => {
+      const before = snapshot()
+      const { result } = renderUndo()
+      act(() =>
+        toolbarRename(result.current.postEdit, 'node', 'score', 'w', 'rename'),
+      )
+      act(() => result.current.undoLastEdit())
+      expect(snapshot()).toEqual(before)
+
+      const unsubscribe = remapWhenColumnGoes('score')
+      try {
+        act(() => result.current.redoLastEdit())
+      } finally {
+        unsubscribe()
+      }
+      expect(mappingOf('nodeBackgroundColor')).toEqual(BLUE_ON_NAME)
+      expect(mappingOf('nodeWidth')).toEqual({
+        ...before.width,
+        attribute: 'w',
+      })
+    })
+  })
+
   describe('legacy and malformed entries', () => {
     it('an entry recorded before #1053 (no mapping record) undoes the column as before', () => {
       const { result } = renderUndo()
@@ -410,6 +493,22 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
           ],
         },
         { kind: 'columnMappings', action: 'explode', mappings: [] },
+        {
+          kind: 'columnMappings',
+          action: 'delete',
+          mappings: [
+            {
+              vpName: 'nodeWidth',
+              // continuous without its endpoints: the mapper reads min.value
+              mapping: {
+                type: 'continuous',
+                attribute: 'x',
+                visualPropertyType: 'number',
+                controlPoints: [],
+              },
+            },
+          ],
+        },
       ]
       bad.forEach((record) => {
         expect(findColumnMappingUndo([undefined, record])).toBeUndefined()
