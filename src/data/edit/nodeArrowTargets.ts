@@ -25,8 +25,22 @@ export interface DetachedNodeArrow {
  * Turns every arrow annotation that ends on one of `nodeIds` into a point
  * arrow at that node's centre. Call BEFORE the node views are deleted: the
  * arrow's node is found by position. Records no undo entry of its own.
+ *
+ * A delete that can fail uses the two halves instead: `findNodeArrows`
+ * before the delete, `detachNodeArrows` once it has succeeded.
  */
 export const detachArrowsFromNodes = (
+  networkId: IdType,
+  nodeIds: readonly IdType[],
+): DetachedNodeArrow[] =>
+  detachNodeArrows(networkId, findNodeArrows(networkId, nodeIds))
+
+/**
+ * The arrows that end on one of `nodeIds`, with the point each becomes.
+ * Changes no annotation. Call BEFORE the node views are deleted: the arrow's
+ * node is found by position.
+ */
+export const findNodeArrows = (
   networkId: IdType,
   nodeIds: readonly IdType[],
 ): DetachedNodeArrow[] => {
@@ -51,8 +65,20 @@ export const detachArrowsFromNodes = (
       targetPoint: `${nodeView.x},${nodeView.y}`,
     })
   }
-  if (detached.length === 0) return []
+  return detached
+}
 
+/**
+ * Writes the arrows `findNodeArrows` found as point arrows. Call once the
+ * node delete has succeeded, so a failed delete changes no annotation.
+ * Returns the arrows written, for the delete's undo entry.
+ */
+export const detachNodeArrows = (
+  networkId: IdType,
+  detached: readonly DetachedNodeArrow[],
+): DetachedNodeArrow[] => {
+  if (detached.length === 0) return []
+  const store = useAnnotationStore.getState()
   const result = store.updateMany(
     networkId,
     detached.map((d) => ({
@@ -62,11 +88,11 @@ export const detachArrowsFromNodes = (
   )
   if (!result.ok) {
     logStore.warn(
-      `[detachArrowsFromNodes]: arrows of ${networkId} left on deleted nodes: ${result.diagnostics.map((d) => d.message).join('; ')}`,
+      `[detachNodeArrows]: arrows of ${networkId} left on deleted nodes: ${result.diagnostics.map((d) => d.message).join('; ')}`,
     )
     return []
   }
-  return detached
+  return [...detached]
 }
 
 /**

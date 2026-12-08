@@ -32,7 +32,7 @@ import {
 import { IdType } from '../../models/IdType'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
-import { detachArrowsFromNodes } from '../edit/nodeArrowTargets'
+import { detachNodeArrows, findNodeArrows } from '../edit/nodeArrowTargets'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useTableStore } from './stores/TableStore'
@@ -204,9 +204,10 @@ export const useDeleteNodes = () => {
         })
       }
 
-      // Arrow annotations ending on these nodes become point arrows. Before
-      // the deletion: an arrow's node is found by its position.
-      const detachedArrows = detachArrowsFromNodes(networkId, existingNodeIds)
+      // Arrow annotations ending on these nodes become point arrows. Found
+      // before the deletion (an arrow's node is found by its position),
+      // written after it succeeds, so a failed delete changes no arrow.
+      const arrows = findNodeArrows(networkId, existingNodeIds)
 
       // Call the pure function to delete nodes (only existing ones)
       // Pass the network we validated to avoid stale snapshot issues
@@ -216,6 +217,7 @@ export const useDeleteNodes = () => {
         network,
         storeActions,
       )
+      const detachedArrows = detachNodeArrows(networkId, arrows)
 
       // Clean up visual style bypasses for deleted nodes and edges
       if (visualStyle) {

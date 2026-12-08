@@ -16,7 +16,8 @@ import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../hooks/stores/VisualStyleStore'
 import {
   type DetachedNodeArrow,
-  detachArrowsFromNodes,
+  detachNodeArrows,
+  findNodeArrows,
 } from './nodeArrowTargets'
 
 type Bypasses = Map<VisualPropertyName, Map<IdType, any>>
@@ -95,14 +96,16 @@ export const deleteSelectedElements = (networkId: IdType): boolean => {
   const allEdges = [...edges]
   let detachedArrows: DetachedNodeArrow[] = []
   if (nodeIds.length > 0) {
-    // Arrow annotations ending on these nodes become point arrows
-    detachedArrows = detachArrowsFromNodes(networkId, nodeIds)
+    // Arrow annotations ending on these nodes become point arrows. Found
+    // before the deletion, written after it succeeds.
+    const arrows = findNodeArrows(networkId, nodeIds)
     const result = deleteNodesCore(
       networkId,
       nodeIds,
       useNetworkStore.getState().networks.get(networkId) ?? network,
       buildNodeStoreActions(),
     )
+    detachedArrows = detachNodeArrows(networkId, arrows)
     nodeViews = result.deletedNodeViews
     nodeRows = result.deletedNodeRows
     allEdges.push(...result.deletedEdges)

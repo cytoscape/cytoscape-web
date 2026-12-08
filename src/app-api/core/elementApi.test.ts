@@ -148,11 +148,15 @@ vi.mock('../../models/CyNetworkModel', () => ({
 
 // The arrow annotations taken off deleted nodes (covered against the real
 // stores in data/hooks/deleteUndo.test.tsx)
-const mockDetachArrowsFromNodes = vi.fn((..._args: unknown[]): unknown[] => [])
+const mockFindNodeArrows = vi.fn((..._args: unknown[]): unknown[] => [])
+const mockDetachNodeArrows = vi.fn(
+  (_networkId: unknown, arrows: unknown[]): unknown[] => arrows,
+)
 
 vi.mock('../../data/edit/nodeArrowTargets', () => ({
-  detachArrowsFromNodes: (...args: unknown[]) =>
-    mockDetachArrowsFromNodes(...args),
+  findNodeArrows: (...args: unknown[]) => mockFindNodeArrows(...args),
+  detachNodeArrows: (networkId: unknown, arrows: unknown[]) =>
+    mockDetachNodeArrows(networkId, arrows),
 }))
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1140,13 +1144,19 @@ describe('elementApi', () => {
     })
 
     // The arrows' change of target is part of the delete's undo entry
-    it('takes arrow annotations off the nodes before deleting, and records them in the undo entry', () => {
-      const detached = [
+    it('finds arrow annotations before deleting, detaches them after, and records them in the undo entry', () => {
+      const found = [
         { uuid: 'a', nodeId: 'n1', targetNode: '1,2', targetPoint: '1,2' },
       ]
-      mockDetachArrowsFromNodes.mockClear()
-      mockDetachArrowsFromNodes.mockImplementationOnce(() => {
+      const detached = [...found]
+      mockFindNodeArrows.mockClear()
+      mockDetachNodeArrows.mockClear()
+      mockFindNodeArrows.mockImplementationOnce(() => {
         expect(deleteNodesCore).not.toHaveBeenCalled()
+        return found
+      })
+      mockDetachNodeArrows.mockImplementationOnce(() => {
+        expect(deleteNodesCore).toHaveBeenCalledTimes(1)
         return detached
       })
       vi.mocked(deleteNodesCore).mockClear()
@@ -1155,10 +1165,29 @@ describe('elementApi', () => {
 
       elementApi.deleteNodes('net1', ['n1', 'ghost'])
 
-      expect(mockDetachArrowsFromNodes).toHaveBeenCalledWith('net1', ['n1'])
-      expect(deleteNodesCore).toHaveBeenCalledTimes(1)
+      expect(mockFindNodeArrows).toHaveBeenCalledWith('net1', ['n1'])
+      expect(mockDetachNodeArrows).toHaveBeenCalledWith('net1', found)
       const stack = mockUndoActions.setUndoStack.mock.calls[0][1]
       expect(stack.at(-1).undoParams[8]).toBe(detached)
+    })
+
+    it('leaves the arrows attached when the node delete throws', () => {
+      mockFindNodeArrows.mockClear()
+      mockDetachNodeArrows.mockClear()
+      mockFindNodeArrows.mockImplementationOnce(() => [
+        { uuid: 'a', nodeId: 'n1', targetNode: '1,2', targetPoint: '1,2' },
+      ])
+      vi.mocked(deleteNodesCore).mockImplementationOnce(() => {
+        throw new Error('boom')
+      })
+      mockUndoActions.setUndoStack.mockClear()
+      mockNetworks.set('net1', makeNetwork('net1', [{ id: 'n1' }], []))
+
+      const result = elementApi.deleteNodes('net1', ['n1'])
+
+      expect(result.success).toBe(false)
+      expect(mockDetachNodeArrows).not.toHaveBeenCalled()
+      expect(mockUndoActions.setUndoStack).not.toHaveBeenCalled()
     })
   })
 

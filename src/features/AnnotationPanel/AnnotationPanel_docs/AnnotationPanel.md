@@ -98,8 +98,10 @@ Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboa
   paste into another network finds the node by the `targetNode` point.
 - Deleting a node turns each arrow that ends on it into a point arrow: `targetNode` is
   removed and `targetPoint` is set to the node's last centre, so the arrow stays drawn.
-  `detachArrowsFromNodes` (`src/data/edit/nodeArrowTargets.ts`) runs before the deletion
-  in `useDeleteNodes`, `deleteSelectedElements` and `elementApi.deleteNodes`. Its record
+  `useDeleteNodes`, `deleteSelectedElements` and `elementApi.deleteNodes` call
+  `findNodeArrows` (`src/data/edit/nodeArrowTargets.ts`) before the deletion, because an
+  arrow's node is found by position, and `detachNodeArrows` after it succeeds. A delete
+  that throws leaves the arrows, the modified flag and the undo stack unchanged. The record
   is the ninth undo param of `DELETE_NODES` and `DELETE_ELEMENTS`; undo calls
   `reattachArrowsToNodes`, which restores `targetNode` and the node binding. Redo detaches
   again. An arrow deleted or retargeted since the deletion is left alone. Desktop's

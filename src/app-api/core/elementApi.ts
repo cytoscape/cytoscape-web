@@ -2,7 +2,10 @@
 // Framework-agnostic Element API core — zero React imports.
 // All store access via .getState(); no React hook subscriptions.
 
-import { detachArrowsFromNodes } from '../../data/edit/nodeArrowTargets'
+import {
+  detachNodeArrows,
+  findNodeArrows,
+} from '../../data/edit/nodeArrowTargets'
 import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
@@ -989,8 +992,9 @@ export const elementApi: ElementApi = {
         })
       }
 
-      // Arrow annotations ending on these nodes become point arrows
-      const detachedArrows = detachArrowsFromNodes(networkId, existingNodeIds)
+      // Arrow annotations ending on these nodes become point arrows. Found
+      // before the deletion, written after it succeeds.
+      const arrows = findNodeArrows(networkId, existingNodeIds)
 
       const storeActions = buildNodeStoreActions()
       const result = deleteNodesCore(
@@ -999,6 +1003,7 @@ export const elementApi: ElementApi = {
         network,
         storeActions,
       )
+      const detachedArrows = detachNodeArrows(networkId, arrows)
 
       // Clean up visual style bypasses
       if (visualStyle) {
