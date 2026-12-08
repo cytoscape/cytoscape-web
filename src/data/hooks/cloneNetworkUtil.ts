@@ -11,22 +11,32 @@ export const CLONE_NAME_PREFIX = 'Copy of '
  * isNdex is false even when cloning a network that came from NDEx. Layout state
  * and element counts are carried over so the clone opens looking like the
  * original without a re-layout.
+ *
+ * A network built from a selection (#1056) passes `overrides` for the name
+ * and the element counts, which differ from the source's, and marks itself
+ * laid out: it carries the positions the user sees in the source.
  */
 export const buildClonedNetworkSummary = (
   source: NetworkSummary,
   newNetworkId: IdType,
+  overrides?: {
+    name: string
+    nodeCount: number
+    edgeCount: number
+    hasLayout?: boolean
+  },
 ): NetworkSummary =>
   createNetworkSummary({
     networkId: newNetworkId,
-    name: `${CLONE_NAME_PREFIX}${source.name}`,
+    name: overrides?.name ?? `${CLONE_NAME_PREFIX}${source.name}`,
     description: source.description,
     version: source.version,
     properties: source.properties,
-    hasLayout: source.hasLayout,
+    hasLayout: overrides?.hasLayout ?? source.hasLayout,
     visibility: Visibility.LOCAL,
     isNdex: false,
     externalId: newNetworkId,
     ownerUUID: newNetworkId,
-    nodeCount: source.nodeCount,
-    edgeCount: source.edgeCount,
+    nodeCount: overrides?.nodeCount ?? source.nodeCount,
+    edgeCount: overrides?.edgeCount ?? source.edgeCount,
   })

@@ -12,3 +12,10 @@ export {
   type DeleteNodesResult,
   type NodeOperationStoreActions,
 } from './nodeOperations'
+export {
+  extractSubnetwork,
+  getSubnetworkElements,
+  SubnetworkEdgeMode,
+  type SubnetworkElements,
+  suggestSubnetworkName,
+} from './subnetwork'
