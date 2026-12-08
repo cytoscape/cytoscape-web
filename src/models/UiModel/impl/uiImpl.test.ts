@@ -14,6 +14,7 @@ import {
   deleteNetworkUiState,
   deserializeColumnUIKey,
   enablePopup,
+  getTableBrowserTable,
   isViewOfNetwork,
   serializeColumnUIKey,
   setActiveNetworkBrowserPanelIndex,
@@ -650,6 +651,50 @@ describe('UiImpl', () => {
 
       expect(result.visualStyleOptions).toEqual(ui.visualStyleOptions)
       expect(result.tableUi.columnUiState).toEqual(ui.tableUi.columnUiState)
+    })
+  })
+
+  describe('getTableBrowserTable', () => {
+    const withTab = (ui: Ui, index: number): Ui =>
+      setActiveTableBrowserIndex(ui, index)
+
+    it('names the current network and the node table on the Nodes tab', () => {
+      expect(
+        getTableBrowserTable(withTab(createDefaultUi(), 0), 'net-1'),
+      ).toEqual({ networkId: 'net-1', tableType: 'node' })
+    })
+
+    it('names the edge table on the Edges tab', () => {
+      expect(
+        getTableBrowserTable(withTab(createDefaultUi(), 1), 'net-1'),
+      ).toEqual({ networkId: 'net-1', tableType: 'edge' })
+    })
+
+    it('shows no table on the Network tab', () => {
+      expect(
+        getTableBrowserTable(withTab(createDefaultUi(), 2), 'net-1'),
+      ).toBeUndefined()
+    })
+
+    it('shows no table while the bottom panel is collapsed', () => {
+      const ui = setPanelState(
+        createDefaultUi(),
+        Panel.BOTTOM,
+        PanelState.CLOSED,
+      )
+      expect(getTableBrowserTable(ui, 'net-1')).toBeUndefined()
+    })
+
+    it('shows the active network view, such as a hierarchy subnetwork', () => {
+      const ui = setActiveNetworkView(createDefaultUi(), 'net-1_42')
+      expect(getTableBrowserTable(ui, 'net-1')).toEqual({
+        networkId: 'net-1_42',
+        tableType: 'node',
+      })
+    })
+
+    it('shows no table when there is no network', () => {
+      expect(getTableBrowserTable(createDefaultUi(), '')).toBeUndefined()
     })
   })
 })

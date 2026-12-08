@@ -6,6 +6,31 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ### Added
 
+- **`table.scrollToColumn(networkId, tableType, columnName)`** (#1042)
+  scrolls the Table Browser horizontally so the column is visible; a column
+  already in view stays put. It acts only on what the Table Browser shows: when
+  the panel is collapsed, the other tab is selected or another network is
+  shown, it does nothing and returns `ok` — it never opens the panel, switches
+  the tab or switches the network, and does not remember the request. Call
+  `panel.open('bottom', 'nodes' | 'edges')` and
+  `workspace.switchCurrentNetwork` first for that. Fails with `APP1` for an
+  unknown network, `APP10` for an unknown column (exact name) and `APP9` for
+  arguments of the wrong type. Also on `forNetwork(...).table`. New method on
+  `TableApi`.
+- **Apps-menu show/hide toggles** (#1015). `RegisterMenuItemOptions` gains
+  `isChecked?: (apis) => boolean`: the host calls it each time the Apps menu
+  opens, like `isEnabled`, and draws a checkmark when it returns `true`; the
+  row is a `menuitemcheckbox` with the matching `aria-checked`. The app owns
+  the state and flips it in `onClick`. A throwing `isChecked` is logged and
+  the row shown unchecked. `tooltip` is widened to
+  `string | ((apis) => string)`, resolved at the same moment, so a toggle can
+  name what a click will do ("Show the … panel" / "Hide the … panel"); a
+  throwing or non-string tooltip function is logged and shows no tooltip.
+  Convention: a fixed noun label, no `icon`, an action tooltip. Fails with
+  `APP9` for `isChecked` that is not a function, `isChecked` with `icon`, or a
+  `tooltip` that is neither a string nor a function. Additive: existing
+  registrations are unchanged, and `RegisterMenuItemOptions` stays an
+  `interface`, so apps that extend it still compile.
 - **`layout.applyLayout(networkId, { waitIfBusy: true })`** (#982) waits for a
   running layout instead of failing with `APP16`, then runs. The promise
   resolves once the call's own layout has run, so a loop of awaited calls over
@@ -47,6 +72,12 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   first tab in the strip. The right pane is shown only while it has a tab, so
   `panel.open('right')` on a non-hierarchy with no app panels opens nothing
   visible until a tab is registered.
+- **New columns come last in the Table Browser** (#1039). Columns created by
+  `table.createColumn` and `table.importTableFromTsv` were listed first; they
+  now come after the existing columns, as in Cytoscape Desktop, and the call
+  leaves the order of the other columns alone. The Table Browser now lists
+  every column of the table by itself, so an app needs to do nothing else to
+  show a column it created.
 
 ### Fixed
 

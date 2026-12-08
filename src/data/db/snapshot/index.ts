@@ -9,8 +9,8 @@
 
 import packageJson from '../../../../package.json'
 import { logDb, registerDebugTool } from '../../../debug'
-import { CyApp } from '../../../models/AppModel/CyApp'
-import { ServiceApp } from '../../../models/AppModel/ServiceApp'
+import { InstalledApp } from '../../../models/AppModel/InstalledApp'
+import { parseInstalledApps } from '../../../models/AppModel/impl/installedAppRecord'
 import { Network } from '../../../models/NetworkModel'
 import {
   getDatabaseVersion,
@@ -24,6 +24,13 @@ import {
   validateSnapshotFile,
   validateSnapshotStructure,
 } from './snapshotValidator'
+import { recordsFromLegacyAppData } from '../moveAppsToProfileDb'
+import {
+  getProfileSetting,
+  putInstalledApps,
+  putProfileSetting,
+  readInstalledApps,
+} from '../profileDb'
 
 /**
  * Snapshot format version (REVIEW.md R2-14).
@@ -89,6 +96,10 @@ const snapshotReviver = (key: string, value: any): any => {
 export interface ImportResult {
   success: boolean
   importedCounts: Record<ObjectStoreNamesType, number>
+  /** Installed apps merged into the profile database (#1026) */
+  importedInstalledApps?: number
+  /** Keys of the profile settings the import saved */
+  importedSettings?: string[]
   skippedCounts?: Record<ObjectStoreNamesType, number>
   errors?: string[]
 }
@@ -108,15 +119,56 @@ export interface DatabaseSnapshot {
     [ObjectStoreNames.UiState]?: any[]
     [ObjectStoreNames.ViewSelections]?: any[]
     [ObjectStoreNames.Filters]?: any[]
-    [ObjectStoreNames.Apps]?: CyApp[]
-    [ObjectStoreNames.ServiceApps]?: ServiceApp[]
     [ObjectStoreNames.OpaqueAspects]?: any[]
     [ObjectStoreNames.UndoStacks]?: any[]
     [ObjectStoreNames.StyleLibrary]?: any[]
-    [ObjectStoreNames.AppSettings]?: any[]
     [ObjectStoreNames.WorkspaceFilters]?: any[]
     [ObjectStoreNames.AppliedWorkspaceFilters]?: any[]
   }
+  /**
+   * Rows of the browser-level profile database (#1026). Only the installed
+   * apps: the one exception to the profile database's "not in snapshots"
+   * rule, because they used to live in `cyweb-db` and so were in every
+   * snapshot. Absent from snapshots made before #1026, whose apps are in
+   * `data.workspace[].installedApps` and `data.serviceApps` instead.
+   */
+  profile?: {
+    installedApps?: InstalledApp[]
+    /**
+     * Browser-level settings, by key: only those the exporting caller listed
+     * (see {@link SnapshotProfileSetting}). The user's own Export Database
+     * Snapshot lists them; crash reports and the debug state export do not.
+     */
+    settings?: Record<string, unknown>
+  }
+}
+
+/**
+ * A profile setting a snapshot may carry (`profile.settings`), and how to
+ * check it.
+ *
+ * Settings are opt-in, per caller, by key. The snapshot module cannot know
+ * them itself: their validators belong to the features that own them, and
+ * `src/data` may not import `src/features`. And not every snapshot should
+ * carry them: a crash report goes to a server, and the LLM Query endpoint
+ * can be an address the user would not send there.
+ */
+export interface SnapshotProfileSetting {
+  /** The key in the profile database's `settings` table */
+  readonly key: string
+  /**
+   * The value to keep, built fresh from a stored or imported one, or
+   * undefined when it is not valid. Applied on export, so a snapshot holds
+   * only what this build would accept (and nothing a row picked up beside
+   * it), and again on import, because a snapshot file is untrusted input.
+   */
+  readonly parse: (value: unknown) => unknown
+}
+
+/** Which profile settings a snapshot export or import includes. */
+export interface ProfileSettingsOption {
+  /** None when absent */
+  profileSettings?: readonly SnapshotProfileSetting[]
 }
 
 /**
@@ -153,6 +205,13 @@ export interface ImportOptions {
    * Default: false
    */
   clearExisting?: boolean
+
+  /**
+   * Profile settings to restore from `profile.settings`, each validated by
+   * its own `parse`. A setting the snapshot does not carry, or carries in a
+   * form `parse` rejects, is left as it is. None when absent.
+   */
+  profileSettings?: readonly SnapshotProfileSetting[]
 }
 
 /**
@@ -167,7 +226,9 @@ export interface ImportOptions {
  * @returns Promise resolving to the DatabaseSnapshot object
  * @throws Error if export fails
  */
-export const buildDatabaseSnapshot = async (): Promise<DatabaseSnapshot> => {
+export const buildDatabaseSnapshot = async (
+  options: ProfileSettingsOption = {},
+): Promise<DatabaseSnapshot> => {
   try {
     const db = await getDb()
     const currentVersion = getDatabaseVersion()
@@ -236,6 +297,7 @@ export const buildDatabaseSnapshot = async (): Promise<DatabaseSnapshot> => {
     const snapshot: DatabaseSnapshot = {
       metadata,
       data: data as DatabaseSnapshot['data'],
+      ...(await profileSection(options.profileSettings)),
     }
 
     return snapshot
@@ -246,13 +308,145 @@ export const buildDatabaseSnapshot = async (): Promise<DatabaseSnapshot> => {
 }
 
 /**
+ * The profile section of a snapshot: this browser's installed apps, or no
+ * section when the profile database cannot be read (an export must not fail
+ * over it). Exported for the error report's partial snapshot.
+ */
+export const profileSection = async (
+  settingsToExport: readonly SnapshotProfileSetting[] = [],
+): Promise<Pick<DatabaseSnapshot, 'profile'>> => {
+  const profile: NonNullable<DatabaseSnapshot['profile']> = {}
+  try {
+    profile.installedApps = await readInstalledApps()
+  } catch (error) {
+    logDb.warn(
+      '[exportDatabaseSnapshot] Cannot read installed apps from the profile database; leaving them out',
+      error,
+    )
+  }
+  const settings: Record<string, unknown> = {}
+  for (const { key, parse } of settingsToExport) {
+    // getProfileSetting never rejects: an unreadable setting is not saved.
+    const value = parse(await getProfileSetting(key))
+    if (value !== undefined) settings[key] = value
+  }
+  if (settingsToExport.length > 0) profile.settings = settings
+  return Object.keys(profile).length > 0 ? { profile } : {}
+}
+
+/**
+ * Where a snapshot made before #1026 kept the App Manager's catalog source:
+ * a row of `appSettings`, keyed `manifestSource`. Read only when the snapshot
+ * has no `profile.settings`.
+ */
+const LEGACY_APP_SETTINGS_STORE = 'appSettings'
+
+/**
+ * The profile settings a snapshot carries, among those listed, each parsed
+ * by its own `parse`; a key absent or rejected is left out. From
+ * `profile.settings`, or, in a snapshot made before #1026, from the
+ * `appSettings` rows. Only listed keys are read, and only own properties, so
+ * a `__proto__` key in the file reaches nothing.
+ */
+export const profileSettingsOfSnapshot = (
+  snapshot: DatabaseSnapshot,
+  listed: readonly SnapshotProfileSetting[],
+): Record<string, unknown> => {
+  const raw: Record<string, unknown> = {}
+  const profile: unknown = (snapshot as { profile?: unknown }).profile
+  const section: unknown =
+    typeof profile === 'object' && profile !== null
+      ? (profile as { settings?: unknown }).settings
+      : undefined
+  if (typeof section === 'object' && section !== null) {
+    for (const { key } of listed) {
+      if (Object.prototype.hasOwnProperty.call(section, key)) {
+        raw[key] = (section as Record<string, unknown>)[key]
+      }
+    }
+  } else {
+    const rows = (snapshot.data as Record<string, unknown>)[
+      LEGACY_APP_SETTINGS_STORE
+    ]
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const record = sanitizeRecord(row)
+      if (
+        typeof record?.key === 'string' &&
+        listed.some((setting) => setting.key === record.key)
+      ) {
+        raw[record.key] = record.value
+      }
+    }
+  }
+  const settings: Record<string, unknown> = {}
+  for (const { key, parse } of listed) {
+    if (!Object.prototype.hasOwnProperty.call(raw, key)) continue
+    const value = parse(sanitizeRecord(raw[key]))
+    if (value === undefined) {
+      logDb.warn(
+        `[importDatabaseSnapshot] Skipping the invalid setting "${key}" in the snapshot`,
+      )
+      continue
+    }
+    settings[key] = value
+  }
+  return settings
+}
+
+/**
+ * Where a snapshot made before #1026 kept service apps. `cyweb-db` v15
+ * dropped the store, so import skips it as an unknown store and converts its
+ * rows into installed-app records instead (see
+ * {@link installedAppsOfSnapshot}). Its `apps` and `appSettings` stores are
+ * skipped the same way.
+ */
+const LEGACY_SERVICE_APPS_STORE = 'serviceApps'
+
+/**
+ * The installed apps a snapshot carries, validated. A snapshot from #1026 on
+ * has them in `profile.installedApps`. An older one has client apps in its
+ * workspace rows' `installedApps` and service apps in `serviceApps`; those
+ * are converted the way the startup move converts them. Every row is
+ * sanitized and parsed; invalid ones are skipped.
+ */
+export const installedAppsOfSnapshot = (
+  snapshot: DatabaseSnapshot,
+): InstalledApp[] => {
+  const profileRows: unknown = (snapshot as { profile?: unknown }).profile
+  if (typeof profileRows === 'object' && profileRows !== null) {
+    const rows: unknown = (profileRows as { installedApps?: unknown })
+      .installedApps
+    return Array.isArray(rows)
+      ? parseInstalledApps(rows.map(sanitizeRecord), 'snapshot')
+      : []
+  }
+  const data = snapshot.data as Record<string, unknown>
+  const workspaces = Array.isArray(data[ObjectStoreNames.Workspace])
+    ? (data[ObjectStoreNames.Workspace] as unknown[])
+    : []
+  const services = Array.isArray(data[LEGACY_SERVICE_APPS_STORE])
+    ? (data[LEGACY_SERVICE_APPS_STORE] as unknown[])
+    : []
+  const clients = workspaces.flatMap((row) => {
+    const installed = sanitizeRecord(row)?.installedApps
+    return Array.isArray(installed) ? installed : []
+  })
+  return recordsFromLegacyAppData(
+    { installedApps: clients, serviceApps: services.map(sanitizeRecord) },
+    new Date().toISOString(),
+  )
+}
+
+/**
  * Exports the entire database as a JSON string (snapshot).
  *
  * Output is compact (no pretty-printing): indentation roughly doubled the
  * size and serialization time of large payloads (REVIEW.md A6).
  */
-export const exportDatabaseSnapshot = async (): Promise<string> => {
-  const snapshot = await buildDatabaseSnapshot()
+export const exportDatabaseSnapshot = async (
+  options: ProfileSettingsOption = {},
+): Promise<string> => {
+  const snapshot = await buildDatabaseSnapshot(options)
   return JSON.stringify(snapshot, snapshotReplacer)
 }
 
@@ -260,13 +454,15 @@ export const exportDatabaseSnapshot = async (): Promise<string> => {
  * Exports the database snapshot and triggers a browser download.
  *
  * @param filename - Optional filename (default: cyweb-db-snapshot-VERSION-YYYY-MM-DD.json)
+ * @param options - Profile settings to include (none by default)
  * @throws Error if export or download fails
  */
 export const exportDatabaseSnapshotToFile = async (
   filename?: string,
+  options: ProfileSettingsOption = {},
 ): Promise<void> => {
   try {
-    const snapshotJson = await exportDatabaseSnapshot()
+    const snapshotJson = await exportDatabaseSnapshot(options)
 
     // Generate filename if not provided
     if (!filename) {
@@ -310,6 +506,7 @@ export const importDatabaseSnapshot = async (
     skipConflicts = false,
     objectStores = undefined,
     clearExisting = false,
+    profileSettings = [],
   } = options
 
   try {
@@ -350,6 +547,19 @@ export const importDatabaseSnapshot = async (
       )
     }
 
+    // Parse what goes to the profile database now, before anything is
+    // cleared: a snapshot that fails here must leave the current data alone.
+    const profileImport =
+      objectStores === undefined
+        ? {
+            installed: installedAppsOfSnapshot(snapshot),
+            settings:
+              profileSettings.length > 0
+                ? profileSettingsOfSnapshot(snapshot, profileSettings)
+                : {},
+          }
+        : undefined
+
     // Only clear existing data once the snapshot is known to be valid —
     // never before (a corrupt file must not destroy user data). All app
     // stores are cleared, not just workspace, so "replace" really replaces
@@ -384,12 +594,9 @@ export const importDatabaseSnapshot = async (
       [ObjectStoreNames.UiState]: 'id',
       [ObjectStoreNames.ViewSelections]: 'id',
       [ObjectStoreNames.Filters]: 'id',
-      [ObjectStoreNames.Apps]: 'id',
-      [ObjectStoreNames.ServiceApps]: 'url',
       [ObjectStoreNames.OpaqueAspects]: 'id',
       [ObjectStoreNames.UndoStacks]: 'id',
       [ObjectStoreNames.StyleLibrary]: 'id',
-      [ObjectStoreNames.AppSettings]: 'key',
       [ObjectStoreNames.WorkspaceFilters]: 'id',
       [ObjectStoreNames.AppliedWorkspaceFilters]: 'id',
     }
@@ -469,6 +676,11 @@ export const importDatabaseSnapshot = async (
           const sanitizedRecords: any[] = []
           for (const record of records) {
             const sanitizedRecord = sanitizeRecord(record)
+            if (storeName === ObjectStoreNames.Workspace) {
+              // Installed apps no longer live in the workspace row (#1026);
+              // they are merged into the profile database below.
+              delete sanitizedRecord?.installedApps
+            }
             if (!sanitizedRecord[primaryKey]) {
               errors.push(
                 `Store ${storeName}: Record missing required key "${primaryKey}"`,
@@ -515,9 +727,43 @@ export const importDatabaseSnapshot = async (
       }
     }
 
+    // Installed apps belong to the profile database (#1026). They are merged:
+    // added or updated, never removed, so a replace-import keeps the apps
+    // this browser already has.
+    let importedInstalledApps: number | undefined
+    if (profileImport !== undefined) {
+      const { installed } = profileImport
+      try {
+        await putInstalledApps(installed)
+        importedInstalledApps = installed.length
+      } catch (profileError) {
+        errors.push(
+          `Installed apps: ${profileError instanceof Error ? profileError.message : String(profileError)}`,
+        )
+      }
+    }
+
+    // Settings the caller listed, each validated by its own parse. Saved
+    // over the current value; one the snapshot lacks is left as it is.
+    const importedSettings: string[] = []
+    if (profileImport !== undefined) {
+      for (const [key, value] of Object.entries(profileImport.settings)) {
+        try {
+          await putProfileSetting(key, value)
+          importedSettings.push(key)
+        } catch (profileError) {
+          errors.push(
+            `Setting ${key}: ${profileError instanceof Error ? profileError.message : String(profileError)}`,
+          )
+        }
+      }
+    }
+
     const result: ImportResult = {
       success: errors.length === 0,
       importedCounts: importedCounts as Record<ObjectStoreNamesType, number>,
+      ...(importedInstalledApps !== undefined && { importedInstalledApps }),
+      ...(importedSettings.length > 0 && { importedSettings }),
       ...(Object.keys(skippedCounts).length > 0 && { skippedCounts }),
       ...(errors.length > 0 && { errors }),
     }

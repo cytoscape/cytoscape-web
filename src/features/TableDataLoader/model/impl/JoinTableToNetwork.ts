@@ -12,6 +12,7 @@ import {
 import { ColumnAppendState } from '../ColumnAppendState'
 import { ColumnAppendType } from '../ColumnAppendType'
 import { DelimiterType } from '../DelimiterType'
+import { parseValue } from './ParseValues'
 
 export const columnAppendType2Label = {
   [ColumnAppendType.NotImported]: 'Not imported',
@@ -189,8 +190,9 @@ export const findValidRowsToJoin = (
  *
  * Column names match ignoring case, as in Cytoscape Desktop. A file column
  * spelled like an existing column writes to it, and file columns of one new
- * name share the first one's spelling and type. In such a column an empty
- * cell means "no value", and the last value in file order wins.
+ * name share the first one's spelling and type. The last value in file order
+ * wins. Values are written in their column's data type, and an empty cell
+ * means "no value": it never erases one.
  *
  * @throws ColumnTypeConflictError when a value would be written to a column
  *   of another declared type. The table passed in is not changed.
@@ -254,12 +256,17 @@ export const joinRowsToTable = (
       keyValues[rowKey].forEach((v) => {
         columnsToAppend.forEach((c) => {
           const value = v.value[c.name]
+          if (value === undefined || value === null || value === '') return
           const target = targetColumnOf(c)
           if (target.name !== c.name || columnMerge.isMerged(c.name)) {
-            if (value === undefined || value === null || value === '') return
             assertSameColumnType(target, { name: c.name, type: c.dataType })
           }
-          setCellValue(newRow, target.name, value)
+          // The file gives text: store the value in the column's declared type
+          setCellValue(
+            newRow,
+            target.name,
+            parseValue(value, c.dataType, c.delimiter),
+          )
         })
       })
     }
@@ -267,6 +274,20 @@ export const joinRowsToTable = (
   })
 
   return newTable
+}
+
+/**
+ * The first column `joined` has that `before` did not: the column Table from
+ * File scrolls the Table Browser to (#1042). A join adds its new columns at
+ * the end, in file order. Undefined when the join only wrote to existing
+ * columns.
+ */
+export const firstAddedColumn = (
+  before: Table,
+  joined: Table,
+): Column | undefined => {
+  const existing = new Set(before.columns.map((c) => c.name))
+  return joined.columns.find((c) => !existing.has(c.name))
 }
 
 export const submitDisabled = (

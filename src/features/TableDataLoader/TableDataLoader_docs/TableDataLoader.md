@@ -57,6 +57,7 @@ The TableDataLoader feature consists of two main workflows:
 #### Model
 - **JoinTableToNetwork.ts**: Core logic
   - `joinRowsToTable`: Joins table data to network table
+  - `firstAddedColumn`: The first column a join added, which the Table Browser scrolls to
   - Key column matching
   - Row validation
   - Column appending logic
@@ -105,6 +106,8 @@ The TableDataLoader feature consists of two main workflows:
 4. **Network Creation**
    - Creates network with nodes and edges
    - Creates node and edge tables with assigned attributes
+   - Converts each value to its column's data type; an empty cell writes no
+     value, so a node keeps a value from a later row
    - Applies default visual style
    - Adds network to workspace
 
@@ -128,8 +131,13 @@ The TableDataLoader feature consists of two main workflows:
 4. **Join Execution**
    - Matches rows by key column values
    - Appends selected columns to matching rows
+   - Converts each value to its column's data type (the file gives text);
+     an empty cell writes no value
    - Handles multiple matches (appends to all)
    - Updates network table
+   - New columns come after the existing ones. When the Table Browser shows
+     the table joined into, it scrolls to the first new column
+     (`TableScrollStore`, #1042); a collapsed Table Browser stays collapsed
 
 ## Integration Points
 
@@ -167,6 +175,10 @@ The TableDataLoader feature consists of two main workflows:
 - Real-time validation feedback
 - Highlights invalid values
 - Prevents submission with errors
+- `valueMatchesType` (validation) and `parseValue` (conversion) in
+  `model/impl/ParseValues.ts` must agree: a value that passes validation is
+  converted the way it was checked. Both trim Booleans and list items; a
+  String value is kept as it is (#1038)
 
 ## File Delimiter Configuration
 

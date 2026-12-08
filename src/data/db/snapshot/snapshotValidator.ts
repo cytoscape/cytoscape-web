@@ -26,6 +26,13 @@ export const MAX_RECORDS_PER_STORE = 1_000_000
 export const MAX_OBJECT_DEPTH = 10
 
 /**
+ * Stores of a snapshot made before #1026 that `cyweb-db` no longer has but
+ * import still reads, to convert their apps and settings into profile
+ * records. Validated like the stores it imports.
+ */
+const LEGACY_CONVERTED_STORES = ['serviceApps', 'appSettings'] as const
+
+/**
  * Validation result for database snapshot validation
  */
 export interface SnapshotValidationResult {
@@ -176,6 +183,87 @@ export const validateSnapshotStructure = (
     }
   }
 
+  // Data outside the cyweb-db stores that import still reads (#1026): the
+  // profile section, and the stores of a snapshot made before #1026 that it
+  // converts into profile records. Checked here, like the stores above,
+  // because import sanitizes them recursively, and a replace-import must
+  // fail before it clears anything, not after. Every record is checked:
+  // there are few, unlike the stores above, which are sampled.
+  const checkRecords = (
+    where: string,
+    records: unknown,
+    maxDepth = MAX_OBJECT_DEPTH,
+  ): void => {
+    if (!Array.isArray(records)) {
+      errors.push(`${where} must be an array`)
+      return
+    }
+    if (records.length > MAX_RECORDS_PER_STORE) {
+      errors.push(
+        `${where} has too many records (${records.length}). Maximum allowed: ${MAX_RECORDS_PER_STORE}`,
+      )
+      return
+    }
+    records.forEach((record, i) => {
+      const depth = getObjectDepth(record, 0, new WeakSet(), maxDepth)
+      if (depth > maxDepth) {
+        errors.push(
+          `${where} record at index ${i} exceeds maximum depth (${depth} > ${maxDepth})`,
+        )
+      }
+    })
+  }
+  const data: unknown = snapshot.data
+  if (typeof data === 'object' && data !== null) {
+    for (const store of LEGACY_CONVERTED_STORES) {
+      const records = (data as Record<string, unknown>)[store]
+      if (records !== undefined)
+        checkRecords(`Object store "${store}"`, records)
+    }
+  }
+  const profile: unknown = (snapshot as { profile?: unknown }).profile
+  if (profile !== undefined) {
+    if (
+      typeof profile !== 'object' ||
+      profile === null ||
+      Array.isArray(profile)
+    ) {
+      errors.push('Profile must be an object')
+    } else {
+      const { installedApps, settings } = profile as Record<string, unknown>
+      if (installedApps !== undefined) {
+        // One level more than a store record: an installed service app holds
+        // the service's metadata under `metadata`, one level deeper than the
+        // flat `serviceApps` row it replaced, which had the full budget.
+        checkRecords(
+          'Profile installedApps',
+          installedApps,
+          MAX_OBJECT_DEPTH + 1,
+        )
+      }
+      if (settings !== undefined) {
+        if (
+          typeof settings !== 'object' ||
+          settings === null ||
+          Array.isArray(settings)
+        ) {
+          errors.push('Profile settings must be an object')
+        } else {
+          for (const key of Object.keys(settings)) {
+            const depth = getObjectDepth(
+              (settings as Record<string, unknown>)[key],
+            )
+            if (depth > MAX_OBJECT_DEPTH) {
+              errors.push(
+                `Profile setting "${key}" exceeds maximum depth (${depth} > ${MAX_OBJECT_DEPTH})`,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Size check against the ORIGINAL serialized length when the caller
   // provides it. (This used to re-JSON.stringify the entire parsed
   // snapshot — a full extra main-thread pass over up to 100MB that
@@ -212,8 +300,11 @@ const getObjectDepth = (
   obj: any,
   currentDepth = 0,
   visited = new WeakSet(),
+  // Counting stops just past this, which is all a caller comparing against
+  // it needs; keeps a deeply nested record from overflowing the stack.
+  limit = MAX_OBJECT_DEPTH,
 ): number => {
-  if (currentDepth > MAX_OBJECT_DEPTH) {
+  if (currentDepth > limit) {
     return currentDepth
   }
 
@@ -236,13 +327,13 @@ const getObjectDepth = (
 
   if (Array.isArray(obj)) {
     for (const item of obj) {
-      const depth = getObjectDepth(item, currentDepth + 1, visited)
+      const depth = getObjectDepth(item, currentDepth + 1, visited, limit)
       maxDepth = Math.max(maxDepth, depth)
     }
   } else {
     for (const key in obj) {
       if (Object.prototype.hasOwnProperty.call(obj, key)) {
-        const depth = getObjectDepth(obj[key], currentDepth + 1, visited)
+        const depth = getObjectDepth(obj[key], currentDepth + 1, visited, limit)
         maxDepth = Math.max(maxDepth, depth)
       }
     }

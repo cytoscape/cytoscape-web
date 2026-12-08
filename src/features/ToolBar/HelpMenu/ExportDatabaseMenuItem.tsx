@@ -17,10 +17,16 @@ export const ExportDatabaseMenuItem = (
       props.onClick()
       // Loaded on demand: the snapshot module is heavy and this menu item is
       // eager via the ToolBar, so a static import would put it on cold load.
-      const { exportDatabaseSnapshotToFile } = await import(
-        '@/data/db/snapshot'
-      )
-      await exportDatabaseSnapshotToFile()
+      const [{ exportDatabaseSnapshotToFile }, { SNAPSHOT_PROFILE_SETTINGS }] =
+        await Promise.all([
+          import('@/data/db/snapshot'),
+          import('./snapshotProfileSettings'),
+        ])
+      // The user's own export carries their browser-level settings too
+      // (LLM Query options, catalog source); crash reports do not.
+      await exportDatabaseSnapshotToFile(undefined, {
+        profileSettings: SNAPSHOT_PROFILE_SETTINGS,
+      })
       addMessage({
         message: 'Database snapshot exported successfully.',
         duration: 3000,

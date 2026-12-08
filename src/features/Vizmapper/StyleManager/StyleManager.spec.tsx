@@ -192,6 +192,84 @@ describe('StyleManager', () => {
       expect(setState.styles[setState.activeStyleId].name).toBe('Default')
     })
 
+    describe('keeps the picker open around tile Rename / Delete', () => {
+      // Both dialogs close with the same exit transition, so once the
+      // rename/delete dialog has unmounted a closed picker would have too.
+      const expectPickerStillOpen = async (dialogTestId: string) => {
+        await waitFor(() =>
+          expect(screen.queryByTestId(dialogTestId)).toBeNull(),
+        )
+        expect(screen.getByTestId('style-picker-dialog')).toBeDefined()
+      }
+
+      const chooseTileAction = (styleId: IdType, label: string): void => {
+        fireEvent.click(screen.getByTestId('style-manager-picker-button'))
+        fireEvent.click(
+          screen.getByTestId(`style-picker-local-${styleId}-menu-button`),
+        )
+        fireEvent.click(
+          screen.getByTestId(`style-picker-local-${styleId}-action-${label}`),
+        )
+      }
+
+      it('after renaming, showing the new name', async () => {
+        const publicationId = addSecondStyle('Publication')
+        render(<StyleManager networkId={NETWORK_ID} />)
+
+        chooseTileAction(publicationId, 'Rename')
+        fireEvent.change(screen.getByTestId('style-name-input'), {
+          target: { value: 'Renamed In Place' },
+        })
+        fireEvent.click(screen.getByTestId('style-name-confirm-button'))
+
+        await expectPickerStillOpen('style-name-dialog')
+        expect(
+          screen.getByTestId(`style-picker-local-${publicationId}-name`)
+            .textContent,
+        ).toBe('Renamed In Place')
+      })
+
+      it('after cancelling a rename', async () => {
+        const publicationId = addSecondStyle('Publication')
+        render(<StyleManager networkId={NETWORK_ID} />)
+
+        chooseTileAction(publicationId, 'Rename')
+        fireEvent.click(screen.getByTestId('style-name-cancel-button'))
+
+        await expectPickerStillOpen('style-name-dialog')
+      })
+
+      it('after deleting, without the deleted tile', async () => {
+        const publicationId = addSecondStyle('Publication')
+        render(<StyleManager networkId={NETWORK_ID} />)
+
+        chooseTileAction(publicationId, 'Delete')
+        fireEvent.click(
+          screen.getByTestId('style-manager-delete-confirm-button'),
+        )
+
+        await expectPickerStillOpen('style-manager-delete-dialog')
+        expect(
+          screen.queryByTestId(`style-picker-local-${publicationId}`),
+        ).toBeNull()
+      })
+
+      it('after cancelling a delete', async () => {
+        const publicationId = addSecondStyle('Publication')
+        render(<StyleManager networkId={NETWORK_ID} />)
+
+        chooseTileAction(publicationId, 'Delete')
+        fireEvent.click(
+          screen.getByTestId('style-manager-delete-cancel-button'),
+        )
+
+        await expectPickerStillOpen('style-manager-delete-dialog')
+        expect(
+          screen.getByTestId(`style-picker-local-${publicationId}`),
+        ).toBeDefined()
+      })
+    })
+
     it('does not switch style when a tile menu is opened', () => {
       const publicationId = addSecondStyle('Publication')
       render(<StyleManager networkId={NETWORK_ID} />)

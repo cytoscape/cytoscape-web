@@ -231,6 +231,21 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
     load: () => import('./content/export.mdx'),
   },
   {
+    slug: 'sharing-and-embedding',
+    title: 'Sharing and Embedding Networks',
+    group: 'Working with Networks',
+    sources: [
+      'src/features/Embed/**',
+      'src/features/FloatingToolBar/EmbedNetworkButton.tsx',
+      'src/features/FloatingToolBar/ShareNetworkButton.tsx',
+      'src/features/FloatingToolBar/useCopyShareableNetworkUrl.ts',
+      'src/features/FloatingToolBar/shareUrl.ts',
+      'src/features/FloatingToolBar/resolveShareTargetNetworkId.ts',
+      'docs/specifications/EMBED_MODE_SPECIFICATION.md',
+    ],
+    load: () => import('./content/sharing-and-embedding.mdx'),
+  },
+  {
     slug: 'extending',
     title: 'Extending Cytoscape Web',
     legacyName: 'Extending',

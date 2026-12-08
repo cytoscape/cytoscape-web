@@ -151,7 +151,9 @@ the **Create New Column** dialog, enter:
 | Data type | One of the types listed above. |
 | Default value | The value every row starts with. It must match the data type. For a list type, click the field to open the **Edit list** dialog. |
 
-Click **Confirm**. The new column appears first in the table.
+Click **Confirm**. The new column is added after the existing columns, which
+keep their order. It is selected, and the table scrolls to it if it is out of
+view.
 
 ### Duplicating, Renaming and Deleting a Column
 
@@ -159,7 +161,7 @@ Click a column header to select the column. The toolbar then shows:
 
 | Button | What it does |
 | --- | --- |
-| Duplicate | Adds a copy of the column next to it. The copy's name is the original name followed by `_copy_` and a number. |
+| Duplicate | Adds a copy of the column next to it and selects the copy. The copy's name is the original name followed by `_copy_` and a number. |
 | Edit Column Name | Opens the **Rename Column** dialog. The new name must be unique in the table, ignoring case, and cannot be `id`. Changing only the case of a column's own name is allowed. The data type cannot be changed. |
 | Delete Column | Removes the column and its values from the network. |
 
@@ -231,7 +233,9 @@ row can hold the column names.
     every column as not imported. Both reset the data types to String.
 11. Check each column's **Data Type**. Cytoscape Web guesses the type from
     the values. Click a header to change it. For a list type, set the **List
-    Delimiter** that separates the items within a cell (default `|`).
+    Delimiter** that separates the items within a cell (default `|`). Spaces
+    around each list item, and around a Boolean value, are ignored; a String
+    value is kept exactly as it is in the file.
 12. Check the preview. Rows that match a node or edge are shown in bold;
     rows that match nothing are dimmed. Values that do not fit their
     column's data type are shown in red, and the column header shows a
@@ -243,6 +247,10 @@ row can hold the column names.
 
 Confirm stays disabled until one column is the key and every imported
 value fits its data type. Hover over it to see why.
+
+New columns are added after the existing ones. If the table panel shows the
+table you imported into, it scrolls to the first new column. A collapsed table
+panel stays collapsed.
 
 When several rows of the file share a key, the last of them supplies the
 values. An import cannot be undone with **Edit → Undo**.

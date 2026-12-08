@@ -33,6 +33,40 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Each table shows rows for nodes/edges and columns for attributes
 - Cell values are formatted based on their data type (string, number, boolean, list, etc.)
 - Column widths can be resized and persisted in UI state
+- Every column of the table is listed. The stored `tableDisplayConfiguration`
+  holds display choices only (order, width, shown or hidden), and the browser
+  resolves it against the table's columns on every read
+  (`useTableDisplayConfiguration`, `resolveTableDisplayConfiguration` in
+  `models/VisualStyleModel/impl/tableDisplayConfiguration.ts`). A column the
+  configuration does not name comes last, shown; an entry whose column is
+  gone is dropped. Code that adds a column (an import, a service app, the
+  App API, an undo) therefore changes only the table. Any edit in the browser
+  writes the resolved configuration back (#1039)
+
+### Scrolling to a Column
+- `useColumnScrollRequest` brings one column into view: it reads the
+  non-persisted `TableScrollStore`, calls Glide's
+  `DataEditorRef.scrollTo(col, -1, 'horizontal')` (row -1 is the header, so
+  an empty table scrolls too; Glide scrolls only when the column is outside
+  the viewport) and clears the request (#1042)
+- Requests come from code that cannot reach the grid: Insert new column,
+  Duplicate,
+  Table from File (the first column the join added) and the App API's
+  `table.scrollToColumn`
+- `requestScrollToColumn` records a request only while the browser shows
+  that table: the bottom panel open, on the matching Nodes or Edges tab, for
+  that network (`getTableBrowserTable` in `models/UiModel/impl/uiImpl.ts`).
+  Otherwise nothing happens: a request never opens the panel, switches the
+  tab or the network, and is not kept for later. The browser drops any
+  request it cannot carry out, including one for a hidden column
+- A recorded request is dropped by the store itself as soon as the browser
+  stops showing its table (panel collapsed, tab or network changed), since a
+  collapsed browser is unmounted and could not drop it
+- The hook waits for the grids' measured width (`useContainerWidth` reads 0
+  on the first render after the panel opens, and the grids are then sized to
+  the window), so `panel.open` followed at once by a scroll request lands
+- Glide draws whole columns from the first one in view, so after a scroll to
+  the last column the space past it can be blank
 
 ### Cell Editing
 - Cells are editable inline based on their data type
@@ -47,7 +81,8 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Multi-select is supported with checkboxes
 
 ### Column Operations
-- **Create Column**: Add new attribute columns to node or edge tables. Names are compared ignoring case, as in Cytoscape Desktop: a name another column already has is rejected, and so is `id` in any letter case
+- **Create Column**: Add new attribute columns to node or edge tables. The new column comes last, after the existing columns, which keep their order; it is selected and scrolled into view (#1042). Insert new column writes no configuration entry, so the column is listed last the same way a column added by any other path is. Names are compared ignoring case, as in Cytoscape Desktop: a name another column already has is rejected, and so is `id` in any letter case
+- **Duplicate Column**: Adds a copy right after the original, with its width, and selects and scrolls to it. `TableStore.duplicateColumn` returns the copy's name, and the toolbar writes the copy's configuration entry after the original's entry (counting hidden columns); without that entry the copy would be listed last (#1042)
 - **Edit Column**: Modify column name and data type. The same name rules apply, but changing only the case of the column's own name is allowed (except to a variant of `id`)
 - **Delete Column**: Remove columns from tables
 - **Sort**: Sort table rows by column values (ascending/descending)
@@ -59,6 +94,7 @@ The TableBrowser is a complex component that manages three separate data grids:
 - **TableStore**: Reads and writes table data (node/edge attributes)
 - **ViewModelStore**: Synchronizes selections between table and visualization
 - **UiStateStore**: Manages tab state, column widths, and panel visibility
+- **TableScrollStore**: Short-lived requests to scroll a column into view
 - **UndoStore**: Tracks edits for undo/redo functionality
 - **VisualStyleStore**: Accesses visual style information for display
 

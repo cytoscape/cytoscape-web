@@ -46,11 +46,17 @@ export const ImportDatabaseSnapshotDialog = ({
     try {
       // Loaded on demand: the snapshot module is heavy and the Help menu is
       // eager via the ToolBar, so a static import would put it on cold load.
-      const { importDatabaseSnapshotFromFile } = await import(
-        '@/data/db/snapshot'
-      )
+      const [
+        { importDatabaseSnapshotFromFile },
+        { SNAPSHOT_PROFILE_SETTINGS },
+      ] = await Promise.all([
+        import('@/data/db/snapshot'),
+        import('./snapshotProfileSettings'),
+      ])
       const result = await importDatabaseSnapshotFromFile(file, {
         merge: false, // Replace existing data
+        // Restored over the current values, each validated by its owner.
+        profileSettings: SNAPSHOT_PROFILE_SETTINGS,
       })
 
       if (result.success) {

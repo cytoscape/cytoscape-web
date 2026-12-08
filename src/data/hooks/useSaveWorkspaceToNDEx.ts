@@ -1,14 +1,5 @@
 import { logApi } from '../../debug'
-import {
-  CyApp,
-  Network,
-  NetworkSummary,
-  NetworkView,
-  VisualStyle,
-} from '../../models'
-import { AppStatus } from '../../models/AppModel/AppStatus'
-import { InstalledApp } from '../../models/AppModel/InstalledApp'
-import { ServiceApp } from '../../models/AppModel/ServiceApp'
+import { Network, NetworkSummary, NetworkView, VisualStyle } from '../../models'
 import { MessageSeverity } from '../../models/MessageModel'
 import { OpaqueAspects } from '../../models/OpaqueAspectModel'
 import { TableRecord } from '../../models/StoreModel/TableStoreModel'
@@ -25,24 +16,6 @@ import { useWorkspaceStore } from './stores/WorkspaceStore'
 import { useLoadCyNetwork } from './useLoadCyNetwork'
 import { useSaveCyNetworkCopyToNDEx } from './useSaveCyNetworkCopyToNDEx'
 import { useSaveCyNetworkToNDEx } from './useSaveCyNetworkToNDEx'
-
-/**
- * Derive the app-related workspace options from the workspace's installed apps
- * (the durable source of truth, §8.4 / §11.1). `activeApps` (ids only) is kept
- * for backward compatibility with older hosts; `installedApps` carries the full
- * records (URL + status + provenance).
- */
-export const deriveAppOptions = (
-  installedApps: InstalledApp[] | undefined,
-): { activeApps: string[]; installedApps: InstalledApp[] } => {
-  const list = installedApps ?? []
-  return {
-    activeApps: list
-      .filter((a) => a.status === AppStatus.Active)
-      .map((a) => a.entry.id),
-    installedApps: list,
-  }
-}
 
 /**
  * Hook that returns a function to save a workspace to NDEx.
@@ -77,8 +50,6 @@ export const useSaveWorkspace = () => {
     isUpdate: boolean,
     workspaceName: string,
     currentWorkspaceId: string,
-    apps: Record<string, CyApp>,
-    serviceApps: Record<string, ServiceApp>,
     workspaceToBeOverwritten?: string,
   ): Promise<void> => {
     // Save all networks to NDEx
@@ -179,20 +150,13 @@ export const useSaveWorkspace = () => {
 
     // Save workspace to NDEx
     try {
-      const serviceAppNames = Object.keys(serviceApps)
       const workspace = await getWorkspaceFromDb(currentWorkspaceId)
-      // App state is derived from workspace.installedApps (§8.4); the legacy
-      // `apps` argument is no longer used to compute activeApps.
-      const { activeApps, installedApps } = deriveAppOptions(
-        workspace.installedApps,
-      )
+      // No app lists (#1026). Installed apps belong to the browser, and
+      // loading a workspace never installs them.
       const workspaceData = {
         name: workspaceName,
         options: {
           currentNetwork: workspace.currentNetworkId,
-          activeApps,
-          serviceApps: serviceAppNames,
-          installedApps,
         },
         networkIDs: workspace.networkIds,
       }

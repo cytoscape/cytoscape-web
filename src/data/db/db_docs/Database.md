@@ -8,7 +8,8 @@ The database module provides local persistence for Cytoscape Web using IndexedDB
 
 ### Database Structure
 
-The database uses Dexie (IndexedDB wrapper) with the following object stores:
+The database uses Dexie (IndexedDB wrapper) with the following object stores
+(`ObjectStoreNames` in `index.ts`, schema v15):
 
 - **`workspace`**: Workspace configuration and metadata
 - **`summaries`**: Network summary metadata (NDEx and local networks)
@@ -17,22 +18,39 @@ The database uses Dexie (IndexedDB wrapper) with the following object stores:
 - **`cyVisualStyles`**: Visual style definitions
 - **`cyNetworkViews`**: Network view configurations (camera, selection, decorators)
 - **`uiState`**: UI panel visibility and layout state
-- **`timestamp`**: Last modification timestamp
 - **`filters`**: Filter configurations
-- **`apps`**: External app definitions
-- **`serviceApps`**: Service app configurations
 - **`opaqueAspects`**: Non-core aspects attached to networks
 - **`undoStacks`**: Undo/redo stack data
+- **`cyStyleLibrary`**: The workspace style library (from v10)
+- **`viewSelections`**: Per-view selections (from v11)
+- **`appData`**: Data apps save through the app API (from v12)
+- **`workspaceFilters`**: The FILTER tab's filters (from v13)
+- **`appliedWorkspaceFilters`**: The workspace filter last applied to each network (from v14)
+
+Installed apps are not here: they live in the profile database (see below).
+v15 dropped `apps`, `serviceApps` and `appSettings`; a database opened at
+v14 because boot could not copy them still has them, for that session only.
+`timestamp` was dropped at v10.
 
 ### Database Scope
 
-A tab opens one of two databases, chosen once from the URL at page load
+A tab opens one of three databases, chosen once from the URL at page load
 (`dbScope.ts`):
 
-| Scope | URL | Database | Reset channel |
-| --- | --- | --- | --- |
-| `app` | everything except `/manual/*` | `cyweb-db` | `cyweb-ui-events` |
-| `manual` | `/manual/*` under the base URL | `cyweb-manual-db` | `cyweb-manual-ui-events` |
+| Scope    | URL                                      | Database          | Backend                      | Reset channel            |
+| -------- | ---------------------------------------- | ----------------- | ---------------------------- | ------------------------ |
+| `app`    | everything except `/manual/*`, `/embed*` | `cyweb-db`        | browser IndexedDB            | `cyweb-ui-events`        |
+| `manual` | `/manual/*` under the base URL           | `cyweb-manual-db` | browser IndexedDB            | `cyweb-manual-ui-events` |
+| `embed`  | `/embed`, `/embed/*` under the base URL  | `cyweb-embed-db`  | in memory (`fake-indexeddb`) | `cyweb-embed-ui-events`  |
+
+The embed runs in a third-party iframe. Its database lives in memory
+(`inMemoryBackend.ts`), so nothing it writes reaches disk, the visitor's
+workspace or another embed on the same page. `fake-indexeddb` loads with a
+dynamic import, so only the embed downloads it. In that scope `initializeDb`
+creates the Dexie instance once the backend has loaded, and every instance on
+the name (`reopenDb`, the delete, the version probe) gets the same options
+(`getDexieOptions`). dexie-observable is off there: it serves cross-tab sync,
+which the embed does not run.
 
 The manual renders real components on a fixture network, and every store
 mutation persists. A separate database keeps those writes out of the user's
@@ -48,7 +66,7 @@ shared across scopes. They are per-browser preferences, not workspace data.
 ### Profile Database
 
 `profileDb.ts` holds a second database, for what belongs to this browser
-rather than to a workspace (#705, #849):
+rather than to a workspace (#705, #849, #1026):
 
 | Scope | Database |
 | --- | --- |
@@ -59,9 +77,13 @@ rather than to a workspace (#705, #849):
   Load Workspace leaves it alone (`deleteDb.test.ts` guards this). Clear Local
   Cache (`clearLocalCache.ts`: Help › Developer, the Error page and the
   boot-failure shell) deletes it with every other Cytoscape Web database.
-- **Schema.** One key/value store, `settings` (`{ key, value }`), at version 1. A
-  new setting is a new key and needs no version bump. A new store needs a new
-  version number.
+- **Schema.** Version 2. `settings` is a key/value store (`{ key, value }`): a
+  new setting is a new key and needs no version bump. `installedApps` (added in
+  version 2, #1026) holds installed apps, keyed by `[type+id]`. A new store
+  needs a new version number: version 1 is on disk in every browser that ran
+  v1.1.1 or a `development` deploy since #849, and Dexie 3 does not add a
+  store to a version a browser already has (`profileDb.test.ts` guards the
+  upgrade).
 - **API.** `getProfileSetting(key)` returns `unknown`, or `undefined` when the
   setting is missing or the database cannot be read. Callers validate what
   they get: a stored row can be edited by the user and outlives the build
@@ -75,17 +97,76 @@ rather than to a workspace (#705, #849):
   and `_syncNodes` stores and have every write tracked.
 - **Not written through `scheduleWrite`.** `suspendWritesUntilReload()` is
   global and a workspace reset flips it.
-- **Not in snapshots or crash reports.** Both read `getDb()` only.
+- **In snapshots: installed apps always, settings only when listed.** A
+  snapshot carries the settings its caller lists, each validated by its
+  owner (`profile.settings`, see the snapshot docs): the user's own Export
+  Database Snapshot lists the LLM Query options and the catalog source; crash
+  reports and the debug state export list none. Everything else in snapshots
+  comes from `getDb()`. Installed apps used to live in `cyweb-db`
+  and so were in every snapshot; to keep that, a snapshot carries the
+  profile's `installedApps` rows under `profile.installedApps`, and import
+  merges them (adds or updates, never removes). A snapshot made before #1026
+  has them in `workspace[].installedApps` and `serviceApps`: import converts
+  those, and writes neither back into `cyweb-db`.
 - **No secrets.** IndexedDB is plaintext on disk, readable by every script in
   the origin, with no expiry. API keys stay in sessionStorage (see
   `src/features/LLMQuery/LLMQuery_docs/LLMQuery.md`).
 
-Today it holds one row: `llmQueryOptions` (the LLM Query provider, endpoint
-and model).
+It holds:
+
+| Store | Key | What |
+| --- | --- | --- |
+| `settings` | `llmQueryOptions` | The LLM Query provider, endpoint and model |
+| `settings` | `manifestSource` | The App Manager's catalog source (`ManifestSource`) |
+| `installedApps` | `['client', id]` | A client app: catalog entry, on/off status, source, install time |
+| `installedApps` | `['service', url]` | A service app: metadata with the user's parameter values, source, install time |
+
+`InstalledApp` (`src/models/AppModel/InstalledApp.ts`) is the record type.
+Rows are validated when read (`readInstalledApps` → `parseInstalledApps`) and
+an invalid one is skipped. `readInstalledApps` rejects when the database
+cannot be read, so the App Manager can tell "nothing installed" from "could
+not read" and write nothing over records it could not see.
+
+#### Moving installed apps out of `cyweb-db` (#1026)
+
+Before #1026, client apps lived in the workspace rows' `installedApps`,
+service apps in the `serviceApps` table and the catalog source in
+`appSettings`. `cyweb-db` v15 drops `apps`, `serviceApps` and `appSettings`
+and removes the `installedApps` field, and a Dexie upgrade function cannot
+write to another database. So the boot's DATABASE phase moves them first
+(`moveAppsToProfileDb.ts`, called by `openDatabaseForStartup` before
+`initializeDb`):
+
+1. It opens `cyweb-db` without a version, which opens it at its on-disk
+   version without upgrading. If that is v15 or above, there is nothing to
+   move.
+2. It reads every workspace row's `installedApps`, every `serviceApps` row and
+   `appSettings.manifestSource`, and parses them into records.
+3. It writes them to the profile database in one transaction
+   (`commitAppsMove`), adding only what is not there already, then closes the
+   old connection so the upgrade can run.
+
+The on-disk version is the marker: after the upgrade nothing is left to read.
+If the upgrade does not happen, the next boot moves again, and the add-only
+write keeps what is already there. The legacy global `apps` table is not
+moved: nothing has written it since 2026-06-16, and startup emptied it from
+then on. If the old tables cannot be read, or the profile database refuses the
+records, boot opens `cyweb-db` at v14 for that session instead
+(`keepAppTablesThisSession`, `APP_TABLES_LAST_VERSION`): nothing is dropped,
+and the next start tries again. Nothing else reads the app tables, so the app
+works the same at v14; the session just starts without installed apps, and
+`appsMoveFailedAtBoot()` lets the App Manager say so. Only a database that
+does not exist yet counts as nothing to move; any other failure to open the old
+one keeps it at v14 too. While the tables are kept:
+- Load Workspace, which deletes `cyweb-db`, tries the copy again first and
+  refuses to load if it still fails.
+- A reset whose delete fails reopens at v14; only a successful delete (nothing
+  left to keep) lets the next open use v15.
+- Clear Local Cache deletes them with everything else, as asked.
 
 ### Database Versioning
 
-The database uses version-based migrations. The current version is defined in `currentVersion` (currently version 7). When the database schema changes:
+The database uses version-based migrations. The current version is defined in `currentVersion` (currently version 15). When the database schema changes:
 
 1. Increment `currentVersion`
 2. Update `ObjectStoreNames` if adding new stores
@@ -200,17 +281,10 @@ set (`{ id, activeStyleId, styles }`). Legacy single-style rows
 - `getFilterFromDb(filterName)`: Retrieve filter configuration
 - `deleteFilterFromDb(filterName)`: Delete filter
 
-### App Operations
+### App Tables
 
-- `putAppToDb(app)`: Persist external app definition
-- `getAppFromDb(appId)`: Retrieve app definition
-- `deleteAppFromDb(appId)`: Delete app
-
-### Service App Operations
-
-- `putServiceAppToDb(serviceApp)`: Persist service app configuration
-- `getAllServiceAppsFromDb()`: Retrieve all service apps
-- `deleteServiceAppFromDb(url)`: Delete service app
+`cyweb-db` holds no app installs since v15 (#1026): see Profile Database
+above. Nothing here reads or writes `apps`, `serviceApps` or `appSettings`.
 
 ### Opaque Aspects Operations
 

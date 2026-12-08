@@ -268,6 +268,44 @@ test.describe('Network summary overflow menu', () => {
       .click()
   })
 
+  test('property editor buttons stay on screen in a narrow window', async ({
+    page,
+  }) => {
+    // The editor ignores Esc and outside clicks (DIALOG_DISMISS_POLICY.md), so
+    // Cancel and Confirm are its only exits. A fixed 850px width used to push
+    // them past the right edge of a narrow window.
+    const viewport = { width: 700, height: 700 }
+    await page.setViewportSize(viewport)
+
+    await page
+      .locator('[data-testid="network-property-menu-button"]')
+      .first()
+      .click()
+    await page.locator('[data-testid="network-property-edit-menuitem"]').click()
+    await expect(
+      page.locator('[data-testid="network-property-editor-name-input"]'),
+    ).toBeVisible()
+
+    for (const id of [
+      'network-property-editor-cancel-button',
+      'network-property-editor-confirm-button',
+    ]) {
+      const box = await page.locator(`[data-testid="${id}"]`).boundingBox()
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.y).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width)
+      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height)
+    }
+
+    await page
+      .locator('[data-testid="network-property-editor-cancel-button"]')
+      .click()
+    await expect(
+      page.locator('[data-testid="network-property-editor-name-input"]'),
+    ).toHaveCount(0)
+  })
+
   test('delete action opens the removal confirmation dialog', async ({
     page,
   }) => {

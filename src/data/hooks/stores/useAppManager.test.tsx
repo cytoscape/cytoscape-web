@@ -16,12 +16,15 @@ import {
   isCatalogEntryAllowed,
   isHostCompatible,
 } from '../../../features/AppManager/install/installGate'
-import { migrateLegacyApps } from '../../../features/AppManager/install/migrateLegacyApps'
 import { loadRemoteApp } from '../../../features/AppManager/loader/loadRemoteApp'
 import { AppCatalogEntry } from '../../../models/AppModel/AppCatalogEntry'
 import { AppStatus } from '../../../models/AppModel/AppStatus'
-import { InstalledApp } from '../../../models/AppModel/InstalledApp'
-import { getAppSettingFromDb } from '../../db'
+import {
+  InstalledApp,
+  InstalledClientApp,
+} from '../../../models/AppModel/InstalledApp'
+import { appsMoveFailedAtBoot } from '../../db/moveAppsToProfileDb'
+import { readInstalledApps } from '../../db/profileDb'
 import { mountApp, unmountApp } from './appLifecycle'
 import { useAppStore } from './AppStore'
 import { useMessageStore } from './MessageStore'
@@ -35,12 +38,60 @@ vi.mock('../../../app-api/core', () => ({ CyWebApi: {} }))
 
 vi.mock('../../db', async (importOriginal) => ({
   ...((await importOriginal()) as typeof import('../../db')),
-  getAppSettingFromDb: vi.fn().mockResolvedValue(undefined),
-  getAllServiceAppsFromDb: vi.fn().mockResolvedValue([]),
-  getAppFromDb: vi.fn().mockResolvedValue(undefined),
   deleteAppFromDb: vi.fn().mockResolvedValue(undefined),
   putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
 }))
+
+// An in-memory profile database (#1026): the App Manager's logic is under
+// test here, the database has its own tests (profileDb.test.ts). Synchronous
+// seeding keeps the scenarios readable.
+const { fakeProfile, recordKey } = vi.hoisted(() => {
+  const records = new Map<string, unknown>()
+  const settings = new Map<string, unknown>()
+  return {
+    recordKey: (type: string, id: string): string => `${type}\u0000${id}`,
+    fakeProfile: {
+      records,
+      settings,
+      readFails: false,
+      reset(): void {
+        records.clear()
+        settings.clear()
+        this.readFails = false
+      },
+    },
+  }
+})
+vi.mock('../../db/profileDb', async (importOriginal) => ({
+  ...((await importOriginal()) as typeof import('../../db/profileDb')),
+  readInstalledApps: vi.fn(async () => {
+    if (fakeProfile.readFails) throw new Error('IndexedDB is not available')
+    return [...fakeProfile.records.values()]
+  }),
+  putInstalledApp: vi.fn(async (record: InstalledApp) => {
+    fakeProfile.records.set(recordKey(record.type, record.id), record)
+  }),
+  deleteInstalledApp: vi.fn(async (type: string, id: string) => {
+    fakeProfile.records.delete(recordKey(type, id))
+  }),
+  getProfileSetting: vi.fn(async (key: string) =>
+    fakeProfile.settings.get(key),
+  ),
+  putProfileSetting: vi.fn(async (key: string, value: unknown) => {
+    fakeProfile.settings.set(key, value)
+  }),
+  deleteProfileSetting: vi.fn(async (key: string) => {
+    fakeProfile.settings.delete(key)
+  }),
+}))
+
+vi.mock('../../db/moveAppsToProfileDb', () => ({
+  appsMoveFailedAtBoot: vi.fn(() => false),
+}))
+
+beforeEach(() => {
+  fakeProfile.reset()
+})
 
 // Hoisted rather than imported: src/data may not import from src/features
 // (src/data/layering.test.ts), and the core-app tests need the handle.
@@ -49,10 +100,6 @@ const { mockObtainCatalogEntries } = vi.hoisted(() => ({
 }))
 vi.mock('../../../features/AppManager/manifest/obtainCatalogEntries', () => ({
   obtainCatalogEntries: mockObtainCatalogEntries.mockResolvedValue([]),
-}))
-
-vi.mock('../../../features/AppManager/install/migrateLegacyApps', () => ({
-  migrateLegacyApps: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('../../../features/AppManager/install/installGate', () => {
@@ -87,11 +134,38 @@ vi.mock('../../../features/AppManager/loader/loadRemoteApp', () => ({
 const mockIsAllowedOrigin = isAllowedOrigin as Mock
 const mockIsCatalogEntryAllowed = isCatalogEntryAllowed as Mock
 const mockIsHostCompatible = isHostCompatible as Mock
-const mockMigrate = migrateLegacyApps as Mock
+const mockReadInstalledApps = readInstalledApps as Mock
 const mockLoadRemoteApp = loadRemoteApp as Mock
 const mockMountApp = mountApp as Mock
 const mockUnmountApp = unmountApp as Mock
-const mockGetAppSettingFromDb = getAppSettingFromDb as Mock
+const mockMoveFailed = appsMoveFailedAtBoot as Mock
+
+/** Set (or with undefined, clear) the saved App Manager catalog source. */
+const setSavedManifestSource = (source: unknown): void => {
+  if (source === undefined) fakeProfile.settings.delete('manifestSource')
+  else fakeProfile.settings.set('manifestSource', source)
+}
+
+/**
+ * A client record without `type` and `id`, the shape the workspace row kept
+ * before #1026. The scenarios below were written against it; the helpers
+ * convert, so the assertions still read as they did.
+ */
+type ClientRecord = Omit<InstalledClientApp, 'type' | 'id'>
+
+const withoutKey = ({
+  type: _type,
+  id: _id,
+  ...record
+}: InstalledClientApp): ClientRecord => record
+
+/** Save client apps in the profile database. */
+const seedInstalled = (records: readonly ClientRecord[]): void => {
+  for (const r of records) {
+    const record: InstalledClientApp = { type: 'client', id: r.entry.id, ...r }
+    fakeProfile.records.set(recordKey('client', r.entry.id), record)
+  }
+}
 
 const entry = (id: string, version = '1.0.0'): AppCatalogEntry => ({
   id,
@@ -108,13 +182,25 @@ const wrapper = ({ children }: { children: ReactNode }) =>
     children,
   )
 
-const installed = () =>
-  useWorkspaceStore.getState().workspace.installedApps ?? []
+/**
+ * The client apps saved in the profile database, in the shape the workspace
+ * used to keep them (without `type` and `id`), so the assertions read as
+ * before #1026.
+ */
+const installed = (): ClientRecord[] =>
+  [...fakeProfile.records.values()]
+    .filter(
+      (r): r is InstalledClientApp => (r as InstalledApp).type === 'client',
+    )
+    .map(withoutKey)
 
 /** Render the hook and wait for its init effect to settle. */
 const renderManager = async () => {
   const rendered = renderHook(() => useAppManager(), { wrapper })
-  await waitFor(() => expect(mockMigrate).toHaveBeenCalled())
+  // Reading the installed apps is the init pass's last await before it
+  // composes the catalog; one more act flushes what follows it.
+  await waitFor(() => expect(mockReadInstalledApps).toHaveBeenCalled())
+  await act(async () => {})
   return rendered
 }
 
@@ -126,8 +212,7 @@ describe('useAppManager — install / uninstall', () => {
     mockIsHostCompatible.mockReturnValue(true)
     appRegistry.clear()
     useAppStore.setState({ loadedEntries: {} })
-    // Hydrated workspace so addInstalledApp persists and the readiness gate
-    // resolves immediately.
+    // Hydrated workspace so the readiness gate resolves immediately.
     useWorkspaceStore.getState().set({
       id: 'ws-test',
       name: 'Test',
@@ -137,7 +222,6 @@ describe('useAppManager — install / uninstall', () => {
       creationTime: new Date(),
       localModificationTime: new Date(),
       currentNetworkId: '',
-      installedApps: [],
     })
     useAppStore.getState().setCatalog([])
     useMessageStore.getState().resetMessages()
@@ -172,7 +256,8 @@ describe('useAppManager — install / uninstall', () => {
       const { result } = renderHook(() => useAppManager(), {
         wrapper: optedInWrapper,
       })
-      await waitFor(() => expect(mockMigrate).toHaveBeenCalled())
+      await waitFor(() => expect(mockReadInstalledApps).toHaveBeenCalled())
+      await act(async () => {})
 
       await act(async () => {
         await result.current.installApp(entry('hello'), { activate: false })
@@ -289,12 +374,14 @@ describe('useAppManager — install / uninstall', () => {
     // The path in the issue: the page boots with 1.0.0 active, and the App
     // Store link that opened it installs 1.1.0.
     it('replaces a version the startup auto-load mounted', async () => {
-      useWorkspaceStore.getState().addInstalledApp({
-        entry: entry('mcode', '1.0.0'),
-        status: AppStatus.Active,
-        source: 'appstore',
-        installedAt: '2026-01-01T00:00:00.000Z',
-      })
+      seedInstalled([
+        {
+          entry: entry('mcode', '1.0.0'),
+          status: AppStatus.Active,
+          source: 'appstore',
+          installedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ])
       const { result } = await renderManager()
       await waitFor(() =>
         expect(useAppStore.getState().loadStates['mcode']).toBe('loaded'),
@@ -551,13 +638,15 @@ describe('useAppManager — load failure reasons', () => {
       creationTime: new Date(),
       localModificationTime: new Date(),
       currentNetworkId: '',
-      installedApps: records.map((r) => ({
+    })
+    seedInstalled(
+      records.map((r) => ({
         entry: entry(r.id),
         status: r.status,
         source: 'appstore' as const,
         installedAt: '2026-01-01T00:00:00.000Z',
       })),
-    })
+    )
   }
 
   const lastMessage = (): string => {
@@ -706,7 +795,7 @@ describe('useAppManager — load failure reasons', () => {
       await new Promise((resolve) => setTimeout(resolve, 50))
     })
     expect(useMessageStore.getState().messages).toHaveLength(1)
-    expect(mockMigrate).toHaveBeenCalledTimes(1)
+    expect(mockReadInstalledApps).toHaveBeenCalledTimes(1)
     expect(mockLoadRemoteApp).toHaveBeenCalledTimes(2)
   })
 })
@@ -728,14 +817,14 @@ describe('useAppManager — core apps', () => {
     return { ok: true, app }
   }
 
-  const record = (status: AppStatus): InstalledApp => ({
+  const record = (status: AppStatus): ClientRecord => ({
     entry: core,
     status,
     source: 'manifest',
     installedAt: '2026-01-01T00:00:00.000Z',
   })
 
-  const seedWorkspace = (records: InstalledApp[]): void => {
+  const seedWorkspace = (records: ClientRecord[]): void => {
     useWorkspaceStore.getState().set({
       id: 'ws-test',
       name: 'Test',
@@ -745,8 +834,8 @@ describe('useAppManager — core apps', () => {
       creationTime: new Date(),
       localModificationTime: new Date(),
       currentNetworkId: '',
-      installedApps: records,
     })
+    seedInstalled(records)
   }
 
   /** Forget the session, as a page reload does; the workspace stays. */
@@ -776,7 +865,7 @@ describe('useAppManager — core apps', () => {
     mockIsHostCompatible.mockReturnValue(true)
     // The deployment's default apps.json lists one app.
     mockObtainCatalogEntries.mockResolvedValue([core])
-    mockGetAppSettingFromDb.mockResolvedValue(undefined)
+    setSavedManifestSource(undefined)
     seedWorkspace([])
     resetSession()
     useMessageStore.getState().resetMessages()
@@ -784,7 +873,7 @@ describe('useAppManager — core apps', () => {
 
   afterEach(() => {
     mockObtainCatalogEntries.mockResolvedValue([])
-    mockGetAppSettingFromDb.mockResolvedValue(undefined)
+    setSavedManifestSource(undefined)
   })
 
   it('turns a core app on at startup without writing a record', async () => {
@@ -823,6 +912,29 @@ describe('useAppManager — core apps', () => {
     expect(coreStatus()).toBe(AppStatus.Active)
   })
 
+  // Review on #1029: app ids are any JS identifier, and `constructor` is
+  // inherited by every object, so a lookup must not mistake it for a record.
+  it('records turning off a core app whose id is constructor', async () => {
+    mockObtainCatalogEntries.mockResolvedValue([entry('constructor')])
+    mockLoadRemoteApp.mockImplementation(loadsFine)
+    const { result } = await renderManager()
+    await waitFor(() =>
+      expect(useAppStore.getState().loadStates['constructor']).toBe('loaded'),
+    )
+
+    await act(async () => {
+      await result.current.deactivateApp('constructor')
+    })
+
+    expect(installed()).toEqual([
+      expect.objectContaining({
+        entry: expect.objectContaining({ id: 'constructor' }),
+        status: AppStatus.Inactive,
+        source: 'manifest',
+      }),
+    ])
+  })
+
   it('records the user turning a core app off, so it stays off after a reload', async () => {
     mockLoadRemoteApp.mockImplementation(loadsFine)
     const first = await renderManager()
@@ -847,7 +959,7 @@ describe('useAppManager — core apps', () => {
     first.unmount()
     resetSession()
     mockLoadRemoteApp.mockClear()
-    mockMigrate.mockClear()
+    mockReadInstalledApps.mockClear()
 
     await renderManager()
 
@@ -957,7 +1069,7 @@ describe('useAppManager — core apps', () => {
       resetSession()
       mockLoadRemoteApp.mockReset()
       mockLoadRemoteApp.mockImplementation(loadsFine)
-      mockMigrate.mockClear()
+      mockReadInstalledApps.mockClear()
       mockObtainCatalogEntries.mockResolvedValue(catalog)
       await renderManager()
       await waitFor(() =>
@@ -1036,7 +1148,7 @@ describe('useAppManager — core apps', () => {
   it('leaves an app from a user-set catalog off until the user turns it on', async () => {
     // A custom Manifest Source is the user's list, not the deployment's: its
     // apps are not core apps and never run without a click.
-    mockGetAppSettingFromDb.mockResolvedValue({
+    setSavedManifestSource({
       type: 'url',
       url: 'https://example.org/catalog.json',
     })
@@ -1070,7 +1182,7 @@ describe('useAppManager — install link versions', () => {
     return { ok: true, app }
   }
 
-  const seedWorkspace = (records: InstalledApp[]): void => {
+  const seedWorkspace = (records: ClientRecord[]): void => {
     useWorkspaceStore.getState().set({
       id: 'ws-test',
       name: 'Test',
@@ -1080,8 +1192,8 @@ describe('useAppManager — install link versions', () => {
       creationTime: new Date(),
       localModificationTime: new Date(),
       currentNetworkId: '',
-      installedApps: records,
     })
+    seedInstalled(records)
   }
 
   const catalogVersion = () => useAppStore.getState().catalog[ID]?.version
@@ -1106,7 +1218,7 @@ describe('useAppManager — install link versions', () => {
     mockIsAllowedOrigin.mockReturnValue(true)
     mockIsCatalogEntryAllowed.mockReturnValue(true)
     mockIsHostCompatible.mockReturnValue(true)
-    mockGetAppSettingFromDb.mockResolvedValue(undefined)
+    setSavedManifestSource(undefined)
     mockLoadRemoteApp.mockImplementation(loadsFine)
     // The real lifecycle keeps the mounted-id set; the version swap uses it.
     mockMountApp.mockImplementation(
@@ -1290,11 +1402,10 @@ describe('useAppManager — install link versions', () => {
     })
 
     beforeEach(() => {
-      mockGetAppSettingFromDb.mockImplementation(async (key: string) =>
-        key === 'manifestSource'
-          ? { type: 'url', url: 'https://catalog.example/apps.json' }
-          : undefined,
-      )
+      setSavedManifestSource({
+        type: 'url',
+        url: 'https://catalog.example/apps.json',
+      })
       // As the real gate: the default catalog is exempt, the rest must come
       // from an allowed origin.
       mockIsCatalogEntryAllowed.mockImplementation(
@@ -1412,5 +1523,131 @@ describe('useAppManager — install link versions', () => {
       expect.anything(),
       expect.any(Set),
     )
+  })
+})
+
+// #1026: installed apps live in the profile database, moved there once from
+// cyweb-db at startup.
+describe('useAppManager — profile database', () => {
+  const core = entry('coreApp')
+
+  const loadsFine = async (
+    id: string,
+    _url: string,
+    registry: Map<string, unknown>,
+  ) => {
+    const app = { id, name: id, status: AppStatus.Inactive }
+    registry.set(id, app)
+    return { ok: true, app }
+  }
+
+  const hydrate = (extra: Record<string, unknown> = {}): void => {
+    useWorkspaceStore.getState().set({
+      id: 'ws-test',
+      name: 'Test',
+      isRemote: false,
+      networkIds: [],
+      networkModified: {},
+      creationTime: new Date(),
+      localModificationTime: new Date(),
+      currentNetworkId: '',
+      ...extra,
+    })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockIsAllowedOrigin.mockReturnValue(true)
+    mockIsCatalogEntryAllowed.mockReturnValue(true)
+    mockIsHostCompatible.mockReturnValue(true)
+    mockMoveFailed.mockReturnValue(false)
+    mockLoadRemoteApp.mockImplementation(loadsFine)
+    appRegistry.clear()
+    useAppStore.setState({
+      apps: {},
+      loadStates: {},
+      loadErrors: {},
+      loadedEntries: {},
+      manifestSource: undefined,
+    })
+    useAppStore.getState().setCatalog([])
+    useMessageStore.getState().resetMessages()
+  })
+
+  afterEach(() => {
+    mockObtainCatalogEntries.mockResolvedValue([])
+  })
+
+  it('tells the user when boot could not move their installed apps', async () => {
+    mockMoveFailed.mockReturnValueOnce(true)
+    hydrate()
+
+    await renderManager()
+
+    expect(
+      useMessageStore
+        .getState()
+        .messages.some((m) =>
+          /could not be loaded after an update/.test(m.message),
+        ),
+    ).toBe(true)
+  })
+
+  it('says nothing when boot moved them', async () => {
+    hydrate()
+
+    await renderManager()
+
+    expect(
+      useMessageStore
+        .getState()
+        .messages.some((m) =>
+          /could not be loaded after an update/.test(m.message),
+        ),
+    ).toBe(false)
+  })
+
+  it('starts with no installed apps, core apps on, and saves nothing when the database cannot be read', async () => {
+    hydrate()
+    mockObtainCatalogEntries.mockResolvedValue([core])
+    seedInstalled([
+      {
+        entry: core,
+        status: AppStatus.Inactive,
+        source: 'manifest',
+        installedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    fakeProfile.readFails = true
+
+    const { result } = await renderManager()
+
+    await waitFor(() =>
+      expect(useAppStore.getState().loadStates['coreApp']).toBe('loaded'),
+    )
+    expect(useAppStore.getState().apps['coreApp']?.status).toBe(
+      AppStatus.Active,
+    )
+    expect(useAppStore.getState().installedClientApps).toEqual({})
+    expect(
+      useMessageStore
+        .getState()
+        .messages.some((m) => /could not be read/.test(m.message)),
+    ).toBe(true)
+
+    // Turning it off would normally write a record; here it must not replace
+    // the one the session could not see.
+    await act(async () => {
+      await result.current.deactivateApp('coreApp')
+    })
+    expect(installed()).toEqual([
+      {
+        entry: core,
+        status: AppStatus.Inactive,
+        source: 'manifest',
+        installedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    expect(fakeProfile.records.size).toBe(1)
   })
 })

@@ -1,10 +1,13 @@
 import { AppCatalogEntry } from '../../../models/AppModel/AppCatalogEntry'
 import { compareAppVersions } from '../../../models/AppModel/impl/appVersion'
-import { AppSource, InstalledApp } from '../../../models/AppModel/InstalledApp'
+import {
+  AppSource,
+  InstalledClientApp,
+} from '../../../models/AppModel/InstalledApp'
 
 /**
- * Compose the runtime catalog from the manifest and the workspace's installed
- * apps (workspace-app-install-design.md §8.1).
+ * Compose the runtime catalog from the manifest and the client apps installed
+ * in this browser (workspace-app-install-design.md §8.1, #1026).
  *
  * Union by `id`. On collision:
  * - for `source: 'appstore' | 'snapshot'` the newer *loadable* version
@@ -36,7 +39,7 @@ import { AppSource, InstalledApp } from '../../../models/AppModel/InstalledApp'
  */
 export function composeCatalog(
   manifestEntries: AppCatalogEntry[],
-  installedApps: InstalledApp[],
+  installedApps: readonly InstalledClientApp[],
   canLoad: (entry: AppCatalogEntry) => boolean,
 ): {
   entries: AppCatalogEntry[]
@@ -54,7 +57,7 @@ export function composeCatalog(
 
   const manifestIds = Array.from(entryById.keys())
 
-  // Overlay the workspace's installed apps
+  // Overlay the installed apps
   for (const installed of installedApps) {
     const { id } = installed.entry
     const inManifest = entryById.has(id)

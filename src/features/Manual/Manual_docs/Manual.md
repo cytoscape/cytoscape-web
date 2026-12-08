@@ -238,6 +238,7 @@ Sequences:
 | `styles-tutorial` | Styles › Creating a Basic Style with Discrete and Continuous Mappings | 10 |
 | `node-images` | Styles › Images | 4 |
 | `general-style` | Styles › Copy a General Style to Two Networks | 8 |
+| `embed-network` | Sharing and Embedding Networks › Using the Embed Dialog | 5 |
 
 Recipe steps (`ScreenshotStep`):
 

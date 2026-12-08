@@ -468,7 +468,9 @@ describe('InMemoryTable', () => {
   })
 
   describe('createColumn', () => {
-    it('should create a new column at the beginning', () => {
+    // Last, as in Cytoscape Desktop: the Table Browser lists columns the
+    // display configuration does not name in table order (#1039)
+    it('should create a new column at the end', () => {
       const table = createTable('test-table', [
         { name: 'col1', type: 'string' },
       ])
@@ -477,10 +479,18 @@ describe('InMemoryTable', () => {
       const result = createColumn(table, 'newCol', 'integer', 0)
 
       expect(result.columns.length).toBe(2)
-      expect(result.columns[0].name).toBe('newCol')
-      expect(result.columns[0].type).toBe('integer')
+      expect(result.columns[1].name).toBe('newCol')
+      expect(result.columns[1].type).toBe('integer')
       expect(result.rows.get('n1')?.newCol).toBe(0)
       expect(result).not.toBe(table) // Immutability check
+    })
+
+    it('keeps successive new columns in the order they were created', () => {
+      let table = createTable('test-table', [{ name: 'name', type: 'string' }])
+      table = createColumn(table, 'A', 'integer', 0)
+      table = createColumn(table, 'B', 'integer', 0)
+
+      expect(table.columns.map((c) => c.name)).toEqual(['name', 'A', 'B'])
     })
 
     it('should add default value to all rows', () => {
@@ -818,9 +828,9 @@ describe('InMemoryTable duplicate column names (#951)', () => {
       )
 
       expect(result.columns.map((c) => c.name)).toEqual([
-        'fresh',
         'name',
         'foo',
+        'fresh',
       ])
     })
   })

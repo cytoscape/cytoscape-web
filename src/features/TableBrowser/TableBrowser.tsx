@@ -43,6 +43,7 @@ import NetworkInfoPanel from './NetworkInfoPanel'
 import { TableToolbar } from './components/TableToolbar'
 import { useTableSelection } from './hooks/useTableSelection'
 import { useTableData } from './hooks/useTableData'
+import { useTableDisplayConfiguration } from './hooks/useTableDisplayConfiguration'
 import { useListEditor } from './hooks/useListEditor'
 import { TabPanel } from './components/TabPanel'
 import {
@@ -51,6 +52,7 @@ import {
 } from './components/TableBrowserTabs'
 import { useTableMinMaxIds } from './hooks/useTableMinMaxIds'
 import { useTableScrollToTop } from './hooks/useTableScrollToTop'
+import { useColumnScrollRequest } from './hooks/useColumnScrollRequest'
 import { useIsContextCellVirtual } from './hooks/useIsContextCellVirtual'
 import { useDataEditorTheme } from './hooks/useDataEditorTheme'
 import { useHeaderTooltip } from './hooks/useHeaderTooltip'
@@ -142,11 +144,9 @@ export default function TableBrowser(props: {
     (state) => state.getViewModel(networkId)?.selectedEdges ?? EMPTY_ARRAY,
   )
 
-  const tableDisplayConfiguration = useUiStateStore(
-    (state) =>
-      state.ui.visualStyleOptions?.[networkId]?.visualEditorProperties
-        ?.tableDisplayConfiguration,
-  )
+  // Resolved against the tables' columns, so a column added by any path
+  // (import, App API, service app, undo) is listed without registering it
+  const tableDisplayConfiguration = useTableDisplayConfiguration(networkId)
 
   const setTableDisplayConfiguration = useUiStateStore(
     (state) => state.setTableDisplayConfiguration,
@@ -182,13 +182,11 @@ export default function TableBrowser(props: {
     edgeTable,
   )
 
-  // Temporary fix: fallback to table columns if tableDisplayConfiguration is not found
   // Memoized so downstream memos (columns/allColumns) keep stable identities
   const {
     currentTable,
     setSort,
     allColumns,
-    columns,
     rows,
     selectedElements,
     createUpdatedTableDisplayConfiguration,
@@ -203,6 +201,17 @@ export default function TableBrowser(props: {
   })
 
   useTableScrollToTop(nodeDataEditorRef, edgeDataEditorRef, selectedElements)
+
+  // After the scroll to top: a column added by Insert new column, Table from
+  // File or `table.scrollToColumn` is brought into view (#1042)
+  useColumnScrollRequest({
+    networkId,
+    currentTabIndex,
+    allColumns,
+    nodeDataEditorRef,
+    edgeDataEditorRef,
+    gridSized: containerWidth > 0,
+  })
 
   const handleChange = (
     event: React.SyntheticEvent,
@@ -425,7 +434,6 @@ export default function TableBrowser(props: {
       setMapping={setMapping}
       setSort={setSort}
       duplicateColumn={duplicateColumn}
-      columns={columns}
       selectedElementIds={selectedElements ?? []}
     />
   )

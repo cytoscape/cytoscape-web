@@ -46,9 +46,11 @@ The exported JSON has the following structure:
     "timestamp": [...],
     "filters": [...],
     "apps": [...],
-    "serviceApps": [...],
     "opaqueAspects": [...],
     "undoStacks": [...]
+  },
+  "profile": {
+    "installedApps": [...]
   },
   "stores": {
     "workspace": { ... },
