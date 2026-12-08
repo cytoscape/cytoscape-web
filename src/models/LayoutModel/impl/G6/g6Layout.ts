@@ -3,7 +3,7 @@ import { Edge, Node } from '@/models/NetworkModel'
 import { LayoutAlgorithm } from '@/models/LayoutModel/LayoutAlgorithm'
 import { LayoutEngine } from '@/models/LayoutModel/LayoutEngine'
 import { G6Algorithms } from './Algorithms/g6Algorithms'
-import { runG6LayoutInWorker } from './g6LayoutWorkerClient'
+import { runG6LayoutInline, runG6LayoutInWorker } from './g6LayoutWorkerClient'
 
 const DEFAULT_ALGORITHM: LayoutAlgorithm = G6Algorithms.gForce
 
@@ -33,11 +33,8 @@ export const G6Layout: LayoutEngine = {
     if (inWorker !== undefined) {
       return inWorker.then(afterLayout)
     }
-    // No Worker (tests, old browsers): run inline. Dynamic so the layout
-    // implementation stays out of the eager graph; this boundary is what
-    // keeps @antv/layout in its own chunk.
-    return import('./runAntvLayout').then(({ runAntvLayout }) => {
-      runAntvLayout(nodes, edges, afterLayout, algorithm)
-    })
+    // No Worker (tests, old browsers) or the worker failed to load earlier
+    // this session: run inline.
+    return runG6LayoutInline(nodes, edges, algorithm).then(afterLayout)
   },
 }

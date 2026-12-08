@@ -173,7 +173,9 @@ describe('G6Layout.apply', () => {
       ).rejects.toThrow(/not-a-layout/)
     })
 
-    it('rejects when the worker errors, and starts a fresh worker next time', async () => {
+    it('rejects when a loaded worker errors, and starts a fresh worker next time', async () => {
+      // One result proves the worker loaded
+      expect(await applyAndCollect('dagre')).toBeDefined()
       FakeWorker.reply = (_request, worker) =>
         worker.onerror?.({ message: 'boom' })
       const afterLayout = vi.fn()
@@ -187,6 +189,51 @@ describe('G6Layout.apply', () => {
       FakeWorker.reply = runsHandler
       expect(await applyAndCollect('dagre')).toBeDefined()
       expect(FakeWorker.instances).toHaveLength(2)
+    })
+
+    it('reruns inline when the worker fails to load, and stays inline', async () => {
+      // A CSP worker-src block or a 404 on the worker chunk: an error
+      // event before any result
+      FakeWorker.reply = (_request, worker) =>
+        worker.onerror?.({ message: 'failed to load' })
+
+      const first = await applyAndCollect('dagre')
+
+      expect(first?.size).toBe(nodes.length)
+      expect(runAntvLayout).toHaveBeenCalledTimes(1)
+      expect(FakeWorker.instances).toHaveLength(1)
+      expect(FakeWorker.instances[0].terminated).toBe(true)
+
+      const second = await applyAndCollect('radial')
+
+      expect(second?.size).toBe(nodes.length)
+      expect(runAntvLayout).toHaveBeenCalledTimes(2)
+      // No new worker for the rest of the session
+      expect(FakeWorker.instances).toHaveLength(1)
+    })
+
+    it('reruns every run in flight inline when the worker fails to load', async () => {
+      FakeWorker.reply = () => undefined
+      const runs = [applyAndCollect('dagre'), applyAndCollect('radial')]
+      FakeWorker.instances[0].onerror?.({ message: 'failed to load' })
+
+      const results = await Promise.all(runs)
+
+      expect(results.map((r) => r?.size)).toEqual([nodes.length, nodes.length])
+      expect(FakeWorker.instances).toHaveLength(1)
+      expect(FakeWorker.instances[0].posted).toHaveLength(2)
+    })
+
+    it('rejects a load-failure rerun when the algorithm throws inline', async () => {
+      FakeWorker.reply = (_request, worker) =>
+        worker.onerror?.({ message: 'failed to load' })
+
+      await expect(
+        G6Layout.apply(nodes, edges, vi.fn(), {
+          ...G6Algorithms.gForce,
+          parameters: { type: 'not-a-layout' },
+        }),
+      ).rejects.toThrow(/not-a-layout/)
     })
   })
 
@@ -217,6 +264,9 @@ describe('runEngineLayout with G6Layout in a worker', () => {
   })
 
   it('lowers the flag once and records nothing when the worker fails', async () => {
+    // A loaded worker: a load failure would rerun inline instead
+    FakeWorker.reply = runsHandler
+    await G6Layout.apply(nodes, edges, vi.fn(), G6Algorithms.dagre)
     FakeWorker.reply = (_request, worker) =>
       worker.onerror?.({ message: 'boom' })
     const afterLayout = vi.fn()

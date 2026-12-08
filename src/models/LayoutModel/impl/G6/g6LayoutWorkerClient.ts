@@ -9,16 +9,49 @@ import type {
   G6LayoutResponse,
 } from './g6LayoutWorkerProtocol'
 
+type Positions = Map<IdType, [number, number]>
+
 interface Pending {
-  resolve: (positions: Map<IdType, [number, number]>) => void
+  resolve: (positions: Positions) => void
   reject: (error: Error) => void
+  // Kept so a worker that fails to load can hand the run to the main thread
+  nodes: Node[]
+  edges: Edge[]
+  algorithm: LayoutAlgorithm
 }
 
 // One worker, created on first use and kept for every later run. A worker
-// that errors is dropped; the next run starts a fresh one.
+// that errors after it has answered is dropped; the next run starts a fresh
+// one. A worker that errors before its first answer never loaded (CSP
+// worker-src, a 404 on its chunk), so the session stops creating workers.
 let worker: Worker | undefined
+let workerAnswered = false
+let workersUnavailable = false
 let nextRequestId = 0
 const pending = new Map<number, Pending>()
+
+/**
+ * Run gForce, dagre or radial on the main thread. Dynamic so the layout
+ * implementation stays out of the eager graph; this boundary is what keeps
+ * @antv/layout in its own chunk.
+ */
+export const runG6LayoutInline = async (
+  nodes: Node[],
+  edges: Edge[],
+  algorithm: LayoutAlgorithm,
+): Promise<Positions> => {
+  const { runAntvLayout } = await import('./runAntvLayout')
+  let result: Positions = new Map()
+  runAntvLayout(
+    nodes,
+    edges,
+    (positions) => {
+      result = positions
+    },
+    algorithm,
+  )
+  return result
+}
 
 /**
  * Build the request for one run. Only what runAntvLayout reads is posted:
@@ -54,16 +87,27 @@ const failAll = (error: Error): void => {
   waiting.forEach(({ reject }) => reject(error))
 }
 
+const rerunAllInline = (): void => {
+  const waiting = [...pending.values()]
+  pending.clear()
+  waiting.forEach(({ resolve, reject, nodes, edges, algorithm }) => {
+    runG6LayoutInline(nodes, edges, algorithm).then(resolve, (error) =>
+      reject(error instanceof Error ? error : new Error(String(error))),
+    )
+  })
+}
+
 const discardWorker = (): void => {
   worker?.terminate()
   worker = undefined
+  workerAnswered = false
 }
 
 const getWorker = (): Worker | undefined => {
   if (worker !== undefined) {
     return worker
   }
-  if (typeof Worker === 'undefined') {
+  if (workersUnavailable || typeof Worker === 'undefined') {
     return undefined
   }
   let created: Worker
@@ -80,6 +124,7 @@ const getWorker = (): Worker | undefined => {
   }
 
   created.onmessage = (event: MessageEvent<G6LayoutResponse>) => {
+    workerAnswered = true
     const response = event.data
     const next = pending.get(response.requestId)
     if (next === undefined) {
@@ -93,13 +138,26 @@ const getWorker = (): Worker | undefined => {
     }
   }
 
-  // A load failure or an uncaught error: every run in flight fails.
   created.onerror = (event: ErrorEvent) => {
+    if (!workerAnswered) {
+      // The worker never loaded: every run in flight, and every later run
+      // this session, goes to the main thread.
+      logModel.warn(
+        '[g6LayoutWorkerClient]: Worker failed to load, G6 layouts run on the main thread:',
+        event,
+      )
+      workersUnavailable = true
+      discardWorker()
+      rerunAllInline()
+      return
+    }
+    // An uncaught error in a loaded worker: every run in flight fails.
     logModel.error('[g6LayoutWorkerClient]: Worker error:', event)
     discardWorker()
     failAll(new Error(`G6 layout worker error: ${event.message ?? ''}`))
   }
   created.onmessageerror = () => {
+    workerAnswered = true
     discardWorker()
     failAll(new Error('G6 layout worker sent an unreadable message'))
   }
@@ -110,23 +168,25 @@ const getWorker = (): Worker | undefined => {
 
 /**
  * Run gForce, dagre or radial in the layout worker and resolve with the
- * final positions. Rejects when the algorithm throws or the worker fails.
+ * final positions. Rejects when the algorithm throws or a loaded worker
+ * fails. When the worker fails to load, the run moves to the main thread.
  *
- * @returns undefined when this environment cannot start a module worker
- *   (no `Worker`, as in tests and old browsers); the caller runs inline.
+ * @returns undefined when this session cannot use a module worker (no
+ *   `Worker`, as in tests and old browsers, or an earlier worker failed to
+ *   load); the caller runs inline.
  */
 export const runG6LayoutInWorker = (
   nodes: Node[],
   edges: Edge[],
   algorithm: LayoutAlgorithm,
-): Promise<Map<IdType, [number, number]>> | undefined => {
+): Promise<Positions> | undefined => {
   const target = getWorker()
   if (target === undefined) {
     return undefined
   }
   const requestId = nextRequestId++
   return new Promise((resolve, reject) => {
-    pending.set(requestId, { resolve, reject })
+    pending.set(requestId, { resolve, reject, nodes, edges, algorithm })
     try {
       target.postMessage(toG6LayoutRequest(requestId, nodes, edges, algorithm))
     } catch (error) {
@@ -136,8 +196,12 @@ export const runG6LayoutInWorker = (
   })
 }
 
-/** Terminate the worker and fail any run in flight. For tests. */
+/**
+ * Terminate the worker, fail any run in flight and allow workers again.
+ * For tests.
+ */
 export const disposeG6LayoutWorker = (): void => {
   discardWorker()
+  workersUnavailable = false
   failAll(new Error('G6 layout worker disposed'))
 }
