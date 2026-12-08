@@ -6,7 +6,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import React from 'react'
+import { ReactElement, useEffect, useState } from 'react'
 
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { IdType } from '../../../models/IdType'
@@ -74,7 +74,7 @@ function AnchorPicker(props: {
   target: 'entity' | 'graphics'
   value: AnchorType
   onChange: (anchor: AnchorType) => void
-}): React.ReactElement {
+}): ReactElement {
   const { label, target, value, onChange } = props
   return (
     <Box>
@@ -158,24 +158,20 @@ export function CustomGraphicPositionPicker(props: {
   closePopover: (reason: string) => void
   currentNetworkId?: IdType
   vpName?: VisualPropertyName
-}): React.ReactElement {
+}): ReactElement {
   const { currentValue } = props
   const holdsGradient = usePairedSlotHoldsGradient(
     props.currentNetworkId,
     props.vpName,
   )
-  const [localValue, setLocalValue] = React.useState(() =>
+  const [localValue, setLocalValue] = useState(() =>
     completePosition(currentValue),
   )
   // Raw text, so a partial entry such as "-" survives until it is a number.
-  const [marginXDraft, setMarginXDraft] = React.useState(
-    String(localValue.MARGIN_X),
-  )
-  const [marginYDraft, setMarginYDraft] = React.useState(
-    String(localValue.MARGIN_Y),
-  )
+  const [marginXDraft, setMarginXDraft] = useState(String(localValue.MARGIN_X))
+  const [marginYDraft, setMarginYDraft] = useState(String(localValue.MARGIN_Y))
 
-  React.useEffect(() => {
+  useEffect(() => {
     const next = completePosition(currentValue)
     setLocalValue(next)
     setMarginXDraft(String(next.MARGIN_X))
@@ -319,7 +315,7 @@ const anchorMark = (
  */
 export function CustomGraphicPositionRender(props: {
   value: CustomGraphicsPositionType
-}): React.ReactElement {
+}): ReactElement {
   const position = completePosition(props.value)
   return (
     <Box

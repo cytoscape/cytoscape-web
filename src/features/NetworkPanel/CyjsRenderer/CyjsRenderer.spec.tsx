@@ -116,6 +116,10 @@ HTMLCanvasElement.prototype.getContext = function (
 // Canvas-backed extensions and the resize observer have nothing to work on in
 // jsdom.
 vi.mock('./registerCyExtensions', () => ({ registerCyExtensions: () => {} }))
+vi.mock(
+  '../../ToolBar/DataMenu/ExportNetworkToImage/registerCyImageExportExtensions',
+  () => ({ registerExportExtensions: () => {} }),
+)
 vi.mock('./annotations/annotationLayers', () => ({
   createAnnotationLayers: () => ({
     attach: () => {},
@@ -952,6 +956,39 @@ describe('CyjsRenderer PNG export background', () => {
     const { cy } = await mount(seed('png-clear-net'))
 
     expect(exportPngOptions(cy, 'png-clear-net', true).bg).toBeUndefined()
+  })
+})
+
+// An SVG export painted 'white' behind the network whatever its style's
+// background color, while the PNG export used the style color.
+describe('CyjsRenderer SVG export background', () => {
+  beforeEach(() => {
+    created.instances.length = 0
+  })
+
+  it('paints the style background color behind the export', async () => {
+    const network = seed('svg-bg-net')
+    act(() => {
+      useVisualStyleStore
+        .getState()
+        .setDefault(
+          'svg-bg-net',
+          VisualPropertyName.NetworkBackgroundColor,
+          '#123456',
+        )
+    })
+    const { cy } = await mount(network)
+    const svg = vi.fn().mockReturnValue('<svg/>')
+    ;(cy as any).svg = svg
+
+    await waitFor(async () => {
+      const exportSvg = useRendererFunctionStore
+        .getState()
+        .getFunction('cyjs', 'exportSvg', 'svg-bg-net')
+      expect(exportSvg).toBeDefined()
+      await exportSvg!(false)
+      expect(svg.mock.calls.at(-1)?.[0].background).toBe('#123456')
+    })
   })
 })
 

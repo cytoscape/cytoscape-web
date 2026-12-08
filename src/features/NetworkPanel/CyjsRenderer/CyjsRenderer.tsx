@@ -1893,7 +1893,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
               cy.svg({
                 scale: 1,
                 full: fullBg,
-                background: 'white',
+                // Paint the canvas color, as the screen and PNG export do
+                background: bgColor,
               }),
             warnReplacedImages,
           )
