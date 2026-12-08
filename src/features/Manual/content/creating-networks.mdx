@@ -270,9 +270,29 @@ one becomes the current network. Each file must be 10 MB or less, and the
 server that hosts it must allow the browser to fetch it. A network opened this
 way is local, like an imported file.
 
+## Create a Network from the Selection
+
+Select nodes, and edges if you want, in the network view, then choose one of
+the **Data → New Network** items:
+
+- **From Selected Nodes, All Edges** — the selected nodes and every edge
+  between them. The edge selection is ignored.
+- **From Selected Nodes, Selected Edges** — the selected nodes and only the
+  selected edges. The nodes at both ends of a selected edge are added too, so
+  selecting edges alone is enough.
+
+The new network opens and is added to the **WORKSPACE** panel, named after the
+current network followed by a number, such as *Galactose(1)*. It keeps the
+node positions, all node and edge columns, and the network's visual styles,
+including style bypasses. Nothing is selected in it. Like a duplicate, it is
+local until you save it to NDEx, and the current network does not change.
+
+These items use the selection in the main network view. In a hierarchy, they
+are unavailable while a subsystem's network is the active view.
+
 ## Duplicate a Network
 
-**Data → Duplicate Network** makes an independent copy of the current network
+**Data → New Network → Duplicate Network** makes an independent copy of the current network
 in your workspace, named *Copy of* followed by the original name. The copy is
 local until you save it to NDEx. It does not require signing in, and later
 changes to either network do not affect the other.
