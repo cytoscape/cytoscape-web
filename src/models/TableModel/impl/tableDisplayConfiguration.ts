@@ -13,13 +13,13 @@
  * the configuration does not name at the end, shown. It is what the CX2
  * extractor already does on load, so a live session and a reload agree.
  */
-import { AttributeName } from '../../TableModel'
-import { normalizeColumnName } from '../../TableModel/impl/columnNames'
+import { AttributeName } from '../AttributeName'
 import {
   ColumnConfiguration,
   TableConfig,
   TableDisplayConfiguration,
-} from '../VisualStyleOptions'
+} from '../TableDisplayConfiguration'
+import { normalizeColumnName } from './columnNames'
 
 type NamedColumn = { readonly name: AttributeName }
 

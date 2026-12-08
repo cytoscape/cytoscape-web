@@ -5,7 +5,7 @@ import {
   ColumnConfiguration,
   TableConfig,
   TableDisplayConfiguration,
-} from '../VisualStyleOptions'
+} from '../TableDisplayConfiguration'
 import {
   findColumnEntry,
   insertColumnEntry,

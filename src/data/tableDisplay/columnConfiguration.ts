@@ -10,11 +10,11 @@ import {
   insertColumnEntry,
   isDeletedColumnEntry,
   renameColumnEntry,
-} from '../../models/VisualStyleModel/impl/tableDisplayConfiguration'
+} from '../../models/TableModel/impl/tableDisplayConfiguration'
 import {
   ColumnConfiguration,
   TableConfig,
-} from '../../models/VisualStyleModel/VisualStyleOptions'
+} from '../../models/TableModel/TableDisplayConfiguration'
 import { useUiStateStore } from '../hooks/stores/UiStateStore'
 
 export type ColumnTableType = 'node' | 'edge'

@@ -30,7 +30,7 @@ import { VisualPropertyName } from '../../models/VisualStyleModel'
 import {
   findColumnEntry,
   resolveTableConfig,
-} from '../../models/VisualStyleModel/impl/tableDisplayConfiguration'
+} from '../../models/TableModel/impl/tableDisplayConfiguration'
 import { AppCodes, ApiResult, ElementCodes, fail, ok } from '../types/ApiResult'
 import { TableCodes } from '../types/ApiResult'
 import { corePostEdit, markNetworkModified } from './undo'

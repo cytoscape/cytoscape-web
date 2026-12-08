@@ -5,7 +5,7 @@ import { CompactSelection, GridSelection } from '@glideapps/glide-data-grid'
 import { IdType } from '../../../models/IdType'
 import { Table, ValueType, ValueTypeName } from '../../../models/TableModel'
 import { UndoCommandType } from '../../../models/StoreModel/UndoStoreModel'
-import { TableDisplayConfiguration } from '../../../models/VisualStyleModel/VisualStyleOptions'
+import { TableDisplayConfiguration } from '../../../models/TableModel/TableDisplayConfiguration'
 import { CellEdit } from '../../../models/StoreModel/TableStoreModel'
 import {
   deserializeValue,
@@ -16,7 +16,7 @@ import { deleteColumnUndoParams } from '../../../data/tableDisplay/columnConfigu
 import {
   findColumnEntry,
   renameColumnEntry,
-} from '../../../models/VisualStyleModel/impl/tableDisplayConfiguration'
+} from '../../../models/TableModel/impl/tableDisplayConfiguration'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useJoinTableToNetworkStore } from '../../TableDataLoader/store/joinTableToNetworkStore'
 import { VisualProperty } from '../../../models/VisualStyleModel'

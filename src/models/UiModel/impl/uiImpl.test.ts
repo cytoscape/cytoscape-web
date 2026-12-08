@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { IdType } from '../../IdType'
 import { TableType } from '../../StoreModel/TableStoreModel'
-import {
-  TableDisplayConfiguration,
-  VisualStyleOptions,
-} from '../../VisualStyleModel/VisualStyleOptions'
+import { TableDisplayConfiguration } from '../../TableModel/TableDisplayConfiguration'
+import { VisualStyleOptions } from '../../VisualStyleModel/VisualStyleOptions'
 import { Panel } from '../Panel'
 import { PanelState } from '../PanelState'
 import { TableUIState } from '../TableUi'

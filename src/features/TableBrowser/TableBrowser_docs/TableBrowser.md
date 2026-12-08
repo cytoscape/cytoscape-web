@@ -37,7 +37,7 @@ The TableBrowser is a complex component that manages three separate data grids:
   holds display choices only (order, width, shown or hidden), and the browser
   resolves it against the table's columns on every read
   (`useTableDisplayConfiguration`, `resolveTableDisplayConfiguration` in
-  `models/VisualStyleModel/impl/tableDisplayConfiguration.ts`). A column the
+  `models/TableModel/impl/tableDisplayConfiguration.ts`). A column the
   configuration does not name comes last, shown; an entry whose column is
   gone is dropped. Code that adds a column (an import, a service app, the
   App API, an undo) therefore changes only the table. Any edit in the browser
