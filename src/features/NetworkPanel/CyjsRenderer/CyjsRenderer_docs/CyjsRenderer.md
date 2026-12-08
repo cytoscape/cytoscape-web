@@ -486,8 +486,9 @@ A network with at least `webglMinElements` nodes and edges draws with Cytoscape.
 renderer; a smaller one keeps the canvas renderer.
 
 - `config.json` sets `webglMinElements` to 10,000. Unset or 0 keeps every network on the canvas.
-- `usesWebgl(elementCount, minElements, override, wasLarge)` decides. The element
-  count re-reads on every topology version.
+- `usesWebgl(elementCount, minElements, override, wasLarge, available)` decides. The element
+  count re-reads on every topology version. `available` (`useWebglAvailable`) false puts every
+  network on the canvas, whatever the size or debug override.
 - The choice has hysteresis (`isLargeNetwork`). A network switches to WebGL at
   `webglMinElements` and back to the canvas only below 90% of it (`WEBGL_EXIT_RATIO`). At
   10,000, a WebGL network stays on WebGL down to 9,000 elements. One add and its undo at the
@@ -505,6 +506,28 @@ renderer; a smaller one keeps the canvas renderer.
   each pan or zoom frame redraws the graph instead of moving a blurred cached image.
 - WebGL instances skip the `hover` class (see Rendering Flow, step 8).
 
+#### Without WebGL 2
+
+Cytoscape.js 3.34 requests only a `webgl2` context. It throws when the browser returns none or a
+shader fails to compile, and nothing in Cytoscape.js handles a lost context. Three paths turn WebGL
+off until the page reloads (`disableWebgl`); every open renderer then recreates its instance on the
+canvas:
+
+| Path                | Detection                                                                                           | Notice                 |
+| ------------------- | --------------------------------------------------------------------------------------------------- | ---------------------- |
+| No WebGL 2          | `isWebgl2Supported` probes one detached canvas, once per page                                       | none; `logUi.warn`     |
+| Construction throws | `createCytoscape` catches it, removes the failed canvases and `_cyreg`, retries with `webgl: false` | none; `logUi.warn`     |
+| Context lost        | `watchWebglContextLoss` listens for `webglcontextlost` on the WebGL canvas                          | snackbar warning, once |
+
+- Losses caused by `releaseWebglContext` are ignored: it marks the canvases it releases.
+- Cytoscape.js sets the shared `CanvasRenderer.prototype.CANVAS_LAYERS` to 4 before a WebGL
+  construction can throw. Every later instance, style thumbnails included, then asks for a
+  `webgl2` context on its fourth layer and throws too. The prototype is not exported, so
+  `disableWebgl` sets the fourth entry of the shared `CANVAS_TYPES` array to `2d` instead,
+  reached through `cytoscape('renderer', 'canvas').prototype`.
+- A lost context is not retried: the browser may drop it again, and the canvas renderer draws
+  every style.
+
 Why: on the canvas renderer every mouse move and press runs a hit test over every element, about
 370 ms at 100,000 elements; WebGL picks in about 10 ms. WebGL draws some styles differently
 (Cytoscape.js 3.34): node borders thicker, labels blurred, dashed edges solid, `tee` arrows as
@@ -515,9 +538,18 @@ the canvas for every network. The choice applies only while debug mode is on; wi
 off every network follows `webglMinElements`, and the stored choice returns when debug mode
 does.
 
-Test: `test/playwright/webgl-renderer.spec.ts` lowers `webglMinElements` to 1 through
-`window.__cywebBenchLimits` (`src/boot/benchLimits.ts`) and checks load, hover, select and PNG
-export in Chromium. jsdom has no WebGL, so the unit tests cover only the renderer choice.
+Tests:
+
+- `test/playwright/webgl-renderer.spec.ts` (Chromium) lowers `webglMinElements` to 1 through
+  `window.__cywebBenchLimits` (`src/boot/benchLimits.ts`) and checks load, hover, select and PNG
+  export. It also covers a lost context, a browser with no WebGL 2 (a stubbed `getContext`
+  opening a 10,001-element network, then a small one), and a WebGL instance that fails to start.
+- `cyjsWebgl.test.ts` covers the renderer choice, the WebGL 2 probe and its cache,
+  `disableWebgl` and the `CANVAS_TYPES` reset, the `createCytoscape` fallback, and
+  `watchWebglContextLoss`.
+- `CyjsRenderer.spec.tsx` covers the canvas renderer for a large network without WebGL 2, the
+  fallback when the WebGL instance throws, WebGL staying off for later networks, and the
+  rebuild and notice after a lost context. jsdom has no WebGL, so these tests stub the context.
 
 ### Performance
 

@@ -122,6 +122,13 @@ edit and its undo from switching the drawing back and forth. A network you
 open with fewer than 10,000 nodes and edges draws the usual way from the
 start.
 
+WebGL needs a browser and graphics card that support WebGL 2. When the
+browser does not offer it, or WebGL is turned off in its settings, every
+network draws the usual way, whatever its size; large networks then respond
+more slowly to the mouse. If the graphics card stops drawing while a large
+network is open, Cytoscape Web redraws the network the usual way and shows a
+message. Networks keep drawing the usual way until you reload the page.
+
 A network with more than 20,000 nodes and edges combined is drawn a part at
 a time, so the window stays usable while it loads. A card in the lower-left
 corner of the network view shows **Drawing nodes** with a count, then

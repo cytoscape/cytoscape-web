@@ -1,9 +1,10 @@
 import { act, render, waitFor } from '@testing-library/react'
 import cytoscape, { type Core } from 'cytoscape'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppConfigContext, defaultAppConfig } from '@/AppConfigContext'
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
+import { useMessageStore } from '@/data/hooks/stores/MessageStore'
 import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
 import { useRendererFunctionStore } from '@/data/hooks/stores/RendererFunctionStore'
 import { useRendererStore } from '@/data/hooks/stores/RendererStore'
@@ -21,6 +22,7 @@ import VisualStyleFn, {
   VisualPropertyName,
 } from '@/models/VisualStyleModel'
 import { CyjsRenderer } from './CyjsRenderer'
+import { resetWebglAvailabilityForTests } from './cyjsWebgl'
 
 // #861: renderNetwork's "already on screen" check never matched, so every
 // style or table change removed and re-added every element on top of the
@@ -39,9 +41,15 @@ import { CyjsRenderer } from './CyjsRenderer'
 const created = vi.hoisted(() => ({
   instances: [] as Core[],
   options: [] as Record<string, unknown>[],
+  /** Options of every WebGL construction that threw */
+  failed: [] as Record<string, unknown>[],
 }))
 /** Instances whose WebGL context was released, and whether still alive. */
 const released = vi.hoisted(() => ({ alive: [] as boolean[] }))
+/** When set, constructing a WebGL instance throws, as without WebGL 2. */
+const webglFails = vi.hoisted(() => ({ current: false }))
+/** The context-loss callback of every WebGL instance created. */
+const contextLoss = vi.hoisted(() => ({ callbacks: [] as (() => void)[] }))
 const cancelPendingFit = vi.hoisted(() => vi.fn())
 /** Every list handed to the annotation layers, in order. */
 const painted = vi.hoisted(() => ({ lists: [] as unknown[][] }))
@@ -58,7 +66,15 @@ vi.mock('cytoscape', async (importOriginal) => {
     default: (options: Record<string, unknown>) => Core
   }>()
   const real = actual.default
-  const headless = (options: Record<string, unknown> = {}): Core => {
+  const headless = (options: Record<string, unknown> = {}, ...rest: any[]) => {
+    // Extension lookups, e.g. cytoscape('renderer', 'canvas')
+    if (typeof options === 'string') {
+      return (real as any)(options, ...rest)
+    }
+    if (options.webgl === true && webglFails.current) {
+      created.failed.push(options)
+      throw new Error('Could not create canvas of type webgl2')
+    }
     const cy = real({
       ...options,
       container: undefined,
@@ -78,7 +94,24 @@ vi.mock('cytoscape', async (importOriginal) => {
 vi.mock('./cyjsWebgl', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./cyjsWebgl')>()),
   releaseWebglContext: (cy: Core) => released.alive.push(!cy.destroyed()),
+  watchWebglContextLoss: (_cy: Core, onLost: () => void) =>
+    contextLoss.callbacks.push(onLost),
 }))
+
+// jsdom has no WebGL. The probe sees a WebGL 2 context unless a test removes
+// it; the instances themselves are headless and never ask for one.
+const webgl2Context = vi.hoisted(() => ({ supported: true }))
+const originalGetContext = HTMLCanvasElement.prototype.getContext
+HTMLCanvasElement.prototype.getContext = function (
+  this: HTMLCanvasElement,
+  type: string,
+  ...rest: unknown[]
+) {
+  if (type === 'webgl2') {
+    return webgl2Context.supported ? { getExtension: () => null } : null
+  }
+  return (originalGetContext as any).call(this, type, ...rest)
+} as any
 
 // Canvas-backed extensions and the resize observer have nothing to work on in
 // jsdom.
@@ -983,7 +1016,12 @@ describe('CyjsRenderer annotations', () => {
 const resetStores = (): void => {
   created.instances.length = 0
   created.options.length = 0
+  created.failed.length = 0
   released.alive.length = 0
+  webglFails.current = false
+  webgl2Context.supported = true
+  contextLoss.callbacks.length = 0
+  resetWebglAvailabilityForTests()
   useNetworkStore.setState({
     networks: new Map(),
     topologyVersions: new Map(),
@@ -1060,6 +1098,96 @@ describe('CyjsRenderer WebGL threshold', () => {
 
     expect(cy.destroyed()).toBe(true)
     expect(released.alive).toEqual([true])
+  })
+})
+
+// Without WebGL 2, Cytoscape.js throws while creating a WebGL instance, and
+// the route error page replaced the workspace for every large network. A lost
+// context left a blank canvas that hit tests missed.
+describe('CyjsRenderer without WebGL', () => {
+  beforeEach(resetStores)
+
+  /** The array the canvas renderer reads its layer context types from. */
+  const canvasTypes = (): string[] =>
+    (cytoscape as any)('renderer', 'canvas').prototype.CANVAS_TYPES
+  const originalTypes = [...canvasTypes()]
+  afterEach(() => {
+    canvasTypes().splice(0, canvasTypes().length, ...originalTypes)
+    resetStores()
+  })
+
+  const config = { ...defaultAppConfig, webglMinElements: 4 }
+  const renderWith = (network: Network) => (
+    <AppConfigContext.Provider value={config}>
+      <CyjsRenderer network={network} />
+    </AppConfigContext.Provider>
+  )
+  const showsNodes = async (count: number): Promise<Core> => {
+    await waitFor(() => {
+      expect(created.instances.at(-1)?.nodes().length).toBe(count)
+    })
+    return created.instances.at(-1)!
+  }
+
+  it('draws a large network on the canvas renderer when WebGL 2 is missing', async () => {
+    webgl2Context.supported = false
+    webglFails.current = true
+
+    render(renderWith(seed('large-net', ['m1', 'm2', 'm3'])))
+
+    await showsNodes(3)
+    expect(created.failed).toHaveLength(0)
+    expect(created.options.at(-1)?.webgl).toBe(false)
+  })
+
+  it('falls back to the canvas renderer when creating a WebGL instance throws', async () => {
+    webglFails.current = true
+
+    render(renderWith(seed('large-net', ['m1', 'm2', 'm3'])))
+
+    const cy = await showsNodes(3)
+    expect(created.failed).toHaveLength(1)
+    expect(created.options.at(-1)?.webgl).toBe(false)
+    // Hover works again: the instance draws on the canvas renderer
+    const m1 = cy.getElementById('m1')
+    m1.emit('mouseover')
+    expect(m1.hasClass('hover')).toBe(true)
+    // Later instances get a 2d fourth layer, not a webgl2 one that fails
+    expect(canvasTypes()[3]).toBe('2d')
+  })
+
+  it('keeps WebGL off for networks opened after the failure', async () => {
+    webglFails.current = true
+    const view = render(renderWith(seed('large-net', ['m1', 'm2', 'm3'])))
+    await showsNodes(3)
+
+    view.rerender(renderWith(seed('small-net', ['s1', 's2'])))
+    await showsNodes(2)
+    view.rerender(renderWith(seed('large-2', ['l1', 'l2', 'l3'])))
+    await showsNodes(3)
+
+    expect(created.failed).toHaveLength(1)
+    expect(created.options.at(-1)?.webgl).toBe(false)
+  })
+
+  it('rebuilds on the canvas renderer and shows a notice when the context is lost', async () => {
+    useMessageStore.getState().resetMessages()
+    render(renderWith(seed('large-net', ['m1', 'm2', 'm3'])))
+    const webglCy = await showsNodes(3)
+    expect(created.options.at(-1)?.webgl).toBe(true)
+    expect(contextLoss.callbacks).toHaveLength(1)
+
+    act(() => contextLoss.callbacks[0]())
+
+    await waitFor(() => {
+      expect(created.options.at(-1)?.webgl).toBe(false)
+    })
+    await showsNodes(3)
+    expect(webglCy.destroyed()).toBe(true)
+    const messages = useMessageStore.getState().messages
+    expect(messages).toHaveLength(1)
+    expect(messages[0].message).toMatch(/without WebGL until you reload/)
+    expect(canvasTypes()[3]).toBe('2d')
   })
 })
 

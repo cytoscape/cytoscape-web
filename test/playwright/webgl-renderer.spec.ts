@@ -244,4 +244,131 @@ test.describe('WebGL renderer', () => {
       webgl: true,
     })
   })
+
+  test('a lost WebGL context rebuilds the network on the canvas renderer', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      ;(window as unknown as Record<string, unknown>).__cywebBenchLimits = {
+        webglMinElements: 1,
+      }
+    })
+    await gotoAndWaitReady(page)
+    await seedNetwork(page)
+    await expect
+      .poll(() => rendererState(page))
+      .toEqual({ nodes: 4, edges: 3, webgl: true })
+
+    // What a GPU reset does: the browser drops the context
+    await page.evaluate((selector) => {
+      document
+        .querySelector(selector)!
+        .querySelector<HTMLCanvasElement>('canvas[data-id$="-webgl"]')!
+        .getContext('webgl2')!
+        .getExtension('WEBGL_lose_context')!
+        .loseContext()
+    }, RENDERER)
+
+    await expect
+      .poll(() => rendererState(page))
+      .toEqual({ nodes: 4, edges: 3, webgl: false })
+    await expect(
+      page.getByText(/drawn without WebGL until you reload/),
+    ).toBeVisible()
+  })
+})
+
+// A chain of `edges` edges: edges + 1 nodes
+const seedChain = (page: Page, edges: number): Promise<string> =>
+  page.evaluate((count) => {
+    const api = (window as unknown as ApiWindow).CyWebApi
+    const edgeList: [string, string][] = []
+    for (let i = 0; i < count; i++) edgeList.push([`n${i}`, `n${i + 1}`])
+    api.network.createNetworkFromEdgeList({
+      name: 'Large network',
+      edgeList,
+      addToWorkspace: true,
+    })
+    return api.workspace.getCurrentNetworkId().data.networkId as string
+  }, edges)
+
+test.describe('Renderer without WebGL 2', () => {
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'WebGL renderer coverage runs in Chromium only',
+  )
+
+  const collectErrors = (page: Page): string[] => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    return errors
+  }
+
+  test('a large network opens on the canvas renderer, and a small one after it', async ({
+    page,
+  }) => {
+    // A browser with WebGL disabled: no canvas gets a webgl2 context
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...rest: unknown[]
+      ) {
+        if (type === 'webgl2' || type === 'webgl') return null
+        return (original as any).call(this, type, ...rest)
+      } as any
+    })
+    const errors = collectErrors(page)
+    await gotoAndWaitReady(page)
+
+    // 5,001 nodes and 5,000 edges: past the 10,000 element threshold
+    await seedChain(page, 5_000)
+    await expect
+      .poll(() => rendererState(page), { timeout: 30_000 })
+      .toEqual({ nodes: 5_001, edges: 5_000, webgl: false })
+    await expect(page.locator(RENDERER).first()).toBeVisible()
+
+    await seedNetwork(page)
+    await expect
+      .poll(() => rendererState(page))
+      .toEqual({ nodes: 4, edges: 3, webgl: false })
+    expect(errors).toEqual([])
+  })
+
+  test('a WebGL renderer that fails to start falls back to the canvas renderer', async ({
+    page,
+  }) => {
+    // The support probe gets a context; every later webgl2 request fails, as
+    // when the GPU process gives up between the two
+    await page.addInitScript(() => {
+      ;(window as unknown as Record<string, unknown>).__cywebBenchLimits = {
+        webglMinElements: 1,
+      }
+      const original = HTMLCanvasElement.prototype.getContext
+      let webgl2Requests = 0
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...rest: unknown[]
+      ) {
+        if (type === 'webgl2' && webgl2Requests++ > 0) return null
+        return (original as any).call(this, type, ...rest)
+      } as any
+    })
+    const errors = collectErrors(page)
+    await gotoAndWaitReady(page)
+
+    await seedNetwork(page)
+    await expect
+      .poll(() => rendererState(page))
+      .toEqual({ nodes: 4, edges: 3, webgl: false })
+    await expect(page.locator(RENDERER).first()).toBeVisible()
+
+    await seedChain(page, 3)
+    await expect
+      .poll(() => rendererState(page))
+      .toEqual({ nodes: 4, edges: 3, webgl: false })
+    expect(errors).toEqual([])
+  })
 })

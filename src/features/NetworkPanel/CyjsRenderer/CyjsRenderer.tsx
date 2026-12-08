@@ -31,6 +31,7 @@ import { createAnnotation } from '../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
 import { useLayoutStore } from '../../../data/hooks/stores/LayoutStore'
 import { useMessageStore } from '../../../data/hooks/stores/MessageStore'
+import { MessageSeverity } from '../../../models/MessageModel'
 import { useNetworkStore } from '../../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../../data/hooks/stores/NetworkSummaryStore'
 import { useRendererFunctionStore } from '../../../data/hooks/stores/RendererFunctionStore'
@@ -82,7 +83,15 @@ import { useAnnotationEditor } from './annotations/useAnnotationEditor'
 import { chartLimitWarner } from './chartLimitWarning'
 import { createCyElements } from './cyjsFactoryUtil'
 import { applyCyElementData } from './cyjsRenderUtil'
-import { isLargeNetwork, releaseWebglContext, usesWebgl } from './cyjsWebgl'
+import {
+  createCytoscape,
+  disableWebgl,
+  isLargeNetwork,
+  releaseWebglContext,
+  usesWebgl,
+  useWebglAvailable,
+  watchWebglContextLoss,
+} from './cyjsWebgl'
 import { useRendererOverride } from './rendererOverride'
 import {
   EDGE_CREATION_MODE_OFF,
@@ -414,6 +423,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const { webglMinElements, framedLoadStreamedEdges, framedLoadEdgeReleases } =
     useContext(AppConfigContext)
   const rendererOverride = useRendererOverride()
+  // False once WebGL 2 is found missing, fails to start or loses its context;
+  // every network then draws on the canvas renderer until reload.
+  const webglAvailable: boolean = useWebglAvailable()
   const elementCount: number = useMemo(
     () =>
       network === undefined ? 0 : network.nodes.length + network.edges.length,
@@ -480,6 +492,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     webglMinElements,
     rendererOverride,
     wasLarge,
+    webglAvailable,
   )
 
   // Painted behind the annotations. Derived rather than held in state, which
@@ -1621,21 +1634,38 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     function initializeCyjsRenderer() {
       if (!isInitialized.current) {
         isInitialized.current = true
-        const cy: Core = Cytoscape({
-          container: cyContainer.current,
-          hideEdgesOnViewport: false,
-          // Edges stay visible and pan and zoom redraw the graph: a cached
-          // image looked blurred and dropped the edges while moving. Large
-          // networks take WebGL (webglMinElements), which redraws cheaply.
-          textureOnViewport: false,
-          boxSelectionEnabled: true,
+        // A WebGL instance that fails to start comes back on the canvas
+        // renderer, and WebGL stays off for the session (cyjsWebgl.ts).
+        const { cy, webgl: onWebgl } = createCytoscape(
+          {
+            container: cyContainer.current,
+            hideEdgesOnViewport: false,
+            // Edges stay visible and pan and zoom redraw the graph: a cached
+            // image looked blurred and dropped the edges while moving. Large
+            // networks take WebGL (webglMinElements), which redraws cheaply.
+            textureOnViewport: false,
+            boxSelectionEnabled: true,
+          } as Cytoscape.CytoscapeOptions,
           webgl,
-        } as Cytoscape.CytoscapeOptions)
-        if (!webgl) {
+        )
+        if (onWebgl) {
+          // A lost context leaves a blank canvas that hit tests miss. Turning
+          // WebGL off re-renders every open view on the canvas renderer.
+          watchWebglContextLoss(cy, () => {
+            if (disableWebgl('the WebGL context was lost')) {
+              useMessageStore.getState().addMessage({
+                message:
+                  'The graphics card stopped drawing this network. It is drawn without WebGL until you reload the page.',
+                duration: 8000,
+                severity: MessageSeverity.WARNING,
+              })
+            }
+          })
+        } else {
           releaseWebglContext(cy)
         }
         cyInstance.current = cy
-        hoverClassRef.current = !webgl
+        hoverClassRef.current = !onWebgl
 
         // One annotation canvas set per instance, reused by every render.
         annotationLayersRef.current = createAnnotationLayers(
