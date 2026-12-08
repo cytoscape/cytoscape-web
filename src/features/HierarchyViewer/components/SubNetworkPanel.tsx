@@ -563,16 +563,26 @@ export const SubNetworkPanel = ({
     const client: CpLayoutWorkerClient | undefined = workerClientRef.current
     measureSubnetworkStage('prepare', pipelineStart)
     const workerStart = performance.now()
+    const placeOnMainThread = (): Map<IdType, [number, number]> =>
+      applyCpLayout(
+        input.cpViewModel,
+        input.subsystemNodeId,
+        input.networkId,
+        input.nodeTable,
+        input.nodeViews,
+      )
+    // A failed worker run falls back to the main thread, so the subnetwork
+    // still opens on its Cell View positions
     const newPositions: Map<IdType, [number, number]> =
       client !== undefined
-        ? await client.run(input)
-        : applyCpLayout(
-            input.cpViewModel,
-            input.subsystemNodeId,
-            input.networkId,
-            input.nodeTable,
-            input.nodeViews,
-          )
+        ? await client.run(input).catch((error: unknown) => {
+            logUi.warn(
+              '[SubNetworkPanel]: Cell View layout worker failed, placing nodes on the main thread:',
+              error,
+            )
+            return placeOnMainThread()
+          })
+        : placeOnMainThread()
     measureSubnetworkStage('worker', workerStart)
 
     newPositions.forEach(([x, y], nodeId) => {
