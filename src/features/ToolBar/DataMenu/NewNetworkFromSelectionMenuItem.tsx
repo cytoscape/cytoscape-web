@@ -1,11 +1,15 @@
 import HighlightAltIcon from '@mui/icons-material/HighlightAlt'
-import { ReactElement } from 'react'
+import { ReactElement, useMemo } from 'react'
 
+import { useNetworkStore } from '../../../data/hooks/stores/NetworkStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useCreateNetworkFromSelection } from '../../../data/hooks/useCreateNetworkFromSelection'
-import { SubnetworkEdgeMode } from '../../../models/CyNetworkModel/impl/subnetwork'
+import {
+  getSubnetworkElements,
+  SubnetworkEdgeMode,
+} from '../../../models/CyNetworkModel/impl/subnetwork'
 import { IdType } from '../../../models/IdType'
 import { BaseMenuItemProps } from '../BaseMenuItemProps'
 import { DropdownMenuItem } from '../DropdownMenu'
@@ -44,17 +48,29 @@ export const NewNetworkFromSelectionMenuItem = ({
   const activeNetworkView: IdType = useUiStateStore(
     (state) => state.ui.activeNetworkView,
   )
-  const selectedNodeCount = useViewModelStore(
-    (state) => state.getViewModel(currentNetworkId)?.selectedNodes.length ?? 0,
+  const network = useNetworkStore((state) =>
+    state.networks.get(currentNetworkId),
   )
-  const selectedEdgeCount = useViewModelStore(
-    (state) => state.getViewModel(currentNetworkId)?.selectedEdges.length ?? 0,
+  const selectedNodes = useViewModelStore(
+    (state) => state.getViewModel(currentNetworkId)?.selectedNodes,
+  )
+  const selectedEdges = useViewModelStore(
+    (state) => state.getViewModel(currentNetworkId)?.selectedEdges,
   )
 
-  const hasSelection =
-    mode === SubnetworkEdgeMode.SelectedEdges
-      ? selectedNodeCount > 0 || selectedEdgeCount > 0
-      : selectedNodeCount > 0
+  // The same rule the command applies: a selection restored from the
+  // database can still name elements deleted since, and those do not count.
+  const hasSelection = useMemo(
+    () =>
+      network !== undefined &&
+      getSubnetworkElements(
+        network,
+        selectedNodes ?? [],
+        selectedEdges ?? [],
+        mode,
+      ).nodeIds.length > 0,
+    [network, selectedNodes, selectedEdges, mode],
+  )
   const inSubnetworkView =
     activeNetworkView !== undefined &&
     activeNetworkView !== '' &&

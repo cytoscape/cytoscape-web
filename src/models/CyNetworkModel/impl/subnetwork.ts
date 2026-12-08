@@ -222,7 +222,9 @@ export const suggestSubnetworkName = (
   existingNames: readonly string[],
 ): string => {
   let base = sourceName === '' ? DEFAULT_NETWORK_NAME : sourceName
-  let start = 0
+  // BigInt: the suffix can be any length, and a Number counter stops
+  // advancing at 2^53, so a taken name there would loop forever.
+  let start = 0n
 
   // Parsed by hand rather than with a regular expression: the name is
   // user-controlled.
@@ -236,15 +238,14 @@ export const suggestSubnetworkName = (
         break
       }
     }
-    const value = allDigits ? Number(digits) : NaN
-    if (Number.isSafeInteger(value)) {
+    if (allDigits) {
       base = base.slice(0, open)
-      start = value
+      start = BigInt(digits)
     }
   }
 
   const taken = new Set(existingNames)
-  for (let i = start + 1; ; i++) {
+  for (let i = start + 1n; ; i++) {
     const candidate = `${base}(${i})`
     if (!taken.has(candidate)) {
       return candidate

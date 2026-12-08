@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useNetworkStore } from '../../../data/hooks/stores/NetworkStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
@@ -8,6 +9,7 @@ import { useCreateNetworkFromSelection } from '../../../data/hooks/useCreateNetw
 import { SubnetworkEdgeMode } from '../../../models/CyNetworkModel/impl/subnetwork'
 import { NewNetworkFromSelectionMenuItem } from './NewNetworkFromSelectionMenuItem'
 
+vi.mock('../../../data/hooks/stores/NetworkStore')
 vi.mock('../../../data/hooks/stores/UiStateStore')
 vi.mock('../../../data/hooks/stores/ViewModelStore')
 vi.mock('../../../data/hooks/stores/WorkspaceStore')
@@ -32,6 +34,15 @@ const setupStores = ({
   )
   ;(useWorkspaceStore as unknown as Mock).mockImplementation((selector) =>
     selector({ workspace: { currentNetworkId } }),
+  )
+  // n1 —e1— n2
+  const network = {
+    id: currentNetworkId,
+    nodes: [{ id: 'n1' }, { id: 'n2' }],
+    edges: [{ id: 'e1', s: 'n1', t: 'n2' }],
+  }
+  ;(useNetworkStore as unknown as Mock).mockImplementation((selector) =>
+    selector({ networks: new Map([[currentNetworkId, network]]) }),
   )
   ;(useUiStateStore as unknown as Mock).mockImplementation((selector) =>
     selector({ ui: { activeNetworkView } }),
@@ -125,5 +136,20 @@ describe('NewNetworkFromSelectionMenuItem (#1056)', () => {
     fireEvent.click(screen.getByText(ALL))
 
     expect(createMock).not.toHaveBeenCalled()
+  })
+
+  it('ignores selected ids that are no longer in the network', () => {
+    // A selection restored from the database can still name deleted elements.
+    setupStores({ selectedNodes: ['gone'], selectedEdges: ['e-gone'] })
+    renderItem(SubnetworkEdgeMode.SelectedEdges)
+
+    fireEvent.click(screen.getByText(SELECTED))
+
+    expect(createMock).not.toHaveBeenCalled()
+    expect(
+      screen
+        .getByTestId('new-network-selected-nodes-selected-edges')
+        .getAttribute('aria-disabled'),
+    ).toBe('true')
   })
 })

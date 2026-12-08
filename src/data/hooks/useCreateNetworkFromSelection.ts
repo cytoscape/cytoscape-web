@@ -76,6 +76,11 @@ export const useCreateNetworkFromSelection = () => {
         name,
         nodeCount: elements.nodeIds.length,
         edgeCount: elements.edgeIds.length,
+        // The copy keeps the positions shown in the source. A source too
+        // large for the initial layout keeps hasLayout false, and without
+        // this a smaller copy would get the initial layout on registration,
+        // replacing those positions.
+        hasLayout: true,
       })
       addLocalNetworkCopy(newNetworkId, subnetwork, summary, newSummary)
 

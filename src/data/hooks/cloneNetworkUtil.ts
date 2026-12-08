@@ -13,12 +13,18 @@ export const CLONE_NAME_PREFIX = 'Copy of '
  * original without a re-layout.
  *
  * A network built from a selection (#1056) passes `overrides` for the name
- * and the element counts, which differ from the source's.
+ * and the element counts, which differ from the source's, and marks itself
+ * laid out: it carries the positions the user sees in the source.
  */
 export const buildClonedNetworkSummary = (
   source: NetworkSummary,
   newNetworkId: IdType,
-  overrides?: { name: string; nodeCount: number; edgeCount: number },
+  overrides?: {
+    name: string
+    nodeCount: number
+    edgeCount: number
+    hasLayout?: boolean
+  },
 ): NetworkSummary =>
   createNetworkSummary({
     networkId: newNetworkId,
@@ -26,7 +32,7 @@ export const buildClonedNetworkSummary = (
     description: source.description,
     version: source.version,
     properties: source.properties,
-    hasLayout: source.hasLayout,
+    hasLayout: overrides?.hasLayout ?? source.hasLayout,
     visibility: Visibility.LOCAL,
     isNdex: false,
     externalId: newNetworkId,

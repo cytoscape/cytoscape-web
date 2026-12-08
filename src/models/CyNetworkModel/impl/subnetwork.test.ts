@@ -274,10 +274,14 @@ describe('suggestSubnetworkName', () => {
     expect(suggestSubnetworkName('Net()', [])).toBe('Net()(1)')
   })
 
-  it('does not trust an out-of-range number in the suffix', () => {
+  it('counts on exactly past the largest safe integer', () => {
     expect(suggestSubnetworkName('Net(99999999999999999999)', [])).toBe(
-      'Net(99999999999999999999)(1)',
+      'Net(100000000000000000000)',
     )
+    // A Number counter stops advancing at 2^53 and loops forever.
+    expect(
+      suggestSubnetworkName('Net(9007199254740991)', ['Net(9007199254740992)']),
+    ).toBe('Net(9007199254740993)')
   })
 
   it('names an unnamed network', () => {
