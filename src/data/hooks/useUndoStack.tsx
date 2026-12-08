@@ -34,6 +34,11 @@ import {
   renameStoredColumnEntry,
   restoreDeletedColumnEntry,
 } from '../tableDisplay/columnConfiguration'
+import {
+  applyColumnMappings,
+  findColumnMappingUndo,
+  restoreColumnMappings,
+} from '../tableDisplay/columnMappingUndo'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useRendererFunctionStore } from './stores/RendererFunctionStore'
@@ -326,11 +331,16 @@ export const useUndoStack = () => {
         // Put the column back where the Table Browser listed it (#1051);
         // entries recorded before that carry no params[4]
         restoreDeletedColumnEntry(params[0], params[1], params[4])
+        // ...and the mappings the delete removed (#1053); none in entries
+        // recorded before that, or when the delete left mappings alone
+        restoreColumnMappings(params[0], findColumnMappingUndo(params.slice(4)))
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
         // The display entry follows the name, as on the rename itself
         renameStoredColumnEntry(params[0], params[1], params[2], params[3])
+        // The mappings the rename retargeted or deleted, as they were (#1053)
+        restoreColumnMappings(params[0], findColumnMappingUndo(params.slice(4)))
       },
       [UndoCommandType.DELETE_EDGES]: (params: any[]) => {
         // Undo function for deleting edges
@@ -669,11 +679,20 @@ export const useUndoStack = () => {
       [UndoCommandType.DELETE_COLUMN]: (params: any[]) => {
         deleteColumn(params[0], params[1], params[3].id)
         dropColumnEntry(params[0], params[1], params[3].id)
+        // Delete the recorded mappings again (#1053)
+        applyColumnMappings(params[0], findColumnMappingUndo(params.slice(4)))
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
         // The display entry follows the name, as on the rename itself
         renameStoredColumnEntry(params[0], params[1], params[2], params[3])
+        // Repeat the mapping choice made with the rename: retarget the
+        // recorded mappings to the new name, or delete them (#1053)
+        applyColumnMappings(
+          params[0],
+          findColumnMappingUndo(params.slice(4)),
+          params[3],
+        )
       },
       [UndoCommandType.DELETE_EDGES]: (params: any[]) => {
         // Redo edge deletion

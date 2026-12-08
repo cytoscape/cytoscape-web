@@ -14,6 +14,10 @@ import {
 import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
 import { deleteColumnUndoParams } from '../../../data/tableDisplay/columnConfiguration'
 import {
+  applyColumnMappings,
+  recordColumnMappings,
+} from '../../../data/tableDisplay/columnMappingUndo'
+import {
   findColumnEntry,
   renameColumnEntry,
 } from '../../../models/TableModel/impl/tableDisplayConfiguration'
@@ -191,7 +195,6 @@ export interface TableToolbarProps {
     edgeIds: string[],
   ) => void
   visualPropertiesDependentOnSelectedColumn: VisualProperty<any>[]
-  setMapping: (networkId: IdType, vpName: any, mapping: any) => void
   setSort: (sort: any) => void
   /** Returns the copy's name, or undefined when nothing was copied */
   duplicateColumn: (
@@ -224,7 +227,6 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   applyValueToElements,
   exclusiveSelect,
   visualPropertiesDependentOnSelectedColumn,
-  setMapping,
   setSort,
   duplicateColumn,
   selectedElementIds,
@@ -432,6 +434,16 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             if (nameProblem !== undefined) {
               setColumnFormError(nameProblem)
             } else {
+              // The mappings the dialog's choice changes, as they are now:
+              // undo puts them back, redo repeats the choice (#1053)
+              const mappingRecord = recordColumnMappings(
+                currentNetworkId,
+                currentTable === nodeTable ? 'node' : 'edge',
+                selectedColumn.id,
+                mappingUpdateType,
+              )
+              const mappingParams =
+                mappingRecord === undefined ? [] : [mappingRecord]
               postEdit(
                 UndoCommandType.RENAME_COLUMN,
                 `Rename column '${selectedColumn.title}' to '${newColumnName}'`,
@@ -440,12 +452,14 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                   currentTable === nodeTable ? 'node' : 'edge',
                   newColumnName,
                   selectedColumn.id,
+                  ...mappingParams,
                 ],
                 [
                   currentNetworkId,
                   currentTable === nodeTable ? 'node' : 'edge',
                   selectedColumn.id,
                   newColumnName,
+                  ...mappingParams,
                 ],
               )
               setColumnName(
@@ -486,20 +500,11 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 newTableDisplayConfiguration,
               )
 
-              if (mappingUpdateType === 'rename') {
-                visualPropertiesDependentOnSelectedColumn.forEach((vp) => {
-                  if (vp.mapping != null) {
-                    setMapping(currentNetworkId, vp.name, {
-                      ...vp.mapping,
-                      attribute: newColumnName,
-                    })
-                  }
-                })
-              } else if (mappingUpdateType === 'delete') {
-                visualPropertiesDependentOnSelectedColumn.forEach((vp) => {
-                  setMapping(currentNetworkId, vp.name, undefined)
-                })
-              }
+              applyColumnMappings(
+                currentNetworkId,
+                mappingRecord,
+                newColumnName,
+              )
               setColumnFormError(undefined)
               setShowEditColumnForm(false)
             }
@@ -539,6 +544,14 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
                 : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
 
+            // The mappings the dialog's choice deletes, as they are now:
+            // undo puts them back, redo deletes them again (#1053)
+            const mappingRecord = recordColumnMappings(
+              currentNetworkId,
+              tableType,
+              selectedColumn.id,
+              mappingUpdateType,
+            )
             // The column's entry and index go into the undo params, so undo
             // puts the column back where it is listed now (#1051)
             const params = deleteColumnUndoParams(
@@ -550,6 +563,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 currentConfig.columnConfiguration,
                 selectedColumn.id,
               ),
+              mappingRecord,
             )
             postEdit(
               UndoCommandType.DELETE_COLUMN,
@@ -571,11 +585,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               newTableDisplayConfiguration,
             )
 
-            if (mappingUpdateType === 'delete') {
-              visualPropertiesDependentOnSelectedColumn.forEach((vp) => {
-                setMapping(currentNetworkId, vp.name, undefined)
-              })
-            }
+            applyColumnMappings(currentNetworkId, mappingRecord)
             setShowDeleteColumnForm(false)
             setDeleteColumnFormError(undefined)
             setSelection({

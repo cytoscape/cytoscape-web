@@ -135,7 +135,6 @@ export default function TableBrowser(props: {
   const visualStyle = useVisualStyleStore(
     (state) => state.visualStyles[props.currentNetworkId],
   )
-  const setMapping = useVisualStyleStore((state) => state.setMapping)
 
   const selectedNodes = useViewModelStore(
     (state) => state.getViewModel(networkId)?.selectedNodes ?? EMPTY_ARRAY,
@@ -397,14 +396,19 @@ export default function TableBrowser(props: {
   const selectedColumn =
     selection.columns.length > 0 ? allColumns[selection.columns.first()!] : null
 
-  // scan the visual properties to see if the selected column name is used in any mappings
+  // The mappings that read the selected column, listed in the column edit
+  // dialogs. Only properties of the column's own table (node or edge): an
+  // edge mapping that reads an edge column of the same name is not affected,
+  // and the cascade (`recordColumnMappings`) leaves it alone too (#1053).
+  const selectedTableGroup = currentTable === nodeTable ? 'node' : 'edge'
   const visualPropertiesDependentOnSelectedColumn = React.useMemo(() => {
     return Object.values(visualStyle ?? {}).filter(
       (vpValue) =>
         selectedColumn?.id != null &&
+        vpValue?.group === selectedTableGroup &&
         vpValue?.mapping?.attribute === selectedColumn.id,
     )
-  }, [visualStyle, selectedColumn?.id])
+  }, [visualStyle, selectedColumn?.id, selectedTableGroup])
   const tableBrowserToolbar = (
     <TableToolbar
       currentNetworkId={props.currentNetworkId}
@@ -431,7 +435,6 @@ export default function TableBrowser(props: {
       visualPropertiesDependentOnSelectedColumn={
         visualPropertiesDependentOnSelectedColumn
       }
-      setMapping={setMapping}
       setSort={setSort}
       duplicateColumn={duplicateColumn}
       selectedElementIds={selectedElements ?? []}

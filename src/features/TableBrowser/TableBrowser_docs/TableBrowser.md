@@ -136,6 +136,22 @@ The TableBrowser is a complex component that manages three separate data grids:
   rename used to leave the entry under the new name, so the column came back
   last at default settings, and a column later restored under that name took
   the stale entry's settings
+- Undo of a column delete or rename also restores the style mappings it
+  changed, and redo changes them again (#1053). Both paths record the
+  dependent mappings with `recordColumnMappings`
+  (`data/tableDisplay/columnMappingUndo.ts`): the active style's mappings
+  whose visual property belongs to the column's table (node or edge) and that
+  read the column, each as it was, plus the action (`delete` or `rename`).
+  The record is a trailing param of the DELETE_COLUMN or RENAME_COLUMN entry,
+  tagged `kind: 'columnMappings'` and found by `findColumnMappingUndo`, which
+  validates it with zod since undo stacks are persisted; a malformed record
+  is ignored. Undo puts each mapping back exactly; redo deletes them or
+  retargets them to the new name. The toolbar records only when the dialog's
+  choice changes mappings, so "Leave the mapping(s) as is" records nothing,
+  and entries recorded before #1053 undo the column only. The dialogs list
+  only mappings of the column's own table: an edge mapping that reads an edge
+  column of the same name as a node column is not affected (the toolbar used
+  to delete or retarget it too)
 
 ## Future Improvements
 

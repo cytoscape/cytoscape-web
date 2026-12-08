@@ -765,8 +765,10 @@ Deletes a column. Cascades: removes any visual style mapping referencing the
 column, and removes the column from the Table Browser display config. The
 `data:changed` event reports the name in `removedColumns` and includes affected
 rows. Edit ▸ Undo brings the column back where the Table Browser listed it,
-with its width and shown/hidden state; it does not bring back the removed
-mappings.
+with its width and shown/hidden state, and puts back the removed mappings
+exactly as they were; Edit ▸ Redo removes them again. Only mappings of the
+network's active style whose visual property belongs to `tableType` are
+affected.
 
 | Error Code | Condition                                |
 | ---------- | ---------------------------------------- |
@@ -779,8 +781,9 @@ Renames a column. Cascades: retargets any visual style mapping referencing the
 column, and updates the Table Browser display config. Renaming to the current
 name is a no-op, not a collision. The `data:changed` event reports the old name
 in `removedColumns`, the new name in `addedColumns`, and any affected rows.
-Edit ▸ Undo renames the column back and keeps its place, width and
-shown/hidden state in the Table Browser; it does not retarget the mappings.
+Edit ▸ Undo renames the column back, keeps its place, width and
+shown/hidden state in the Table Browser, and points the mappings back at the
+old name; Edit ▸ Redo retargets them to the new name again.
 
 Names are compared ignoring case. Changing only the case of a column's own name
 (`foo` to `Foo`) is allowed, except to a variant of `id`, which is rejected.
