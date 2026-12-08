@@ -122,14 +122,22 @@ export interface DeletedColumnEntry {
 
 /**
  * Runtime check for a `DeletedColumnEntry`. Undo stacks are persisted, so the
- * value can come from IndexedDB written by another version of the app.
+ * value can come from IndexedDB written by another version of the app. The
+ * entry is written back into the configuration as is, so its display fields
+ * are checked too: a missing `visible` would hide the column, and a
+ * `columnWidth` that is not a positive number would size it wrongly.
  */
 export const isDeletedColumnEntry = (
   value: unknown,
 ): value is DeletedColumnEntry => {
   if (typeof value !== 'object' || value === null) return false
   const { entry, index } = value as DeletedColumnEntry
-  return isEntry(entry) && Number.isInteger(index) && index >= 0
+  if (!isEntry(entry) || typeof entry.visible !== 'boolean') return false
+  const width: unknown = entry.columnWidth
+  const validWidth =
+    width === undefined ||
+    (typeof width === 'number' && Number.isFinite(width) && width > 0)
+  return validWidth && Number.isInteger(index) && index >= 0
 }
 
 /**

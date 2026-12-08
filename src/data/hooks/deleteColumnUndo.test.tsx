@@ -178,6 +178,55 @@ describe('undo of a column delete keeps its Table Browser position (#1051)', () 
     expect(listed().nodeTable.columnConfiguration).toEqual(NODE_CONFIG)
   })
 
+  it('App API delete with a stale stored configuration: undo restores the place the Table Browser showed', () => {
+    // The stored configuration names X, which the table no longer has (a
+    // rename that was undone leaves this), and does not name A. The Table
+    // Browser lists [B, C, A]: B is first, not second.
+    act(() => {
+      useUiStateStore.getState().setTableDisplayConfiguration(NETWORK_ID, {
+        nodeTable: {
+          columnConfiguration: [
+            { attributeName: 'X', visible: true, columnWidth: 70 },
+            { attributeName: 'B', visible: true, columnWidth: 210 },
+            { attributeName: 'C', visible: true, columnWidth: undefined },
+            { attributeName: 'name', visible: true, columnWidth: 120 },
+          ],
+        },
+        edgeTable: { columnConfiguration: EDGE_CONFIG },
+      })
+    })
+    const order = () =>
+      listed().nodeTable.columnConfiguration.map((c) => c.attributeName)
+    expect(order()).toEqual(['B', 'C', 'name', 'A'])
+    const { result } = renderUndo()
+
+    act(() => {
+      tableApi.deleteColumn(NETWORK_ID, 'node', 'B')
+    })
+    // A Table Browser edit in between (a resize of C) writes the resolved
+    // configuration back, as every edit there does
+    act(() => {
+      const current = listed()
+      useUiStateStore.getState().setTableDisplayConfiguration(NETWORK_ID, {
+        ...current,
+        nodeTable: {
+          ...current.nodeTable,
+          columnConfiguration: current.nodeTable.columnConfiguration.map((c) =>
+            c.attributeName === 'C' ? { ...c, columnWidth: 99 } : c,
+          ),
+        },
+      })
+    })
+    act(() => result.current.undoLastEdit())
+
+    expect(order()).toEqual(['B', 'C', 'name', 'A'])
+    expect(listed().nodeTable.columnConfiguration[0]).toEqual({
+      attributeName: 'B',
+      visible: true,
+      columnWidth: 210,
+    })
+  })
+
   it('Table Browser delete (params built from the resolved configuration): undo restores its place', () => {
     act(() => seedConfiguration())
     const { result } = renderUndo()
@@ -249,6 +298,35 @@ describe('undo of a column delete keeps its Table Browser position (#1051)', () 
       useUndoStore
         .getState()
         .setUndoStack(NETWORK_ID, stack.undoStack.slice(0, 1))
+    })
+    act(() => result.current.undoLastEdit())
+
+    expect(listed().nodeTable.columnConfiguration.at(-1)).toEqual({
+      attributeName: 'B',
+      visible: true,
+      columnWidth: undefined,
+    })
+  })
+
+  it('ignores a persisted entry whose display fields are malformed (column listed last, shown)', () => {
+    act(() => seedConfiguration())
+    const { result } = renderUndo()
+
+    act(() => {
+      tableApi.deleteColumn(NETWORK_ID, 'node', 'B')
+      // Replace the recorded entry with one that has a valid name and index
+      // but no `visible`: restored as is, it would hide the column
+      const stack = useUndoStore.getState().undoRedoStacks[NETWORK_ID]
+      const edit = stack.undoStack[0]
+      const params = [
+        ...edit.undoParams.slice(0, 4),
+        { entry: { attributeName: 'B' }, index: 2 },
+      ]
+      useUndoStore
+        .getState()
+        .setUndoStack(NETWORK_ID, [
+          { ...edit, undoParams: params, redoParams: params },
+        ])
     })
     act(() => result.current.undoLastEdit())
 

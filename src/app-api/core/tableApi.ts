@@ -9,7 +9,6 @@ import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
 import {
   deleteColumnUndoParams,
-  dropColumnEntry,
   updateStoredColumnConfiguration,
 } from '../../data/tableDisplay/columnConfiguration'
 import { IdType } from '../../models/IdType'
@@ -27,7 +26,10 @@ import {
 import { Column } from '../../models/TableModel/Column'
 import { findColumnByName } from '../../models/TableModel/impl/columnNames'
 import { VisualPropertyName } from '../../models/VisualStyleModel'
-import { findColumnEntry } from '../../models/VisualStyleModel/impl/tableDisplayConfiguration'
+import {
+  findColumnEntry,
+  resolveTableConfig,
+} from '../../models/VisualStyleModel/impl/tableDisplayConfiguration'
 import { AppCodes, ApiResult, ElementCodes, fail, ok } from '../types/ApiResult'
 import { TableCodes } from '../types/ApiResult'
 import { corePostEdit, markNetworkModified } from './undo'
@@ -416,19 +418,29 @@ export const tableApi: TableApi = {
       // toolbar uses too: undo restores the pre-delete table and puts the
       // column's stored configuration entry back at its index (#1051); redo
       // deletes the column again and drops the entry.
-      const storedColumns =
+      // The stored configuration resolved against the live columns: what
+      // the Table Browser lists. The index is taken from it, not from the
+      // raw stored list, which can name columns that are gone and miss ones
+      // listed last; and it is what is written back below, so undo inserts
+      // into the same list the index counts in. No stored configuration:
+      // nothing to record or write.
+      const storedTableConfig =
         useUiStateStore.getState().ui?.visualStyleOptions?.[networkId]
           ?.visualEditorProperties?.tableDisplayConfiguration?.[
           tableKey(tableType)
-        ]?.columnConfiguration
+        ]
+      const listedColumns =
+        storedTableConfig?.columnConfiguration === undefined
+          ? undefined
+          : resolveTableConfig(storedTableConfig, columns).columnConfiguration
       const params = deleteColumnUndoParams(
         networkId,
         tableType,
         tableRecord[tableKey(tableType)],
         columnName,
-        storedColumns === undefined
+        listedColumns === undefined
           ? undefined
-          : findColumnEntry(storedColumns, columnName),
+          : findColumnEntry(listedColumns, columnName),
       )
       corePostEdit(
         networkId,
@@ -443,7 +455,11 @@ export const tableApi: TableApi = {
       // Cascade: mappings referencing the column are deleted (CX2 RC3)
       cascadeColumnToMappings(networkId, tableType, columnName)
 
-      dropColumnEntry(networkId, tableType, columnName)
+      if (listedColumns !== undefined) {
+        updateStoredColumnConfiguration(networkId, tableType, () =>
+          listedColumns.filter((c) => c.attributeName !== columnName),
+        )
+      }
 
       return ok()
     } catch (e) {

@@ -637,7 +637,10 @@ describe('deleteColumn', () => {
   })
 
   it('removes the column from the tableDisplayConfiguration', async () => {
+    // The table holds every column the configuration names: deleteColumn
+    // resolves the configuration against the live columns (#1051)
     mockTables['net1'] = makeTableRecord(undefined, undefined, [
+      { name: 'name', type: 'string' },
       { name: 'score', type: 'double' },
     ])
     seedUiStateWithColumns('net1', ['name', 'score'], ['weight'])

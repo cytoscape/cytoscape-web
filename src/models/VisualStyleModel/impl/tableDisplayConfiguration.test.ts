@@ -294,4 +294,33 @@ describe('deleted column entries (#1051)', () => {
       isDeletedColumnEntry(JSON.parse('{"__proto__":{"x":1},"index":0}')),
     ).toBe(false)
   })
+
+  it('isDeletedColumnEntry rejects an entry with malformed display fields', () => {
+    const at = (entry: unknown) => ({ entry, index: 1 })
+    // `visible` undefined would hide the column once restored
+    expect(isDeletedColumnEntry(at({ attributeName: 'B' }))).toBe(false)
+    expect(
+      isDeletedColumnEntry(at({ attributeName: 'B', visible: 'yes' })),
+    ).toBe(false)
+    for (const columnWidth of ['wide', NaN, Infinity, -5, 0, null]) {
+      expect(
+        isDeletedColumnEntry(
+          at({ attributeName: 'B', visible: true, columnWidth }),
+        ),
+      ).toBe(false)
+    }
+    expect(
+      isDeletedColumnEntry(at({ attributeName: 'B', visible: false })),
+    ).toBe(true)
+    expect(
+      isDeletedColumnEntry(
+        at({ attributeName: 'B', visible: true, columnWidth: undefined }),
+      ),
+    ).toBe(true)
+    expect(
+      isDeletedColumnEntry(
+        at({ attributeName: 'B', visible: true, columnWidth: 140 }),
+      ),
+    ).toBe(true)
+  })
 })
