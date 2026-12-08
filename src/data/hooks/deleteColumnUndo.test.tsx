@@ -20,13 +20,13 @@ import { IdType } from '../../models/IdType'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { ValueTypeName } from '../../models/TableModel'
 import { createTable } from '../../models/TableModel/impl/inMemoryTable'
-import { resolveTableDisplayConfiguration } from '../../models/VisualStyleModel/impl/tableDisplayConfiguration'
+import { resolveTableDisplayConfiguration } from '../../models/TableModel/impl/tableDisplayConfiguration'
 import {
   ColumnConfiguration,
   TableDisplayConfiguration,
-} from '../../models/VisualStyleModel/VisualStyleOptions'
+} from '../../models/TableModel/TableDisplayConfiguration'
 import { deleteColumnUndoParams } from '../tableDisplay/columnConfiguration'
-import { findColumnEntry } from '../../models/VisualStyleModel/impl/tableDisplayConfiguration'
+import { findColumnEntry } from '../../models/TableModel/impl/tableDisplayConfiguration'
 import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useUndoStore } from './stores/UndoStore'
