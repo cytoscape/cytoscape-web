@@ -7,6 +7,11 @@ import { useTableScrollStore } from '../../data/hooks/stores/TableScrollStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
+import {
+  deleteColumnUndoParams,
+  renameStoredColumnEntry,
+  updateStoredColumnConfiguration,
+} from '../../data/tableDisplay/columnConfiguration'
 import { IdType } from '../../models/IdType'
 import {
   CellEdit as StoreCellEdit,
@@ -23,9 +28,9 @@ import { Column } from '../../models/TableModel/Column'
 import { findColumnByName } from '../../models/TableModel/impl/columnNames'
 import { VisualPropertyName } from '../../models/VisualStyleModel'
 import {
-  ColumnConfiguration,
-  TableConfig,
-} from '../../models/VisualStyleModel/VisualStyleOptions'
+  findColumnEntry,
+  resolveTableConfig,
+} from '../../models/VisualStyleModel/impl/tableDisplayConfiguration'
 import { AppCodes, ApiResult, ElementCodes, fail, ok } from '../types/ApiResult'
 import { TableCodes } from '../types/ApiResult'
 import { corePostEdit, markNetworkModified } from './undo'
@@ -230,48 +235,6 @@ function tableKey(tableType: AppTableType): 'nodeTable' | 'edgeTable' {
 }
 
 /**
- * Apply an update to one table's columnConfiguration in the
- * tableDisplayConfiguration (UiStateStore).
- *
- * Goes through `setTableDisplayConfiguration` so the change reaches the
- * `uiState` row in IndexedDB. An earlier version wrote the configuration
- * with a raw `useUiStateStore.setState`, which the store does not persist:
- * the column showed up in the Table Browser and then vanished on the next
- * reload, unless an unrelated setter happened to flush the row first (#685).
- *
- * Does nothing when the network has no display configuration — the Table
- * Browser then falls back to the table's own columns, which are already
- * correct.
- */
-function updateTableDisplayConfigColumns(
-  networkId: IdType,
-  tableType: AppTableType,
-  update: (cols: ColumnConfiguration[]) => ColumnConfiguration[],
-): void {
-  const configKey = tableKey(tableType)
-  const tdc =
-    useUiStateStore.getState().ui?.visualStyleOptions?.[networkId]
-      ?.visualEditorProperties?.tableDisplayConfiguration
-  const tableConfig = tdc?.[configKey]
-  if (tdc === undefined || tableConfig?.columnConfiguration === undefined) {
-    return
-  }
-
-  const nextTableConfig: TableConfig = {
-    ...tableConfig,
-    columnConfiguration: update(tableConfig.columnConfiguration),
-  }
-  useUiStateStore
-    .getState()
-    .setTableDisplayConfiguration(
-      networkId,
-      configKey === 'nodeTable'
-        ? { ...tdc, nodeTable: nextTableConfig }
-        : { ...tdc, edgeTable: nextTableConfig },
-    )
-}
-
-/**
  * Retarget (newName given) or remove (newName undefined) visual style
  * mappings that reference a column, limited to visual properties of the
  * matching element group. Mirrors the Table Browser cascade so external
@@ -452,16 +415,34 @@ export const tableApi: TableApi = {
         return fail(AppCodes.COLUMN_NOT_FOUND, columnName, tableType)
       }
 
-      // Recorded BEFORE the delete: the DELETE_COLUMN handler restores the
-      // whole pre-delete table (`setTable`) on undo and re-deletes by
-      // `params[3].id` on redo, which is the contract the in-app
-      // DeleteTableColumnForm uses.
-      const params = [
+      // Recorded BEFORE the delete, through the builder the Table Browser
+      // toolbar uses too: undo restores the pre-delete table and puts the
+      // column's stored configuration entry back at its index (#1051); redo
+      // deletes the column again and drops the entry.
+      // The stored configuration resolved against the live columns: what
+      // the Table Browser lists. The index is taken from it, not from the
+      // raw stored list, which can name columns that are gone and miss ones
+      // listed last; and it is what is written back below, so undo inserts
+      // into the same list the index counts in. No stored configuration:
+      // nothing to record or write.
+      const storedTableConfig =
+        useUiStateStore.getState().ui?.visualStyleOptions?.[networkId]
+          ?.visualEditorProperties?.tableDisplayConfiguration?.[
+          tableKey(tableType)
+        ]
+      const listedColumns =
+        storedTableConfig?.columnConfiguration === undefined
+          ? undefined
+          : resolveTableConfig(storedTableConfig, columns).columnConfiguration
+      const params = deleteColumnUndoParams(
         networkId,
         tableType,
         tableRecord[tableKey(tableType)],
-        { id: columnName },
-      ]
+        columnName,
+        listedColumns === undefined
+          ? undefined
+          : findColumnEntry(listedColumns, columnName),
+      )
       corePostEdit(
         networkId,
         UndoCommandType.DELETE_COLUMN,
@@ -475,9 +456,11 @@ export const tableApi: TableApi = {
       // Cascade: mappings referencing the column are deleted (CX2 RC3)
       cascadeColumnToMappings(networkId, tableType, columnName)
 
-      updateTableDisplayConfigColumns(networkId, tableType, (cols) =>
-        cols.filter((c) => c.attributeName !== columnName),
-      )
+      if (listedColumns !== undefined) {
+        updateStoredColumnConfiguration(networkId, tableType, () =>
+          listedColumns.filter((c) => c.attributeName !== columnName),
+        )
+      }
 
       return ok()
     } catch (e) {
@@ -530,13 +513,7 @@ export const tableApi: TableApi = {
       // Cascade: mappings follow the rename so they never dangle (MI1)
       cascadeColumnToMappings(networkId, tableType, currentName, newName)
 
-      updateTableDisplayConfigColumns(networkId, tableType, (cols) =>
-        cols.map((c) =>
-          c.attributeName === currentName
-            ? { ...c, attributeName: newName }
-            : c,
-        ),
-      )
+      renameStoredColumnEntry(networkId, tableType, currentName, newName)
 
       return ok()
     } catch (e) {
