@@ -881,7 +881,8 @@ const arrowEnds = (
   }
 }
 
-const arrowLineWidth = (a: Annotation): number =>
+/** The width an arrow's line is stroked at, in network units. */
+export const arrowLineWidth = (a: Annotation): number =>
   Math.max(1, num(a, 'lineThickness', 1) / legacyZoom(a) / 2)
 
 const paintArrow = (

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { readAnnotations } from '../../../../models/AnnotationModel'
 import {
+  arrow,
   CLASS,
   pipe,
   shape,
@@ -54,6 +55,47 @@ describe('annotation editing geometry', () => {
     expect(hitTest(list, b, { x: 5, y: 5 })).toBe(UUID_A)
     expect(hitTest(list, b, { x: 90, y: 40 })).toBe(UUID_A)
     expect(hitTest(list, b, { x: 200, y: 200 })).toBeUndefined()
+  })
+
+  it('hits an axis-aligned arrow within a few screen pixels', () => {
+    const flat = listOf(
+      shape({ x: '0.0', y: '0.0', width: '10', height: '10', z: '2' }),
+      arrow({ targetPoint: '100.0,5.0', z: '1', lineThickness: '1' }),
+      arrow({
+        uuid: UUID_C,
+        targetPoint: '5.0,300.0',
+        z: '1',
+        lineThickness: '20',
+      }),
+    )
+    const fb = boxes([
+      [UUID_A, { x: 0, y: 0, width: 10, height: 10 }],
+      // Horizontal and vertical: one side of each box is 0.
+      [UUID_B, { x: 10, y: 5, width: 90, height: 0 }],
+      [UUID_C, { x: 5, y: 200, width: 0, height: 100 }],
+    ])
+    // 3 screen pixels off the line, at zoom 1 and zoom 4.
+    expect(pressTarget(flat, fb, [], { x: 50, y: 8 }, 1)).toEqual({
+      kind: 'annotation',
+      uuid: UUID_B,
+    })
+    expect(pressTarget(flat, fb, [], { x: 50, y: 5.75 }, 4)).toEqual({
+      kind: 'annotation',
+      uuid: UUID_B,
+    })
+    expect(hitTest(flat, fb, { x: 50, y: 2 }, undefined, undefined, 1)).toBe(
+      undefined,
+    )
+    expect(hitTest(flat, fb, { x: 50, y: 6 }, undefined, undefined, 1)).toBe(
+      UUID_B,
+    )
+    // Far off the line misses.
+    expect(pressTarget(flat, fb, [], { x: 50, y: 20 }, 1)).toBeUndefined()
+    // A thick line (painted 10 wide) is hit anywhere on its stroke.
+    expect(pressTarget(flat, fb, [], { x: 10, y: 250 }, 4)).toEqual({
+      kind: 'annotation',
+      uuid: UUID_C,
+    })
   })
 
   it('selects the group of a grouped member', () => {

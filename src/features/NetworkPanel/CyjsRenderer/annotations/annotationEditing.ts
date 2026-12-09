@@ -10,7 +10,7 @@ import {
   groupParents,
   paintOrder,
 } from '../../../../models/AnnotationModel'
-import type { Box } from './annotationPainter'
+import { arrowLineWidth, type Box } from './annotationPainter'
 
 export interface Point {
   readonly x: number
@@ -81,6 +81,30 @@ const topLevelOf = (
 export const contains = (b: Box, p: Point): boolean =>
   p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height
 
+/** `b` grown by `pad` on every side. */
+const padded = (b: Box, pad: number): Box => ({
+  x: b.x - pad,
+  y: b.y - pad,
+  width: b.width + 2 * pad,
+  height: b.height + 2 * pad,
+})
+
+/**
+ * Screen pixels beyond its stroke at which a click still hits an arrow. An
+ * arrow's box spans its two ends, so a horizontal or vertical one has no
+ * height or width.
+ */
+export const ARROW_HIT_REACH = 4
+
+/**
+ * The box a click must land in to hit `a`: an arrow's box grows by half its
+ * stroke plus `arrowReach` network units.
+ */
+const hitBox = (a: Annotation, box: Box, arrowReach: number): Box =>
+  a.type === AnnotationType.Arrow
+    ? padded(box, arrowLineWidth(a) / 2 + arrowReach)
+    : box
+
 /**
  * The uuid to select for a click at `p`: the front-most annotation whose
  * unrotated box holds the point, foreground before background, raised to its
@@ -94,6 +118,9 @@ export const contains = (b: Box, p: Point): boolean =>
  * it selects is in that list. The editor passes the selection: a press on an
  * unselected background annotation goes to Cytoscape, so a drag over a large
  * background box still pans.
+ *
+ * An arrow is hit within half its stroke plus `arrowReach` network units of
+ * its box; callers pass `ARROW_HIT_REACH / zoom`.
  */
 export const hitTest = (
   list: readonly Annotation[],
@@ -101,6 +128,7 @@ export const hitTest = (
   p: Point,
   elementAt: (p: Point) => boolean = () => false,
   backgroundAmong?: readonly string[],
+  arrowReach = 0,
 ): string | undefined => {
   const parents = parentsOf(list)
   const allowed =
@@ -122,7 +150,7 @@ export const hitTest = (
         continue
       }
       const box = boxes.get(key(a.uuid))
-      if (box === undefined || !contains(box, p)) {
+      if (box === undefined || !contains(hitBox(a, box, arrowReach), p)) {
         continue
       }
       const { uuid } = topLevelOf(parents, a)
@@ -242,6 +270,7 @@ export const pressTarget = (
     p,
     elementAt,
     selectedBackgroundOnly ? selected : undefined,
+    ARROW_HIT_REACH / zoom,
   )
   return uuid === undefined ? undefined : { kind: 'annotation', uuid }
 }

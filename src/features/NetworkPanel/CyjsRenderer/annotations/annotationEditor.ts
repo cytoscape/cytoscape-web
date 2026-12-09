@@ -37,6 +37,7 @@ import type { IdType } from '../../../../models/IdType'
 import type { AnnotationCreateMode } from '../../../../models/StoreModel/AnnotationStoreModel'
 import {
   angleAt,
+  ARROW_HIT_REACH,
   arrowAnchorAt,
   type Boxes,
   canRotate,
@@ -804,7 +805,14 @@ export const createAnnotationEditor = ({
       const zoom = cy.zoom()
       const clicked =
         band.width * zoom < CLICK_SLOP && band.height * zoom < CLICK_SLOP
-          ? hitTest(ended.list, ended.boxes, drag.start, elementAt)
+          ? hitTest(
+              ended.list,
+              ended.boxes,
+              drag.start,
+              elementAt,
+              undefined,
+              ARROW_HIT_REACH / zoom,
+            )
           : undefined
       if (clicked !== undefined) {
         // Shift/Ctrl/⌘ + click on a background annotation toggles it.
@@ -907,7 +915,14 @@ export const createAnnotationEditor = ({
 
     if (event.button === 2) {
       // Off a foreground or selected annotation, the network menu opens.
-      const hit = hitTest(list, boxes, p, elementAt, selected)
+      const hit = hitTest(
+        list,
+        boxes,
+        p,
+        elementAt,
+        selected,
+        ARROW_HIT_REACH / cy.zoom(),
+      )
       menuPending = hit !== undefined
       if (hit === undefined) return
       if (!selected.some((u) => u.toLowerCase() === hit.toLowerCase())) {
@@ -974,7 +989,14 @@ export const createAnnotationEditor = ({
     // A node, an edge or empty canvas: back to node selection. Drop the
     // annotation selection and let Cytoscape take the press.
     if (selected.length > 0) select([])
-    const under = hitTest(list, boxes, p, elementAt)
+    const under = hitTest(
+      list,
+      boxes,
+      p,
+      elementAt,
+      undefined,
+      ARROW_HIT_REACH / cy.zoom(),
+    )
     if (under !== undefined) {
       behind = { uuid: under, x: event.clientX, y: event.clientY }
       window.addEventListener('mouseup', onBehindUp, true)
@@ -997,6 +1019,7 @@ export const createAnnotationEditor = ({
       toModel(event),
       elementAt,
       selection(),
+      ARROW_HIT_REACH / cy.zoom(),
     )
     if (hit === undefined) return
     stop(event)

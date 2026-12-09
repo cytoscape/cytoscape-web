@@ -643,6 +643,8 @@ Gestures, following Desktop:
 - A drag previews on the canvas layers (`setAnnotations` on a copy) and commits once on mouse-up.
 - Hit testing and handles use the unrotated box, as Desktop does. `annotationBoxes` in the painter
   measures every annotation the way it is drawn.
+- An arrow's box spans its two ends, so a horizontal or vertical arrow has height or width 0.
+  `hitTest` grows an arrow's box by half its stroke plus `ARROW_HIT_REACH` (4 screen pixels).
 - Undo restores the whole list and clears the selection, as Desktop does.
 - The ANNOTATIONS tab of the left pane lists the same annotations by layer and shares the
   selection. Group, ungroup and rename live there. See
