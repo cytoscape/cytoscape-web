@@ -19,6 +19,7 @@ import {
   updateAnnotation,
   zOf,
 } from './crud'
+import { groupParents } from './groups'
 import { readAnnotations } from './parse'
 import { serializeAnnotations } from './serialize'
 import {
@@ -481,6 +482,30 @@ describe('delete', () => {
       const result = deleteAnnotations(list, [UUID_A, UUID_B])
       expect(uuids(result.annotations)).toEqual([UUID_C, UUID_D])
       expect(result.value?.cascaded).toEqual([UUID_E, UUID_F])
+    })
+
+    it('counts members that name the group only by parent', () => {
+      const group = pipe({
+        type: `${CLASS}.GroupAnnotation`,
+        uuid: UUID_C,
+        canvas: 'foreground',
+        name: 'G',
+        x: '0',
+        y: '0',
+        z: '2',
+      })
+      const member = (uuid: string, z: string) =>
+        shape({ uuid, z, canvas: 'foreground', parent: UUID_C })
+      const list = read([group, member(UUID_A, '1'), member(UUID_D, '0')])
+      expect(groupParents(list).get(UUID_A)?.uuid).toBe(UUID_C)
+
+      let result = deleteAnnotation(list, UUID_A)
+      expect(uuids(result.annotations)).toEqual([UUID_C, UUID_D])
+      expect(result.value?.cascaded).toEqual([])
+
+      result = deleteAnnotation(result.annotations, UUID_D)
+      expect(result.annotations).toEqual([])
+      expect(result.value?.cascaded).toEqual([UUID_C])
     })
   })
 })

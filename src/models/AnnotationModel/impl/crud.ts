@@ -702,7 +702,8 @@ export const updateAnnotations = (
 /**
  * Deletes annotations, every arrow that points from or to one of them,
  * transitively (AW11, AW12), and their uuids from group member lists. A
- * group left with no members goes too, up through nested groups; `cascaded`
+ * group left with no members, listed or naming it by `parent`, goes too,
+ * up through nested groups; `cascaded`
  * lists those groups and arrows. Members of a deleted group stay (AW13 is
  * deferred).
  */
@@ -726,6 +727,16 @@ export const deleteAnnotations = (
   }
   const gone = new Set(uuids.map((uuid) => uuid.toLowerCase()))
   const requested = new Set(gone)
+  // A group's members are the uuids it lists plus every annotation whose
+  // `parent` names it, as `groupParents` counts them.
+  const namedBy = new Map<string, string[]>()
+  for (const a of list) {
+    const parent = a.fields['parent']
+    if (parent !== undefined) {
+      const group = String(parent).trim().toLowerCase()
+      namedBy.set(group, [...(namedBy.get(group) ?? []), a.uuid.toLowerCase()])
+    }
+  }
   // An arrow goes with either end; a group goes once its last member does.
   // Each can empty a group or orphan an arrow, so repeat until stable.
   const goes = (annotation: Annotation): boolean => {
@@ -734,17 +745,16 @@ export const deleteAnnotations = (
         gone.has(String(annotation.fields[k] ?? '').toLowerCase()),
       )
     }
-    const members = annotation.fields['memberUUIDs']
-    if (
-      annotation.type !== AnnotationType.Group ||
-      typeof members !== 'string'
-    ) {
+    if (annotation.type !== AnnotationType.Group) {
       return false
     }
-    const keys = members
-      .split(',')
-      .map((m) => m.trim().toLowerCase())
-      .filter((m) => m !== '')
+    const members = annotation.fields['memberUUIDs']
+    const keys = [
+      ...(typeof members === 'string' ? members.split(',') : []).map((m) =>
+        m.trim().toLowerCase(),
+      ),
+      ...(namedBy.get(annotation.uuid.toLowerCase()) ?? []),
+    ].filter((m) => m !== '')
     return keys.length > 0 && keys.every((m) => gone.has(m))
   }
   let grew = true

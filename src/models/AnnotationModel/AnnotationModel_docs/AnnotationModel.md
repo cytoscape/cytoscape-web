@@ -61,7 +61,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 - Removing `z` is rejected (`MISSING_REQUIRED_FIELD`). A `z` that is not an integer, as number or text, is rejected (`FIELD_TYPE_MISMATCH`).
 - A delete removes every arrow whose `sourceAnnotation` or `targetAnnotation` names a deleted annotation, transitively. `value.cascaded` lists them.
 - A delete removes the uuid from group `memberUUIDs`. Deleting a group keeps its members (cx2 AW13 is deferred).
-- A group left with no members is deleted in the same write, up through nested groups, along with arrows attached to it. `value.cascaded` lists these groups too.
+- A group left with no members is deleted in the same write, up through nested groups, along with arrows attached to it. `value.cascaded` lists these groups too. Members are the uuids in `memberUUIDs` plus every annotation whose `parent` names the group, as `groupParents` counts them.
 
 ## New annotations
 
