@@ -6,7 +6,7 @@ import {
   CustomGraphicsNameType,
   CustomGraphicsTypeType,
 } from '../../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
-import { DEFAULT_GRADIENT } from '../utils/constants'
+import { DEFAULT_GRADIENT, DEFAULT_SCALE_COLORS } from '../utils/constants'
 import { useCustomGraphicState } from './useCustomGraphicState'
 
 // The kinds beyond pie, donut and image: what carries over on a kind switch,
@@ -68,7 +68,50 @@ describe('useCustomGraphicState chart and gradient kinds', () => {
     act(() => result.current.selectKind(CustomGraphicsNameType.HeatMapChart))
 
     expect(result.current.currentProps.cy_dataColumns).toEqual(['a', 'b'])
-    expect(result.current.currentProps.cy_colors).toEqual([])
+    expect(result.current.currentProps.cy_colors).toEqual(DEFAULT_SCALE_COLORS)
+    expect(result.current.currentProps.cy_colorScheme).toBe('CUSTOM')
+  })
+
+  // The colours form shows DEFAULT_SCALE_COLORS when cy_colors is empty, but
+  // the renderer falls back to its own, reversed, defaults.
+  it('starts a new heat map with the scale colors its form shows', () => {
+    const { result } = renderState(null)
+
+    act(() => result.current.selectKind(CustomGraphicsNameType.HeatMapChart))
+
+    expect(result.current.currentProps.cy_colors).toEqual(DEFAULT_SCALE_COLORS)
+    expect(result.current.currentProps.cy_colorScheme).toBe('CUSTOM')
+    expect(
+      (result.current.buildValue().properties as Record<string, unknown>)
+        .cy_colors,
+    ).toEqual(DEFAULT_SCALE_COLORS)
+  })
+
+  it('seeds the scale colors when a pie becomes a heat map', () => {
+    const { result } = renderState({
+      type: CustomGraphicsTypeType.Chart,
+      name: CustomGraphicsNameType.PieChart,
+      properties: {
+        cy_dataColumns: ['a'],
+        cy_colors: ['#FF0000'],
+        cy_colorScheme: 'CUSTOM',
+      },
+    })
+
+    act(() => result.current.selectKind(CustomGraphicsNameType.HeatMapChart))
+
+    expect(result.current.currentProps.cy_colors).toEqual(DEFAULT_SCALE_COLORS)
+  })
+
+  it('keeps a heat map with its own colors when it opens', () => {
+    const colors = ['#000000', '#111111', '#222222']
+    const { result } = renderState({
+      type: CustomGraphicsTypeType.Chart,
+      name: CustomGraphicsNameType.HeatMapChart,
+      properties: { cy_dataColumns: ['a'], cy_colors: colors },
+    })
+
+    expect(result.current.currentProps.cy_colors).toEqual(colors)
   })
 
   it('carries the color stops from a linear to a radial gradient', () => {

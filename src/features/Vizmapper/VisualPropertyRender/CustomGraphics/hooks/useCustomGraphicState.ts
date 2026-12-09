@@ -17,7 +17,11 @@ import {
   CustomGraphicsType,
   CustomGraphicsTypeType,
 } from '../../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
-import { CHART_CONSTANTS, DEFAULT_GRADIENT } from '../utils/constants'
+import {
+  CHART_CONSTANTS,
+  DEFAULT_GRADIENT,
+  DEFAULT_SCALE_COLORS,
+} from '../utils/constants'
 import {
   CustomGraphicKind,
   isPieOrRingKind,
@@ -36,6 +40,16 @@ const chartDefaults = (): EditedProperties => ({
   cy_dataColumns: [] as AttributeName[],
   cy_colors: [] as ColorType[],
   cy_colorScheme: '',
+})
+
+/**
+ * The colours of a new up / zero / down colour scale. Written out rather than
+ * left empty: the colours form shows these for an empty `cy_colors`, but the
+ * renderer falls back to Desktop's defaults, which run the other way.
+ */
+const scaleColorDefaults = (): EditedProperties => ({
+  cy_colors: [...DEFAULT_SCALE_COLORS],
+  cy_colorScheme: 'CUSTOM',
 })
 
 const gradientDefaults = (): EditedProperties => ({
@@ -58,7 +72,10 @@ const defaultProperties = (): Record<CustomGraphicKind, EditedProperties> => ({
   },
   [CustomGraphicsNameType.BarChart]: { cy_type: 'GROUPED', ...chartDefaults() },
   [CustomGraphicsNameType.BoxChart]: chartDefaults(),
-  [CustomGraphicsNameType.HeatMapChart]: chartDefaults(),
+  [CustomGraphicsNameType.HeatMapChart]: {
+    ...chartDefaults(),
+    ...scaleColorDefaults(),
+  },
   [CustomGraphicsNameType.LineChart]: chartDefaults(),
   [CustomGraphicsNameType.LinearGradient]: {
     cy_angle: 0,
@@ -304,14 +321,22 @@ export const useCustomGraphicState = ({
     if (next === kind) return
     const shared = sharedProperties(kind, next, currentProps, listColumns)
     // Per-column colours mean nothing to an up / zero / down colour scale,
-    // and the reverse: the target keeps its own colours.
+    // and the reverse: the target keeps its own colours. A colour scale
+    // without colours of its own starts from the ones its form shows.
+    const target = { ...propsByKind[next], ...shared }
     if (
       'cy_colors' in shared &&
-      usesColorScale(kind, currentProps) !==
-        usesColorScale(next, { ...propsByKind[next], ...shared })
+      usesColorScale(kind, currentProps) !== usesColorScale(next, target)
     ) {
       delete shared.cy_colors
       delete shared.cy_colorScheme
+      const own = propsByKind[next].cy_colors
+      if (
+        usesColorScale(next, target) &&
+        (!Array.isArray(own) || own.length === 0)
+      ) {
+        Object.assign(shared, scaleColorDefaults())
+      }
     }
     setPropsByKind((prev) => ({
       ...prev,
