@@ -5,7 +5,8 @@
 // Desktop's reader is `CyAnnotator.createArgMap` (cytoscape-impl
 // `ding-impl`): it splits on `|`, then on `=`, and drops a token that does
 // not give exactly two parts. A parsed annotation keeps its string as `raw`,
-// so a list read and written unedited is byte-identical.
+// so a list read and written unedited is byte-identical, except that a string
+// with no uuid gains the generated `uuid=` token in front.
 
 import { v4 as uuidv4 } from 'uuid'
 
@@ -105,9 +106,19 @@ export const parseAnnotation = (
   }
   const canvas: AnnotationCanvas =
     split.get('canvas') === 'background' ? 'background' : 'foreground'
+  // A string with no uuid gets one, written into `raw` too: undo, redo and
+  // rollback re-read the serialized list, and a uuid generated on each read
+  // would change under every caller that holds it.
+  const given = split.get('uuid')
+  const uuid = given ?? uuidv4()
   return {
-    raw,
-    uuid: split.get('uuid') ?? uuidv4(),
+    raw:
+      given !== undefined
+        ? raw
+        : raw === ''
+          ? `uuid=${uuid}`
+          : `uuid=${uuid}|${raw}`,
+    uuid,
     className,
     type,
     canvas,

@@ -214,6 +214,16 @@ describe('readAnnotations: classification and fields', () => {
     const a = readAnnotations([shape({ uuid: undefined })]).annotations[0]
     expect(a.uuid).toMatch(/^[0-9a-f-]{36}$/)
   })
+
+  it('writes the generated uuid into the string, other fields unchanged', () => {
+    const value = shape({ uuid: undefined })
+    const a = readAnnotations([value]).annotations[0]
+    expect(a.raw).toBe(`uuid=${a.uuid}|${value}`)
+    const again = readAnnotations(serializeAnnotations([a])).annotations[0]
+    expect(again.uuid).toBe(a.uuid)
+    expect(again.raw).toBe(a.raw)
+    expect(again.text).toEqual(a.text)
+  })
 })
 
 describe('fixtures', () => {

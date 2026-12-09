@@ -36,7 +36,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 ## Round-trip
 
 - `Annotation.raw` is the string the annotation writes.
-- A parsed annotation keeps its imported string until edited, so an unedited list writes back byte-identical.
+- A parsed annotation keeps its imported string until edited, so an unedited list writes back byte-identical. The one exception is a string with no `uuid` (see Read rules).
 - An edited annotation is written in canonical order: `uuid`, `type`, `canvas`, `name`, `x`, `y`, `z`, `rotation`, the type's fields, then the rest in the order read.
 - A number whose value did not change keeps its original text (`x=1.0` stays `1.0`). An original that is not a valid number (empty, `0x10`) or a `z` that is not an integer (`1.0`) is replaced by the value.
 - Tokens Desktop drops (no `=`, two `=`) are lost once the annotation is edited.
@@ -44,7 +44,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 ## Read rules
 
 - Missing `canvas`, or any value but `background`, reads as foreground (Desktop's reading).
-- Missing `uuid` gets a generated one. It is written only once the annotation is edited.
+- Missing `uuid` gets a generated one, prepended to `raw` as `uuid=<generated>|`. Undo, redo and rollback re-read the written list, so the uuid stays fixed. The other tokens stay byte-identical.
 - Known numeric fields become numbers when their text is a number. `z` becomes a number only when its text is an integer. Other text stays text.
 - Severities follow cx2 `validate` (requirements §13): an error marks a string that stops Desktop loading annotations.
 

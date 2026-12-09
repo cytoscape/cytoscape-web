@@ -439,6 +439,27 @@ describe('annotationApi', () => {
       expect(uuids()).toEqual([])
     })
 
+    it('a string without a uuid keeps its first uuid across undo and redo', () => {
+      addSummary([shape({ uuid: undefined })])
+      const [first] = uuids()
+      act(() => {
+        annotationApi.addAnnotation(NET, shapeInput('unrelated'))
+      })
+      const stack = undoStack()
+      act(() => stack.current.undoLastEdit())
+      expect(uuids()).toEqual([first])
+      act(() => stack.current.redoLastEdit())
+      expect(uuids()[0]).toBe(first)
+      act(() => stack.current.undoLastEdit())
+      let result: ReturnType<typeof annotationApi.updateAnnotation> | undefined
+      act(() => {
+        result = annotationApi.updateAnnotation(NET, first, {
+          fields: { name: 'renamed' },
+        })
+      })
+      expect(result?.success).toBe(true)
+    })
+
     it('a rejected or no-op API write posts no undo entry', () => {
       addSummary([shape()])
       act(() => {
