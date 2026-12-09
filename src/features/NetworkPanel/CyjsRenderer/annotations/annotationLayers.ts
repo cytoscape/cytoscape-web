@@ -44,9 +44,8 @@ export interface AnnotationLayers {
   bounds(): Box | undefined
   /**
    * Paints one canvas's annotations onto an export context already in network
-   * units. In PNG and PDF exports, an image with no readable copy draws as a
-   * placeholder (see `exportableImage`); returns how many did. The SVG export
-   * draws every loaded image.
+   * units. An image with no readable copy draws as a placeholder (see
+   * `exportableImage`); returns how many did. This holds for PNG, PDF and SVG.
    */
   paintExport(ctx: CanvasRenderingContext2D, canvas: AnnotationCanvas): number
   /** Drop the handlers and remove the canvases from the container. */
@@ -59,11 +58,6 @@ const nodeBox = (node: NodeSingular): Box => {
   const height = node.height()
   return { x: x - width / 2, y: y - height / 2, width, height }
 }
-
-/** Whether `ctx` is the `canvas2svg` context of the SVG export. */
-const isSvgContext = (ctx: CanvasRenderingContext2D): boolean =>
-  typeof (ctx as unknown as { getSerializedSvg?: unknown }).getSerializedSvg ===
-  'function'
 
 const contains = (b: Box, x: number, y: number): boolean =>
   x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height
@@ -229,12 +223,9 @@ export const createAnnotationLayers = (cy: CyWithCanvas): AnnotationLayers => {
       return annotationBounds(topCtx, annotations, { nodeAt })
     },
     paintExport(ctx, canvas) {
-      // `canvas2svg` writes an image's `src` into the file and reads no
-      // pixels, so the SVG export draws every loaded image.
-      if (isSvgContext(ctx)) {
-        paintAnnotationLayer(ctx, annotations, canvas, { nodeAt })
-        return 0
-      }
+      // Every export context reads pixels: `canvas2svg` copies an image onto
+      // a temporary canvas and embeds it with `toDataURL()`, which throws on
+      // a tainted image. So all three exports draw the readable copy.
       let replaced = 0
       paintAnnotationLayer(ctx, annotations, canvas, {
         nodeAt,

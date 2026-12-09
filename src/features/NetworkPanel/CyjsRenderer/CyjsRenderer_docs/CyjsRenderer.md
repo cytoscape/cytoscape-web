@@ -208,13 +208,13 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
      painter traces four Bézier curves. The PDF recorder has no `measureText()`, so a
      detached canvas measures text.
    - The display copy of a cross-origin image loads without `crossOrigin`, so it taints any
-     canvas that draws it, and the PNG or PDF export's `toDataURL()` would throw.
-     `annotationImages.ts` loads a second copy with `crossOrigin = 'anonymous'` when the
-     display copy taints a canvas; PNG and PDF exports draw that copy (`exportableImage`).
-     A server without `Access-Control-Allow-Origin` fails the copy, and the export draws the
-     placeholder box and warns. A copy still loading at export time also draws the
-     placeholder. The SVG export skips the check: `canvas2svg` writes the image's `src`
-     into the file and reads no pixels.
+     canvas that draws it, and the export's `toDataURL()` would throw. This includes SVG:
+     `canvas2svg` copies an image onto a temporary canvas and embeds that canvas's
+     `toDataURL()`. `annotationImages.ts` loads a second copy with
+     `crossOrigin = 'anonymous'` when the display copy taints a canvas; PNG, PDF and SVG
+     exports draw that copy (`exportableImage`). A server without
+     `Access-Control-Allow-Origin` fails the copy, and the export draws the placeholder box
+     and warns. A copy still loading at export time also draws the placeholder.
 
 10. **Record what is on screen**
     - Set `renderedRef` and `appliedStyleInputsRef`. From here on, style, table and visual editor

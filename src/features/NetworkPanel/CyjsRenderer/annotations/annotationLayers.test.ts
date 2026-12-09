@@ -208,16 +208,35 @@ describe('createAnnotationLayers for exports', () => {
     expect(drawn(ctx)).toEqual([])
   })
 
-  it('draws the display image in an SVG export without a taint check', () => {
-    images.exportable.mockReset().mockReturnValue(undefined)
-    const layers = createAnnotationLayers(createFakeCy())
-    layers.setAnnotations(typed([IMAGE_ANNOTATION]))
+  // `canvas2svg` copies an image onto a temporary canvas and calls
+  // `toDataURL()` on it, which throws for a tainted image. The SVG export
+  // must draw the readable copy or a placeholder, as PNG and PDF do.
+  const svgContext = (): any => {
     const ctx = createRecordingContext()
     // `canvas2svg` contexts carry this method; no canvas context does.
     ctx.getSerializedSvg = () => '<svg/>'
+    return ctx
+  }
+
+  it('draws the readable copy of an image in an SVG export', () => {
+    const copy = { naturalWidth: 2, naturalHeight: 1 }
+    images.exportable.mockReset().mockReturnValue(copy)
+    const layers = createAnnotationLayers(createFakeCy())
+    layers.setAnnotations(typed([IMAGE_ANNOTATION]))
+    const ctx = svgContext()
     expect(layers.paintExport(ctx, 'foreground')).toBe(0)
-    expect(images.exportable).not.toHaveBeenCalled()
-    expect(drawn(ctx)).toEqual([images.display])
+    expect(images.exportable).toHaveBeenCalledWith(images.display)
+    expect(drawn(ctx)).toEqual([copy])
+  })
+
+  it('draws a placeholder for a tainted image in an SVG export', () => {
+    images.exportable.mockReset().mockReturnValue(undefined)
+    const layers = createAnnotationLayers(createFakeCy())
+    layers.setAnnotations(typed([IMAGE_ANNOTATION]))
+    const ctx = svgContext()
+    expect(layers.paintExport(ctx, 'foreground')).toBe(1)
+    expect(drawn(ctx)).not.toContain(images.display)
+    expect(drawn(ctx)).toEqual([])
   })
 })
 
