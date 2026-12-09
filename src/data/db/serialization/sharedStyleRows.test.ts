@@ -1,5 +1,10 @@
 // @vitest-environment node
+import { readdirSync, readFileSync } from 'fs'
+import path from 'path'
 import { describe, expect, it } from 'vitest'
+
+import { createCyNetworkFromCx2 } from '../../../models/CxModel/impl/converter'
+import { splitBypasses } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 
 import {
   FALLBACK_STYLE_ID,
@@ -92,6 +97,92 @@ describe('shared style rows', () => {
     ['a partial visual style', row({ visualStyle: { nodeShape: {} } })],
   ])('reject %s', (_label, input) => {
     expect(rowToSharedStyle(input).ok).toBe(false)
+  })
+})
+
+// Review on #1062: these made `String(value)` throw while building the
+// rejection message, which aborted reading every other row.
+describe('rows with hostile values', () => {
+  const hostile = { toString: null, valueOf: null }
+
+  it('reject a kind whose toString is not a function', () => {
+    const result = rowToSharedStyle(row({ kind: hostile }))
+    expect(result).toEqual({ ok: false, reason: 'invalid kind object' })
+  })
+
+  it('reject a bypass property name whose toString is not a function', () => {
+    const result = rowToBinding({
+      id: 'net-1',
+      styleId: 'style-1',
+      bypasses: [[hostile, []]],
+    })
+    expect(result).toEqual({
+      ok: false,
+      reason: 'unknown visual property object',
+    })
+  })
+})
+
+// Review on #1062: a mapping missing what its type needs passed the check and
+// threw later, in the fingerprint (`controlPoints.length` of undefined).
+describe('rows with incomplete mappings', () => {
+  const withMapping = (mapping: unknown) => {
+    const stored = sharedStyleToRow(workspaceStyle())
+    ;(stored.visualStyle as any)[BG] = {
+      ...(stored.visualStyle as any)[BG],
+      mapping,
+    }
+    return stored
+  }
+
+  it.each([
+    ['continuous without points', { type: 'continuous', attribute: 'score' }],
+    [
+      'continuous without control points',
+      {
+        type: 'continuous',
+        attribute: 'score',
+        min: { value: 0, vpValue: '#000000' },
+        max: { value: 1, vpValue: '#FFFFFF' },
+      },
+    ],
+    [
+      'continuous with a non-numeric point',
+      {
+        type: 'continuous',
+        attribute: 'score',
+        min: { value: 'low', vpValue: '#000000' },
+        max: { value: 1, vpValue: '#FFFFFF' },
+        controlPoints: [],
+      },
+    ],
+  ])('reject %s', (_label, mapping) => {
+    expect(rowToSharedStyle(withMapping(mapping)).ok).toBe(false)
+  })
+
+  it('accept a complete passthrough mapping', () => {
+    const result = rowToSharedStyle(
+      withMapping({ type: 'passthrough', attribute: 'name' }),
+    )
+    expect(result.ok).toBe(true)
+  })
+})
+
+// Every style the CX2 importer produces must survive being stored and read
+// back under these checks, or a real network's style would be dropped.
+describe('styles from CX2 fixtures', () => {
+  const dir = path.resolve(__dirname, '../../../../test/fixtures/cx2/valid')
+  const files = readdirSync(dir).filter((f) => f.endsWith('.cx2'))
+
+  it.each(files)('round-trip the style of %s', (file) => {
+    const cx = JSON.parse(readFileSync(path.join(dir, file), 'utf8'))
+    const { visualStyle } = splitBypasses(
+      createCyNetworkFromCx2('fixture', cx).visualStyle,
+    )
+    const result = rowToSharedStyle(
+      sharedStyleToRow(workspaceStyle({ visualStyle })),
+    )
+    expect(result.ok ? 'ok' : result.reason).toBe('ok')
   })
 })
 

@@ -17,6 +17,8 @@ import {
   VisualPropertyValueType,
 } from '../../../models/VisualStyleModel'
 import {
+  describeError,
+  describeValue,
   isBuiltinStyleId,
   isReusableStyleId,
   isUsableRecordKey,
@@ -75,7 +77,7 @@ export const rowToSharedStyle = (row: unknown): RowResult<SharedStyle> => {
     return { ok: false, reason: 'invalid id' }
   }
   if (typeof kind !== 'string' || !STYLE_KINDS.has(kind)) {
-    return { ok: false, reason: `invalid kind ${String(kind)}` }
+    return { ok: false, reason: `invalid kind ${describeValue(kind)}` }
   }
   if (kind === 'builtin' && !isBuiltinStyleId(id)) {
     return { ok: false, reason: `${id} is not a built-in style` }
@@ -98,7 +100,7 @@ export const rowToSharedStyle = (row: unknown): RowResult<SharedStyle> => {
   try {
     deserialized = deserializeVisualStyle(visualStyle as any)
   } catch (e) {
-    return { ok: false, reason: `unreadable visual style: ${String(e)}` }
+    return { ok: false, reason: `unreadable visual style: ${describeError(e)}` }
   }
   const problem = visualStyleProblem(deserialized)
   if (problem !== undefined) {
@@ -148,7 +150,10 @@ export const rowToBinding = (row: unknown): RowResult<NetworkStyleBinding> => {
     }
     const [vpName, values] = entry
     if (typeof vpName !== 'string' || !VP_NAMES.has(vpName)) {
-      return { ok: false, reason: `unknown visual property ${String(vpName)}` }
+      return {
+        ok: false,
+        reason: `unknown visual property ${describeValue(vpName)}`,
+      }
     }
     if (!Array.isArray(values)) {
       return { ok: false, reason: `bypasses of ${vpName} are not a list` }

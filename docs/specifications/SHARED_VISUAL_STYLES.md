@@ -145,23 +145,35 @@ styleId, bypasses }`). The old `cyVisualStyles` and `cyStyleLibrary` are left
 - **Reading is checked.** A database snapshot import can put anything in these
   tables, so `serialization/sharedStyleRows.ts` checks every field (safe ids,
   known kind, a built-in kind only on a built-in id, a complete visual style,
-  known visual property names in bypasses). An unreadable row is logged and
-  skipped, never repaired. A shared style read with bypasses has them dropped.
+  known visual property names in bypasses). `visualStyleProblem` also checks
+  that each mapping has what its type needs (a discrete `vpValueMap` Map; a
+  continuous `min`, `max` and `controlPoints` of numeric points), or the
+  fingerprint and CX2 export throw on it later. An unreadable row is logged and
+  skipped, never repaired; rejection messages never call a value's own
+  `toString` (`describeValue`), so one hostile row cannot abort the rest. A
+  shared style read with bypasses has them dropped.
 - **Boot.** `loadWorkspaceState` calls `hydrate()` with the other workspace
   reads, so every stored network's binding is in memory before any network
-  loads. `hydrate()` runs once, never rejects (a failed read is logged and can
-  be retried), and merges rather than replaces: anything changed in memory
-  during the read wins; a stored edited built-in replaces the built-in only
-  while the in-memory one is unchanged, and keeps the built-in's name. A
-  binding whose style is missing is moved to Minimal and the repair is written
-  back.
+  loads. `hydrate()` reads both tables in one transaction (two reads could
+  straddle another tab's write of a style and its binding), runs once, and
+  never rejects (a failed read is logged and can be retried). It merges rather
+  than replaces: an entry changed in memory during the read (edited, reset,
+  deleted, unbound; detected by object identity, since store state is
+  immutable) keeps its in-memory state, and rows read before a `deleteAll()`
+  are dropped. A stored edited built-in replaces an unchanged in-memory one and
+  keeps the built-in's name, and every bound network is re-projected. A binding
+  whose style has no readable row moves to Minimal; the repair is written back
+  only if, in one transaction, the database still has that binding and still
+  lacks that style (`repairStyleBindingInDb`).
 - **Cross-tab** ([MULTI_TAB_AWARENESS.md](MULTI_TAB_AWARENESS.md)). Both tables
   are workspace-wide in `SyncTabs.tsx`: a style can restyle networks a tab is
   not showing, and every binding is in memory. `cyStyles` is applied before
-  `cyStyleBindings` in a batch, so a binding to a style created in the same
-  batch finds it. `applyStoredStyle` / `applyStoredBinding` never write; a
-  deleted built-in row means the built-in was reset, and a deleted workspace
-  style draws its networks with Minimal until the peer's binding rows arrive.
+  `cyStyleBindings` in a batch. A binding that arrives before its style (in an
+  earlier batch) keeps the peer's style id and is drawn with Minimal until the
+  style lands, which re-projects it; style edits on it are ignored until then.
+  `applyStoredStyle` / `applyStoredBinding` never write; a deleted built-in row
+  means the built-in was reset, and a deleted workspace style moves its
+  networks to Minimal, as the peer's binding rows will.
 - **Migration** (`migrateLegacyStyles`, tested, not run yet). Per-network style
   sets and library templates become styles and bindings: identical entries
   merge across networks (bypasses and names ignored; the accepted trade-off in

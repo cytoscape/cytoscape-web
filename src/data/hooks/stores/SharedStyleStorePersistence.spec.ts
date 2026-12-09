@@ -12,6 +12,7 @@ import {
   initializeDb,
   putSharedStyleToDb,
   putStyleBindingToDb,
+  repairStyleBindingInDb,
 } from '../../db'
 import {
   FALLBACK_STYLE_ID,
@@ -23,6 +24,7 @@ import {
 import { createBuiltinStyles } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
+import { sharedStyleToRow } from '../../db/serialization/sharedStyleRows'
 import { setHydrating } from './hydrationContext'
 import { useSharedStyleStore } from './SharedStyleStore'
 
@@ -261,6 +263,104 @@ describe('SharedStyleStore persistence', () => {
       expect(await getAllStyleBindingsFromDb()).toEqual([])
     })
 
+    // Review on #1062: changes made while the tables were being read must not
+    // be undone by the rows, which are older.
+    describe('changes made during the read', () => {
+      it('keep a built-in reset', async () => {
+        await putSharedStyleToDb(
+          storedStyle({ id: FALLBACK_STYLE_ID, kind: 'builtin', name: 'x' }),
+        )
+        const original =
+          store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue
+        let reading: Promise<void> | undefined
+        act(() => {
+          reading = store().hydrate()
+          store().resetBuiltinStyle(FALLBACK_STYLE_ID)
+        })
+        await act(async () => {
+          await reading
+        })
+        expect(
+          store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
+        ).toBe(original)
+      })
+
+      it('keep a style deletion', async () => {
+        let styleId = ''
+        act(() => {
+          styleId = store().createStyle('Doomed', red())
+        })
+        await eventually(async () => {
+          expect(await getSharedStyleFromDb(styleId)).toBeDefined()
+        })
+        let reading: Promise<void> | undefined
+        act(() => {
+          reading = store().hydrate()
+          store().deleteStyle(styleId)
+        })
+        await act(async () => {
+          await reading
+        })
+        expect(store().styles[styleId]).toBeUndefined()
+      })
+
+      it('keep an unbind', async () => {
+        act(() => {
+          store().bindNetworkStyle('a')
+        })
+        await eventually(async () => {
+          expect(await getStyleBindingFromDb('a')).toBeDefined()
+        })
+        let reading: Promise<void> | undefined
+        act(() => {
+          reading = store().hydrate()
+          store().unbindNetwork('a')
+        })
+        await act(async () => {
+          await reading
+        })
+        expect(store().bindings.a).toBeUndefined()
+      })
+
+      it('keep everything deleteAll removed', async () => {
+        await putSharedStyleToDb(storedStyle())
+        await putStyleBindingToDb({
+          networkId: 'net-1',
+          styleId: 'stored-1',
+          bypasses: {},
+        })
+        let reading: Promise<void> | undefined
+        act(() => {
+          reading = store().hydrate()
+          store().deleteAll()
+        })
+        await act(async () => {
+          await reading
+        })
+        expect(store().styles['stored-1']).toBeUndefined()
+        expect(store().bindings['net-1']).toBeUndefined()
+        expect(store().initialized).toBe(true)
+      })
+    })
+
+    // Review on #1062: a network bound before the read kept its projection of
+    // the original built-in after the stored edited one replaced it.
+    it('re-projects networks already bound to a built-in it replaces', async () => {
+      act(() => {
+        store().bindNetworkStyle('a')
+      })
+      const db = await getDb()
+      await db.cyStyles.put(
+        sharedStyleToRow(
+          storedStyle({ id: FALLBACK_STYLE_ID, kind: 'builtin', name: 'x' }),
+        ),
+      )
+      await act(async () => {
+        await store().hydrate()
+      })
+      expect(store().visualStyles.a[BG].defaultValue).toBe('#FF0000')
+    })
+
     it('runs once', async () => {
       await act(async () => {
         await store().hydrate()
@@ -270,6 +370,55 @@ describe('SharedStyleStore persistence', () => {
         await store().hydrate()
       })
       expect(store().styles['stored-1']).toBeUndefined()
+    })
+  })
+
+  // Review on #1062: the repair of an orphaned binding must not overwrite a
+  // binding or style another tab wrote after the orphan was found.
+  describe('repairStyleBindingInDb', () => {
+    it('repairs a binding that still names a style with no row', async () => {
+      await putStyleBindingToDb({
+        networkId: 'n',
+        styleId: 'gone',
+        bypasses: {},
+      })
+      expect(await repairStyleBindingInDb('n', 'gone', FALLBACK_STYLE_ID)).toBe(
+        true,
+      )
+      expect((await getStyleBindingFromDb('n'))?.styleId).toBe(
+        FALLBACK_STYLE_ID,
+      )
+    })
+
+    it('leaves a binding another tab has rebound', async () => {
+      await putStyleBindingToDb({
+        networkId: 'n',
+        styleId: 'other',
+        bypasses: {},
+      })
+      expect(await repairStyleBindingInDb('n', 'gone', FALLBACK_STYLE_ID)).toBe(
+        false,
+      )
+      expect((await getStyleBindingFromDb('n'))?.styleId).toBe('other')
+    })
+
+    it('leaves a binding whose style has been written since', async () => {
+      await putStyleBindingToDb({
+        networkId: 'n',
+        styleId: 'late',
+        bypasses: {},
+      })
+      await putSharedStyleToDb({
+        id: 'late',
+        name: 'Late',
+        kind: 'workspace',
+        createdAt: 1,
+        visualStyle: red(),
+      })
+      expect(await repairStyleBindingInDb('n', 'late', FALLBACK_STYLE_ID)).toBe(
+        false,
+      )
+      expect((await getStyleBindingFromDb('n'))?.styleId).toBe('late')
     })
   })
 
@@ -336,7 +485,9 @@ describe('SharedStyleStore persistence', () => {
       expect(store().visualStyles['peer-net']).toBeUndefined()
     })
 
-    it('draw a binding to an unknown style with the fallback', () => {
+    // Review on #1062: the binding kept the fallback's id, so the style
+    // arriving in a later batch found no binding to re-project.
+    it('keep a binding to a style that has not arrived, drawn with the fallback', () => {
       act(() => {
         store().applyStoredBinding('peer-net', {
           networkId: 'peer-net',
@@ -344,7 +495,20 @@ describe('SharedStyleStore persistence', () => {
           bypasses: {},
         })
       })
-      expect(store().bindings['peer-net'].styleId).toBe(FALLBACK_STYLE_ID)
+      expect(store().bindings['peer-net'].styleId).toBe('not-here-yet')
+      expect(store().visualStyles['peer-net']).toBe(
+        store().styles[FALLBACK_STYLE_ID].visualStyle,
+      )
+      act(() => {
+        store().applyStoredStyle('not-here-yet', {
+          id: 'not-here-yet',
+          name: 'Late',
+          kind: 'workspace',
+          createdAt: 1,
+          visualStyle: red(),
+        })
+      })
+      expect(store().visualStyles['peer-net'][BG].defaultValue).toBe('#FF0000')
     })
   })
 })

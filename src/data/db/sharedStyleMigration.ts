@@ -37,6 +37,7 @@ import {
 } from '../../models/VisualStyleModel'
 import {
   createBuiltinStyles,
+  describeValue,
   isReusableStyleId,
   isUsableRecordKey,
   pickMergeCandidate,
@@ -94,7 +95,7 @@ export const migrateLegacyStyles = (
   for (const { networkId, styleSet } of networks) {
     if (!isUsableRecordKey(networkId) || !isValidStyleSet(styleSet)) {
       logDb.warn(
-        `[migrateLegacyStyles] Skipped the styles of network ${String(networkId)}: invalid row`,
+        `[migrateLegacyStyles] Skipped the styles of network ${describeValue(networkId)}: invalid row`,
       )
       continue
     }

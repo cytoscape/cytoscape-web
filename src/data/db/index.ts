@@ -35,6 +35,7 @@ import {
   createStyleSet,
   isValidStyleSet,
 } from '../../models/VisualStyleModel/impl/visualStyleSetImpl'
+import { describeValue } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { DEFAULT_STYLE_NAME } from '../../models/VisualStyleModel/VisualStyleSet'
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
 import { Workspace } from '../../models/WorkspaceModel'
@@ -1291,9 +1292,8 @@ export const clearStyleLibraryFromDb = async (): Promise<void> => {
 // so a row that fails is logged and skipped, never repaired.
 //
 
-/** Every readable `cyStyles` row. */
-export const getAllSharedStylesFromDb = async (): Promise<SharedStyle[]> => {
-  const rows = await db.cyStyles.toArray()
+/** The readable rows of a list of `cyStyles` rows; the rest are logged. */
+const readableStyles = (rows: unknown[]): SharedStyle[] => {
   const styles: SharedStyle[] = []
   for (const row of rows) {
     const result = rowToSharedStyle(row)
@@ -1301,12 +1301,76 @@ export const getAllSharedStylesFromDb = async (): Promise<SharedStyle[]> => {
       styles.push(result.value)
     } else {
       logDb.warn(
-        `[getAllSharedStylesFromDb] Skipped style row ${String((row as any)?.id)}: ${result.reason}`,
+        `[sharedStyles] Skipped style row ${describeValue((row as any)?.id)}: ${result.reason}`,
       )
     }
   }
   return styles
 }
+
+/** The readable rows of a list of `cyStyleBindings` rows; the rest are logged. */
+const readableBindings = (rows: unknown[]): NetworkStyleBinding[] => {
+  const bindings: NetworkStyleBinding[] = []
+  for (const row of rows) {
+    const result = rowToBinding(row)
+    if (result.ok) {
+      bindings.push(result.value)
+    } else {
+      logDb.warn(
+        `[sharedStyles] Skipped binding row ${describeValue((row as any)?.id)}: ${result.reason}`,
+      )
+    }
+  }
+  return bindings
+}
+
+/** Every readable `cyStyles` row. */
+export const getAllSharedStylesFromDb = async (): Promise<SharedStyle[]> =>
+  readableStyles(await db.cyStyles.toArray())
+
+/**
+ * Both shared-style tables, read in ONE transaction. Two separate reads can
+ * straddle another tab's write of a style and the binding that names it, and
+ * a binding read without its style looks orphaned (review on #1062).
+ */
+export const getSharedStyleTablesFromDb = async (): Promise<{
+  styles: SharedStyle[]
+  bindings: NetworkStyleBinding[]
+}> =>
+  db.transaction('r', db.cyStyles, db.cyStyleBindings, async () => {
+    const [styleRows, bindingRows] = await Promise.all([
+      db.cyStyles.toArray(),
+      db.cyStyleBindings.toArray(),
+    ])
+    return {
+      styles: readableStyles(styleRows),
+      bindings: readableBindings(bindingRows),
+    }
+  })
+
+/**
+ * Point a network's binding at `fallbackStyleId` only if, inside one
+ * transaction, it still names `missingStyleId` and that style still has no
+ * row. Another tab may have written the style, or rebound the network, since
+ * the binding was found orphaned; then nothing is written. Returns whether it
+ * wrote.
+ */
+export const repairStyleBindingInDb = async (
+  networkId: IdType,
+  missingStyleId: IdType,
+  fallbackStyleId: IdType,
+): Promise<boolean> =>
+  db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
+    const row = await db.cyStyleBindings.get(networkId)
+    if (row === undefined || row.styleId !== missingStyleId) {
+      return false
+    }
+    if ((await db.cyStyles.get(missingStyleId)) !== undefined) {
+      return false
+    }
+    await db.cyStyleBindings.put({ ...row, styleId: fallbackStyleId })
+    return true
+  })
 
 /** One `cyStyles` row, or undefined when absent or unreadable. */
 export const getSharedStyleFromDb = async (
@@ -1337,21 +1401,7 @@ export const deleteSharedStyleFromDb = async (id: IdType): Promise<void> => {
 /** Every readable `cyStyleBindings` row. */
 export const getAllStyleBindingsFromDb = async (): Promise<
   NetworkStyleBinding[]
-> => {
-  const rows = await db.cyStyleBindings.toArray()
-  const bindings: NetworkStyleBinding[] = []
-  for (const row of rows) {
-    const result = rowToBinding(row)
-    if (result.ok) {
-      bindings.push(result.value)
-    } else {
-      logDb.warn(
-        `[getAllStyleBindingsFromDb] Skipped binding row ${String((row as any)?.id)}: ${result.reason}`,
-      )
-    }
-  }
-  return bindings
-}
+> => readableBindings(await db.cyStyleBindings.toArray())
 
 /** One network's binding, or undefined when absent or unreadable. */
 export const getStyleBindingFromDb = async (

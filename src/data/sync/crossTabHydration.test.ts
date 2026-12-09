@@ -393,6 +393,33 @@ describe('@/data/sync/crossTabHydration', () => {
       expect(putStyleBindingToDb).not.toHaveBeenCalled()
     })
 
+    // Review on #1062: a binding that arrives a batch ahead of its style keeps
+    // the style's id, so the style finds it when it lands.
+    it('resolves a binding once its style arrives in a later batch', async () => {
+      vi.mocked(getStyleBindingFromDb).mockResolvedValueOnce({
+        networkId: 'net-4',
+        styleId: 'peer-style',
+        bypasses: {},
+      })
+      await hydrateFromCrossTabChange([
+        { type: 1, table: 'cyStyleBindings', key: 'net-4' },
+      ])
+      expect(useSharedStyleStore.getState().bindings['net-4'].styleId).toBe(
+        'peer-style',
+      )
+
+      vi.mocked(getSharedStyleFromDb).mockResolvedValueOnce(
+        peerStyle('#654321'),
+      )
+      await hydrateFromCrossTabChange([
+        { type: 1, table: 'cyStyles', key: 'peer-style' },
+      ])
+      expect(
+        useSharedStyleStore.getState().visualStyles['net-4'].nodeBackgroundColor
+          .defaultValue,
+      ).toBe('#654321')
+    })
+
     it('applies a deleted binding row as an unbind', async () => {
       useSharedStyleStore.getState().bindNetworkStyle('net-2')
 
