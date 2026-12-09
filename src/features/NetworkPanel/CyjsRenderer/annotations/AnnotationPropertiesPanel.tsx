@@ -550,7 +550,9 @@ export const AnnotationPropertiesPanel = ({
   if (targets.length === 0) {
     return null
   }
-  const multi = selected.length > 1
+  // A selected group or unknown annotation is not edited here, so it does
+  // not make a single target a multi-selection.
+  const multi = targets.length > 1
   const types = [...new Set(targets.map((a) => a.type))].filter(isCreatable)
   const title = multi
     ? `${targets.length} ${types.length === 1 ? `${ANNOTATION_TYPE_LABELS[types[0]]} ` : ''}Annotations`

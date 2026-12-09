@@ -724,7 +724,7 @@ existing one. It follows pan and zoom and shows the annotation's font family and
   is one "Modify Annotation" undo entry and becomes the type's last-used style. Desktop's
   Appearance tab records no undo step; cw5 records each so undo never skips one.
 - With several selected, the panel (`data-annotations` lists the uuids) edits them together.
-  Groups are skipped. It shows only the fields every selected type has; name, text, width and
+  Groups are skipped and do not count: one annotation plus a group opens the single form. It shows only the fields every selected type has; name, text, width and
   height are left out, and an arrow with a non-arrow shares nothing
   (`data-testid="annotation-properties-none-shared"`). A field the annotations disagree on
   shows blank or "mixed" and writes nothing until changed. Mixed fills show only the mode; the

@@ -642,6 +642,27 @@ describe('AnnotationPropertiesPanel', () => {
       expect(byUuid(UUID_A).fields['edgeThickness']).toBe(3)
     })
 
+    it('one shape plus a group opens the single form for the shape', () => {
+      const GROUP = pipe({
+        type: `${CLASS}.GroupAnnotation`,
+        uuid: UUID_C,
+        canvas: 'foreground',
+        name: 'Group 1',
+        x: '0.0',
+        y: '0.0',
+        z: '2',
+        memberUUIDs: UUID_B,
+      })
+      openOn([SHAPE_A, SHAPE_B, GROUP], [UUID_A, UUID_C])
+      const panel = screen.getByTestId(ANNOTATION_PROPERTIES_TESTID)
+      expect(panel.textContent).toContain('Shape Annotation')
+      expect(panel.textContent).not.toContain('Annotations')
+      expect(panel.getAttribute('data-annotation')).toBe(UUID_A)
+      for (const shown of ['name', 'width', 'height']) {
+        expect(field(shown)).not.toBeNull()
+      }
+    })
+
     it('an arrow and a shape share nothing', () => {
       openOn([SHAPE_A, arrowString()], [UUID_A, UUID_B])
       expect(
