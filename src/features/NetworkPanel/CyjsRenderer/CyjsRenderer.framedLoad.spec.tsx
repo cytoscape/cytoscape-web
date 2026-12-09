@@ -460,4 +460,35 @@ describe('CyjsRenderer framed load', () => {
     expect(cy.edges().length).toBe(3)
     expect(screen.queryByTestId('cyjs-load-progress')).toBeNull()
   })
+
+  it('stops the load when the next network has no table yet', async () => {
+    const { cy, rerender } = await mount(seedPath('orig'))
+    while (cy.nodes().length < 4) {
+      runFrame()
+    }
+    // A copy with the same node ids, its table not loaded yet
+    const copy = NetworkFn.createNetworkFromLists(
+      'copy',
+      [1, 2, 3, 4].map((i) => ({ id: `n${i}` })),
+      [1, 2, 3].map((i) => ({ id: `e${i}`, s: `n${i}`, t: `n${i + 1}` })),
+    )
+    act(() => {
+      useVisualStyleStore
+        .getState()
+        .add('copy', VisualStyleFn.createVisualStyle())
+      useNetworkStore.getState().add(copy)
+      useViewModelStore.getState().add('copy', createViewModel(copy))
+      useViewModelStore
+        .getState()
+        .updateNodePositions('copy', new Map([['n1', [999, 999]]]))
+      useViewModelStore.getState().exclusiveSelect('copy', ['n1'], [])
+    })
+    rerender(<CyjsRenderer network={copy} />)
+    runAllFrames()
+
+    // Nothing of the copy reaches the original's elements
+    expect(cy.getElementById('n1').position()).not.toEqual({ x: 999, y: 999 })
+    expect(cy.getElementById('n1').selected()).toBe(false)
+    expect(screen.queryByTestId('cyjs-load-progress')).toBeNull()
+  })
 })

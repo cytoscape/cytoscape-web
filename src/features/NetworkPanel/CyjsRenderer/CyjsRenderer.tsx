@@ -670,6 +670,13 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       logUi.info(
         `[${CyjsRenderer.name}]: Skipping render of ${id} — table or visual style not loaded yet`,
       )
+      // The outgoing network's load stops: its catch-up would apply this
+      // network's annotations, positions and selection to its elements.
+      if (loadRef.current !== null) {
+        renderedRef.current = null
+        cancelFramedLoad()
+        setLoadProgress(null)
+      }
       return
     }
 
@@ -1441,7 +1448,14 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * reaches the canvas here. Each step is a no-op when nothing changed.
    */
   const catchUpAfterLoad = (): void => {
-    if (cy === null || cy.destroyed()) return
+    // Built for the network on screen now: a load of another one skips it
+    if (
+      cy === null ||
+      cy.destroyed() ||
+      !isShowing(renderedRef.current, cy, id)
+    ) {
+      return
+    }
     updateTopology()
     applyStyleInputs()
     paintAnnotations()
@@ -1512,10 +1526,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         return
       }
 
-      // Mid-load the node count differs from the view's, and a cy.fit on the
-      // drawn elements is what the framed load avoids. catchUpAfterLoad
-      // applies the positions once the load ends.
-      if (loadRef.current !== null) {
+      // Only the network on screen. Mid-load the node count differs from the
+      // view's, and a cy.fit on the drawn elements is what the framed load
+      // avoids: catchUpAfterLoad applies the positions once the load ends. A
+      // network still waiting for its table or style has no elements here.
+      if (!isShowing(renderedRef.current, cy, id)) {
         return
       }
 
@@ -1569,7 +1584,13 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   useEffect(
     function onEdgeDeletion() {
       const viewModel = getViewModel(id)
-      if (viewModel === undefined || cy === null || cy.destroyed()) {
+      if (
+        viewModel === undefined ||
+        cy === null ||
+        cy.destroyed() ||
+        // Another network's edges, or a load that catchUpAfterLoad finishes
+        !isShowing(renderedRef.current, cy, id)
+      ) {
         return
       }
 
@@ -1598,6 +1619,13 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         networkView === undefined ||
         networkView === null
       ) {
+        return
+      }
+      // Elements of another network: one still waiting for its table or
+      // style has none here yet
+      const loading =
+        loadRef.current?.cy === cy && loadRef.current?.networkId === id
+      if (!isShowing(renderedRef.current, cy, id) && !loading) {
         return
       }
 

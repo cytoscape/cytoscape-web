@@ -260,14 +260,19 @@ Cytoscape.js has styled, measured and drawn all of them. On the mouse network (1
   coordinates and the camera has not moved since, `fitNetwork` refits the nodes with
   their sizes and labels, and the annotations. No edge is measured for a fit. The refit is skipped while a position
   fit made on a canvas not laid out waits to be redone (`hasPendingFit`).
-- A new `renderNetwork` for another network or instance, or unmount, cancels the load. A
-  `renderNetwork` for the network being loaded returns early instead of restarting it.
+- A new `renderNetwork` for another network or instance, or unmount, cancels the load. This
+  includes a `renderNetwork` that returns early because the next network's table or visual
+  style is not loaded yet. A `renderNetwork` for the network being loaded returns early
+  instead of restarting it.
 
 Until the last edge is in, `renderedRef` does not name the network, so `onStyleModelUpdate`,
 `onTopologyChange` and `onAnnotationSourcesChange` skip it, and `onNodePositionAndNodeDeletion`
 returns early. `catchUpAfterLoad` then runs `updateTopology`, `applyStyleInputs` and
 `paintAnnotations`, and syncs the store's node positions and selection; each is a no-op when
-nothing changed. A node drag during the load does not hold back the next layout, undo or app
+nothing changed. It runs only when `renderedRef` names the network it was built for.
+`onNodePositionAndNodeDeletion` and `onEdgeDeletion` act only on the network `renderedRef`
+names; `onElementSelection` also acts on the network being loaded. None of them touches
+another network's elements left on the canvas while the next one waits for its table or style. A node drag during the load does not hold back the next layout, undo or app
 position change after it (`draggedNodeViewsRef`).
 
 #### When a full render runs
