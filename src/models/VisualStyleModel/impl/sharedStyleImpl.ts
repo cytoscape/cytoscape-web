@@ -12,6 +12,35 @@ import { VisualStyle } from '../VisualStyle'
 import { PRESET_VISUAL_STYLES } from './presetVisualStyles'
 import { cloneVisualStyle } from './visualStyleSetImpl'
 
+/**
+ * Keys that must never key a plain-object record: assigning `__proto__`
+ * replaces the record's prototype, and `constructor` / `prototype` read as
+ * inherited members.
+ */
+const RESERVED_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+])
+
+/**
+ * A string that can key `styles` or `bindings`: non-empty and not reserved.
+ * Network ids reach the store from apps and from stored rows, so they are
+ * checked before they become keys.
+ */
+export const isUsableRecordKey = (id: unknown): id is IdType =>
+  typeof id === 'string' && id !== '' && !RESERVED_KEYS.has(id)
+
+const SAFE_STYLE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
+
+/**
+ * A style id from a file or a stored row that can be kept as is: an ordinary
+ * identifier (letters, digits, `.`, `_`, `:`, `-`, at most 128 characters)
+ * that is not a reserved key. Anything else gets a fresh uuid.
+ */
+export const isReusableStyleId = (id: unknown): id is IdType =>
+  typeof id === 'string' && SAFE_STYLE_ID.test(id) && !RESERVED_KEYS.has(id)
+
 /** Longest style name kept; longer names (from files) are cut. */
 export const MAX_STYLE_NAME_LENGTH = 200
 

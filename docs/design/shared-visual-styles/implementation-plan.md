@@ -388,11 +388,13 @@ warning.
 - Persistence middleware: replace `persistNetworkSlices` on `visualStyles` with
   per-style writes and per-binding writes. Snapshot with `current()` before any
   async DB call (Immer rule).
-- Add the new table to `browserStorageInventory.ts`, the
-  `BrowserStorageView.tsx` labels, the snapshot export
-  (`src/data/db/snapshot/`), and `crossTabHydration.ts` (a peer tab's style edit
-  must re-project this tab's bound networks; see
-  `docs/specifications/MULTI_TAB_AWARENESS.md`).
+- Add the new tables to the `BrowserStorageView.tsx` labels (type-checked
+  over every store), the snapshot import key map (`src/data/db/snapshot/`),
+  `crossTabHydration.ts` and the workspace-wide list in `SyncTabs.tsx` (a peer
+  tab's style edit must re-project this tab's bound networks, including ones
+  it is not showing; see `docs/specifications/MULTI_TAB_AWARENESS.md`).
+  `browserStorageInventory.ts` lists databases, not tables, so it needs
+  nothing.
 - Load Workspace deletes `cyweb-db`, so edited built-ins reset when another
   workspace is opened. Moving edited built-ins to `cyweb-profile-db` is the
   later feature (§11); the manual says so until then.
@@ -468,7 +470,7 @@ refused built-in rename / delete), `window.CyWebApi`, and the event-bus spec.
 
 Tracked in issue #1060.
 
-1. **Spec + model + registry store.** Write
+1. **Spec + model + registry store** (#1061, merged). Write
    `docs/specifications/SHARED_VISUAL_STYLES.md`, marked as the target of the
    migration, and point `MULTIPLE_VISUAL_STYLES.md` at it (fix AGENTS.md §6 and
    `docs/README.md` once the old spec is retired in phase 8). Model:
@@ -484,9 +486,11 @@ Tracked in issue #1060.
    built-in rename / delete refused, built-in reset, CX2 merge vs. in-app
    no-merge, unique names.
 2. **New tables + persistence + migration function + boot hydration +
-   cross-tab + inventory.** Adds `cyStyles` and `cyStyleBindings` and persists
-   the new store to them; the old tables stay untouched (§5). The migration is
-   written and tested here but not run. Still not wired to the UI.
+   cross-tab.** Adds `cyStyles` and `cyStyleBindings` (DB v16) and persists the
+   new store to them; the old tables stay untouched (§5). The migration is
+   written and tested here but not run. Both tables are workspace-wide in
+   `SyncTabs.tsx` (otherwise their changes never reach hydration) and get
+   labels in the manual's browser-storage page. Still not wired to the UI.
 3. **Load / create paths — the switch-over.** `useVisualStyleStore` becomes the
    shared store; `styleSets`, `add()` and the library store go. The Dexie
    version that runs the migration and drops `cyVisualStyles` /

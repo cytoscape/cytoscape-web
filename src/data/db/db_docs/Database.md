@@ -9,7 +9,7 @@ The database module provides local persistence for Cytoscape Web using IndexedDB
 ### Database Structure
 
 The database uses Dexie (IndexedDB wrapper) with the following object stores
-(`ObjectStoreNames` in `index.ts`, schema v15):
+(`ObjectStoreNames` in `index.ts`, schema v16):
 
 - **`workspace`**: Workspace configuration and metadata
 - **`summaries`**: Network summary metadata (NDEx and local networks)
@@ -26,6 +26,8 @@ The database uses Dexie (IndexedDB wrapper) with the following object stores
 - **`appData`**: Data apps save through the app API (from v12)
 - **`workspaceFilters`**: The FILTER tab's filters (from v13)
 - **`appliedWorkspaceFilters`**: The workspace filter last applied to each network (from v14)
+- **`cyStyles`**: Shared visual styles, one row per style (from v16, #1060)
+- **`cyStyleBindings`**: Which shared style each network uses, with its bypasses (from v16, #1060)
 
 Installed apps are not here: they live in the profile database (see below).
 v15 dropped `apps`, `serviceApps` and `appSettings`; a database opened at
@@ -68,9 +70,9 @@ shared across scopes. They are per-browser preferences, not workspace data.
 `profileDb.ts` holds a second database, for what belongs to this browser
 rather than to a workspace (#705, #849, #1026):
 
-| Scope | Database |
-| --- | --- |
-| `app` | `cyweb-profile-db` |
+| Scope    | Database                  |
+| -------- | ------------------------- |
+| `app`    | `cyweb-profile-db`        |
 | `manual` | `cyweb-manual-profile-db` |
 
 - **Only Clear Local Cache deletes it.** `deleteDb()` deletes `DB_NAME` only, so
@@ -114,11 +116,11 @@ rather than to a workspace (#705, #849, #1026):
 
 It holds:
 
-| Store | Key | What |
-| --- | --- | --- |
-| `settings` | `llmQueryOptions` | The LLM Query provider, endpoint and model |
-| `settings` | `manifestSource` | The App Manager's catalog source (`ManifestSource`) |
-| `installedApps` | `['client', id]` | A client app: catalog entry, on/off status, source, install time |
+| Store           | Key                | What                                                                           |
+| --------------- | ------------------ | ------------------------------------------------------------------------------ |
+| `settings`      | `llmQueryOptions`  | The LLM Query provider, endpoint and model                                     |
+| `settings`      | `manifestSource`   | The App Manager's catalog source (`ManifestSource`)                            |
+| `installedApps` | `['client', id]`   | A client app: catalog entry, on/off status, source, install time               |
 | `installedApps` | `['service', url]` | A service app: metadata with the user's parameter values, source, install time |
 
 `InstalledApp` (`src/models/AppModel/InstalledApp.ts`) is the record type.
@@ -158,6 +160,7 @@ works the same at v14; the session just starts without installed apps, and
 `appsMoveFailedAtBoot()` lets the App Manager say so. Only a database that
 does not exist yet counts as nothing to move; any other failure to open the old
 one keeps it at v14 too. While the tables are kept:
+
 - Load Workspace, which deletes `cyweb-db`, tries the copy again first and
   refuses to load if it still fails.
 - A reset whose delete fails reopens at v14; only a successful delete (nothing
@@ -166,7 +169,7 @@ one keeps it at v14 too. While the tables are kept:
 
 ### Database Versioning
 
-The database uses version-based migrations. The current version is defined in `currentVersion` (currently version 15). When the database schema changes:
+The database uses version-based migrations. The current version is defined in `currentVersion` (currently version 16). When the database schema changes:
 
 1. Increment `currentVersion`
 2. Update `ObjectStoreNames` if adding new stores
@@ -254,6 +257,30 @@ set (`{ id, activeStyleId, styles }`). Legacy single-style rows
 - `getAllStyleTemplatesFromDb()`: List all templates
 - `deleteStyleTemplateFromDb(id)`: Delete a template
 - `clearStyleLibraryFromDb()`: Clear the library
+
+### Shared Style Operations (from v16)
+
+Shared visual styles (#1060, `docs/specifications/SHARED_VISUAL_STYLES.md`).
+`useSharedStyleStore` writes through to these tables; until the switch-over
+(phase 3 of #1060) the app still runs on `cyVisualStyles` and `cyStyleLibrary`,
+which v16 leaves untouched. Rows are converted and checked in
+`serialization/sharedStyleRows.ts`: a snapshot import can write anything here,
+so an unreadable row is logged and skipped, never repaired.
+
+- `cyStyles` row: `{ id, name, kind, createdAt, visualStyle }` (Maps as entry
+  lists). A built-in has a row only while its content differs from the
+  original.
+- `cyStyleBindings` row: `{ id: networkId, styleId, bypasses }`, bypasses as
+  `[visualPropertyName, [[elementId, value], …]]`.
+- `getAllSharedStylesFromDb()` / `getSharedStyleFromDb(id)`
+- `putSharedStyleToDb(style)` / `deleteSharedStyleFromDb(id)`
+- `getAllStyleBindingsFromDb()` / `getStyleBindingFromDb(networkId)`
+- `putStyleBindingToDb(binding)` / `deleteStyleBindingFromDb(networkId)`
+- `clearSharedStylesFromDb()`: empty both tables in one transaction
+
+`sharedStyleMigration.ts` (`migrateLegacyStyles`) turns the old tables' rows
+into styles and bindings. It is tested but not run yet: the Dexie version that
+runs it, and drops the old tables, lands with the switch-over.
 
 ### Network View Operations
 

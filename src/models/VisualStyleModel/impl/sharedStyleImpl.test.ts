@@ -8,6 +8,8 @@ import {
   createBuiltinStyles,
   getBuiltinOriginal,
   isBuiltinStyleId,
+  isReusableStyleId,
+  isUsableRecordKey,
   isStyleNameTaken,
   MAX_STYLE_NAME_LENGTH,
   normalizeStyleName,
@@ -153,6 +155,37 @@ describe('style names', () => {
     expect(uniqueRegistryStyleName('__proto__', styles, 'X')).toBe(
       '__proto__ 2',
     )
+  })
+})
+
+describe('id checks', () => {
+  it.each(['__proto__', 'constructor', 'prototype', '', 7, undefined])(
+    'refuse %s as a record key',
+    (id) => {
+      expect(isUsableRecordKey(id)).toBe(false)
+    },
+  )
+
+  it('accept ordinary network ids as record keys', () => {
+    expect(isUsableRecordKey('a7f3-net')).toBe(true)
+    expect(isUsableRecordKey('net_12 with spaces')).toBe(true)
+  })
+
+  it.each([
+    '__proto__',
+    'constructor',
+    '',
+    '-leading-dash',
+    'has space',
+    'x'.repeat(129),
+    42,
+  ])('do not reuse %s as a style id', (id) => {
+    expect(isReusableStyleId(id)).toBe(false)
+  })
+
+  it('reuse uuids and preset ids', () => {
+    expect(isReusableStyleId('3f2b9c1e-7d4a-4b8e-9a1f-0c2d3e4f5a6b')).toBe(true)
+    expect(isReusableStyleId(FALLBACK_STYLE_ID)).toBe(true)
   })
 })
 

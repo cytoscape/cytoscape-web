@@ -124,6 +124,8 @@ export interface DatabaseSnapshot {
     [ObjectStoreNames.StyleLibrary]?: any[]
     [ObjectStoreNames.WorkspaceFilters]?: any[]
     [ObjectStoreNames.AppliedWorkspaceFilters]?: any[]
+    [ObjectStoreNames.SharedStyles]?: any[]
+    [ObjectStoreNames.StyleBindings]?: any[]
   }
   /**
    * Rows of the browser-level profile database (#1026). Only the installed
@@ -599,6 +601,8 @@ export const importDatabaseSnapshot = async (
       [ObjectStoreNames.StyleLibrary]: 'id',
       [ObjectStoreNames.WorkspaceFilters]: 'id',
       [ObjectStoreNames.AppliedWorkspaceFilters]: 'id',
+      [ObjectStoreNames.SharedStyles]: 'id',
+      [ObjectStoreNames.StyleBindings]: 'id',
     }
 
     // Helper function to get primary key for a store

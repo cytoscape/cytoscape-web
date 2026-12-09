@@ -24,9 +24,39 @@ export interface SharedStyleState {
    * changes a style or a binding re-projects the networks it affects.
    */
   visualStyles: Record<IdType, VisualStyle>
+  /** True once `hydrate()` has loaded the stored rows. */
+  initialized: boolean
 }
 
 export interface SharedStyleAction {
+  /**
+   * Load the stored styles and bindings, once. Merged into memory, not
+   * swapped in: anything changed in memory while the tables were read is
+   * newer and wins. A stored edited built-in replaces the built-in only while
+   * the in-memory one is unchanged. A binding whose style is missing is moved
+   * to the fallback, and that repair is written back. Never rejects: a failed
+   * read is logged and leaves `initialized` false, so it can be retried.
+   */
+  hydrate: () => Promise<void>
+
+  /**
+   * Apply another tab's `cyStyles` row (undefined: the row was deleted). Never
+   * writes to the database: the peer already did. A deleted built-in row means
+   * the built-in was reset; a deleted workspace style moves the networks bound
+   * to it to the fallback until the peer's binding rows arrive.
+   */
+  applyStoredStyle: (styleId: IdType, stored: SharedStyle | undefined) => void
+
+  /**
+   * Apply another tab's `cyStyleBindings` row (undefined: the network was
+   * unbound). Never writes to the database. A binding whose style is not here
+   * is drawn with the fallback.
+   */
+  applyStoredBinding: (
+    networkId: IdType,
+    stored: NetworkStyleBinding | undefined,
+  ) => void
+
   /**
    * Bind a network to the style it arrives with, or to the fallback (Minimal)
    * when `incoming` is undefined. A style from CX2 is merged into an identical

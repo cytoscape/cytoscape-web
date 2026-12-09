@@ -3,10 +3,10 @@
 > How styles live in one workspace registry, how each network is bound to one
 > of them, and how styles arrive from and leave in CX2.
 >
-> **Status: being implemented (#1060).** The model and the registry store
-> (`useSharedStyleStore`) exist; the app still runs on the per-network style
-> sets of [MULTIPLE_VISUAL_STYLES.md](MULTIPLE_VISUAL_STYLES.md) until the
-> switch-over phase. Phases and open design notes:
+> **Status: being implemented (#1060).** The model, the registry store
+> (`useSharedStyleStore`) and its persistence exist; the app still runs on the
+> per-network style sets of [MULTIPLE_VISUAL_STYLES.md](MULTIPLE_VISUAL_STYLES.md)
+> until the switch-over phase. Phases and open design notes:
 > `docs/design/shared-visual-styles/implementation-plan.md`. Sections marked
 > _(planned)_ describe behavior not built yet.
 
@@ -125,9 +125,50 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
 - Actions: `bindNetworkStyle`, `registerStyle`, `bindNetworkLike`,
   `unbindNetwork`, `assignStyle`, `createStyle`, `duplicateStyle`,
   `renameStyle`, `deleteStyle`, `deleteUnusedStyles`, `resetBuiltinStyle`,
-  `deleteAll`, plus the `UpdateVisualStyleAction` setters.
-- _(planned)_ IndexedDB persistence, boot hydration and cross-tab sync; marking
-  every network bound to an edited style as modified; undo (`ASSIGN_STYLE`).
+  `deleteAll`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
+  `applyStoredStyle` and `applyStoredBinding` for persistence and sync.
+- _(planned)_ Marking every network bound to an edited style as modified; undo
+  (`ASSIGN_STYLE`).
+
+### 3.1 Persistence (DB v16)
+
+- **Tables:** `cyStyles` (one row per style: `{ id, name, kind, createdAt,
+visualStyle }`) and `cyStyleBindings` (one row per network: `{ id: networkId,
+styleId, bypasses }`). The old `cyVisualStyles` and `cyStyleLibrary` are left
+  as they are until the switch-over; the migration then runs in a later Dexie
+  version and drops them (`sharedStyleMigration.ts`, below).
+- **Write-through.** Every action writes the rows it changed after updating the
+  store: an edit writes one style row however many networks use the style; a
+  bypass edit writes one binding row. A **built-in** has a row only while its
+  content differs from the original (`isEqual`); editing it back, or Reset,
+  deletes the row.
+- **Reading is checked.** A database snapshot import can put anything in these
+  tables, so `serialization/sharedStyleRows.ts` checks every field (safe ids,
+  known kind, a built-in kind only on a built-in id, a complete visual style,
+  known visual property names in bypasses). An unreadable row is logged and
+  skipped, never repaired. A shared style read with bypasses has them dropped.
+- **Boot.** `loadWorkspaceState` calls `hydrate()` with the other workspace
+  reads, so every stored network's binding is in memory before any network
+  loads. `hydrate()` runs once, never rejects (a failed read is logged and can
+  be retried), and merges rather than replaces: anything changed in memory
+  during the read wins; a stored edited built-in replaces the built-in only
+  while the in-memory one is unchanged, and keeps the built-in's name. A
+  binding whose style is missing is moved to Minimal and the repair is written
+  back.
+- **Cross-tab** ([MULTI_TAB_AWARENESS.md](MULTI_TAB_AWARENESS.md)). Both tables
+  are workspace-wide in `SyncTabs.tsx`: a style can restyle networks a tab is
+  not showing, and every binding is in memory. `cyStyles` is applied before
+  `cyStyleBindings` in a batch, so a binding to a style created in the same
+  batch finds it. `applyStoredStyle` / `applyStoredBinding` never write; a
+  deleted built-in row means the built-in was reset, and a deleted workspace
+  style draws its networks with Minimal until the peer's binding rows arrive.
+- **Migration** (`migrateLegacyStyles`, tested, not run yet). Per-network style
+  sets and library templates become styles and bindings: identical entries
+  merge across networks (bypasses and names ignored; the accepted trade-off in
+  the plan's §5), never within one network's set; an entry identical to a
+  built-in binds to it; templates are added as they are; the active entry
+  becomes the binding with its bypasses, inactive entries' bypasses are
+  dropped.
 
 ## 4. CX2 _(planned)_
 
