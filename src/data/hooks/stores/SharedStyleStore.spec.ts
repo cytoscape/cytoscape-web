@@ -1,0 +1,490 @@
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import { ValueTypeName } from '../../../models/TableModel'
+import {
+  FALLBACK_STYLE_ID,
+  IncomingStyle,
+  VisualPropertyName,
+  VisualStyle,
+} from '../../../models/VisualStyleModel'
+import { PRESET_VISUAL_STYLES } from '../../../models/VisualStyleModel/impl/presetVisualStyles'
+import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
+import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
+import { MappingFunctionType } from '../../../models/VisualStyleModel/VisualMappingFunction'
+import { getNetworksUsingStyle, useSharedStyleStore } from './SharedStyleStore'
+
+const BG = VisualPropertyName.NodeBackgroundColor
+
+const red = (vs: VisualStyle = createVisualStyle()): VisualStyle =>
+  VisualStyleImpl.setDefault(vs, BG, '#FF0000')
+
+const withBypass = (vs: VisualStyle, ids: string[], value: string) =>
+  VisualStyleImpl.setBypass(vs, BG, ids, value)
+
+const fromCx2 = (
+  visualStyle: VisualStyle,
+  extra: Partial<IncomingStyle> = {},
+): IncomingStyle => ({ visualStyle, fromCx2: true, ...extra })
+
+const setup = () => renderHook(() => useSharedStyleStore())
+
+const workspaceStyles = () =>
+  Object.values(useSharedStyleStore.getState().styles).filter(
+    (style) => style.kind === 'workspace',
+  )
+
+describe('SharedStyleStore', () => {
+  beforeEach(() => {
+    act(() => {
+      useSharedStyleStore.getState().deleteAll()
+    })
+  })
+
+  describe('registry', () => {
+    it('starts with the built-in presets and no workspace styles', () => {
+      const { result } = setup()
+      expect(Object.keys(result.current.styles)).toEqual(
+        PRESET_VISUAL_STYLES.map((preset) => preset.id),
+      )
+      expect(result.current.styles[FALLBACK_STYLE_ID].name).toBe('Minimal')
+      expect(workspaceStyles()).toHaveLength(0)
+    })
+
+    it('binds a network with no style to Minimal', () => {
+      const { result } = setup()
+      let styleId = ''
+      act(() => {
+        styleId = result.current.bindNetworkStyle('n1')
+      })
+      expect(styleId).toBe(FALLBACK_STYLE_ID)
+      expect(result.current.bindings.n1.styleId).toBe(FALLBACK_STYLE_ID)
+      expect(result.current.visualStyles.n1).toBe(
+        result.current.styles[FALLBACK_STYLE_ID].visualStyle,
+      )
+    })
+  })
+
+  describe('sharing', () => {
+    it('restyles every network bound to an edited style', () => {
+      const { result } = setup()
+      act(() => {
+        const id = result.current.createStyle('Shared', createVisualStyle())
+        result.current.bindNetworkStyle('a')
+        result.current.bindNetworkStyle('b')
+        result.current.bindNetworkStyle('c')
+        result.current.assignStyle('a', id)
+        result.current.assignStyle('b', id)
+      })
+      act(() => {
+        result.current.setDefault('a', BG, '#123456')
+      })
+      const styleId = result.current.bindings.a.styleId
+      expect(result.current.styles[styleId].visualStyle[BG].defaultValue).toBe(
+        '#123456',
+      )
+      expect(result.current.visualStyles.a[BG].defaultValue).toBe('#123456')
+      expect(result.current.visualStyles.b[BG].defaultValue).toBe('#123456')
+      // c is on Minimal and keeps its colour.
+      expect(result.current.visualStyles.c[BG].defaultValue).toBe(
+        result.current.styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
+      )
+      expect(getNetworksUsingStyle(result.current, styleId).sort()).toEqual([
+        'a',
+        'b',
+      ])
+    })
+
+    it('fans mapping edits out too', () => {
+      const { result } = setup()
+      act(() => {
+        result.current.bindNetworkStyle('a')
+        result.current.bindNetworkStyle('b')
+        result.current.createMapping(
+          'a',
+          BG,
+          result.current.styles[FALLBACK_STYLE_ID].visualStyle[BG].type,
+          MappingFunctionType.Discrete,
+          'type',
+          ValueTypeName.String,
+          [],
+        )
+      })
+      act(() => {
+        result.current.setDiscreteMappingValue('a', BG, ['protein'], '#00FF00')
+      })
+      const mapping: any = result.current.visualStyles.b[BG].mapping
+      expect(mapping?.vpValueMap.get('protein')).toBe('#00FF00')
+    })
+
+    it('keeps bypasses per network and out of the shared style', () => {
+      const { result } = setup()
+      act(() => {
+        result.current.bindNetworkStyle('a')
+        result.current.bindNetworkStyle('b')
+        result.current.setBypass('a', BG, ['n1'], '#FF0000')
+      })
+      const shared = result.current.styles[FALLBACK_STYLE_ID].visualStyle
+      expect(shared[BG].bypassMap.size).toBe(0)
+      expect(result.current.visualStyles.a[BG].bypassMap.get('n1')).toBe(
+        '#FF0000',
+      )
+      expect(result.current.visualStyles.b[BG].bypassMap.size).toBe(0)
+      // Unbypassed properties are the shared style's own objects.
+      expect(result.current.visualStyles.a.nodeShape).toBe(shared.nodeShape)
+
+      act(() => {
+        result.current.deleteBypass('a', BG, ['n1'])
+      })
+      expect(result.current.bindings.a.bypasses[BG]).toBeUndefined()
+      expect(result.current.visualStyles.a).toBe(shared)
+    })
+
+    it('replaces a whole bypass map', () => {
+      const { result } = setup()
+      act(() => {
+        result.current.bindNetworkStyle('a')
+        result.current.setBypassMap('a', BG, new Map([['x', '#000000']]))
+      })
+      expect(result.current.bindings.a.bypasses[BG]?.get('x')).toBe('#000000')
+    })
+
+    it('ignores edits for a network with no binding', () => {
+      const { result } = setup()
+      const before = result.current.styles
+      act(() => {
+        result.current.setDefault('nobody', BG, '#123456')
+        result.current.setBypass('nobody', BG, ['n1'], '#123456')
+      })
+      expect(result.current.styles).toBe(before)
+      expect(result.current.bindings).toEqual({})
+    })
+  })
+
+  describe('styles arriving from CX2', () => {
+    it('merge into one style when identical, ignoring names and bypasses', () => {
+      const { result } = setup()
+      let first = ''
+      let second = ''
+      act(() => {
+        first = result.current.bindNetworkStyle(
+          'a',
+          fromCx2(withBypass(red(), ['1'], '#111111'), { name: 'Default' }),
+        )
+        second = result.current.bindNetworkStyle(
+          'b',
+          fromCx2(withBypass(red(), ['2'], '#222222'), { name: 'Other' }),
+        )
+      })
+      expect(second).toBe(first)
+      expect(workspaceStyles()).toHaveLength(1)
+      expect(result.current.styles[first].name).toBe('Default')
+      expect(result.current.visualStyles.a[BG].bypassMap.get('1')).toBe(
+        '#111111',
+      )
+      expect(result.current.visualStyles.b[BG].bypassMap.get('2')).toBe(
+        '#222222',
+      )
+      expect(result.current.visualStyles.a[BG].bypassMap.has('2')).toBe(false)
+    })
+
+    it('merge into a style created in the app', () => {
+      const { result } = setup()
+      let created = ''
+      let bound = ''
+      act(() => {
+        created = result.current.createStyle('Big Nodes', red())
+        bound = result.current.bindNetworkStyle('x', fromCx2(red()))
+      })
+      expect(bound).toBe(created)
+    })
+
+    it('merge into a built-in they equal', () => {
+      const { result } = setup()
+      const minimal = PRESET_VISUAL_STYLES.find(
+        (preset) => preset.id === FALLBACK_STYLE_ID,
+      )!.visualStyle
+      let bound = ''
+      act(() => {
+        bound = result.current.bindNetworkStyle(
+          'x',
+          fromCx2(minimal, { name: 'Minimal' }),
+        )
+      })
+      expect(bound).toBe(FALLBACK_STYLE_ID)
+      expect(workspaceStyles()).toHaveLength(0)
+    })
+
+    it('prefer the style the CX2 names when several match', () => {
+      const { result } = setup()
+      let younger = ''
+      let bound = ''
+      act(() => {
+        result.current.createStyle('Old', red())
+        younger = result.current.createStyle('Young', red())
+        bound = result.current.bindNetworkStyle(
+          'x',
+          fromCx2(red(), { styleId: younger }),
+        )
+      })
+      expect(bound).toBe(younger)
+    })
+
+    it('become a new style with a unique name when nothing matches', () => {
+      const { result } = setup()
+      let a = ''
+      let b = ''
+      act(() => {
+        a = result.current.bindNetworkStyle(
+          'a',
+          fromCx2(red(), { name: 'Default' }),
+        )
+        b = result.current.bindNetworkStyle(
+          'b',
+          fromCx2(createVisualStyle(), { name: 'default' }),
+        )
+      })
+      expect(a).not.toBe(b)
+      expect(result.current.styles[b].name).toBe('default 2')
+    })
+
+    it('keep the CX2 style id when it is free and safe', () => {
+      const { result } = setup()
+      let kept = ''
+      let unsafe = ''
+      let taken = ''
+      act(() => {
+        kept = result.current.bindNetworkStyle(
+          'a',
+          fromCx2(red(), { styleId: 'style-123' }),
+        )
+        unsafe = result.current.registerStyle(
+          fromCx2(createVisualStyle(), { styleId: '__proto__' }),
+        )
+        taken = result.current.registerStyle(
+          fromCx2(
+            VisualStyleImpl.setDefault(createVisualStyle(), BG, '#ABCDEF'),
+            { styleId: FALLBACK_STYLE_ID },
+          ),
+        )
+      })
+      expect(kept).toBe('style-123')
+      expect(unsafe).not.toBe('__proto__')
+      expect(taken).not.toBe(FALLBACK_STYLE_ID)
+      expect(Object.getPrototypeOf(result.current.styles)).toBe(
+        Object.prototype,
+      )
+    })
+
+    it('can be registered without binding a network', () => {
+      const { result } = setup()
+      let id = ''
+      act(() => {
+        id = result.current.registerStyle(fromCx2(red(), { name: 'Inactive' }))
+      })
+      expect(result.current.styles[id].name).toBe('Inactive')
+      expect(getNetworksUsingStyle(result.current, id)).toEqual([])
+    })
+  })
+
+  describe('styles created in the app', () => {
+    it('never merge, even when identical', () => {
+      const { result } = setup()
+      act(() => {
+        result.current.createStyle('A', red())
+        result.current.createStyle('A', red())
+      })
+      expect(workspaceStyles().map((s) => s.name)).toEqual(['A', 'A 2'])
+    })
+
+    it('drop bypasses', () => {
+      const { result } = setup()
+      let id = ''
+      act(() => {
+        id = result.current.createStyle('B', withBypass(red(), ['1'], '#000'))
+      })
+      expect(result.current.styles[id].visualStyle[BG].bypassMap.size).toBe(0)
+    })
+
+    it('duplicate under a new name', () => {
+      const { result } = setup()
+      let copy: string | undefined
+      act(() => {
+        copy = result.current.duplicateStyle(FALLBACK_STYLE_ID)
+      })
+      expect(result.current.styles[copy!].name).toBe('Copy of Minimal')
+      expect(result.current.styles[copy!].kind).toBe('workspace')
+      expect(result.current.duplicateStyle('missing')).toBeUndefined()
+    })
+  })
+
+  describe('assigning', () => {
+    it('keeps the network bypasses and reports no-ops', () => {
+      const { result } = setup()
+      let id = ''
+      let changed = false
+      act(() => {
+        id = result.current.createStyle('Target', red())
+        result.current.bindNetworkStyle('a')
+        result.current.setBypass('a', BG, ['n1'], '#00FF00')
+        changed = result.current.assignStyle('a', id)
+      })
+      expect(changed).toBe(true)
+      expect(result.current.visualStyles.a[BG].defaultValue).toBe('#FF0000')
+      expect(result.current.visualStyles.a[BG].bypassMap.get('n1')).toBe(
+        '#00FF00',
+      )
+      expect(result.current.assignStyle('a', id)).toBe(false)
+      expect(result.current.assignStyle('a', 'missing')).toBe(false)
+      expect(result.current.assignStyle('nobody', id)).toBe(false)
+    })
+
+    it('shares the source network style with a copy', () => {
+      const { result } = setup()
+      act(() => {
+        result.current.bindNetworkStyle('src')
+        result.current.setBypass('src', BG, ['keep', 'drop'], '#00FF00')
+        result.current.bindNetworkLike('copy', 'src', new Set(['keep']))
+      })
+      expect(result.current.bindings.copy.styleId).toBe(FALLBACK_STYLE_ID)
+      const bypass = result.current.bindings.copy.bypasses[BG]
+      expect(bypass?.has('keep')).toBe(true)
+      expect(bypass?.has('drop')).toBe(false)
+      expect(result.current.bindNetworkLike('x', 'unknown')).toBe(false)
+    })
+
+    it('keeps the style when a network is unbound', () => {
+      const { result } = setup()
+      let id = ''
+      act(() => {
+        id = result.current.bindNetworkStyle('a', fromCx2(red()))
+        result.current.unbindNetwork('a')
+      })
+      expect(result.current.bindings.a).toBeUndefined()
+      expect(result.current.visualStyles.a).toBeUndefined()
+      expect(result.current.styles[id]).toBeDefined()
+    })
+  })
+
+  describe('renaming and deleting', () => {
+    it('refuses to rename or delete a built-in', () => {
+      const { result } = setup()
+      act(() => {
+        expect(
+          result.current.renameStyle(FALLBACK_STYLE_ID, 'Other'),
+        ).toBeUndefined()
+        expect(result.current.deleteStyle(FALLBACK_STYLE_ID)).toBeUndefined()
+      })
+      expect(result.current.styles[FALLBACK_STYLE_ID].name).toBe('Minimal')
+    })
+
+    it('renames to a unique name and refuses an empty one', () => {
+      const { result } = setup()
+      let id = ''
+      act(() => {
+        id = result.current.createStyle('Mine', red())
+      })
+      act(() => {
+        expect(result.current.renameStyle(id, 'minimal')).toBe('minimal 2')
+        expect(result.current.renameStyle(id, '   ')).toBeUndefined()
+      })
+      expect(result.current.styles[id].name).toBe('minimal 2')
+    })
+
+    it('moves the networks of a deleted style to Minimal, keeping bypasses', () => {
+      const { result } = setup()
+      let id = ''
+      let rebound: string[] | undefined
+      act(() => {
+        id = result.current.createStyle('Doomed', red())
+        result.current.bindNetworkStyle('a')
+        result.current.bindNetworkStyle('b')
+        result.current.assignStyle('a', id)
+        result.current.assignStyle('b', id)
+        result.current.setBypass('a', BG, ['n1'], '#00FF00')
+      })
+      act(() => {
+        rebound = result.current.deleteStyle(id)
+      })
+      expect(rebound?.sort()).toEqual(['a', 'b'])
+      expect(result.current.styles[id]).toBeUndefined()
+      expect(result.current.bindings.a.styleId).toBe(FALLBACK_STYLE_ID)
+      expect(result.current.visualStyles.a[BG].bypassMap.get('n1')).toBe(
+        '#00FF00',
+      )
+      expect(result.current.visualStyles.b).toBe(
+        result.current.styles[FALLBACK_STYLE_ID].visualStyle,
+      )
+    })
+
+    it('deletes only unused workspace styles', () => {
+      const { result } = setup()
+      let used = ''
+      let unused = ''
+      let deleted: string[] = []
+      act(() => {
+        used = result.current.bindNetworkStyle('a', fromCx2(red()))
+        unused = result.current.createStyle('Unused', createVisualStyle())
+      })
+      act(() => {
+        deleted = result.current.deleteUnusedStyles([
+          used,
+          unused,
+          FALLBACK_STYLE_ID,
+          'missing',
+        ])
+      })
+      expect(deleted).toEqual([unused])
+      expect(result.current.styles[used]).toBeDefined()
+      expect(result.current.styles[FALLBACK_STYLE_ID]).toBeDefined()
+    })
+  })
+
+  describe('built-ins', () => {
+    it('can be edited and reset, restyling their networks', () => {
+      const { result } = setup()
+      const original =
+        result.current.styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue
+      act(() => {
+        result.current.bindNetworkStyle('a')
+        result.current.setDefault('a', BG, '#123456')
+      })
+      expect(result.current.visualStyles.a[BG].defaultValue).toBe('#123456')
+      act(() => {
+        expect(result.current.resetBuiltinStyle(FALLBACK_STYLE_ID)).toBe(true)
+      })
+      expect(result.current.visualStyles.a[BG].defaultValue).toBe(original)
+      // The shared preset catalogue is never mutated.
+      expect(
+        PRESET_VISUAL_STYLES.find((p) => p.id === FALLBACK_STYLE_ID)!
+          .visualStyle[BG].defaultValue,
+      ).toBe(original)
+    })
+
+    it('refuses to reset a workspace style', () => {
+      const { result } = setup()
+      let id = ''
+      act(() => {
+        id = result.current.createStyle('W', red())
+      })
+      expect(result.current.resetBuiltinStyle(id)).toBe(false)
+    })
+  })
+
+  it('deleteAll restores the built-ins and forgets everything else', () => {
+    const { result } = setup()
+    act(() => {
+      result.current.bindNetworkStyle('a')
+      result.current.setDefault('a', BG, '#123456')
+      result.current.createStyle('W', red())
+    })
+    act(() => {
+      result.current.deleteAll()
+    })
+    expect(workspaceStyles()).toHaveLength(0)
+    expect(result.current.bindings).toEqual({})
+    expect(
+      result.current.styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
+    ).not.toBe('#123456')
+  })
+})
