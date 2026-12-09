@@ -763,7 +763,11 @@ function nonEmptyRange(lower: number, upper: number): [number, number] {
   return upper === lower ? [lower, lower + 1] : [lower, upper]
 }
 
-/** The axis range: `cy_range`, else the data range as JFreeChart pads it. */
+/**
+ * The range: `cy_range`, else the data range as JFreeChart pads it. A
+ * `cy_range` or `HEAT_STRIPS` data range may have zero length: the colour
+ * scale reads it as is, and the axis widens it with `nonEmptyRange`.
+ */
 function barRange(
   properties: Properties,
   type: BarType,
@@ -773,14 +777,14 @@ function barRange(
   const global = properties['cy_globalRange'] !== false
   const range = global ? numbersProperty(properties, 'cy_range') : []
   if (range.length >= 2) {
-    return nonEmptyRange(range[0], range[1])
+    return [range[0], range[1]]
   }
   if (type === 'HEAT_STRIPS') {
     // `AbstractChartLayer.calculateRange`: the first pair is the first
     // series' minimum and maximum.
     const first = (series[0] ?? []).filter((value) => Number.isFinite(value))
     if (first.length > 0) {
-      return nonEmptyRange(Math.min(...first), Math.max(...first))
+      return [Math.min(...first), Math.max(...first)]
     }
   }
   // JFreeChart's automatic range includes the bar base, 0, and adds a
@@ -861,7 +865,10 @@ function barSvg(
   const vertical =
     orientation === 'VERTICAL' ||
     (orientation !== 'HORIZONTAL' && categories > 1)
-  const [lower, upper] = barRange(properties, type, series, bars)
+  // Desktop's `ColorScale` takes the range unwidened: equal ends colour
+  // every strip `up`. Only the axis positions divide by the length.
+  const [scaleLower, scaleUpper] = barRange(properties, type, series, bars)
+  const [lower, upper] = nonEmptyRange(scaleLower, scaleUpper)
 
   const colors = chartColors(properties)
   const up = parseColor(colors[0] ?? LIGHT_GRAY) as Rgb
@@ -871,7 +878,7 @@ function barSvg(
   ) as Rgb
   const fillOf = (bar: Bar): string => {
     if (type === 'HEAT_STRIPS') {
-      return scaleColor(bar.value, lower, upper, down, zero, up)
+      return scaleColor(bar.value, scaleLower, scaleUpper, down, zero, up)
     }
     if (type === 'UP_DOWN') {
       return formatHex(bar.value < 0 ? down : up)

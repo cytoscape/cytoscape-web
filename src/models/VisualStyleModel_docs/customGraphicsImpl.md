@@ -103,7 +103,7 @@ A slice index outside 1–16 logs through `logModel.info` and returns a fallback
 - Malformed bare JSON takes the slot default and logs through `logUi.warn`. Bare JSON without the pie fields takes the slot default silently.
 - Bare JSON names no class, so a Bar, Box, HeatMap or Line chart, or a gradient, needs the `<Class>:<json>` form.
 - `ChartPropertiesType.cy_globalRange`: `false` scales each node's chart to its own values; absent or `true` uses `cy_range`. `chartSvg.ts` and the Vizmapper auto range (`withAutoRange`, `useCustomGraphicState.ts`) read it.
-- A Bar or Box chart range of zero length widens to `[x, x + 1]`: a `cy_range` of `[x, x]`, or a `HEAT_STRIPS` first series of equal values under `cy_globalRange: false`.
+- A Bar or Box chart axis of zero length widens to `[x, x + 1]`: a `cy_range` of `[x, x]`, or a `HEAT_STRIPS` first series of equal values under `cy_globalRange: false`. Only the axis widens; the `HEAT_STRIPS` colour scale reads the unwidened range, so a range of `[x, x]` colours its strips pure `up`, or pure `down` when `x` is negative.
 - `AnchorType` has all nine Desktop anchors: `C`, `N`, `S`, `E`, `W`, `NE`, `NW`, `SE`, `SW`.
 - `VisualEditorProperties.nodeCustomGraphicsSizeSync` is Desktop's "Lock Size to Node". Absent means `true`; read it through `customGraphicsSizeSync()`. CX2 import and export carry it in `visualEditorProperties`.
 

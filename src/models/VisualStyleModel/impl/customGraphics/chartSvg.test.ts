@@ -204,6 +204,29 @@ describe('BarChart', () => {
     expect(bars[2]).toContain('fill="#0000ff"')
   })
 
+  it.each([
+    ['equal values', [[5, 5]], {}],
+    ['all zero', [[0, 0]], {}],
+    ['a zero-length cy_range', [[0, 1]], { cy_range: [0, 0] }],
+  ])('HEAT_STRIPS keeps the up colour on %s', (_name, values, properties) => {
+    const svg = customGraphicSvg(
+      graphic('BarChart', {
+        cy_type: 'HEAT_STRIPS',
+        cy_colors: ['#ff0000', '#ffffff', '#0000ff'],
+        ...properties,
+      }),
+      values,
+      40,
+      40,
+    )
+    const bars = rects(svg)
+    expect(bars).toHaveLength(2)
+    for (const bar of bars) {
+      expect(bar).toContain('fill="#ff0000"')
+    }
+    expect(svg).not.toMatch(/NaN|Infinity/)
+  })
+
   it('UP_DOWN colours by sign', () => {
     const svg = customGraphicSvg(
       graphic('BarChart', {
