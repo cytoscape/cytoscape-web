@@ -1426,8 +1426,17 @@ function boxSvg(
 
 // ---- Heat map ----
 
-/** `Color.BLUE`, `WHITE`, `RED`, `GRAY`: `HeatMapLayer`'s default colours. */
-const HEAT_MAP_DEFAULTS = ['#0000ff', '#ffffff', '#ff0000', '#808080']
+/**
+ * `Color.BLUE`, `WHITE`, `RED`, `GRAY`: `HeatMapLayer`'s default up, zero,
+ * down and no-value colours, used for each colour `cy_colors` lacks. The
+ * custom graphic editor shows the first three for an empty `cy_colors`.
+ */
+export const HEAT_MAP_DEFAULTS: readonly string[] = [
+  '#0000FF',
+  '#FFFFFF',
+  '#FF0000',
+  '#808080',
+]
 
 /**
  * `XYPlot` insets and axis offset, 1 each, at Desktop's double scale: the

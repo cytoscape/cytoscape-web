@@ -44,8 +44,8 @@ const chartDefaults = (): EditedProperties => ({
 
 /**
  * The colours of a new up / zero / down colour scale. Written out rather than
- * left empty: the colours form shows these for an empty `cy_colors`, but the
- * renderer falls back to Desktop's defaults, which run the other way.
+ * left empty: a bar chart's heat strips and up-down bars fall back to other
+ * colours than the ones the colours form shows.
  */
 const scaleColorDefaults = (): EditedProperties => ({
   cy_colors: [...DEFAULT_SCALE_COLORS],

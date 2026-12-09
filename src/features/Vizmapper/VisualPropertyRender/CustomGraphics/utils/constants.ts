@@ -1,3 +1,4 @@
+import { HEAT_MAP_DEFAULTS } from '../../../../../models/VisualStyleModel/impl/customGraphics/chartSvg'
 import { VALID_PIE_CHART_SLICE_INDEX_RANGE } from '../../../../../models/VisualStyleModel/impl/customGraphicsImpl'
 import { ColorType } from '../../../../../models/VisualStyleModel/VisualPropertyValue/ColorType'
 import { CustomGraphicsNameType } from '../../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
@@ -67,13 +68,10 @@ export const DEFAULT_GRADIENT = {
 
 /**
  * Up, zero and down colours of a new colour scale (heat map, heat strips,
- * up-down bars), in `cy_colors` order.
+ * up-down bars), in `cy_colors` order. The renderer's heat map defaults, as
+ * Desktop's: a heat map with empty `cy_colors` draws what its form shows.
  */
-export const DEFAULT_SCALE_COLORS = [
-  '#B2182B',
-  '#F7F7F7',
-  '#2166AC',
-] as ColorType[]
+export const DEFAULT_SCALE_COLORS = HEAT_MAP_DEFAULTS.slice(0, 3) as ColorType[]
 
 export const IMAGE_CONSTANTS = {
   MAX_FILE_SIZE_BYTES: 2 * 1024 * 1024, // 2 MB

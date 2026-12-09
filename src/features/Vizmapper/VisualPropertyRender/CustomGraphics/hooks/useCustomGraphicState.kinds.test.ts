@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { CustomGraphicsType } from '../../../../../models/VisualStyleModel'
+import { customGraphicSvg } from '../../../../../models/VisualStyleModel/impl/customGraphics/chartSvg'
 import {
   CustomGraphicsNameType,
   CustomGraphicsTypeType,
@@ -72,8 +73,6 @@ describe('useCustomGraphicState chart and gradient kinds', () => {
     expect(result.current.currentProps.cy_colorScheme).toBe('CUSTOM')
   })
 
-  // The colours form shows DEFAULT_SCALE_COLORS when cy_colors is empty, but
-  // the renderer falls back to its own, reversed, defaults.
   it('starts a new heat map with the scale colors its form shows', () => {
     const { result } = renderState(null)
 
@@ -102,6 +101,68 @@ describe('useCustomGraphicState chart and gradient kinds', () => {
 
     expect(result.current.currentProps.cy_colors).toEqual(DEFAULT_SCALE_COLORS)
   })
+
+  // The colours form shows DEFAULT_SCALE_COLORS for any colour cy_colors
+  // lacks. Whatever the dialog writes must draw those colours.
+  const drawnLikeForm = (value: CustomGraphicsType) => {
+    const properties: Record<string, unknown> = {
+      ...(value.properties as Record<string, unknown>),
+      cy_range: [-1, 1],
+    }
+    const draw = (colors: unknown) =>
+      customGraphicSvg(
+        { ...value, properties: { ...properties, cy_colors: colors } } as any,
+        [[-1, 0, 1]],
+        40,
+        40,
+      )
+    expect(draw(properties.cy_colors)).toBeDefined()
+    expect(draw(properties.cy_colors)).toBe(draw([...DEFAULT_SCALE_COLORS]))
+  }
+
+  it.each([
+    ['empty', { cy_colors: [] }],
+    ['absent', {}],
+  ])(
+    'draws the form colors when heat strips with %s colors become a heat map',
+    (_label, colors) => {
+      const { result } = renderState({
+        type: CustomGraphicsTypeType.Chart,
+        name: CustomGraphicsNameType.BarChart,
+        properties: {
+          cy_dataColumns: ['a', 'b'],
+          cy_type: 'HEAT_STRIPS',
+          ...colors,
+        },
+      })
+
+      act(() => result.current.selectKind(CustomGraphicsNameType.HeatMapChart))
+
+      drawnLikeForm(result.current.buildValue())
+    },
+  )
+
+  it.each([
+    ['empty', { cy_colors: [] }],
+    ['absent', {}],
+  ])(
+    'draws the form colors for a heat map with %s colors after a gradient',
+    (_label, colors) => {
+      const { result } = renderState({
+        type: CustomGraphicsTypeType.Chart,
+        name: CustomGraphicsNameType.HeatMapChart,
+        properties: { cy_dataColumns: ['a'], ...colors },
+      })
+      drawnLikeForm(result.current.buildValue())
+
+      act(() =>
+        result.current.selectKind(CustomGraphicsNameType.LinearGradient),
+      )
+      act(() => result.current.selectKind(CustomGraphicsNameType.HeatMapChart))
+
+      drawnLikeForm(result.current.buildValue())
+    },
+  )
 
   it('keeps a heat map with its own colors when it opens', () => {
     const colors = ['#000000', '#111111', '#222222']
