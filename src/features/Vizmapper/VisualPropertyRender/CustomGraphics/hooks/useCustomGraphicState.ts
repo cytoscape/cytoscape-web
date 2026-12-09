@@ -301,7 +301,14 @@ export const useCustomGraphicState = ({
     if (initialValue != null && initialKind !== undefined) {
       // Defaults first: every property of the value, known to the dialog or
       // not, survives into the edited copy.
-      next[initialKind] = { ...next[initialKind], ...initialValue.properties }
+      const defaults = { ...next[initialKind] }
+      if (initialKind === CustomGraphicsNameType.HeatMapChart) {
+        // The scale colours are for new heat maps. A heat map without
+        // `cy_colors` draws the renderer's defaults and keeps doing so.
+        delete defaults.cy_colors
+        delete defaults.cy_colorScheme
+      }
+      next[initialKind] = { ...defaults, ...initialValue.properties }
     }
     setKind(initialKind ?? CustomGraphicsNameType.PieChart)
     setPropsByKind(next)

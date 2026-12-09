@@ -110,6 +110,30 @@ describe('useCustomGraphicState heat map range', () => {
     expect(result.current.buildValue()).toEqual(value)
   })
 
+  it('leaves an existing heat map without colours colourless', () => {
+    const value: CustomGraphicsType = {
+      type: CustomGraphicsTypeType.Chart,
+      name: CustomGraphicsNameType.HeatMapChart,
+      properties: { cy_dataColumns: ['a', 'b'], cy_range: [0, 100] } as any,
+    }
+    const { result } = renderState(value)
+
+    const properties = propertiesOf(result.current.buildValue())
+    expect(properties).not.toHaveProperty('cy_colors')
+    expect(properties).not.toHaveProperty('cy_colorScheme')
+    expect(result.current.buildValue()).toEqual(value)
+  })
+
+  it('gives a new heat map the scale colours', () => {
+    const { result } = renderState(null)
+
+    act(() => result.current.selectKind(CustomGraphicsNameType.HeatMapChart))
+
+    const properties = propertiesOf(result.current.buildValue())
+    expect(properties.cy_colors).toHaveLength(3)
+    expect(properties.cy_colorScheme).toBe('CUSTOM')
+  })
+
   it('leaves a per-node range alone', () => {
     const value = heatMap({ cy_globalRange: false })
     const { result } = renderState(value)
