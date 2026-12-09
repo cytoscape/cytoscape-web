@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
@@ -7,7 +7,10 @@ import {
   CustomGraphicsNameType,
   CustomGraphicsType,
 } from '../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
-import { VisualPropertyValueRender } from '../Forms/VisualPropertyValueForm'
+import {
+  VisualPropertyValueForm,
+  VisualPropertyValueRender,
+} from '../Forms/VisualPropertyValueForm'
 import { CustomGraphicPositionPicker } from './CustomGraphicPosition'
 
 const NONE: CustomGraphicsType = {
@@ -147,6 +150,68 @@ describe('CustomGraphicPositionPicker', () => {
       properties: { url: 'https://e.com/a.png' },
     })
     expect(screen.queryByTestId('cg-position-gradient-note')).toBeNull()
+  })
+})
+
+describe('VisualPropertyValueForm with the position picker', () => {
+  const positionVp = {
+    name: 'nodeImageChartPosition1',
+    type: 'customGraphicPosition',
+    displayName: 'Image/Chart Position 1',
+    defaultValue: DEFAULT_CUSTOM_GRAPHICS_POSITION,
+    group: 'node',
+  } as any
+
+  const openPicker = async () => {
+    fireEvent.click(screen.getByTestId('cg-position-render'))
+    return screen.findByTestId('cg-position-picker')
+  }
+
+  const closed = () =>
+    waitFor(() => expect(screen.queryByTestId('cg-position-picker')).toBeNull())
+
+  it('discards the draft on Cancel and writes the edits on Confirm', async () => {
+    const onValueChange = vi.fn()
+    render(
+      <VisualPropertyValueForm
+        visualProperty={positionVp}
+        currentValue={DEFAULT_CUSTOM_GRAPHICS_POSITION}
+        onValueChange={onValueChange}
+        currentNetworkId="net1"
+      />,
+    )
+
+    await openPicker()
+    fireEvent.click(screen.getByTestId('cg-position-entity-anchor-NW'))
+    fireEvent.change(screen.getByTestId('cg-position-margin-x'), {
+      target: { value: '5' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await closed()
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    await openPicker()
+    const { ENTITY_ANCHOR, MARGIN_X } = DEFAULT_CUSTOM_GRAPHICS_POSITION
+    expect(
+      screen
+        .getByTestId(`cg-position-entity-anchor-${ENTITY_ANCHOR}`)
+        .getAttribute('aria-checked'),
+    ).toBe('true')
+    expect(
+      (screen.getByTestId('cg-position-margin-x') as HTMLInputElement).value,
+    ).toBe(String(MARGIN_X))
+
+    fireEvent.click(screen.getByTestId('cg-position-entity-anchor-SE'))
+    fireEvent.change(screen.getByTestId('cg-position-margin-y'), {
+      target: { value: '3' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    expect(onValueChange).toHaveBeenCalledWith({
+      ...DEFAULT_CUSTOM_GRAPHICS_POSITION,
+      ENTITY_ANCHOR: 'SE',
+      MARGIN_Y: 3,
+    })
   })
 })
 

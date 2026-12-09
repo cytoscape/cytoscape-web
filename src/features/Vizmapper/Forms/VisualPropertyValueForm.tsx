@@ -263,6 +263,10 @@ export function VisualPropertyValueForm(
     return <Box></Box>
   }
 
+  const Picker =
+    vpName2RenderMap[props.visualProperty.name]?.pickerRender ??
+    vpType2RenderMap[props.visualProperty.type]?.pickerRender
+
   return (
     <Box>
       <Tooltip title={props.tooltipText}>
@@ -308,19 +312,23 @@ export function VisualPropertyValueForm(
               msOverflowStyle: 'none',
             }}
           >
-            {(
-              vpName2RenderMap[props.visualProperty.name]?.pickerRender ??
-              vpType2RenderMap[props.visualProperty.type]?.pickerRender ??
-              (() => {})
-            )({
-              onValueChange: (value: VisualPropertyValueType) =>
-                props.onValueChange(value),
-              currentValue: props.currentValue,
-              currentNetworkId: props.currentNetworkId,
-              showCheckbox: props.showCheckbox ?? false,
-              vpName: props.visualProperty.name,
-              closePopover: closePopover,
-            })}
+            {/*
+              Rendered as an element, not called as a function: the picker
+              then owns its state, and the closed Popover unmounts it, so
+              Cancel discards the draft.
+            */}
+            {Picker != null && (
+              <Picker
+                onValueChange={(value: VisualPropertyValueType) =>
+                  props.onValueChange(value)
+                }
+                currentValue={props.currentValue}
+                currentNetworkId={props.currentNetworkId}
+                showCheckbox={props.showCheckbox ?? false}
+                vpName={props.visualProperty.name}
+                closePopover={closePopover}
+              />
+            )}
           </Box>
           {props.showCheckbox && isEdgeLineColor && (
             <Box sx={{ pl: 2 }}>
