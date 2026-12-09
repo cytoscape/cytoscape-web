@@ -280,7 +280,11 @@ describe('paintAnnotations: arrows', () => {
       [source, arrow({ targetPoint: undefined, targetNode: '300.0,25.0' })],
       { nodeAt },
     )
-    expect(nodeAt).toHaveBeenCalledWith(300, 25)
+    expect(nodeAt).toHaveBeenCalledWith(
+      300,
+      25,
+      'b19f58ab-f615-4fc2-b9cf-20915f6e7ba8',
+    )
     expect(ops(top, 'lineTo').map((c) => c.args)).toContainEqual([290, 25])
   })
 

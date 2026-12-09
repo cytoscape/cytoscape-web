@@ -589,9 +589,11 @@ Cytoscape Desktop (`ding-impl`, package `cyannotator`).
 - Paint order: per canvas, the model's `paintOrder` — descending `z`, ties in
   list order, a missing or non-integer `z` at the back. The hit test and the
   ANNOTATIONS panel use the same order. Unknown types are skipped.
-- `targetNode` holds a node centre, not an id. `annotationLayers.ts` finds the last node whose
-  box holds that point and remembers it, so the arrow follows the node when it moves. The saved
-  coordinate is not rewritten when the node moves.
+- `targetNode` holds a node centre, not an id. `annotationLayers.ts` draws to the node bound in
+  `AnnotationStore.arrowNodes` (the `boundNode` argument of `createAnnotationLayers`), so an arrow
+  ending on overlapping nodes reaches the node it was drawn to. An arrow with no binding, or whose
+  bound node no longer exists, falls back to the last node whose box holds that point. When a node
+  moves, `retargetNodeArrows` rewrites the saved `targetNode` to its new centre.
 - An image from a server without CORS headers still draws, and taints the annotation canvas.
   Exports draw a CORS copy where the server allows one (see the export step above).
 

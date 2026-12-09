@@ -25,6 +25,12 @@ type CyWithCanvas = Core & {
   cyCanvas(options: { zIndex: number }): CyCanvasLayer
 }
 
+/**
+ * The id of the node an arrow is bound to (`AnnotationStore.arrowNodes`), by
+ * lower-cased arrow uuid; `undefined` when the arrow has no binding.
+ */
+export type BoundNode = (arrowUuid: string) => string | undefined
+
 export interface AnnotationLayers {
   /** (Re-)register the redraw handlers. Idempotent. */
   attach(): void
@@ -75,7 +81,10 @@ const contains = (b: Box, x: number, y: number): boolean =>
  * `attach()` re-registers both and is idempotent, so callers run it after every
  * render.
  */
-export const createAnnotationLayers = (cy: CyWithCanvas): AnnotationLayers => {
+export const createAnnotationLayers = (
+  cy: CyWithCanvas,
+  boundNode: BoundNode = () => undefined,
+): AnnotationLayers => {
   const backgroundLayer = cy.cyCanvas({ zIndex: -2 })
   const bottomLayer = cy.cyCanvas({ zIndex: -1 })
   const topLayer = cy.cyCanvas({ zIndex: 1 })
@@ -98,11 +107,19 @@ export const createAnnotationLayers = (cy: CyWithCanvas): AnnotationLayers => {
   // with the node.
   let boxCache: Map<string, Box> | undefined
 
-  // Arrow `targetNode` holds the node's centre at save time. Desktop finds the
-  // node at that point on load; this remembers which node it found, so the
-  // arrow follows the node when it moves.
+  // Arrow `targetNode` holds the node's centre at save time. The node bound to
+  // the arrow wins: where nodes overlap, the scan below can find a different
+  // one than the user picked. Without a binding, find the node at that point,
+  // as Desktop does on load, and remember it so the arrow follows the node.
   const nodeAtPoint = new Map<string, string>()
-  const nodeAt = (x: number, y: number): Box | undefined => {
+  const nodeAt = (x: number, y: number, arrowUuid: string): Box | undefined => {
+    const bound = boundNode(arrowUuid.toLowerCase())
+    if (bound !== undefined) {
+      const node = cy.getElementById(bound)
+      if (node.nonempty() && node.isNode()) {
+        return nodeBox(node)
+      }
+    }
     const key = `${x},${y}`
     const known = nodeAtPoint.get(key)
     if (known !== undefined) {

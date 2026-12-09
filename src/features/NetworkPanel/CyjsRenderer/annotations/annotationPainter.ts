@@ -39,9 +39,10 @@ export interface PaintEnv {
   /**
    * The current box of the node an arrow's `targetNode` names. Desktop saves
    * the node's centre, not its id; `undefined` leaves the arrow undrawn, as
-   * Desktop does when no node sits at that point.
+   * Desktop does when no node sits at that point. `arrowUuid` is the arrow
+   * whose target this is, so a node bound to the arrow wins over the scan.
    */
-  readonly nodeAt?: (x: number, y: number) => Box | undefined
+  readonly nodeAt?: (x: number, y: number, arrowUuid: string) => Box | undefined
   /** Runs when an image still loading finishes or fails. */
   readonly onImageSettled?: () => void
   /**
@@ -867,7 +868,7 @@ const arrowEnds = (
     } else {
       const saved = parsePoint(str(a, 'targetNode'))
       if (saved !== undefined) {
-        targetBox = env.nodeAt?.(saved.x, saved.y)
+        targetBox = env.nodeAt?.(saved.x, saved.y, a.uuid)
       }
     }
     if (targetBox === undefined) {

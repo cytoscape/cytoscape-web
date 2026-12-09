@@ -337,6 +337,32 @@ describe('createAnnotationLayers', () => {
     expect(lineEnd()).toEqual([1990, 1000])
   })
 
+  it('draws an arrow to its bound node when nodes overlap at targetNode', () => {
+    // `a` is earlier in `cy.nodes()`, `b` later; both boxes hold the point.
+    const a = { id: 'a', x: 1000, y: 1000 }
+    const b = { id: 'b', x: 1005, y: 1000 }
+    cy = createFakeCy([a, b])
+    const bound = vi.fn((uuid: string) =>
+      uuid === '4d6f6171-0508-4b6c-9a09-3ee28ad020c2' ? 'a' : undefined,
+    )
+    const layers = createAnnotationLayers(cy, bound)
+    simulateRender(cy, layers, [SHAPE_ANNOTATION, ARROW_TO_NODE])
+
+    const lines = allCalls(cy).filter((c) => c.op === 'lineTo')
+    // Node a's left face, not b's (995).
+    expect(lines[lines.length - 1].args).toEqual([990, 1000])
+  })
+
+  it('falls back to the node at targetNode when the bound node is gone', () => {
+    const b = { id: 'b', x: 1005, y: 1000 }
+    cy = createFakeCy([b])
+    const layers = createAnnotationLayers(cy, () => 'missing')
+    simulateRender(cy, layers, [SHAPE_ANNOTATION, ARROW_TO_NODE])
+
+    const lines = allCalls(cy).filter((c) => c.op === 'lineTo')
+    expect(lines[lines.length - 1].args).toEqual([995, 1000])
+  })
+
   it('draws a retargeted node arrow on a fresh canvas after reload', () => {
     const moved = { id: 'n1', x: 2000, y: 1000 }
     const initial = readAnnotations([

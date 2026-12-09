@@ -186,6 +186,12 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // render: `cyCanvas()` appends a new canvas on every call, so creating them
   // per render left a frozen copy behind each time (issue #675).
   const annotationLayersRef = useRef<AnnotationLayers | null>(null)
+  // The layers outlive a network switch, so they read the rendered network's
+  // arrow-to-node bindings through this ref.
+  const networkIdRef = useRef(id)
+  useEffect(() => {
+    networkIdRef.current = id
+  }, [id])
   // The box every fit adds to the node extent (networkFit.ts): the annotations
   // the layers paint now, in model coordinates.
   const annotationExtent: AnnotationExtent = () =>
@@ -1688,6 +1694,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         // One annotation canvas set per instance, reused by every render.
         annotationLayersRef.current = createAnnotationLayers(
           cy as Parameters<typeof createAnnotationLayers>[0],
+          (arrowUuid) =>
+            useAnnotationStore.getState().arrowNodes[networkIdRef.current]?.[
+              arrowUuid
+            ],
         )
 
         const unregisterDebugTool = registerDebugTool('cy', cy)
