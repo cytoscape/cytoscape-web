@@ -117,9 +117,11 @@ const TreeRow = ({
   }, [isRenaming])
   const problem = isRenaming ? storable(draft) : undefined
   /**
-   * A draft holding `|` or `=` keeps the box open with its error. A draft
-   * left as the label closes the box without writing, so an unnamed row
-   * does not gain its type as a name.
+   * Enter on a draft holding `|` or `=` keeps the box open with its error;
+   * leaving the box then cancels the rename, so the error tooltip does not
+   * stay pinned over a box the user left. A draft left as the label closes
+   * the box without writing, so an unnamed row does not gain its type as a
+   * name.
    */
   const end = (commit: boolean): void => {
     if (ended.current) return
@@ -186,7 +188,7 @@ const TreeRow = ({
               }}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => setDraft(e.target.value)}
-              onBlur={() => end(true)}
+              onBlur={() => end(problem === undefined)}
               onKeyDown={(e) => {
                 e.stopPropagation()
                 if (e.key === 'Enter') end(true)

@@ -153,7 +153,6 @@ describe('AnnotationPanel', () => {
     const input = screen.getByTestId('annotation-rename-input')
     fireEvent.change(input, { target: { value: 'a=b' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    fireEvent.blur(input)
     expect(screen.getByTestId('annotation-rename-input')).toBe(input)
     expect((input as HTMLInputElement).value).toBe('a=b')
     expect(screen.getByTestId('annotation-rename-error').textContent).toBe(
@@ -167,6 +166,22 @@ describe('AnnotationPanel', () => {
     )
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(list()[0].fields['name']).toBe('ab')
+  })
+
+  it('leaving a rename box holding | or = closes it unwritten', async () => {
+    seed([shape()])
+    render(<AnnotationPanel networkId={NET} />)
+    fireEvent.doubleClick(screen.getByTestId(`annotation-row-${UUID_A}`))
+    const input = screen.getByTestId('annotation-rename-input')
+    fireEvent.change(input, { target: { value: 'a=b' } })
+    expect(screen.getByTestId('annotation-rename-error')).toBeTruthy()
+    fireEvent.blur(input)
+    expect(screen.queryByTestId('annotation-rename-input')).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByTestId('annotation-rename-error')).toBeNull(),
+    )
+    expect(list()[0].fields['name']).toBe('Rectangle')
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
   })
 
   const groupAcrossLayers = () =>
