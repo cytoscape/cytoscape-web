@@ -68,6 +68,10 @@ const labelOf = (a: Annotation): string => {
     : String(name)
 }
 
+/** Why a name cannot be stored, or `undefined`. */
+const storable = (value: string): string | undefined =>
+  /[|=]/.test(value) ? 'Desktop annotations cannot store | or =.' : undefined
+
 const lower = (uuid: string): string => uuid.toLowerCase()
 
 interface RowProps {
@@ -111,11 +115,19 @@ const TreeRow = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when a rename starts, not on every edit of the row
   }, [isRenaming])
+  const problem = isRenaming ? storable(draft) : undefined
+  /**
+   * A draft holding `|` or `=` keeps the box open with its error. A draft
+   * left as the label closes the box without writing, so an unnamed row
+   * does not gain its type as a name.
+   */
   const end = (commit: boolean): void => {
     if (ended.current) return
+    if (commit && problem !== undefined) return
     ended.current = true
-    if (commit) onCommitName(annotation.uuid, draft)
-    else onRename(undefined)
+    if (commit && draft !== labelOf(annotation)) {
+      onCommitName(annotation.uuid, draft)
+    } else onRename(undefined)
   }
 
   return (
@@ -157,24 +169,36 @@ const TreeRow = ({
       >
         <Icon fontSize="small" sx={{ color: 'text.secondary' }} />
         {isRenaming ? (
-          <InputBase
-            autoFocus
-            fullWidth
-            value={draft}
-            inputProps={{
-              'aria-label': 'Annotation name',
-              'data-testid': 'annotation-rename-input',
-            }}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => end(true)}
-            onKeyDown={(e) => {
-              e.stopPropagation()
-              if (e.key === 'Enter') end(true)
-              if (e.key === 'Escape') end(false)
-            }}
-            sx={{ fontSize: 13, height: ROW_HEIGHT - 4 }}
-          />
+          <Tooltip
+            open={problem !== undefined}
+            title={<span data-testid="annotation-rename-error">{problem}</span>}
+            placement="bottom-start"
+          >
+            <InputBase
+              autoFocus
+              fullWidth
+              value={draft}
+              error={problem !== undefined}
+              inputProps={{
+                'aria-label': 'Annotation name',
+                'aria-invalid': problem !== undefined,
+                'data-testid': 'annotation-rename-input',
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={() => end(true)}
+              onKeyDown={(e) => {
+                e.stopPropagation()
+                if (e.key === 'Enter') end(true)
+                if (e.key === 'Escape') end(false)
+              }}
+              sx={{
+                fontSize: 13,
+                height: ROW_HEIGHT - 4,
+                color: problem === undefined ? undefined : 'error.main',
+              }}
+            />
+          </Tooltip>
         ) : (
           <Typography noWrap sx={{ fontSize: 13 }}>
             {labelOf(annotation)}

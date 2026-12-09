@@ -44,7 +44,7 @@ Status values:
 | Hit shape             | Unrotated bounding box for every type, arrows included                         | partial | Same box rule, `annotationEditing.ts:124-127`. An arrow's box is the rectangle its line spans (`annotationPainter.ts:1083-1094`), so a click far from a diagonal line selects it. Desktop has the same flaw. |
 | Group member click    | Selects the group                                                              | done    | `annotationEditing.ts:128` (`topLevelOf`)                                                                                                                                                                    |
 | Rubber band           | Shift or Ctrl/⌘ drag; top-level annotations fully inside                       | done    | `annotationEditor.ts:966-971`, `:796-820`; `insideRect` `annotationEditing.ts:253`                                                                                                                           |
-| Select All / None     | Panel buttons; "N of M selected" label                                         | partial | Buttons `AnnotationPanel.tsx:350-366`. No count label.                                                                                                                                                       |
+| Select All / None     | Panel buttons; "N of M selected" label                                         | partial | Buttons `AnnotationPanel.tsx:516-532`. No count label.                                                                                                                                                       |
 
 ### Move, resize, rotate
 
@@ -71,22 +71,22 @@ Status values:
 | Arrow                | Line colour, opacity, width; per end: head, colour, opacity, size, anchor | partial | `AnnotationPropertiesPanel.tsx:851-940`. Opacities are the alpha byte of `lineColor`, `sourceColor`, `targetColor`. An unset head colour shows the line colour. No anchor control.                                                                                                                                                                                                                                              |
 | Size fields          | Not in Desktop's editor                                                   | done    | Width and height fields, `AnnotationPropertiesPanel.tsx:833-850`                                                                                                                                                                                                                                                                                                                                                                |
 | Multi-select editing | One annotation only                                                       | done    | Beats Desktop. Fields every selected type shares; no name, text, width, height; groups skipped; differing values show "mixed". One commit is one "Modify Annotation" entry, `modifyAnnotations` in `annotationEdits.ts`; "Modify Annotation..." enabled for several.                                                                                                                                                            |
-| Rename               | Tree double-click, Space, menu                                            | done    | `AnnotationPanel.tsx:113-119`; also F2                                                                                                                                                                                                                                                                                                                                                                                          |
+| Rename               | Tree double-click, Space, menu                                            | done    | `AnnotationPanel.tsx:118-131`; also F2                                                                                                                                                                                                                                                                                                                                                                                          |
 | Copy / paste style   | "Copy Annotation Style" / "Paste Annotation Style", undoable              | done    | Context menu `AnnotationContextMenu.tsx:165-178`; `annotationEdits.ts:640-713`. Paste writes the held keys in the target's `STYLE_KEYS`, one "Modify Annotation" entry.                                                                                                                                                                                                                                                         |
 
 ### Z-order and layers
 
 | Feature                                 | Desktop behaviour                                      | cw5  | Evidence                                                                                                                                                     |
 | --------------------------------------- | ------------------------------------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Front / Forward / Backward / Back       | Menu items with Cmd+] / Cmd+[ / Shift variants         | done | Menu `AnnotationContextMenu.tsx:113-129`, which shows the accelerators; panel ▲/▼ `AnnotationPanel.tsx:210-235`; keys `useAnnotationShortcuts.ts`, Ctrl too. |
-| Push to background / Pull to foreground | Menu and panel buttons                                 | done | `AnnotationContextMenu.tsx:131-142`; `AnnotationPanel.tsx:385-396`                                                                                           |
+| Front / Forward / Backward / Back       | Menu items with Cmd+] / Cmd+[ / Shift variants         | done | Menu `AnnotationContextMenu.tsx:113-129`, which shows the accelerators; panel ▲/▼ `AnnotationPanel.tsx:257-282`; keys `useAnnotationShortcuts.ts`, Ctrl too. |
+| Push to background / Pull to foreground | Menu and panel buttons                                 | done | `AnnotationContextMenu.tsx:131-142`; `AnnotationPanel.tsx:551-562`                                                                                           |
 | Paint order                             | Background, edges, nodes, foreground; `z=0` front-most | done | `annotationPainter.ts:1109-1145`                                                                                                                             |
 
 ### Group
 
 | Feature              | Desktop behaviour                                    | cw5     | Evidence                                                                                                           |
 | -------------------- | ---------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
-| Group / Ungroup      | Panel buttons and context menu; ≥ 2 sharing a parent | partial | Panel `AnnotationPanel.tsx:367-378`; rule `canGroup` `annotationEdits.ts:848-858`. Not in the canvas context menu. |
+| Group / Ungroup      | Panel buttons and context menu; ≥ 2 sharing a parent | partial | Panel `AnnotationPanel.tsx:533-544`; rule `canGroup` `annotationEdits.ts:848-858`. Not in the canvas context menu. |
 | Group on both layers | Listed under both trees                              | done    | `AnnotationPanel_docs/AnnotationPanel.md` "Trees"                                                                  |
 | Delete a group       | Deletes members                                      | done    | `withGroupMembers` `annotationEdits.ts:412`                                                                        |
 | Auto-dissolve        | A group left with < 2 members dissolves              | missing | `deleteAnnotations` trims `memberUUIDs` and keeps the group, `models/AnnotationModel/impl/crud.ts:548-568`         |
@@ -119,16 +119,16 @@ Status values:
 | Cmd+D                            | Duplicate     | done    | `useAnnotationShortcuts.ts`; Ctrl too |
 | Cmd+] / [ and Shift variants     | Z-order       | done    | `useAnnotationShortcuts.ts`; Ctrl too |
 | Cmd+C / X / V                    | Clipboard     | partial | Annotations only; Ctrl too            |
-| Space, F2, double-click on a row | Rename        | done    | `AnnotationPanel.tsx:113-119`         |
+| Space, F2, double-click on a row | Rename        | done    | `AnnotationPanel.tsx:118-131`         |
 
 ### Annotation panel
 
 | Feature                           | Desktop behaviour                        | cw5     | Evidence                                                                                        |
 | --------------------------------- | ---------------------------------------- | ------- | ----------------------------------------------------------------------------------------------- |
-| Two layer trees, front-most first | Yes                                      | done    | `AnnotationPanel.tsx:404-413`                                                                   |
-| Type icon + name rows             | Yes                                      | done    | `AnnotationPanel.tsx:45-53`, `:136-160`                                                         |
-| Tree context menu                 | Modify, Rename, Front, Back, layer moves | partial | Edit…, Rename, Duplicate, Delete; no Front, Back or layer moves, `AnnotationPanel.tsx:440-569`  |
-| Create buttons in the panel       | One per type                             | done    | One Add annotation menu with all five types, also in the empty state, `AnnotationPanel.tsx:408` |
+| Two layer trees, front-most first | Yes                                      | done    | `AnnotationPanel.tsx:613-622`                                                                   |
+| Type icon + name rows             | Yes                                      | done    | `AnnotationPanel.tsx:53-61`, `:170-206`                                                         |
+| Tree context menu                 | Modify, Rename, Front, Back, layer moves | partial | Edit…, Rename, Duplicate, Delete; no Front, Back or layer moves, `AnnotationPanel.tsx:396-612`  |
+| Create buttons in the panel       | One per type                             | done    | One Add annotation menu with all five types, also in the empty state, `AnnotationPanel.tsx:438` |
 | Drag rows to reorder              | Not in Desktop                           | missing | —                                                                                               |
 | Hide or lock                      | Not in Desktop                           | missing | —                                                                                               |
 

@@ -128,6 +128,47 @@ describe('AnnotationPanel', () => {
     expect(list()[0].fields['name']).toBe('Rectangle')
   })
 
+  it('an unchanged rename of an unnamed row writes nothing', () => {
+    seed([shape({ name: undefined })])
+    act(() => {
+      useWorkspaceStore.getState().setNetworkModified(NET, false)
+    })
+    render(<AnnotationPanel networkId={NET} />)
+    fireEvent.doubleClick(screen.getByTestId(`annotation-row-${UUID_A}`))
+    const input = screen.getByTestId('annotation-rename-input')
+    expect((input as HTMLInputElement).value).toBe('Shape')
+    fireEvent.blur(input)
+    expect(screen.queryByTestId('annotation-rename-input')).toBeNull()
+    expect(list()[0].fields['name']).toBeUndefined()
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
+    expect(
+      useWorkspaceStore.getState().workspace.networkModified[NET],
+    ).toBeFalsy()
+  })
+
+  it('a name with | or = keeps the rename box open with an error', async () => {
+    seed([shape()])
+    render(<AnnotationPanel networkId={NET} />)
+    fireEvent.doubleClick(screen.getByTestId(`annotation-row-${UUID_A}`))
+    const input = screen.getByTestId('annotation-rename-input')
+    fireEvent.change(input, { target: { value: 'a=b' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.blur(input)
+    expect(screen.getByTestId('annotation-rename-input')).toBe(input)
+    expect((input as HTMLInputElement).value).toBe('a=b')
+    expect(screen.getByTestId('annotation-rename-error').textContent).toBe(
+      'Desktop annotations cannot store | or =.',
+    )
+    expect(list()[0].fields['name']).toBe('Rectangle')
+    expect(stack()?.undoStack ?? []).toHaveLength(0)
+    fireEvent.change(input, { target: { value: 'ab' } })
+    await waitFor(() =>
+      expect(screen.queryByTestId('annotation-rename-error')).toBeNull(),
+    )
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(list()[0].fields['name']).toBe('ab')
+  })
+
   const groupAcrossLayers = () =>
     pipe({
       type: `${CLASS}.GroupAnnotation`,

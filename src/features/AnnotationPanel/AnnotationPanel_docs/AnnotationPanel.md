@@ -64,15 +64,15 @@ cancels the exit and drops the pending rename. Choosing another item drops it to
 
 Buttons below the trees:
 
-| Control                                 | Effect                                                                                                                                 | Undo label           |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| ▲ / ▼ on a layer                        | Brings the selection on that layer forward / sends it backward one step. Disabled with nothing selected on that layer.                 | Reorder Annotations  |
-| Select All / Select None                | Selects every top-level row / clears the selection.                                                                                    | —                    |
-| Group                                   | Enabled for two or more selected sharing one parent. Adds a `Group <n>` holding them; it takes their parent and becomes the selection. | Group Annotations    |
-| Ungroup                                 | Each selected group's members move to the group's parent and become the selection; the group is removed.                               | Ungroup Annotations  |
-| Remove                                  | As Delete on the canvas: a group goes with its members.                                                                                | Remove Annotation(s) |
-| Push to Background / Pull to Foreground | Moves the selection to the front of the other layer.                                                                                   | Reorder Annotations  |
-| Double-click, Space or F2 on a row      | Renames that row in place. Enter or leaving the field commits; Esc cancels; a blank name is ignored.                                   | Rename Annotation    |
+| Control                                 | Effect                                                                                                                                                                          | Undo label           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| ▲ / ▼ on a layer                        | Brings the selection on that layer forward / sends it backward one step. Disabled with nothing selected on that layer.                                                          | Reorder Annotations  |
+| Select All / Select None                | Selects every top-level row / clears the selection.                                                                                                                             | —                    |
+| Group                                   | Enabled for two or more selected sharing one parent. Adds a `Group <n>` holding them; it takes their parent and becomes the selection.                                          | Group Annotations    |
+| Ungroup                                 | Each selected group's members move to the group's parent and become the selection; the group is removed.                                                                        | Ungroup Annotations  |
+| Remove                                  | As Delete on the canvas: a group goes with its members.                                                                                                                         | Remove Annotation(s) |
+| Push to Background / Pull to Foreground | Moves the selection to the front of the other layer.                                                                                                                            | Reorder Annotations  |
+| Double-click, Space or F2 on a row      | Renames that row in place. Enter or leaving the field commits; Esc cancels; a blank or unchanged name writes nothing. A name with `\|` or `=` keeps the box open with an error. | Rename Annotation    |
 
 Keyboard actions on the canvas selection (`ToolBar/EditMenu/useAnnotationClipboardShortcuts.ts`):
 
