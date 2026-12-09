@@ -4,6 +4,7 @@ import { useTableStore } from '../../../../../data/hooks/stores/TableStore'
 import { useWorkspaceStore } from '../../../../../data/hooks/stores/WorkspaceStore'
 import { Table, ValueTypeName } from '../../../../../models/TableModel'
 import { AttributeName } from '../../../../../models/TableModel/AttributeName'
+import { isListType } from '../../../../../models/TableModel/impl/valueTypeImpl'
 import { ChartLabels } from '../../../../../models/VisualStyleModel/impl/customGraphics/chartSvg'
 import {
   chartLabels,
@@ -75,7 +76,8 @@ const defaultProperties = (): Record<CustomGraphicKind, EditedProperties> => ({
  * The properties that follow the user from one kind to another, so they are
  * not picked twice. Cytoscape Desktop behaves the same way.
  *
- * - Chart to chart: the data columns, their colours and the palette.
+ * - Chart to chart: the data columns, their colours and the palette. A pie
+ *   or donut drops the columns in `listColumns` and their colours.
  * - Pie to donut and back: also the data range and the start angle.
  * - Gradient to gradient: the colour stops.
  *
@@ -85,6 +87,7 @@ const sharedProperties = (
   from: CustomGraphicKind,
   to: CustomGraphicKind,
   props: EditedProperties,
+  listColumns: ReadonlySet<AttributeName>,
 ): EditedProperties => {
   const category = kindCategory(from)
   if (category !== kindCategory(to)) return {}
@@ -95,9 +98,19 @@ const sharedProperties = (
     }
   }
   if (category !== 'chart') return {}
+  const columns: AttributeName[] = props.cy_dataColumns ?? []
+  const colors: ColorType[] = props.cy_colors ?? []
+  // A pie or donut reads one value per column: a list column would draw an
+  // empty or wrong slice, so it is dropped with its colour.
+  const keep = (column: AttributeName): boolean =>
+    takesListColumns(to) || !listColumns.has(column)
+  const kept = columns.flatMap((column, i) => (keep(column) ? [i] : []))
   const shared: EditedProperties = {
-    cy_dataColumns: [...(props.cy_dataColumns ?? [])],
-    cy_colors: [...(props.cy_colors ?? [])],
+    cy_dataColumns: kept.map((i) => columns[i]),
+    cy_colors:
+      kept.length === columns.length
+        ? [...colors]
+        : kept.filter((i) => i < colors.length).map((i) => colors[i]),
     cy_colorScheme: props.cy_colorScheme ?? '',
   }
   if (isPieOrRingKind(from) && isPieOrRingKind(to)) {
@@ -215,6 +228,17 @@ export const useCustomGraphicState = ({
     return hasNumericColumns(nodeTable?.columns, nodeTable?.rows, false)
   }, [nodeTable])
 
+  /** The node columns that hold lists. */
+  const listColumns = React.useMemo<ReadonlySet<AttributeName>>(
+    () =>
+      new Set(
+        (nodeTable?.columns ?? [])
+          .filter((column) => isListType(column.type))
+          .map((column) => column.name),
+      ),
+    [nodeTable],
+  )
+
   /** Whether the node table has a column the kind can draw. */
   const kindHasData = React.useCallback(
     (k: CustomGraphicKind): boolean => {
@@ -278,7 +302,7 @@ export const useCustomGraphicState = ({
   const selectKind = (next: CustomGraphicKind) => {
     setKindPicked(true)
     if (next === kind) return
-    const shared = sharedProperties(kind, next, currentProps)
+    const shared = sharedProperties(kind, next, currentProps, listColumns)
     // Per-column colours mean nothing to an up / zero / down colour scale,
     // and the reverse: the target keeps its own colours.
     if (
