@@ -50,6 +50,10 @@ Bar above the trees:
 Row context menu. Right-click on an unselected row selects it alone; on a selected row the
 menu acts on the whole selection.
 
+Rename starts once the menu's exit transition ends (`TransitionProps.onExited`). The
+menu restores focus to the row as it closes. A rename box mounted earlier loses focus
+then, and its blur commits the unchanged name.
+
 | Item      | Effect                                       | Undo label              |
 | --------- | -------------------------------------------- | ----------------------- |
 | Edit…     | As the Edit button.                          | —                       |

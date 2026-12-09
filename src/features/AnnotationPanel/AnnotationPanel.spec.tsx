@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAnnotationStore } from '../../data/hooks/stores/AnnotationStore'
@@ -236,6 +243,24 @@ describe('AnnotationPanel', () => {
     expect(list()).toHaveLength(2)
     expect(stack().undoStack).toHaveLength(2)
     expect(stack().undoStack[1].description).toBe('Remove Annotation(s)')
+  })
+
+  it('the row menu Rename keeps its box open until Enter', async () => {
+    seed([shape()])
+    render(<AnnotationPanel networkId={NET} />)
+    const row = screen.getByTestId(`annotation-row-${UUID_A}`)
+    // The right-clicked row holds focus, so the menu restores focus to it.
+    act(() => row.focus())
+    fireEvent.contextMenu(row)
+    fireEvent.click(screen.getByTestId('annotation-row-menu-rename'))
+    const input = await screen.findByTestId('annotation-rename-input')
+    await waitFor(() => expect(document.activeElement).toBe(input))
+    expect(screen.getByTestId('annotation-rename-input')).toBe(input)
+    fireEvent.change(input, { target: { value: 'Box' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(list()[0].fields['name']).toBe('Box')
+    expect(stack().undoStack).toHaveLength(1)
+    expect(screen.getByText('Box')).toBeTruthy()
   })
 
   it('the row menu acts on the whole selection when the row is in it', () => {

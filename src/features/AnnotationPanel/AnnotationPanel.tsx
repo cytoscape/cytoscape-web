@@ -323,6 +323,9 @@ export const AnnotationPanel = ({
   const [renaming, setRenaming] = useState<
     { canvas: AnnotationCanvas; uuid: string } | undefined
   >(undefined)
+  const pendingRename = useRef<
+    { canvas: AnnotationCanvas; uuid: string } | undefined
+  >(undefined)
 
   const selectedAnnotations = list.filter((a) => selected.has(lower(a.uuid)))
   const hasSelection = selectedAnnotations.length > 0
@@ -454,9 +457,14 @@ export const AnnotationPanel = ({
       label: 'Rename',
       testId: 'annotation-row-menu-rename',
       disabled: false,
-      run: () =>
-        rowMenu !== undefined &&
-        setRenaming({ canvas: rowMenu.canvas, uuid: rowMenu.uuid }),
+      // The menu restores focus to the row as it closes. A rename box
+      // mounted before then would lose focus at once, and its blur commits.
+      // The rename starts once the menu has exited (`onExited` below).
+      run: () => {
+        if (rowMenu !== undefined) {
+          pendingRename.current = { canvas: rowMenu.canvas, uuid: rowMenu.uuid }
+        }
+      },
     },
     {
       label: 'Duplicate',
@@ -545,6 +553,13 @@ export const AnnotationPanel = ({
         data-testid="annotation-row-menu"
         open={rowMenu !== undefined}
         onClose={closeRowMenu}
+        TransitionProps={{
+          onExited: () => {
+            const pending = pendingRename.current
+            pendingRename.current = undefined
+            if (pending !== undefined) setRenaming(pending)
+          },
+        }}
         anchorReference="anchorPosition"
         anchorPosition={
           rowMenu === undefined
