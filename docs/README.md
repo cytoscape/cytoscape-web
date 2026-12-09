@@ -15,7 +15,7 @@ This directory contains all project documentation for Cytoscape Web. Documents a
 
 | Directory                          | Audience    | Purpose                                               | Status       |
 | ---------------------------------- | ----------- | ----------------------------------------------------- | ------------ |
-| [specifications/](specifications/) | LLM + Human | Behavioral specs, validation rules, creation patterns | 13 documents |
+| [specifications/](specifications/) | LLM + Human | Behavioral specs, validation rules, creation patterns | 16 documents |
 | [prompts/](prompts/)               | LLM         | Workflow templates for LLM-assisted tasks             | 5 templates  |
 | [design/](design/)                 | LLM + Human | Feature and subsystem design documents (incl. ADRs)   | In use       |
 | [guides/](guides/)                 | Human       | Core Developer's Guide (index) and how-to guides      | Index only   |
@@ -35,6 +35,7 @@ Precise behavioral rules and creation patterns that both humans and LLMs referen
 | [STARTUP_SPECIFICATION.md](specifications/STARTUP_SPECIFICATION.md)                       | Boot phase contract, failure policy, timing milestones                                               |
 | [DIALOG_DISMISS_POLICY.md](specifications/DIALOG_DISMISS_POLICY.md)                       | Button-only dialog dismissal, the `CyDialog` wrapper, modal form popovers                            |
 | [MULTIPLE_VISUAL_STYLES.md](specifications/MULTIPLE_VISUAL_STYLES.md)                     | Named visual style sets per network, the `cyWebVisualStyles` CX2 aspect, the workspace style library |
+| [SHARED_VISUAL_STYLES.md](specifications/SHARED_VISUAL_STYLES.md)                         | Shared styles (#1060, in progress): style registry, network bindings, CX2 merge rules                |
 | [MULTI_TAB_AWARENESS.md](specifications/MULTI_TAB_AWARENESS.md)                           | Cross-tab synchronization of the shared IndexedDB workspace                                          |
 | [APP_PARAMETERS_SPECIFICATION.md](specifications/APP_PARAMETERS_SPECIFICATION.md)         | User-editable parameters for service apps, app-registered layouts and built-in layouts               |
 | [EMBED_MODE_SPECIFICATION.md](specifications/EMBED_MODE_SPECIFICATION.md)                 | Read-only `/embed/<uuid>` route for iframes: URL contract, database scope, boot gating               |

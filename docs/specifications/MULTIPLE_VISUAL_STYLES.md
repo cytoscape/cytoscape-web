@@ -2,6 +2,11 @@
 
 > How a network owns several named visual styles, how they are persisted in
 > IndexedDB and NDEx (CX2), and how the workspace-level style library works.
+>
+> **Being replaced (#1060).** Shared styles — one registry, each network bound
+> to one style, no copy on apply — are specified in
+> [SHARED_VISUAL_STYLES.md](SHARED_VISUAL_STYLES.md). This document describes
+> what the app runs today, until that switch-over lands.
 
 ## 1. Concepts
 

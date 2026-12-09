@@ -1,0 +1,191 @@
+/**
+ * Pure functions for shared visual styles (#1060): the registry's built-in
+ * styles, the split between a style and a network's bypasses, the effective
+ * style a network renders, and registry naming.
+ *
+ * Model layer: no React, no Zustand.
+ */
+import { IdType } from '../../IdType'
+import { NetworkBypasses, SharedStyle, StyleKind } from '../SharedStyle'
+import { VisualPropertyName } from '../VisualPropertyName'
+import { VisualStyle } from '../VisualStyle'
+import { PRESET_VISUAL_STYLES } from './presetVisualStyles'
+import { cloneVisualStyle } from './visualStyleSetImpl'
+
+/** Longest style name kept; longer names (from files) are cut. */
+export const MAX_STYLE_NAME_LENGTH = 200
+
+const BUILTIN_IDS: ReadonlySet<IdType> = new Set(
+  PRESET_VISUAL_STYLES.map((preset) => preset.id),
+)
+
+export const isBuiltinStyleId = (styleId: IdType): boolean =>
+  BUILTIN_IDS.has(styleId)
+
+/**
+ * The original content of a built-in style, as a fresh copy, or undefined for
+ * an id that is not a built-in. A copy, because store state is frozen and the
+ * preset objects are shared with the thumbnail cache.
+ */
+export const getBuiltinOriginal = (
+  styleId: IdType,
+): VisualStyle | undefined => {
+  const preset = PRESET_VISUAL_STYLES.find((p) => p.id === styleId)
+  return preset === undefined ? undefined : cloneVisualStyle(preset.visualStyle)
+}
+
+/** Fresh registry entries for every built-in style, in catalogue order. */
+export const createBuiltinStyles = (): SharedStyle[] =>
+  PRESET_VISUAL_STYLES.map((preset) => ({
+    id: preset.id,
+    name: preset.name,
+    kind: 'builtin' as StyleKind,
+    visualStyle: cloneVisualStyle(preset.visualStyle),
+    createdAt: 0,
+  }))
+
+/**
+ * Separate a style from the bypass values it carries.
+ *
+ * The returned style shares every visual property object that had no bypass
+ * with the input; a property that had one is copied with an empty map.
+ */
+export const splitBypasses = (
+  visualStyle: VisualStyle,
+): { visualStyle: VisualStyle; bypasses: NetworkBypasses } => {
+  const bypasses: NetworkBypasses = {}
+  let changed = false
+  const style = { ...visualStyle }
+  for (const [vpName, vp] of Object.entries(visualStyle)) {
+    if (vp?.bypassMap instanceof Map && vp.bypassMap.size > 0) {
+      bypasses[vpName as VisualPropertyName] = new Map(vp.bypassMap)
+      ;(style as Record<string, unknown>)[vpName] = {
+        ...vp,
+        bypassMap: new Map(),
+      }
+      changed = true
+    }
+  }
+  return {
+    visualStyle: changed ? (style as VisualStyle) : visualStyle,
+    bypasses,
+  }
+}
+
+/**
+ * The style a network renders: its shared style with its own bypasses laid
+ * over it.
+ *
+ * Structural sharing: a property with no bypass for this network is the shared
+ * style's object itself, and a network with no bypasses at all gets the shared
+ * style object back. So n networks on one style cost one style plus their
+ * bypassed properties.
+ */
+export const projectEffectiveStyle = (
+  visualStyle: VisualStyle,
+  bypasses: NetworkBypasses,
+): VisualStyle => {
+  const entries = Object.entries(bypasses).filter(
+    ([vpName, map]) =>
+      map !== undefined &&
+      map.size > 0 &&
+      visualStyle[vpName as VisualPropertyName] !== undefined,
+  )
+  if (entries.length === 0) {
+    return visualStyle
+  }
+  const effective = { ...visualStyle }
+  for (const [vpName, map] of entries) {
+    const name = vpName as VisualPropertyName
+    effective[name] = { ...visualStyle[name], bypassMap: map! }
+  }
+  return effective
+}
+
+/**
+ * A style name as the registry stores it: control characters removed, blanks
+ * collapsed, trimmed and cut to {@link MAX_STYLE_NAME_LENGTH}. Names come from
+ * files and apps, so they are treated as untrusted display text.
+ */
+export const normalizeStyleName = (name: string): string =>
+  name
+    // eslint-disable-next-line no-control-regex -- stripping control characters is the point
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_STYLE_NAME_LENGTH)
+    .trim()
+
+const nameKey = (name: string): string => name.toLocaleLowerCase()
+
+/**
+ * True when `name` is already used by a style other than `exceptStyleId`.
+ * Case-insensitive: "Minimal" and "minimal" are the same name.
+ */
+export const isStyleNameTaken = (
+  name: string,
+  styles: readonly SharedStyle[],
+  exceptStyleId?: IdType,
+): boolean => {
+  const key = nameKey(normalizeStyleName(name))
+  return styles.some(
+    (style) => style.id !== exceptStyleId && nameKey(style.name) === key,
+  )
+}
+
+/**
+ * A name no other style uses: `base` itself when free, otherwise "base 2",
+ * "base 3", … Names never repeat in the registry (#1060). An empty `base`
+ * becomes `fallback`.
+ */
+export const uniqueRegistryStyleName = (
+  base: string,
+  styles: readonly SharedStyle[],
+  fallback: string,
+  exceptStyleId?: IdType,
+): string => {
+  const normalized = normalizeStyleName(base)
+  const root = normalized === '' ? normalizeStyleName(fallback) : normalized
+  const taken = new Set(
+    styles
+      .filter((style) => style.id !== exceptStyleId)
+      .map((style) => nameKey(style.name)),
+  )
+  if (!taken.has(nameKey(root))) {
+    return root
+  }
+  let counter = 2
+  // Keep the suffix inside the length limit.
+  // trimEnd: a cut that ends on a blank would give "name  2", which
+  // normalizes to a different name than the one stored.
+  const stem = root.slice(0, MAX_STYLE_NAME_LENGTH - 8).trimEnd()
+  while (taken.has(nameKey(`${stem} ${counter}`))) {
+    counter += 1
+  }
+  return `${stem} ${counter}`
+}
+
+/**
+ * Choose which of several identical registry styles a style arriving from CX2
+ * binds to: the one whose id the CX2 names, then a built-in, then the oldest.
+ */
+export const pickMergeCandidate = (
+  candidates: readonly SharedStyle[],
+  preferredId?: IdType,
+): SharedStyle | undefined => {
+  if (candidates.length === 0) {
+    return undefined
+  }
+  if (preferredId !== undefined) {
+    const named = candidates.find((style) => style.id === preferredId)
+    if (named !== undefined) {
+      return named
+    }
+  }
+  return [...candidates].sort((a, b) => {
+    if (a.kind !== b.kind) {
+      return a.kind === 'builtin' ? -1 : 1
+    }
+    return a.createdAt - b.createdAt
+  })[0]
+}
