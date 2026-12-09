@@ -52,7 +52,8 @@ menu acts on the whole selection.
 
 Rename starts once the menu's exit transition ends (`TransitionProps.onExited`). The
 menu restores focus to the row as it closes. A rename box mounted earlier loses focus
-then, and its blur commits the unchanged name.
+then, and its blur commits the unchanged name. A menu opened before that exit ends
+cancels the exit and drops the pending rename. Choosing another item drops it too.
 
 | Item      | Effect                                       | Undo label              |
 | --------- | -------------------------------------------- | ----------------------- |

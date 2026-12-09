@@ -263,6 +263,20 @@ describe('AnnotationPanel', () => {
     expect(screen.getByText('Box')).toBeTruthy()
   })
 
+  it('a menu reopened before Rename exits drops that Rename', async () => {
+    seed([shape(), shape({ uuid: UUID_B, name: 'B', z: '1' })])
+    render(<AnnotationPanel networkId={NET} />)
+    fireEvent.contextMenu(screen.getByTestId(`annotation-row-${UUID_A}`))
+    fireEvent.click(screen.getByTestId('annotation-row-menu-rename'))
+    // Reopening cancels the exit, so its onExited never fires.
+    fireEvent.contextMenu(screen.getByTestId(`annotation-row-${UUID_B}`))
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByTestId('annotation-row-menu')).toBeNull(),
+    )
+    expect(screen.queryByTestId('annotation-rename-input')).toBeNull()
+  })
+
   it('the row menu acts on the whole selection when the row is in it', () => {
     seed([shape(), shape({ uuid: UUID_B, name: 'B', z: '1' })])
     render(<AnnotationPanel networkId={NET} />)

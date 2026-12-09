@@ -375,6 +375,9 @@ export const AnnotationPanel = ({
     event: MouseEvent,
   ): void => {
     event.preventDefault()
+    // A menu reopened mid-exit cancels the exit, so `onExited` never ran for
+    // the Rename chosen there. Drop it, or the next close would start it.
+    pendingRename.current = undefined
     if (!selected.has(lower(uuid))) select([uuid])
     setRowMenu({ top: event.clientY, left: event.clientX, canvas, uuid })
   }
@@ -574,6 +577,7 @@ export const AnnotationPanel = ({
             data-testid={item.testId}
             disabled={item.disabled}
             onClick={() => {
+              pendingRename.current = undefined
               closeRowMenu()
               item.run()
             }}
