@@ -131,6 +131,22 @@ describe('hasNumericColumns', () => {
     ).toBe(true)
   })
 
+  it('skips list columns when includeLists is false', () => {
+    const columns = [
+      col('name', ValueTypeName.String),
+      col('x', ValueTypeName.ListDouble),
+    ]
+    const rows = rowsFrom([{ name: 'a', x: [1.5, 2] }])
+    expect(hasNumericColumns(columns, rows, false)).toBe(false)
+    expect(
+      hasNumericColumns(
+        [...columns, col('n', ValueTypeName.Integer)],
+        rowsFrom([{ name: 'a', x: [1.5, 2], n: 3 }]),
+        false,
+      ),
+    ).toBe(true)
+  })
+
   it('is false when no column qualifies', () => {
     expect(
       hasNumericColumns(

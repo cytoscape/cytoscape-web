@@ -23,6 +23,7 @@ import {
   kindCategory,
   kindOfName,
   sampleSeries,
+  takesListColumns,
   usesColorScale,
 } from '../utils/kinds'
 import { hasNumericColumns } from '../utils/numericColumnUtils'
@@ -208,6 +209,22 @@ export const useCustomGraphicState = ({
   const hasNumericProperties = React.useMemo(() => {
     return hasNumericColumns(nodeTable?.columns, nodeTable?.rows)
   }, [nodeTable])
+  // Pie and donut charts read one value per column, so list columns do not
+  // count for them.
+  const hasScalarNumericProperties = React.useMemo(() => {
+    return hasNumericColumns(nodeTable?.columns, nodeTable?.rows, false)
+  }, [nodeTable])
+
+  /** Whether the node table has a column the kind can draw. */
+  const kindHasData = React.useCallback(
+    (k: CustomGraphicKind): boolean => {
+      if (kindCategory(k) !== 'chart') return true
+      return takesListColumns(k)
+        ? hasNumericProperties
+        : hasScalarNumericProperties
+    },
+    [hasNumericProperties, hasScalarNumericProperties],
+  )
 
   const [kind, setKind] = React.useState<CustomGraphicKind>(
     CustomGraphicsNameType.PieChart,
@@ -414,6 +431,8 @@ export const useCustomGraphicState = ({
     selectKind,
     currentProps,
     hasNumericProperties,
+    hasScalarNumericProperties,
+    kindHasData,
     unknownClass,
     kindPicked,
     hasChartData,

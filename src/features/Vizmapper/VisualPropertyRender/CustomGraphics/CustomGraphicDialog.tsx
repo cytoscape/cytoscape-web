@@ -118,6 +118,9 @@ const ATTRIBUTES_HINT = `Select up to ${CHART_CONSTANTS.MAX_SLICES} numeric attr
 const NO_NUMERIC_COLUMNS_WARNING =
   'This network has no numeric column in the node table. Charts need numeric data; gradients and images do not.'
 
+const ONLY_LIST_COLUMNS_NOTICE =
+  'The numeric columns in the node table are all lists. Pie and donut charts need a column with one number per node; bar, box, heat map and line charts can draw lists.'
+
 const INLINE_VALUES_COLORS_HINT =
   'This chart draws values stored in the graphic, not node attributes. Its colors are kept. Add attributes to choose a color per attribute.'
 
@@ -172,6 +175,8 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
     selectKind,
     currentProps,
     hasNumericProperties,
+    hasScalarNumericProperties,
+    kindHasData,
     unknownClass,
     kindPicked,
     hasChartData,
@@ -259,7 +264,7 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
   // Validation for each step
   const isStepValid = (step: number): boolean => {
     if (step === 0) {
-      return category !== 'chart' || hasNumericProperties
+      return kindHasData(kind)
     }
     return step < steps.length && isComplete
   }
@@ -304,10 +309,8 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
       onSelect={selectKind}
       dense={dense}
       // An existing chart stays editable even when the table has no column
-      // a chart can draw.
-      isDisabled={(k: CustomGraphicKind) =>
-        isNewChart && kindCategory(k) === 'chart' && !hasNumericProperties
-      }
+      // the kind can draw.
+      isDisabled={(k: CustomGraphicKind) => isNewChart && !kindHasData(k)}
     />
   )
 
@@ -523,6 +526,17 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
                         <Alert severity="warning" sx={{ mb: 3 }}>
                           <Typography variant="body2">
                             {NO_NUMERIC_COLUMNS_WARNING}
+                          </Typography>
+                        </Alert>
+                      )}
+                      {hasNumericProperties && !hasScalarNumericProperties && (
+                        <Alert
+                          severity="info"
+                          sx={{ mb: 3 }}
+                          data-testid="custom-graphic-only-list-columns"
+                        >
+                          <Typography variant="body2">
+                            {ONLY_LIST_COLUMNS_NOTICE}
                           </Typography>
                         </Alert>
                       )}

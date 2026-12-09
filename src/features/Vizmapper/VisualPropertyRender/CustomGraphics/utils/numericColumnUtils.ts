@@ -97,11 +97,14 @@ export function getNumericColumnNames(
  *
  * @param columns - Array of columns to check
  * @param rows - Map of rows, where each row is a record of attribute names to values
+ * @param includeLists - Also count number list columns. Pass false for pie
+ *   and donut charts, which read one value per column.
  * @returns true if at least one such column exists, false otherwise
  */
 export function hasNumericColumns(
   columns: Column[] | undefined,
   rows: Map<string, Record<string, ValueType>> | undefined,
+  includeLists = true,
 ): boolean {
   if (!columns || !rows || rows.size === 0) return false
 
@@ -109,6 +112,6 @@ export function hasNumericColumns(
 
   return columns.some((col) => {
     const values = rowArray.map((row) => row[col.name])
-    return isChartColumn(col, values, true)
+    return isChartColumn(col, values, includeLists)
   })
 }

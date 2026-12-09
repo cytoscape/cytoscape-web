@@ -511,10 +511,22 @@ describe('CustomGraphicDialog', () => {
       expect(svg?.match(/<rect /g)?.length).toBe(2)
     })
 
-    it('does not offer list columns to a pie chart', () => {
+    it('disables pie and donut, and keeps the list chart kinds, with only list columns', () => {
       renderDialog(null)
 
-      fireEvent.click(screen.getByTestId('custom-graphic-kind-pie'))
+      const disabled = (id: string) =>
+        screen
+          .getByTestId(`custom-graphic-kind-${id}`)
+          .getAttribute('aria-disabled')
+      expect(disabled('pie')).toBe('true')
+      expect(disabled('ring')).toBe('true')
+      for (const id of ['bar', 'box', 'heatMap', 'line']) {
+        expect(disabled(id)).toBe('false')
+      }
+      expect(
+        screen.getByTestId('custom-graphic-only-list-columns'),
+      ).toBeTruthy()
+      // Pie is the default kind; Next stays blocked on it.
       fireEvent.click(screen.getByRole('button', { name: 'Next' }))
       expect(screen.queryByText('1. expr1')).toBeNull()
     })
