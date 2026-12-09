@@ -581,7 +581,9 @@ Cytoscape Desktop (`ding-impl`, package `cyannotator`).
 - Colors: signed ARGB ints; the alpha byte is the opacity (text opacity included), multiplied by
   `fillOpacity`/`edgeOpacity`. `#RRGGBB` is opaque.
 - Legacy `zoom`: divides `width`, `height`, `edgeThickness`, `lineThickness` and `fontSize`.
-- Paint order: per canvas, descending `z`. Unknown types are skipped.
+- Paint order: per canvas, the model's `paintOrder` — descending `z`, ties in
+  list order, a missing or non-integer `z` at the back. The hit test and the
+  ANNOTATIONS panel use the same order. Unknown types are skipped.
 - `targetNode` holds a node centre, not an id. `annotationLayers.ts` finds the last node whose
   box holds that point and remembers it, so the arrow follows the node when it moves. The saved
   coordinate is not rewritten when the node moves.

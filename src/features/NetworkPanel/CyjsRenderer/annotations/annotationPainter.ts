@@ -12,6 +12,7 @@ import {
   AnnotationType,
   type AnnotationValue,
   imageUrlFromToken,
+  paintOrder,
 } from '../../../../models/AnnotationModel'
 import { isDrawableUrl, requestImage } from './annotationImages'
 import { COMMON_OS_FONT_STACK_MAP } from './CommonFonts'
@@ -1054,11 +1055,6 @@ const paintOne = (
   }
 }
 
-const zOf = (a: Annotation): number => {
-  const z = a.fields['z']
-  return typeof z === 'number' ? z : 0
-}
-
 const indexByUuid = (
   annotations: readonly Annotation[],
 ): Map<string, Annotation> => {
@@ -1119,9 +1115,10 @@ const paintLayer = (
   byUuid: ReadonlyMap<string, Annotation>,
   env: PaintEnv,
 ): void => {
-  const ordered = annotations
-    .filter((a) => isDrawn(a) && a.canvas === canvas)
-    .sort((p, q) => zOf(q) - zOf(p))
+  // paintOrder is the order hitTest and the ANNOTATIONS panel use.
+  const ordered = paintOrder(annotations, canvas)
+    .map((i) => annotations[i])
+    .filter(isDrawn)
   for (const a of ordered) {
     ctx.save()
     try {
@@ -1136,7 +1133,8 @@ const paintLayer = (
 
 /**
  * Paints `annotations` onto the two layer contexts. Each canvas paints in
- * descending `z`, so `z=0` is front-most (Desktop). A group draws nothing of
+ * descending `z`, so `z=0` is front-most (Desktop); a missing or non-integer
+ * `z` paints back-most, as `paintOrder` sorts it. A group draws nothing of
  * its own: its members are annotations in the same list. Unknown types are
  * skipped, as Desktop skips them.
  */

@@ -476,6 +476,15 @@ describe('paintAnnotations: old renderer bugs 1-15', () => {
     ])
   })
 
+  it('paints a missing z behind z=0, in the order hitTest and the panel use', () => {
+    const { top } = paint([
+      shape({ uuid: UUID_B, width: '200.0', z: '0' }),
+      shape({ uuid: UUID_A, width: '100.0', z: undefined }),
+    ])
+    // Back to front: the annotation with no z paints first.
+    expect(ops(top, 'rect').map((c) => c.args[2])).toEqual([100, 200])
+  })
+
   it('15: an unknown shapeType draws a rectangle without console.warn', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
