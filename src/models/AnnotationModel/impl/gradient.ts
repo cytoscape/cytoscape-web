@@ -93,22 +93,33 @@ export const parseGradient = (
     : { kind: 'radial', center: a, focus: b, radius, stops: valid }
 }
 
-const text = (n: number): string => String(Math.round(n * 10000) / 10000)
+/** Written numbers carry 4 decimals: one unit is 0.0001. */
+const UNITS = 10000
+
+const text = (n: number): string => String(Math.round(n * UNITS) / UNITS)
 
 /**
- * Stops sorted, clamped to 0-1 and strictly increasing: Java's
- * `MultipleGradientPaint` rejects any other list.
+ * Stops sorted, clamped to 0-1 and strictly increasing as written: Java's
+ * `MultipleGradientPaint` rejects any other list. Positions are compared
+ * after the 4-decimal rounding `text` applies. A tied stop moves 0.001 past
+ * the one before it; stops pushed past 1 spread back downward from 1.
  */
 const orderStops = (stops: readonly GradientStop[]): GradientStop[] => {
   const sorted = stops
-    .map((s) => ({ ...s, position: Math.max(0, Math.min(1, s.position)) }))
-    .sort((x, y) => x.position - y.position)
+    .map((s) => ({
+      ...s,
+      units: Math.round(Math.max(0, Math.min(1, s.position)) * UNITS),
+    }))
+    .sort((x, y) => x.units - y.units)
+  const gap = sorted.length - 1 <= UNITS / 10 ? 10 : 1
   for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i].position <= sorted[i - 1].position) {
-      sorted[i] = { ...sorted[i], position: sorted[i - 1].position + 0.001 }
-    }
+    sorted[i].units = Math.max(sorted[i].units, sorted[i - 1].units + gap)
   }
-  return sorted
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const cap = i === sorted.length - 1 ? UNITS : sorted[i + 1].units - gap
+    sorted[i].units = Math.min(sorted[i].units, cap)
+  }
+  return sorted.map(({ units, ...s }) => ({ ...s, position: units / UNITS }))
 }
 
 /** The `fillColor` text Desktop writes for `gradient`; it holds no | or =. */
