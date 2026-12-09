@@ -383,7 +383,11 @@ const writeErrors = (
   return errors
 }
 
-const zOf = (annotation: Annotation): number => {
+/**
+ * An annotation's paint depth: its integer `z`, larger is further back.
+ * A missing or non-integer `z` is `+Infinity`, the back.
+ */
+export const zOf = (annotation: Annotation): number => {
   const z = annotation.fields['z']
   return typeof z === 'number' && Number.isInteger(z)
     ? z

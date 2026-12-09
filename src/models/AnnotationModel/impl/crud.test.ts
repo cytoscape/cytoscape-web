@@ -17,6 +17,7 @@ import {
   paintOrder,
   reorderAnnotation,
   updateAnnotation,
+  zOf,
 } from './crud'
 import { readAnnotations } from './parse'
 import { serializeAnnotations } from './serialize'
@@ -1026,5 +1027,17 @@ describe('image URL', () => {
     expect(codes(addAnnotation(read([]), shapeInput({ URL: 'a=b' })))).toEqual([
       'PARSE_FAILURE',
     ])
+  })
+})
+
+describe('zOf', () => {
+  it('reads an integer z and sends a missing or broken one to the back', () => {
+    const [withZ] = read([rect(UUID_A, '3')])
+    const { z: _z, ...noZ } = withZ.fields
+    expect(zOf(withZ)).toBe(3)
+    expect(zOf({ ...withZ, fields: noZ })).toBe(Number.POSITIVE_INFINITY)
+    expect(zOf({ ...withZ, fields: { ...withZ.fields, z: 1.5 } })).toBe(
+      Number.POSITIVE_INFINITY,
+    )
   })
 })

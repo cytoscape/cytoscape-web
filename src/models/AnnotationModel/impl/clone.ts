@@ -10,6 +10,7 @@ import {
   AnnotationType,
   type KnownAnnotationType,
 } from '../Annotation'
+import { zOf } from './crud'
 import { memberUuidsOf } from './groups'
 
 export interface AnnotationOffset {
@@ -38,13 +39,6 @@ const offsetPoint = (value: string, offset: AnnotationOffset): string => {
     return value
   }
   return `${parts[0] + offset.x},${parts[1] + offset.y}`
-}
-
-const zOf = (a: Annotation): number => {
-  const z = a.fields['z']
-  return typeof z === 'number' && Number.isInteger(z)
-    ? z
-    : Number.POSITIVE_INFINITY
 }
 
 /**
