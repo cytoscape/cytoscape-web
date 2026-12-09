@@ -442,7 +442,11 @@ It called `cy.elements().boundingBox()`; a profile of `mouse` put 6.0–6.4 s of
 `isGraphVisible` now takes the extent of the view model's node positions (`positionExtent`).
 The check runs only when a node moved or was removed, so a style or cell edit skips it.
 Its `nodeMargin` pad reads each node's size and font size once, with no label measurement.
-The no-saved-viewport fit uses `fitToPositions`, and falls back to `cy.fit()` only for one node or a canvas below the padding.
+The fit is `fitAfterPositionSync` (`networkFit.ts`).
+With no saved viewport, a network of `FRAMED_LOAD_MIN_ELEMENTS` elements or fewer fits with `fitNetwork`, counting node sizes and labels.
+A larger network with no saved viewport fits with `fitToPositions`, measuring no element.
+With a saved viewport, `fitToPositions` runs only when moved nodes left the frame.
+`fitToPositions` falls back to `fitNetwork` for one node or a canvas below the padding.
 
 Medians of 3 runs, `node scripts/bench-full-app.mjs --runs 3 --headless --only mouse`, 2026-12-03.
 "Before" is the Cell View positions `mouse (after)` row.

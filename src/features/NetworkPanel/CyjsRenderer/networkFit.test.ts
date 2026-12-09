@@ -6,7 +6,13 @@ import cytoscape, { type Core } from 'cytoscape'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Box } from './annotations/annotationPainter'
-import { FIT_PADDING, fitNetwork, fitToPositions } from './networkFit'
+import { FRAMED_LOAD_MIN_ELEMENTS } from './framedLoad'
+import {
+  fitAfterPositionSync,
+  FIT_PADDING,
+  fitNetwork,
+  fitToPositions,
+} from './networkFit'
 import { hasPendingFit } from './useCenterAnchoredResize'
 import { fitTarget } from './viewportRecovery'
 
@@ -125,6 +131,100 @@ describe('fitToPositions', () => {
     // min(400 / 200, 200 / 100) = 2
     expect(cy.zoom()).toBe(2)
     expect(cy.pan()).toEqual({ x: 230 - 200, y: 130 - 100 })
+  })
+})
+
+describe('fitAfterPositionSync', () => {
+  const SIZE = 75
+  // Five nodes of 75 units spread over 300: a fit to their centres leaves
+  // less than half a node between the outer centres and the canvas edge.
+  const spread = (): Core => {
+    const cy = sized(400, 300)
+    cy.style([
+      { selector: 'node', style: { width: SIZE, height: SIZE, label: '' } },
+    ] as any)
+    cy.add(
+      [
+        { x: 0, y: 0 },
+        { x: 300, y: 0 },
+        { x: 150, y: 100 },
+        { x: 0, y: 200 },
+        { x: 300, y: 200 },
+      ].map((position, i) => ({
+        group: 'nodes' as const,
+        data: { id: `n${i}` },
+        position,
+      })),
+    )
+    return cy
+  }
+  const positionsOf = (cy: Core) => cy.nodes().map((node) => node.position())
+  const showsEveryNode = (cy: Core): boolean =>
+    positionsOf(cy).every(({ x, y }) => {
+      return shows(cy, {
+        x: x - SIZE / 2,
+        y: y - SIZE / 2,
+        width: SIZE,
+        height: SIZE,
+      })
+    })
+
+  it('fits node bodies on a first open without a saved viewport', () => {
+    const cy = spread()
+    expect(
+      fitAfterPositionSync(cy, positionsOf(cy), {
+        hasSavedViewport: false,
+        moved: false,
+      }),
+    ).toBe(true)
+    expect(showsEveryNode(cy)).toBe(true)
+  })
+
+  it('fits a framed network from positions without measuring elements', () => {
+    const cy = spread()
+    const positions = positionsOf(cy)
+    vi.spyOn(cy, 'elements').mockReturnValue({
+      length: FRAMED_LOAD_MIN_ELEMENTS + 1,
+    } as any)
+    const measure = vi.spyOn(cy, 'nodes')
+    fitAfterPositionSync(cy, positions, {
+      hasSavedViewport: false,
+      moved: false,
+    })
+    expect(measure).not.toHaveBeenCalled()
+    const reference = sized(400, 300)
+    fitToPositions(reference, positions)
+    expect(cy.zoom()).toBe(reference.zoom())
+    expect(cy.pan()).toEqual(reference.pan())
+  })
+
+  it('recovers a moved graph that left the frame through the position fit', () => {
+    const cy = spread()
+    cy.viewport({ zoom: 1, pan: { x: 5000, y: 5000 } })
+    const positions = positionsOf(cy)
+    expect(
+      fitAfterPositionSync(cy, positions, {
+        hasSavedViewport: true,
+        moved: true,
+      }),
+    ).toBe(true)
+    const reference = sized(400, 300)
+    fitToPositions(reference, positions)
+    expect(cy.zoom()).toBe(reference.zoom())
+    expect(cy.pan()).toEqual(reference.pan())
+  })
+
+  it('keeps a saved camera that still shows the graph', () => {
+    const cy = spread()
+    cy.viewport({ zoom: 0.5, pan: { x: 100, y: 50 } })
+    expect(
+      fitAfterPositionSync(cy, positionsOf(cy), {
+        hasSavedViewport: true,
+        moved: true,
+      }),
+    ).toBe(false)
+    expect(cy.zoom()).toBe(0.5)
+    expect(cy.pan()).toEqual({ x: 100, y: 50 })
   })
 })
 

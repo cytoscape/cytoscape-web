@@ -13,7 +13,9 @@
  *   Cytoscape.js. Edges are not measured: computing every curve was most of
  *   the load of a network of many parallel edges.
  * - `fitToPositions` / `fitToNodePositions`: node coordinates only, so no
- *   element is measured. A framed load and the view-model sync use it.
+ *   element is measured. A framed load uses it, and so does the view-model
+ *   sync (`fitAfterPositionSync`) for a large network or a graph moved out
+ *   of frame.
  *
  * Annotations are passed as a function (`AnnotationExtent`), so a fit redone
  * once a hidden canvas gets its size (useCenterAnchoredResize) reads them
@@ -25,10 +27,13 @@
 import type { Core, ElementDefinition } from 'cytoscape'
 
 import type { Box } from './annotations/annotationPainter'
+import { FRAMED_LOAD_MIN_ELEMENTS } from './framedLoad'
 import { recordFit } from './useCenterAnchoredResize'
 import {
   type Extent,
   fitTarget,
+  isGraphVisible,
+  nodeMargin,
   type Point,
   positionExtent,
 } from './viewportRecovery'
@@ -155,4 +160,43 @@ export const fitToPositions = (
     fitToPositions(cy, points, padding, annotations)
   })
   return applied || deferred
+}
+
+/**
+ * The fit after the view model's node positions reach the canvas.
+ * Returns true when it fitted.
+ *
+ * - No saved viewport (a first open, before the debounced viewport save):
+ *   fits as the render did, `fitNetwork` with sizes and labels. A network
+ *   large enough for a framed load fits its positions instead: measuring every
+ *   element after a restyle cost about 6 s per edit at 18k nodes.
+ * - A saved viewport is kept, unless new positions moved the whole graph out
+ *   of frame. That recovery fits the positions, measuring nothing.
+ *
+ * A view showing only annotations, or only part of a node's body or label,
+ * counts as visible. A lone node has no position extent: it is fitted with
+ * its size.
+ */
+export const fitAfterPositionSync = (
+  cy: Core,
+  positions: readonly Point[],
+  { hasSavedViewport, moved }: { hasSavedViewport: boolean; moved: boolean },
+  annotations: AnnotationExtent = NO_ANNOTATIONS,
+): boolean => {
+  if (!hasSavedViewport && cy.elements().length <= FRAMED_LOAD_MIN_ELEMENTS) {
+    fitNetwork(cy, annotations)
+    return true
+  }
+  if (
+    hasSavedViewport &&
+    !(moved && !isGraphVisible(cy, positions, annotations(), nodeMargin(cy)))
+  ) {
+    return false
+  }
+  // On a canvas not laid out yet (a hidden tab) the position fit is redone
+  // once it is.
+  if (!fitToPositions(cy, positions, FIT_PADDING, annotations)) {
+    fitNetwork(cy, annotations)
+  }
+  return true
 }

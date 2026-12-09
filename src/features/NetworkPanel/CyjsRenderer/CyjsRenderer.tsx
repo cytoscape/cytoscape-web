@@ -113,10 +113,10 @@ import {
 import { ContextMenuState, NetworkContextMenu } from './NetworkContextMenu'
 import {
   type AnnotationExtent,
+  fitAfterPositionSync,
   FIT_PADDING,
   fitNetwork,
   fitToNodePositions,
-  fitToPositions,
 } from './networkFit'
 import { listenForNodeDrags } from './nodeDragUndo'
 import { applyNodeGraphics, resetNodeGraphics } from './nodeGraphicsApply'
@@ -139,7 +139,6 @@ import {
 } from './useCenterAnchoredResize'
 import { useNodeGraphicsSync } from './useNodeGraphicsSync'
 import { traceZoomEvents, useViewportTrace } from './viewportTrace'
-import { isGraphVisible, nodeMargin } from './viewportRecovery'
 import { panForCanvasSize } from './viewportRestore'
 
 registerCyExtensions()
@@ -1550,21 +1549,12 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         // node, so it never refits a saved camera.
         // The check reads node positions and styles: measuring every element
         // after a restyle cost about 6 s per edit at 18k nodes.
-        const savedViewport = getViewport('cyjs', id)
-        // A view showing only annotations, or only part of a node's body or
-        // label, counts as visible.
-        const positions = Object.values(nodeViews)
-        if (
-          !savedViewport ||
-          (moved &&
-            !isGraphVisible(cy, positions, annotationExtent(), nodeMargin(cy)))
-        ) {
-          // On a canvas not laid out yet (a hidden tab) the position fit is
-          // redone once it is. A lone node has no extent: fit it with its size.
-          if (!fitToPositions(cy, positions, FIT_PADDING, annotationExtent)) {
-            fitNetwork(cy, annotationExtent)
-          }
-        }
+        fitAfterPositionSync(
+          cy,
+          Object.values(nodeViews),
+          { hasSavedViewport: !!getViewport('cyjs', id), moved },
+          annotationExtent,
+        )
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on nodeViews; the rest is read fresh
