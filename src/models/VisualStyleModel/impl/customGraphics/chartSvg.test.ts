@@ -774,6 +774,27 @@ describe('chart labels', () => {
       expect(tick).not.toMatch(/NaN|Infinity/)
     }
   })
+
+  it.each([
+    ['BarChart', { cy_type: 'HEAT_STRIPS', cy_globalRange: false }, [[3, 3]]],
+    ['BarChart', { cy_type: 'HEAT_STRIPS', cy_range: [0, 0] }, [[0, 1]]],
+    ['BarChart', { cy_range: [0, 0] }, [[0, 1]]],
+    ['BarChart', { cy_range: [2, 2], cy_type: 'STACKED' }, [[1], [3]]],
+    ['BoxChart', { cy_range: [0, 0] }, [[0, 1, 2]]],
+  ])(
+    'a zero-length range draws finite shapes %#',
+    (name, properties, values) => {
+      const svg = customGraphicSvg(
+        graphic(name, { cy_showRangeAxis: true, ...properties }),
+        values,
+        40,
+        40,
+      )
+      expect(svg).toBeDefined()
+      expect(svg).toMatch(/<rect /)
+      expect(svg).not.toMatch(/NaN|Infinity/)
+    },
+  )
 })
 
 describe('data URLs', () => {

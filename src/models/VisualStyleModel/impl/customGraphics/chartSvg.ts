@@ -754,6 +754,15 @@ function scaleColor(
   })
 }
 
+/**
+ * A range of zero length widened to a length of 1 above its lower end, as
+ * the automatic bar range does. Every position divides by the length, so
+ * equal ends would write NaN into the markup.
+ */
+function nonEmptyRange(lower: number, upper: number): [number, number] {
+  return upper === lower ? [lower, lower + 1] : [lower, upper]
+}
+
 /** The axis range: `cy_range`, else the data range as JFreeChart pads it. */
 function barRange(
   properties: Properties,
@@ -764,14 +773,14 @@ function barRange(
   const global = properties['cy_globalRange'] !== false
   const range = global ? numbersProperty(properties, 'cy_range') : []
   if (range.length >= 2) {
-    return [range[0], range[1]]
+    return nonEmptyRange(range[0], range[1])
   }
   if (type === 'HEAT_STRIPS') {
     // `AbstractChartLayer.calculateRange`: the first pair is the first
     // series' minimum and maximum.
     const first = (series[0] ?? []).filter((value) => Number.isFinite(value))
     if (first.length > 0) {
-      return [Math.min(...first), Math.max(...first)]
+      return nonEmptyRange(Math.min(...first), Math.max(...first))
     }
   }
   // JFreeChart's automatic range includes the bar base, 0, and adds a
@@ -795,9 +804,7 @@ function barRange(
       upper = Math.max(upper, bar.value)
     }
   }
-  if (upper === lower) {
-    upper = lower + 1
-  }
+  ;[lower, upper] = nonEmptyRange(lower, upper)
   const margin = (upper - lower) * RANGE_MARGIN
   return [lower - margin, upper + margin]
 }
@@ -1155,7 +1162,7 @@ function boxRange(
   const global = properties['cy_globalRange'] !== false
   const range = global ? numbersProperty(properties, 'cy_range') : []
   if (range.length >= 2) {
-    return [range[0], range[1]]
+    return nonEmptyRange(range[0], range[1])
   }
   let lower = Number.NaN
   let upper = Number.NaN
