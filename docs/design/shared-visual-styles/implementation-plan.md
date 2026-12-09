@@ -367,14 +367,22 @@ warning.
   bypasses). Merging follows origin, which old rows do not record:
   - **Across networks, identical entries merge.** Copies between networks came
     from copy-in or from CX2 imports, which is the duplication #1060 removes.
+    **Accepted trade-off** (decided 2026-12-09): old rows do not record a
+    style's origin, so two networks that each built an identical style in the
+    app (New Style, then the same edits) also merge, and a later edit then
+    changes both. That case is rare; leaving every stored copy apart would keep
+    all existing duplicates.
   - **Within one network's set, entries never merge with each other.** Two
     identical entries in one set exist because someone made them (Duplicate,
     New Style), and the user decided in-app styles never merge.
   - Library templates (`cyStyleLibrary`) are in-app styles: they are added
     as they are, never merged.
-    Names are made unique as rows are added; `createdAt` follows row order.
-    Unit-test with `fake-indexeddb` against fixture rows of each shape, including
-    a set holding two identical entries.
+
+  Names are made unique as rows are added; `createdAt` follows row order.
+  Unit-test with `fake-indexeddb` against fixture rows of each shape,
+  including a set holding two identical entries (kept apart) and two networks
+  holding identical entries (merged, both bound to one style).
+
 - **Boot**: load all `cyStyles` rows and all bindings in `loadWorkspaceState`,
   so usage counts and fan-out (§4.6) cover every locally stored network.
 - Persistence middleware: replace `persistNetworkSlices` on `visualStyles` with
@@ -565,6 +573,10 @@ Decided (2026-12-09):
   applied style (§4.9).
 - **Style-less API networks (Q-D):** `createNetworkFromEdgeList` networks,
   including MSPV's, get Minimal (§4.10).
+
+- **Migration of stored styles:** identical entries merge across networks even
+  though old rows do not record their origin; entries of one network's set stay
+  apart (§5).
 
 No open questions remain for this plan.
 
