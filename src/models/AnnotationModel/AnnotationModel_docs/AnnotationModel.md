@@ -31,7 +31,7 @@ network attribute. `AnnotationStore` (`src/data/hooks/stores/`) wraps it; the Ap
 
 - Six known types: `Shape`, `Text`, `BoundedText`, `Image`, `Arrow`, `Group`.
 - Any other class name is `Unknown`. It is kept, never validated beyond the baseline: `name`, `x`, `y`, `z` present, `x`, `y`, `rotation` numbers, `z` an integer.
-- An add of `Unknown` is rejected. An update of `Unknown` may change `name`, `x`, `y`, `rotation`, `z` and the canvas only.
+- An add of `Unknown` is rejected. An update of `Unknown` may change `name`, `x`, `y`, `rotation`, `z`, `parent` and the canvas only. Clearing a field the annotation does not have is a no-op, not a rejection.
 
 ## Round-trip
 

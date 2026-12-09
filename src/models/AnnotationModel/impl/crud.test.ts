@@ -327,6 +327,35 @@ describe('update', () => {
     )
   })
 
+  it('lets an Unknown annotation join and leave a group', () => {
+    const list = read([
+      shape({ type: 'org.example.Plugin', secret: 'keep' }),
+      groupOf(UUID_B, UUID_A),
+    ])
+    const joined = updateAnnotation(list, UUID_A, {
+      fields: { parent: UUID_B },
+    })
+    expect(codes(joined)).toEqual([])
+    expect(joined.value?.fields['parent']).toBe(UUID_B)
+    expect(joined.value?.raw).toContain('|secret=keep')
+    const left = updateAnnotation(joined.annotations, UUID_A, {
+      fields: { parent: undefined },
+    })
+    expect(codes(left)).toEqual([])
+    expect(left.value?.fields['parent']).toBeUndefined()
+  })
+
+  it('ignores an undefined patch key an Unknown annotation does not have', () => {
+    const list = read([shape({ type: 'org.example.Plugin' })])
+    const result = updateAnnotation(list, UUID_A, {
+      fields: { x: 3, color: undefined },
+    })
+    expect(codes(result)).toEqual([])
+    expect(
+      updateAnnotation(list, UUID_A, { fields: { secret: undefined } }),
+    ).toMatchObject({ ok: true })
+  })
+
   it('moves canvas through patch.canvas (AW9)', () => {
     const list = read([rect(UUID_A, '0'), rect(UUID_B, '0', 'background')])
     const result = updateAnnotation(list, UUID_A, { canvas: 'background' })

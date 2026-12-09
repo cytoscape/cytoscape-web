@@ -46,8 +46,11 @@ import { buildAnnotation } from './serialize'
 type List = readonly Annotation[]
 
 const CANVASES: readonly string[] = ['foreground', 'background']
-/** Fields an update may change on an `Unknown` annotation (AT3). */
-const UNKNOWN_SAFE = new Set(['name', 'x', 'y', 'rotation', 'z'])
+/**
+ * Fields an update may change on an `Unknown` annotation (AT3). `parent` is
+ * group membership, which Desktop writes on every type.
+ */
+const UNKNOWN_SAFE = new Set(['name', 'x', 'y', 'rotation', 'z', 'parent'])
 const POINT = /^\s*[^,\s]+\s*,\s*[^,\s]+\s*$/
 /** Sizes that cannot be negative. */
 const SIZES = ['width', 'height']
@@ -585,7 +588,11 @@ export const updateAnnotation = (
     }
   }
   if (before.type === AnnotationType.Unknown) {
-    const unsafe = Object.keys(patchFields).filter((k) => !UNKNOWN_SAFE.has(k))
+    // Clearing a field the annotation does not have changes nothing.
+    const unsafe = Object.entries(patchFields)
+      .filter(([k, v]) => v !== undefined || Object.hasOwn(before.fields, k))
+      .map(([k]) => k)
+      .filter((k) => !UNKNOWN_SAFE.has(k))
     if (unsafe.length > 0) {
       errors.push(
         error(

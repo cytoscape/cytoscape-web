@@ -782,6 +782,28 @@ describe('annotation panel edits', () => {
     ])
   })
 
+  it('groups and ungroups a selection holding an Unknown-type annotation', () => {
+    seed([shape({ type: 'org.example.Plugin' }), second])
+    act(() => {
+      useAnnotationStore.getState().setSelected(NET, [UUID_A, UUID_B])
+    })
+    let done = false
+    act(() => {
+      done = groupSelectedAnnotations(NET)
+    })
+    expect(done).toBe(true)
+    const g = useAnnotationStore.getState().selected[NET][0]
+    expect(byUuid(UUID_A)?.type).toBe('Unknown')
+    expect(byUuid(UUID_A)?.fields['parent']).toBe(g)
+
+    act(() => {
+      done = ungroupSelectedAnnotations(NET)
+    })
+    expect(done).toBe(true)
+    expect(byUuid(g)).toBeUndefined()
+    expect(byUuid(UUID_A)?.fields['parent']).toBeUndefined()
+  })
+
   it('ungroups a selected group: members return to its parent, selected', () => {
     seed([shape({ parent: UUID_C }), second, group])
     act(() => {
