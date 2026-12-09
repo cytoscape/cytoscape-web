@@ -1,11 +1,28 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   readAnnotations,
   retargetNodeArrows,
   serializeAnnotations,
 } from '../../../../models/AnnotationModel'
+
+const images = vi.hoisted(() => ({
+  display: { naturalWidth: 2, naturalHeight: 1 },
+  exportable: vi.fn<(image: unknown) => unknown>(),
+}))
+
+vi.mock('./annotationImages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./annotationImages')>()),
+  requestImage: () => ({ state: 'loaded', image: images.display }),
+  exportableImage: images.exportable,
+}))
+
 import { createAnnotationLayers } from './annotationLayers'
+
+const IMAGE_ANNOTATION =
+  'type=org.cytoscape.view.presentation.annotations.ImageAnnotation|' +
+  'uuid=0b0b0b0b-0000-4000-8000-000000000001|canvas=foreground|' +
+  'URL=https://example.org/a.png|x=0.0|y=0.0|z=0|width=20.0|height=10.0'
 
 /**
  * The single shape annotation from
@@ -30,7 +47,8 @@ const typed = (strings: string[]) => readAnnotations(strings).annotations
 /** A 2D context that records the drawing calls made against it. */
 const createRecordingContext = (): any => {
   const calls: { op: string; args: any[] }[] = []
-  const target: any = { calls }
+  // A canvas context, not `canvas2svg`'s: no `getSerializedSvg`.
+  const target: any = { calls, getSerializedSvg: undefined }
   return new Proxy(target, {
     get(t, prop) {
       if (prop in t) return t[prop]
@@ -163,6 +181,43 @@ describe('createAnnotationLayers for exports', () => {
       1,
     )
     expect(foreground.calls).toHaveLength(0)
+  })
+
+  const drawn = (ctx: any): unknown[] =>
+    ctx.calls
+      .filter((c: any) => c.op === 'drawImage')
+      .map((c: any) => c.args[0])
+
+  it('draws the readable copy of an image in a PNG or PDF export', () => {
+    const copy = { naturalWidth: 2, naturalHeight: 1 }
+    images.exportable.mockReset().mockReturnValue(copy)
+    const layers = createAnnotationLayers(createFakeCy())
+    layers.setAnnotations(typed([IMAGE_ANNOTATION]))
+    const ctx = createRecordingContext()
+    expect(layers.paintExport(ctx, 'foreground')).toBe(0)
+    expect(images.exportable).toHaveBeenCalledWith(images.display)
+    expect(drawn(ctx)).toEqual([copy])
+  })
+
+  it('counts an image with no readable copy as a placeholder', () => {
+    images.exportable.mockReset().mockReturnValue(undefined)
+    const layers = createAnnotationLayers(createFakeCy())
+    layers.setAnnotations(typed([IMAGE_ANNOTATION]))
+    const ctx = createRecordingContext()
+    expect(layers.paintExport(ctx, 'foreground')).toBe(1)
+    expect(drawn(ctx)).toEqual([])
+  })
+
+  it('draws the display image in an SVG export without a taint check', () => {
+    images.exportable.mockReset().mockReturnValue(undefined)
+    const layers = createAnnotationLayers(createFakeCy())
+    layers.setAnnotations(typed([IMAGE_ANNOTATION]))
+    const ctx = createRecordingContext()
+    // `canvas2svg` contexts carry this method; no canvas context does.
+    ctx.getSerializedSvg = () => '<svg/>'
+    expect(layers.paintExport(ctx, 'foreground')).toBe(0)
+    expect(images.exportable).not.toHaveBeenCalled()
+    expect(drawn(ctx)).toEqual([images.display])
   })
 })
 

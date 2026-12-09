@@ -537,10 +537,27 @@ describe('painting onto export contexts', () => {
       ctx,
       typed([image({ URL: 'https://example.org/a.png' })]),
       'foreground',
-      { imageUsable: () => false },
+      { exportImage: () => undefined },
     )
     expect(ops(ctx, 'drawImage')).toHaveLength(0)
     expect(ops(ctx, 'fillText')[0].args[0]).toBe('Image unavailable')
+  })
+
+  it('draws the image the export substitutes for a loaded one', () => {
+    const display = { naturalWidth: 2, naturalHeight: 1 }
+    const copy = { naturalWidth: 2, naturalHeight: 1 }
+    images.entries.set('https://example.org/b.png', {
+      state: 'loaded',
+      image: display,
+    })
+    const ctx = recordingContext()
+    paintAnnotationLayer(
+      ctx,
+      typed([image({ URL: 'https://example.org/b.png' })]),
+      'foreground',
+      { exportImage: () => copy as unknown as HTMLImageElement },
+    )
+    expect(ops(ctx, 'drawImage').map((c) => c.args[0])).toEqual([copy])
   })
 
   it('paints only the annotations of the given canvas', () => {

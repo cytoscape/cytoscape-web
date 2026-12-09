@@ -206,9 +206,15 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
      `networkBackgroundColor`, behind the network, so the file matches the canvas. A transparent export passes no `bg`. The SVG export passes `bgColor` as `bg` too; cytoscape-svg ignores a `background` option.
    - Export contexts lack canvas methods. `canvas2svg` (SVG) has no `ellipse()`, so the
      painter traces four Bézier curves. The PDF recorder has no `measureText()`, so a
-     detached canvas measures text. An image from a server without CORS headers would taint
-     the export canvas and make `toDataURL()` throw; `isReadableImage` detects it and the
-     export draws the placeholder box instead.
+     detached canvas measures text.
+   - The display copy of a cross-origin image loads without `crossOrigin`, so it taints any
+     canvas that draws it, and the PNG or PDF export's `toDataURL()` would throw.
+     `annotationImages.ts` loads a second copy with `crossOrigin = 'anonymous'` when the
+     display copy taints a canvas; PNG and PDF exports draw that copy (`exportableImage`).
+     A server without `Access-Control-Allow-Origin` fails the copy, and the export draws the
+     placeholder box and warns. A copy still loading at export time also draws the
+     placeholder. The SVG export skips the check: `canvas2svg` writes the image's `src`
+     into the file and reads no pixels.
 
 10. **Record what is on screen**
     - Set `renderedRef` and `appliedStyleInputsRef`. From here on, style, table and visual editor
@@ -580,6 +586,7 @@ Cytoscape Desktop (`ding-impl`, package `cyannotator`).
   box holds that point and remembers it, so the arrow follows the node when it moves. The saved
   coordinate is not rewritten when the node moves.
 - An image from a server without CORS headers still draws, and taints the annotation canvas.
+  Exports draw a CORS copy where the server allows one (see the export step above).
 
 ## Annotation editing
 

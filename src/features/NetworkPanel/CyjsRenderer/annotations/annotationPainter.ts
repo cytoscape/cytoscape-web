@@ -44,11 +44,13 @@ export interface PaintEnv {
   /** Runs when an image still loading finishes or fails. */
   readonly onImageSettled?: () => void
   /**
-   * Whether a loaded image may be drawn. `false` draws the placeholder. An
-   * export passes a taint check: a cross-origin image without CORS makes
-   * `toDataURL()` throw and loses the whole file.
+   * The image to draw in place of a loaded one; `undefined` draws the
+   * placeholder. A PNG or PDF export passes a taint check: a cross-origin
+   * image without CORS makes `toDataURL()` throw and loses the whole file.
    */
-  readonly imageUsable?: (image: HTMLImageElement) => boolean
+  readonly exportImage?: (
+    image: HTMLImageElement,
+  ) => HTMLImageElement | undefined
 }
 
 export interface AnnotationContexts {
@@ -971,8 +973,10 @@ const paintPlaceholder = (ctx: Ctx, b: Box, url: string): void => {
 
 const paintImage = (ctx: Ctx, a: Annotation, b: Box, env: PaintEnv): void => {
   let entry = imageEntry(a, env)
-  if (entry.state === 'loaded' && env.imageUsable?.(entry.image) === false) {
-    entry = { state: 'failed' }
+  if (entry.state === 'loaded' && env.exportImage !== undefined) {
+    const image = env.exportImage(entry.image)
+    entry =
+      image === undefined ? { state: 'failed' } : { state: 'loaded', image }
   }
   if (entry.state === 'loaded') {
     ctx.save()

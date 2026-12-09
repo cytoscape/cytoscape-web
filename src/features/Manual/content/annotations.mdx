@@ -20,10 +20,11 @@ on one of two layers:
 
 Annotations move and zoom with the network. Image exports draw them too:
 **Data → Export → Network to Image...** puts them in PNG, SVG and PDF files.
-An image annotation whose server blocks cross-origin reads exports as an
-"Image unavailable" placeholder; the browser would otherwise refuse to
-write the file. After such an export, a message says how many images were
-replaced. Saving the network, to a CX2 file or to NDEx, keeps them.
+In a PNG or PDF file, an image annotation whose server blocks cross-origin
+reads exports as an "Image unavailable" placeholder; the browser would
+otherwise refuse to write the file. After such an export, a message says how
+many images were replaced. SVG files keep every image as a link to its
+address. Saving the network, to a CX2 file or to NDEx, keeps them.
 
 In the Hierarchy Viewer, the **Sub Network Viewer** shows a subnetwork's
 annotations but does not edit them. The subnetwork is fetched again each

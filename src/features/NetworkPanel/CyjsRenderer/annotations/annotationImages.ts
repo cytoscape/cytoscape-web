@@ -5,8 +5,11 @@
 // which no browser can read; the painter draws a placeholder for those.
 //
 // The image is requested without `crossOrigin`, so a server without CORS
-// headers still shows it. It does taint the annotation canvas, which matters
-// only to a pixel read-back of that canvas.
+// headers still shows it. Such a request is `no-cors`: its response is opaque
+// and taints any canvas that draws it, whatever headers the server sends.
+// When the loaded image taints a canvas, a second copy loads with
+// `crossOrigin = 'anonymous'`. It loads only from a server that sends
+// `Access-Control-Allow-Origin`, and PNG and PDF exports draw it instead.
 
 export type ImageEntry =
   | { readonly state: 'loading' }
@@ -53,6 +56,28 @@ export const isReadableImage = (image: HTMLImageElement): boolean => {
   return result
 }
 
+/** The CORS copy of each unreadable display image; `null` once it failed. */
+const corsCopies = new WeakMap<HTMLImageElement, HTMLImageElement | null>()
+
+const loadCorsCopy = (url: string, display: HTMLImageElement): void => {
+  const copy = new Image()
+  copy.crossOrigin = 'anonymous'
+  copy.onload = () => corsCopies.set(display, copy)
+  copy.onerror = () => corsCopies.set(display, null)
+  copy.src = url
+}
+
+/**
+ * The image an export that reads pixels back may draw for `image`: `image`
+ * itself when it leaves a canvas readable, else its CORS copy once loaded.
+ * `undefined` means the placeholder: the server sends no CORS headers, or the
+ * copy has not loaded yet.
+ */
+export const exportableImage = (
+  image: HTMLImageElement,
+): HTMLImageElement | undefined =>
+  isReadableImage(image) ? image : (corsCopies.get(image) ?? undefined)
+
 /**
  * The state of `url`'s image. The first request starts the load; `onSettled`
  * runs once when a load still in flight finishes or fails.
@@ -74,7 +99,12 @@ export const requestImage = (
       created.waiters.clear()
       waiters.forEach((waiter) => waiter())
     }
-    image.onload = () => settle({ state: 'loaded', image })
+    image.onload = () => {
+      if (/^https?:/i.test(url.trim()) && !isReadableImage(image)) {
+        loadCorsCopy(url, image)
+      }
+      settle({ state: 'loaded', image })
+    }
     image.onerror = () => settle({ state: 'failed' })
     cache.set(url, created)
     cached = created
