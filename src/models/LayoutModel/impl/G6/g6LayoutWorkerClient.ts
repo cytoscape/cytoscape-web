@@ -6,7 +6,8 @@ import { LayoutAlgorithm } from '@/models/LayoutModel/LayoutAlgorithm'
 // the worker, never in the main bundle.
 import type {
   G6LayoutRequest,
-  G6LayoutResponse,
+  G6LayoutWorkerMessage,
+  G6LayoutWorkerReady,
 } from './g6LayoutWorkerProtocol'
 
 type Positions = Map<IdType, [number, number]>
@@ -20,12 +21,13 @@ interface Pending {
   algorithm: LayoutAlgorithm
 }
 
-// One worker, created on first use and kept for every later run. A worker
-// that errors after it has answered is dropped; the next run starts a fresh
-// one. A worker that errors before its first answer never loaded (CSP
-// worker-src, a 404 on its chunk), so the session stops creating workers.
+// One worker, created on first use and kept for every later run. The worker
+// posts a ready message once its module has loaded. A worker that errors
+// after that is dropped and its runs fail; the next run starts a fresh one.
+// A worker that errors before it never loaded (CSP worker-src, a 404 on its
+// chunk), so the session stops creating workers.
 let worker: Worker | undefined
-let workerAnswered = false
+let workerLoaded = false
 let workersUnavailable = false
 let nextRequestId = 0
 const pending = new Map<number, Pending>()
@@ -100,8 +102,12 @@ const rerunAllInline = (): void => {
 const discardWorker = (): void => {
   worker?.terminate()
   worker = undefined
-  workerAnswered = false
+  workerLoaded = false
 }
+
+const isReady = (
+  message: G6LayoutWorkerMessage,
+): message is G6LayoutWorkerReady => 'ready' in message
 
 const getWorker = (): Worker | undefined => {
   if (worker !== undefined) {
@@ -123,9 +129,18 @@ const getWorker = (): Worker | undefined => {
     return undefined
   }
 
-  created.onmessage = (event: MessageEvent<G6LayoutResponse>) => {
-    workerAnswered = true
+  // A dropped worker can still deliver events queued before terminate();
+  // they must not touch the state of the current one.
+  created.onmessage = (event: MessageEvent<G6LayoutWorkerMessage>) => {
+    if (worker !== created) {
+      return
+    }
+    // Any message proves the module loaded
+    workerLoaded = true
     const response = event.data
+    if (isReady(response)) {
+      return
+    }
     const next = pending.get(response.requestId)
     if (next === undefined) {
       return
@@ -139,9 +154,12 @@ const getWorker = (): Worker | undefined => {
   }
 
   created.onerror = (event: ErrorEvent) => {
-    if (!workerAnswered) {
-      // The worker never loaded: every run in flight, and every later run
-      // this session, goes to the main thread.
+    if (worker !== created) {
+      return
+    }
+    if (!workerLoaded) {
+      // No ready message, so the worker never loaded: every run in flight,
+      // and every later run this session, goes to the main thread.
       logModel.warn(
         '[g6LayoutWorkerClient]: Worker failed to load, G6 layouts run on the main thread:',
         event,
@@ -151,13 +169,17 @@ const getWorker = (): Worker | undefined => {
       rerunAllInline()
       return
     }
-    // An uncaught error in a loaded worker: every run in flight fails.
+    // An uncaught error in a loaded worker, such as running out of memory
+    // mid-run: every run in flight fails. Rerunning inline would put the
+    // same heavy run on the main thread.
     logModel.error('[g6LayoutWorkerClient]: Worker error:', event)
     discardWorker()
     failAll(new Error(`G6 layout worker error: ${event.message ?? ''}`))
   }
   created.onmessageerror = () => {
-    workerAnswered = true
+    if (worker !== created) {
+      return
+    }
     discardWorker()
     failAll(new Error('G6 layout worker sent an unreadable message'))
   }

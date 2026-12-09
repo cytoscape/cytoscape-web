@@ -8,8 +8,9 @@ import { G6Algorithms } from './Algorithms/g6Algorithms'
 import { G6Layout } from './g6Layout'
 import { disposeG6LayoutWorker } from './g6LayoutWorkerClient'
 import {
+  G6_LAYOUT_WORKER_READY,
   G6LayoutRequest,
-  G6LayoutResponse,
+  G6LayoutWorkerMessage,
   handleG6LayoutRequest,
 } from './g6LayoutWorkerProtocol'
 import { runAntvLayout } from './runAntvLayout'
@@ -39,11 +40,16 @@ const edges: Edge[] = [
 
 type Reply = (request: G6LayoutRequest, worker: FakeWorker) => void
 
-/** Stands in for the module worker; `reply` decides what it answers. */
+/**
+ * Stands in for the module worker; `reply` decides what it answers. Like the
+ * built worker, it posts the ready message once its module has loaded, unless
+ * `loads` is false.
+ */
 class FakeWorker {
   static instances: FakeWorker[] = []
   static reply: Reply = () => undefined
-  onmessage: ((event: { data: G6LayoutResponse }) => void) | null = null
+  static loads = true
+  onmessage: ((event: { data: G6LayoutWorkerMessage }) => void) | null = null
   onerror: ((event: { message: string }) => void) | null = null
   onmessageerror: (() => void) | null = null
   posted: G6LayoutRequest[] = []
@@ -54,6 +60,9 @@ class FakeWorker {
     readonly options: WorkerOptions,
   ) {
     FakeWorker.instances.push(this)
+    if (FakeWorker.loads) {
+      setTimeout(() => this.onmessage?.({ data: G6_LAYOUT_WORKER_READY }), 0)
+    }
   }
 
   postMessage(data: G6LayoutRequest): void {
@@ -93,6 +102,7 @@ describe('G6Layout.apply', () => {
     vi.clearAllMocks()
     FakeWorker.instances = []
     FakeWorker.reply = runsHandler
+    FakeWorker.loads = true
   })
 
   afterEach(() => {
@@ -191,9 +201,49 @@ describe('G6Layout.apply', () => {
       expect(FakeWorker.instances).toHaveLength(2)
     })
 
+    it('rejects a crash on the first run of a loaded worker, and keeps using workers', async () => {
+      // The module loaded and said so, then the run died without a reply
+      // (out of memory): a run failure, not a load failure
+      FakeWorker.reply = (_request, worker) =>
+        worker.onerror?.({ message: 'out of memory' })
+      const afterLayout = vi.fn()
+
+      await expect(
+        G6Layout.apply(nodes, edges, afterLayout, G6Algorithms.gForce),
+      ).rejects.toThrow(/out of memory/)
+
+      // The heavy run did not move to the main thread
+      expect(runAntvLayout).not.toHaveBeenCalled()
+      expect(afterLayout).not.toHaveBeenCalled()
+      expect(FakeWorker.instances[0].terminated).toBe(true)
+
+      FakeWorker.reply = runsHandler
+      expect(await applyAndCollect('dagre')).toBeDefined()
+      // A fresh worker took the next run
+      expect(FakeWorker.instances).toHaveLength(2)
+      expect(FakeWorker.instances[1].posted).toHaveLength(1)
+    })
+
+    it('ignores a ready message from a worker it already dropped', async () => {
+      FakeWorker.loads = false
+      FakeWorker.reply = () => undefined
+      const run = applyAndCollect('dagre')
+      const [stale] = FakeWorker.instances
+      stale.onerror?.({ message: 'failed to load' })
+      await run
+      stale.onmessage?.({ data: G6_LAYOUT_WORKER_READY })
+
+      await applyAndCollect('radial')
+
+      // Still inline: the late message did not mark workers usable
+      expect(FakeWorker.instances).toHaveLength(1)
+      expect(runAntvLayout).toHaveBeenCalledTimes(2)
+    })
+
     it('reruns inline when the worker fails to load, and stays inline', async () => {
       // A CSP worker-src block or a 404 on the worker chunk: an error
-      // event before any result
+      // event before the ready message
+      FakeWorker.loads = false
       FakeWorker.reply = (_request, worker) =>
         worker.onerror?.({ message: 'failed to load' })
 
@@ -213,6 +263,7 @@ describe('G6Layout.apply', () => {
     })
 
     it('reruns every run in flight inline when the worker fails to load', async () => {
+      FakeWorker.loads = false
       FakeWorker.reply = () => undefined
       const runs = [applyAndCollect('dagre'), applyAndCollect('radial')]
       FakeWorker.instances[0].onerror?.({ message: 'failed to load' })
@@ -225,6 +276,7 @@ describe('G6Layout.apply', () => {
     })
 
     it('rejects a load-failure rerun when the algorithm throws inline', async () => {
+      FakeWorker.loads = false
       FakeWorker.reply = (_request, worker) =>
         worker.onerror?.({ message: 'failed to load' })
 
@@ -255,6 +307,7 @@ describe('runEngineLayout with G6Layout in a worker', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     FakeWorker.instances = []
+    FakeWorker.loads = true
     vi.stubGlobal('Worker', FakeWorker)
   })
 
@@ -290,5 +343,22 @@ describe('runEngineLayout with G6Layout in a worker', () => {
     expect(afterLayout).not.toHaveBeenCalled()
     expect(setIsRunning).toHaveBeenCalledTimes(1)
     expect(setIsRunning).toHaveBeenCalledWith(false)
+  })
+})
+
+describe('g6LayoutWorker', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it('posts the ready message when its module loads, before any request', async () => {
+    const postMessage = vi.fn()
+    vi.stubGlobal('self', { postMessage })
+
+    await import('./g6LayoutWorker')
+
+    expect(postMessage).toHaveBeenCalledTimes(1)
+    expect(postMessage).toHaveBeenCalledWith(G6_LAYOUT_WORKER_READY)
   })
 })
