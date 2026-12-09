@@ -20,7 +20,10 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 
 import { logStore } from '../../../debug'
-import { styleFingerprint } from '../../../models/CxModel/impl/styleFingerprint'
+import {
+  bypassedChartSlots,
+  styleFingerprint,
+} from '../../../models/CxModel/impl/styleFingerprint'
 import { IdType } from '../../../models/IdType'
 import {
   SharedStyleState,
@@ -74,6 +77,22 @@ const isReusableId = (id: unknown): id is IdType =>
   typeof id === 'string' && SAFE_ID.test(id) && !RESERVED_KEYS.has(id)
 
 /**
+ * A record's OWN entry for a key. `styles` and `bindings` are plain objects, so
+ * a plain `record[key]` finds inherited members for keys like `constructor` or
+ * `toString`, and an "unknown id" check would pass with a function in hand.
+ */
+const own = <T>(record: Record<IdType, T>, key: IdType): T | undefined =>
+  Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined
+
+/**
+ * A network id that can key `bindings`. Network ids reach the store from apps,
+ * so `__proto__` (whose assignment would replace the record's prototype) and
+ * the other reserved keys are refused.
+ */
+const isUsableNetworkId = (id: unknown): id is IdType =>
+  typeof id === 'string' && id !== '' && !RESERVED_KEYS.has(id)
+
+/**
  * Strictly increasing creation times, so two styles created in the same
  * millisecond still have an order for {@link pickMergeCandidate}.
  */
@@ -107,10 +126,13 @@ const resolveIncoming = (
   const { visualStyle, bypasses } = splitBypasses(incoming.visualStyle)
   const all = Object.values(styles)
   if (incoming.fromCx2) {
-    const fingerprint = styleFingerprint(visualStyle)
+    // Compare what THIS network renders: the size and position of charts it
+    // only has through bypasses count too.
+    const options = { bypassedChartSlots: bypassedChartSlots(bypasses) }
+    const fingerprint = styleFingerprint(visualStyle, options)
     const match = pickMergeCandidate(
       all.filter(
-        (style) => styleFingerprint(style.visualStyle) === fingerprint,
+        (style) => styleFingerprint(style.visualStyle, options) === fingerprint,
       ),
       incoming.styleId,
     )
@@ -119,7 +141,8 @@ const resolveIncoming = (
     }
   }
   const id =
-    isReusableId(incoming.styleId) && styles[incoming.styleId] === undefined
+    isReusableId(incoming.styleId) &&
+    own(styles, incoming.styleId) === undefined
       ? incoming.styleId
       : createStyleId()
   return {
@@ -168,8 +191,9 @@ export const useSharedStyleStore = create(
       edit: (visualStyle: VisualStyle) => VisualStyle,
     ): void => {
       const { bindings, styles } = get()
-      const binding = bindings[networkId]
-      const style = binding === undefined ? undefined : styles[binding.styleId]
+      const binding = own(bindings, networkId)
+      const style =
+        binding === undefined ? undefined : own(styles, binding.styleId)
       if (style === undefined) {
         logStore.warn(
           `[${STORE_LABEL}]: ${action}: network ${networkId} has no style`,
@@ -192,8 +216,9 @@ export const useSharedStyleStore = create(
       ) => Map<IdType, VisualPropertyValueType>,
     ): void => {
       const { bindings, styles } = get()
-      const binding = bindings[networkId]
-      const style = binding === undefined ? undefined : styles[binding.styleId]
+      const binding = own(bindings, networkId)
+      const style =
+        binding === undefined ? undefined : own(styles, binding.styleId)
       if (binding === undefined || style === undefined) {
         logStore.warn(
           `[${STORE_LABEL}]: ${action}: network ${networkId} has no style`,
@@ -246,6 +271,12 @@ export const useSharedStyleStore = create(
       visualStyles: {},
 
       bindNetworkStyle: (networkId, incoming) => {
+        if (!isUsableNetworkId(networkId)) {
+          logStore.warn(
+            `[${STORE_LABEL}]: Refused to bind a style to network id ${String(networkId)}`,
+          )
+          return undefined
+        }
         if (incoming === undefined) {
           const fallback = get().styles[FALLBACK_STYLE_ID]
           set((state) => {
@@ -281,9 +312,16 @@ export const useSharedStyleStore = create(
       },
 
       bindNetworkLike: (networkId, sourceNetworkId, keepElementIds) => {
+        if (!isUsableNetworkId(networkId)) {
+          logStore.warn(
+            `[${STORE_LABEL}]: Refused to bind a style to network id ${String(networkId)}`,
+          )
+          return false
+        }
         const { bindings, styles } = get()
-        const source = bindings[sourceNetworkId]
-        const style = source === undefined ? undefined : styles[source.styleId]
+        const source = own(bindings, sourceNetworkId)
+        const style =
+          source === undefined ? undefined : own(styles, source.styleId)
         if (source === undefined || style === undefined) {
           logStore.warn(
             `[${STORE_LABEL}]: Cannot share the style of ${sourceNetworkId}: it has none`,
@@ -319,8 +357,8 @@ export const useSharedStyleStore = create(
 
       assignStyle: (networkId, styleId) => {
         const { bindings, styles } = get()
-        const binding = bindings[networkId]
-        const style = styles[styleId]
+        const binding = own(bindings, networkId)
+        const style = own(styles, styleId)
         if (binding === undefined || style === undefined) {
           logStore.warn(
             `[${STORE_LABEL}]: Cannot assign style ${styleId} to network ${networkId}`,
@@ -349,7 +387,7 @@ export const useSharedStyleStore = create(
       },
 
       duplicateStyle: (styleId) => {
-        const source = get().styles[styleId]
+        const source = own(get().styles, styleId)
         if (source === undefined) {
           logStore.warn(
             `[${STORE_LABEL}]: Cannot duplicate unknown style ${styleId}`,
@@ -365,7 +403,7 @@ export const useSharedStyleStore = create(
 
       renameStyle: (styleId, name) => {
         const { styles } = get()
-        const style = styles[styleId]
+        const style = own(styles, styleId)
         if (style === undefined || style.kind === 'builtin') {
           logStore.warn(
             `[${STORE_LABEL}]: Cannot rename style ${styleId}: ` +
@@ -390,7 +428,7 @@ export const useSharedStyleStore = create(
 
       deleteStyle: (styleId) => {
         const { styles, bindings } = get()
-        const style = styles[styleId]
+        const style = own(styles, styleId)
         if (style === undefined || style.kind === 'builtin') {
           logStore.warn(
             `[${STORE_LABEL}]: Cannot delete style ${styleId}: ` +
@@ -420,7 +458,7 @@ export const useSharedStyleStore = create(
           Object.values(bindings).map((binding) => binding.styleId),
         )
         const deletable = styleIds.filter(
-          (id) => styles[id]?.kind === 'workspace' && !used.has(id),
+          (id) => own(styles, id)?.kind === 'workspace' && !used.has(id),
         )
         if (deletable.length > 0) {
           set((state) => {
@@ -434,7 +472,7 @@ export const useSharedStyleStore = create(
 
       resetBuiltinStyle: (styleId) => {
         const { styles, bindings } = get()
-        const style = styles[styleId]
+        const style = own(styles, styleId)
         const original = getBuiltinOriginal(styleId)
         if (
           style === undefined ||

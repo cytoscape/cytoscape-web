@@ -10,7 +10,8 @@ import { VisualPropertyName } from '../../VisualStyleModel/VisualPropertyName'
 import { ValueTypeName } from '../../TableModel'
 import { createCyNetworkFromCx2 } from './converter'
 import { exportCyNetworkToCx2 } from './exporter'
-import { styleFingerprint } from './styleFingerprint'
+import { splitBypasses } from '../../VisualStyleModel/impl/sharedStyleImpl'
+import { bypassedChartSlots, styleFingerprint } from './styleFingerprint'
 
 const VALID_DIR = path.resolve(__dirname, '../../../../test/fixtures/cx2/valid')
 
@@ -103,6 +104,70 @@ describe('styleFingerprint', () => {
     expect(styleFingerprint(ab)).toBe(styleFingerprint(ba))
   })
 
+  // A mapping's own fallback is what unmatched values render with, and it is
+  // not in the CX2 aspect. Changing the property default after creating the
+  // mapping leaves the fallback behind (review on #1061).
+  it('tells mappings with different fallbacks apart', () => {
+    const mapped = (vs: ReturnType<typeof createVisualStyle>) =>
+      VisualStyleImpl.createDiscreteMapping(
+        vs,
+        VisualPropertyName.NodeBackgroundColor,
+        'type',
+        ValueTypeName.String,
+      )
+    const black = VisualStyleImpl.setDefault(
+      createVisualStyle(),
+      VisualPropertyName.NodeBackgroundColor,
+      '#000000',
+    )
+    // Mapping created on black, default then set to red: unmatched = black.
+    const blackFallback = VisualStyleImpl.setDefault(
+      mapped(black),
+      VisualPropertyName.NodeBackgroundColor,
+      '#FF0000',
+    )
+    // Mapping created on red: unmatched = red.
+    const redFallback = mapped(
+      VisualStyleImpl.setDefault(
+        createVisualStyle(),
+        VisualPropertyName.NodeBackgroundColor,
+        '#FF0000',
+      ),
+    )
+    expect(styleFingerprint(blackFallback)).not.toBe(
+      styleFingerprint(redFallback),
+    )
+  })
+
+  // A chart that exists only as a bypass is sized and placed by the style's
+  // size and position defaults, which the builder omits once bypasses are
+  // stripped (review on #1061).
+  it('compares chart size and position for slots filled by bypasses', () => {
+    const chart = {
+      type: 'image',
+      name: 'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+      properties: { url: 'https://example.org/a.png' },
+    }
+    const sized = (size: number) =>
+      VisualStyleImpl.setBypass(
+        VisualStyleImpl.setDefault(
+          createVisualStyle(),
+          VisualPropertyName.NodeImageChartSize1,
+          size,
+        ),
+        VisualPropertyName.NodeImageChart1,
+        ['n1'],
+        chart as any,
+      )
+    const slots = bypassedChartSlots(splitBypasses(sized(30)).bypasses)
+    expect(slots).toEqual([1])
+    expect(styleFingerprint(sized(30), { bypassedChartSlots: slots })).not.toBe(
+      styleFingerprint(sized(80), { bypassedChartSlots: slots }),
+    )
+    // For a network without that chart the size changes nothing it draws.
+    expect(styleFingerprint(sized(30))).toBe(styleFingerprint(sized(80)))
+  })
+
   it('tells every built-in preset apart', () => {
     const prints = PRESET_VISUAL_STYLES.map((p) =>
       styleFingerprint(p.visualStyle),
@@ -121,8 +186,13 @@ describe('styleFingerprint', () => {
     const imported = createCyNetworkFromCx2('round-trip', cx)
     const exported = exportCyNetworkToCx2(imported)
     const reimported = createCyNetworkFromCx2('round-trip', exported)
-    expect(styleFingerprint(reimported.visualStyle)).toBe(
-      styleFingerprint(imported.visualStyle),
+    const options = {
+      bypassedChartSlots: bypassedChartSlots(
+        splitBypasses(imported.visualStyle).bypasses,
+      ),
+    }
+    expect(styleFingerprint(reimported.visualStyle, options)).toBe(
+      styleFingerprint(imported.visualStyle, options),
     )
   })
 })

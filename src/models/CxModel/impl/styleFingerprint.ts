@@ -13,12 +13,53 @@
  * Bypasses and names never take part: equality ignores both. Neither does a
  * mapping's declared attribute type (see `canonicalize`).
  *
+ * Two things the aspect leaves out but rendering depends on are added:
+ *
+ * - **Mapping fallbacks.** A mapping carries its own `defaultValue`, which the
+ *   renderer draws for unmatched values (`mapperFactory`). It is copied from
+ *   the property default when the mapping is created or imported, and later
+ *   default edits do not update it, so two styles with the same aspect can
+ *   draw unmatched values differently.
+ * - **Chart size and position, for slots the network bypasses.** The builder
+ *   writes `nodeImageChartSize<i>` / `nodeImageChartPosition<i>` defaults only
+ *   when slot i has a chart default, a mapping or a bypass. Fingerprinting the
+ *   style without bypasses would drop them for a chart that exists only as a
+ *   bypass, yet they size and place that network's charts. The caller names
+ *   those slots (`bypassedChartSlots`), so the comparison covers exactly what
+ *   that network renders.
+ *
  * Model layer: no React, no Zustand.
  */
 import { createTable } from '../../TableModel/impl/inMemoryTable'
-import { VisualStyle } from '../../VisualStyleModel'
+import {
+  NetworkBypasses,
+  VisualPropertyName,
+  VisualStyle,
+} from '../../VisualStyleModel'
+import {
+  cxVisualPropertyConverter,
+  vpToCX,
+} from '../../VisualStyleModel/impl/cxVisualPropertyConverter'
 import { splitBypasses } from '../../VisualStyleModel/impl/sharedStyleImpl'
 import { buildVisualStyleAspects } from './styleAspectBuilder'
+
+/** Custom graphics slots: nodeImageChart1 … nodeImageChart9. */
+const CHART_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const
+
+/**
+ * The chart slots a network fills through bypasses only matter with their
+ * size and position defaults; pass them to {@link styleFingerprint}.
+ */
+export const bypassedChartSlots = (bypasses: NetworkBypasses): number[] =>
+  CHART_SLOTS.filter(
+    (slot) =>
+      (bypasses[`nodeImageChart${slot}` as VisualPropertyName]?.size ?? 0) > 0,
+  )
+
+export interface StyleFingerprintOptions {
+  /** Chart slots the network fills through bypasses (`bypassedChartSlots`). */
+  readonly bypassedChartSlots?: readonly number[]
+}
 
 /**
  * Empty tables make the export independent of any network: with no columns,
@@ -74,23 +115,80 @@ const canonicalize = (value: unknown): unknown => {
   return sorted
 }
 
-/**
- * Keyed by the style object: store state is immutable, so an edited style is a
- * new object and a natural cache miss.
- */
-const cache = new WeakMap<VisualStyle, string>()
+const cxName = (vpName: VisualPropertyName): string | undefined =>
+  cxVisualPropertyConverter[vpName]?.cxVPName
 
-export const styleFingerprint = (visualStyle: VisualStyle): string => {
-  const hit = cache.get(visualStyle)
+/** Each mapped property's own fallback value, in CX form. */
+const mappingFallbacks = (
+  visualStyle: VisualStyle,
+): Record<string, unknown> => {
+  const fallbacks: Record<string, unknown> = {}
+  for (const vp of Object.values(visualStyle)) {
+    const name = vp?.mapping === undefined ? undefined : cxName(vp.name)
+    if (name !== undefined && vp.mapping !== undefined) {
+      fallbacks[name] = vpToCX(vp.name, vp.mapping.defaultValue)
+    }
+  }
+  return fallbacks
+}
+
+/** Size and position defaults of the given chart slots, in CX form. */
+const chartCompanions = (
+  visualStyle: VisualStyle,
+  slots: readonly number[],
+): Record<string, unknown> => {
+  const companions: Record<string, unknown> = {}
+  for (const slot of slots) {
+    for (const vpName of [
+      `nodeImageChartSize${slot}`,
+      `nodeImageChartPosition${slot}`,
+    ] as VisualPropertyName[]) {
+      const vp = visualStyle[vpName]
+      const name = cxName(vpName)
+      if (vp !== undefined && name !== undefined) {
+        companions[name] = vpToCX(vpName, vp.defaultValue)
+      }
+    }
+  }
+  return companions
+}
+
+/**
+ * Keyed by the style object, then by the chart slots: store state is
+ * immutable, so an edited style is a new object and a natural cache miss.
+ */
+const cache = new WeakMap<VisualStyle, Map<string, string>>()
+
+export const styleFingerprint = (
+  visualStyle: VisualStyle,
+  options: StyleFingerprintOptions = {},
+): string => {
+  const slots = [...new Set(options.bypassedChartSlots ?? [])].sort(
+    (a, b) => a - b,
+  )
+  const slotKey = slots.join(',')
+  const perStyle = cache.get(visualStyle)
+  const hit = perStyle?.get(slotKey)
   if (hit !== undefined) {
     return hit
   }
+  const style = splitBypasses(visualStyle).visualStyle
   const { visualProperties } = buildVisualStyleAspects(
-    splitBypasses(visualStyle).visualStyle,
+    style,
     NO_COLUMNS_NODE,
     NO_COLUMNS_EDGE,
   )
-  const fingerprint = JSON.stringify(canonicalize(visualProperties))
-  cache.set(visualStyle, fingerprint)
+  const fingerprint = JSON.stringify(
+    canonicalize({
+      visualProperties,
+      mappingFallbacks: mappingFallbacks(style),
+      chartCompanions: chartCompanions(style, slots),
+    }),
+  )
+  if (perStyle === undefined) {
+    cache.set(visualStyle, new Map([[slotKey, fingerprint]]))
+  } else {
+    perStyle.set(slotKey, fingerprint)
+  }
   return fingerprint
 }

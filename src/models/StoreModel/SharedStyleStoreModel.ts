@@ -31,9 +31,14 @@ export interface SharedStyleAction {
    * Bind a network to the style it arrives with, or to the fallback (Minimal)
    * when `incoming` is undefined. A style from CX2 is merged into an identical
    * registry style; any other becomes a new style. Bypasses go to the
-   * binding. Replaces an existing binding. Returns the bound style id.
+   * binding. Replaces an existing binding. Returns the bound style id, or
+   * undefined for a network id that cannot key a record (`__proto__`,
+   * `constructor`, `prototype`, empty).
    */
-  bindNetworkStyle: (networkId: IdType, incoming?: IncomingStyle) => IdType
+  bindNetworkStyle: (
+    networkId: IdType,
+    incoming?: IncomingStyle,
+  ) => IdType | undefined
 
   /**
    * Add a style to the registry without binding a network to it (the
@@ -47,7 +52,7 @@ export interface SharedStyleAction {
    * Bind `networkId` to the style `sourceNetworkId` uses (a network copy, a
    * new network from a selection), with the source's bypasses for the
    * elements in `keepElementIds` (all of them when omitted). Returns false
-   * when the source has no binding.
+   * when the source has no binding or `networkId` cannot key a record.
    */
   bindNetworkLike: (
     networkId: IdType,

@@ -55,7 +55,7 @@ describe('SharedStyleStore', () => {
       const { result } = setup()
       let styleId = ''
       act(() => {
-        styleId = result.current.bindNetworkStyle('n1')
+        styleId = result.current.bindNetworkStyle('n1')!
       })
       expect(styleId).toBe(FALLBACK_STYLE_ID)
       expect(result.current.bindings.n1.styleId).toBe(FALLBACK_STYLE_ID)
@@ -149,6 +149,51 @@ describe('SharedStyleStore', () => {
       expect(result.current.bindings.a.bypasses[BG]?.get('x')).toBe('#000000')
     })
 
+    // Lookups must not find inherited members: `styles.constructor` is
+    // Object, and `bindings.toString` a function.
+    it('treats inherited keys as unknown ids', () => {
+      const { result } = setup()
+      act(() => {
+        result.current.bindNetworkStyle('n')
+      })
+      for (const key of ['constructor', 'toString', 'hasOwnProperty']) {
+        act(() => {
+          expect(result.current.assignStyle('n', key)).toBe(false)
+          expect(result.current.assignStyle(key, FALLBACK_STYLE_ID)).toBe(false)
+          expect(result.current.renameStyle(key, 'X')).toBeUndefined()
+          expect(result.current.deleteStyle(key)).toBeUndefined()
+          expect(result.current.duplicateStyle(key)).toBeUndefined()
+          expect(result.current.resetBuiltinStyle(key)).toBe(false)
+          expect(result.current.deleteUnusedStyles([key])).toEqual([])
+          expect(result.current.bindNetworkLike('copy', key)).toBe(false)
+          result.current.setDefault(key, BG, '#123456')
+          result.current.setBypass(key, BG, ['n1'], '#123456')
+        })
+      }
+      expect(result.current.bindings.n.styleId).toBe(FALLBACK_STYLE_ID)
+      expect(Object.keys(result.current.bindings)).toEqual(['n'])
+      expect(
+        result.current.styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
+      ).not.toBe('#123456')
+    })
+
+    it('refuses network ids that cannot key a record', () => {
+      const { result } = setup()
+      act(() => {
+        result.current.bindNetworkStyle('src')
+      })
+      for (const key of ['__proto__', 'constructor', 'prototype', '']) {
+        act(() => {
+          expect(result.current.bindNetworkStyle(key)).toBeUndefined()
+          expect(result.current.bindNetworkLike(key, 'src')).toBe(false)
+        })
+      }
+      expect(Object.keys(result.current.bindings)).toEqual(['src'])
+      expect(Object.getPrototypeOf(result.current.bindings)).toBe(
+        Object.prototype,
+      )
+    })
+
     it('ignores edits for a network with no binding', () => {
       const { result } = setup()
       const before = result.current.styles
@@ -170,11 +215,11 @@ describe('SharedStyleStore', () => {
         first = result.current.bindNetworkStyle(
           'a',
           fromCx2(withBypass(red(), ['1'], '#111111'), { name: 'Default' }),
-        )
+        )!
         second = result.current.bindNetworkStyle(
           'b',
           fromCx2(withBypass(red(), ['2'], '#222222'), { name: 'Other' }),
-        )
+        )!
       })
       expect(second).toBe(first)
       expect(workspaceStyles()).toHaveLength(1)
@@ -194,7 +239,7 @@ describe('SharedStyleStore', () => {
       let bound = ''
       act(() => {
         created = result.current.createStyle('Big Nodes', red())
-        bound = result.current.bindNetworkStyle('x', fromCx2(red()))
+        bound = result.current.bindNetworkStyle('x', fromCx2(red()))!
       })
       expect(bound).toBe(created)
     })
@@ -209,7 +254,7 @@ describe('SharedStyleStore', () => {
         bound = result.current.bindNetworkStyle(
           'x',
           fromCx2(minimal, { name: 'Minimal' }),
-        )
+        )!
       })
       expect(bound).toBe(FALLBACK_STYLE_ID)
       expect(workspaceStyles()).toHaveLength(0)
@@ -225,7 +270,7 @@ describe('SharedStyleStore', () => {
         bound = result.current.bindNetworkStyle(
           'x',
           fromCx2(red(), { styleId: younger }),
-        )
+        )!
       })
       expect(bound).toBe(younger)
     })
@@ -238,11 +283,11 @@ describe('SharedStyleStore', () => {
         a = result.current.bindNetworkStyle(
           'a',
           fromCx2(red(), { name: 'Default' }),
-        )
+        )!
         b = result.current.bindNetworkStyle(
           'b',
           fromCx2(createVisualStyle(), { name: 'default' }),
-        )
+        )!
       })
       expect(a).not.toBe(b)
       expect(result.current.styles[b].name).toBe('default 2')
@@ -257,7 +302,7 @@ describe('SharedStyleStore', () => {
         kept = result.current.bindNetworkStyle(
           'a',
           fromCx2(red(), { styleId: 'style-123' }),
-        )
+        )!
         unsafe = result.current.registerStyle(
           fromCx2(createVisualStyle(), { styleId: '__proto__' }),
         )
@@ -274,6 +319,64 @@ describe('SharedStyleStore', () => {
       expect(Object.getPrototypeOf(result.current.styles)).toBe(
         Object.prototype,
       )
+    })
+
+    it('do not merge when a chart they bypass would change size', () => {
+      const { result } = setup()
+      const chart: any = {
+        type: 'image',
+        name: 'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+        properties: { url: 'https://example.org/a.png' },
+      }
+      const sized = (size: number) =>
+        VisualStyleImpl.setBypass(
+          VisualStyleImpl.setDefault(
+            createVisualStyle(),
+            VisualPropertyName.NodeImageChartSize1,
+            size,
+          ),
+          VisualPropertyName.NodeImageChart1,
+          ['n1'],
+          chart,
+        )
+      let a = ''
+      let b = ''
+      let c = ''
+      act(() => {
+        a = result.current.bindNetworkStyle('a', fromCx2(sized(30)))!
+        b = result.current.bindNetworkStyle('b', fromCx2(sized(80)))!
+        c = result.current.bindNetworkStyle('c', fromCx2(sized(30)))!
+      })
+      expect(b).not.toBe(a)
+      expect(c).toBe(a)
+      expect(
+        result.current.visualStyles.b[VisualPropertyName.NodeImageChartSize1]
+          .defaultValue,
+      ).toBe(80)
+    })
+
+    it('do not merge when unmatched mapping values would render differently', () => {
+      const { result } = setup()
+      const mapped = (vs: VisualStyle) =>
+        VisualStyleImpl.createDiscreteMapping(
+          vs,
+          BG,
+          'type',
+          ValueTypeName.String,
+        )
+      // Mapping made on black, default then set to red: unmatched = black.
+      const blackFallback = VisualStyleImpl.setDefault(
+        mapped(VisualStyleImpl.setDefault(createVisualStyle(), BG, '#000000')),
+        BG,
+        '#FF0000',
+      )
+      let existing = ''
+      let bound = ''
+      act(() => {
+        existing = result.current.createStyle('Black fallback', blackFallback)
+        bound = result.current.bindNetworkStyle('x', fromCx2(mapped(red())))!
+      })
+      expect(bound).not.toBe(existing)
     })
 
     it('can be registered without binding a network', () => {
@@ -357,7 +460,7 @@ describe('SharedStyleStore', () => {
       const { result } = setup()
       let id = ''
       act(() => {
-        id = result.current.bindNetworkStyle('a', fromCx2(red()))
+        id = result.current.bindNetworkStyle('a', fromCx2(red()))!
         result.current.unbindNetwork('a')
       })
       expect(result.current.bindings.a).toBeUndefined()
@@ -423,7 +526,7 @@ describe('SharedStyleStore', () => {
       let unused = ''
       let deleted: string[] = []
       act(() => {
-        used = result.current.bindNetworkStyle('a', fromCx2(red()))
+        used = result.current.bindNetworkStyle('a', fromCx2(red()))!
         unused = result.current.createStyle('Unused', createVisualStyle())
       })
       act(() => {

@@ -76,6 +76,20 @@
   with a style. A mapping's declared attribute type is left out: it is written
   only when the column is missing from the table, so it does not survive a
   round trip.
+- Equality also covers two things the aspect omits but rendering uses:
+  - each mapping's own fallback value (`mapping.defaultValue`, drawn for
+    unmatched values). It is copied from the property default when the mapping
+    is created, and later default edits leave it behind, so two styles with the
+    same aspect can still render differently;
+  - the size and position defaults of the chart slots the incoming network fills
+    through bypasses (`bypassedChartSlots`). The builder writes them only when a
+    slot has a chart default, mapping or bypass, so without bypasses they would
+    drop out, yet they size and place that network's charts. Equality is
+    therefore judged for what the incoming network renders.
+- Lookups of style and network ids check own properties only, so ids such as
+  `constructor` or `toString` are unknown rather than inherited members, and a
+  network id that cannot key a record (`__proto__`, `constructor`,
+  `prototype`, empty) is refused.
 
 ### 2.4 Deleting
 
