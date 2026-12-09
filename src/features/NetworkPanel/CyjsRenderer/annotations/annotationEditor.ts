@@ -26,6 +26,7 @@ import {
   AnnotationType,
   type AnnotationUpdate,
   type ArrowEnd,
+  CREATABLE_TYPES,
   DEFAULT_SIZE,
   DEFAULT_STYLES,
   DEFAULT_TEXT,
@@ -982,7 +983,9 @@ export const createAnnotationEditor = ({
 
   /**
    * Double-click on a Text or Bounded Text edits its text in place; on any
-   * other annotation it opens the properties editor (Desktop: Appearance tab).
+   * other creatable annotation it opens the properties editor (Desktop:
+   * Appearance tab). On a group it only selects: the editor has no form for
+   * a group, and an open flag left set would pop the editor on the next click.
    */
   const onDoubleClick = (event: MouseEvent): void => {
     if (inTextEditor(event)) return
@@ -1004,6 +1007,12 @@ export const createAnnotationEditor = ({
       annotation?.type === AnnotationType.BoundedText
     ) {
       editExistingText(annotation)
+      return
+    }
+    if (
+      annotation === undefined ||
+      !(CREATABLE_TYPES as readonly string[]).includes(annotation.type)
+    ) {
       return
     }
     useAnnotationStore.getState().setPropertiesOpen(true)

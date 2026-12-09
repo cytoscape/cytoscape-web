@@ -10,9 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAnnotationStore } from '../../../../data/hooks/stores/AnnotationStore'
 import { useUndoStore } from '../../../../data/hooks/stores/UndoStore'
 import {
+  CLASS,
+  pipe,
   shape,
   UUID_A,
   UUID_B,
+  UUID_C,
 } from '../../../../models/AnnotationModel/impl/testFixtures'
 import {
   type AnnotationEditor,
@@ -317,5 +320,43 @@ describe('annotation create mode', () => {
     const state = useAnnotationStore.getState()
     expect(state.selected[NET]).toEqual([UUID_B])
     expect(state.propertiesOpen).toBe(true)
+  })
+
+  it('double-click on a group member selects the group and leaves the properties editor closed', () => {
+    act(() => {
+      useAnnotationStore.getState().remove(NET)
+      useAnnotationStore.getState().load(NET, [
+        shape({
+          x: '0',
+          y: '0',
+          width: '100',
+          height: '100',
+          z: '0',
+          parent: UUID_C,
+        }),
+        pipe({
+          type: `${CLASS}.GroupAnnotation`,
+          uuid: UUID_C,
+          canvas: 'foreground',
+          name: 'G',
+          x: '0',
+          y: '0',
+          z: '1',
+          memberUUIDs: UUID_A,
+        }),
+      ])
+    })
+    const event = new MouseEvent('dblclick', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 50,
+      clientY: 50,
+    })
+    act(() => {
+      container.dispatchEvent(event)
+    })
+    const state = useAnnotationStore.getState()
+    expect(state.selected[NET]).toEqual([UUID_C])
+    expect(state.propertiesOpen).toBe(false)
   })
 })

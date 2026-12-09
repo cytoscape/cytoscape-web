@@ -715,7 +715,9 @@ existing one. It follows pan and zoom and shows the annotation's font family and
   every target, the style kept once per type. A batch the store rejects writes nothing and
   posts an error message naming the cause.
 - The editor opens after a create, a double-click on a shape, image or arrow, and
-  "Modify Annotation...", which is enabled for one annotation or several. While open it follows
+  "Modify Annotation...", which is enabled for one annotation or several. The editor has no
+  form for a group: the menu item is disabled when the one selected is a group, and a
+  double-click on a group member selects the group without opening it. While open it follows
   a single click to another annotation. Its × button closes it, and so does any selection
   change to other than one annotation (`AnnotationStore.setSelected`): a click on a node, an
   edge or empty canvas, or a rubber band over several. A later single click then only selects.

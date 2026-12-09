@@ -6,9 +6,12 @@ import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
 import { useNetworkSummaryStore } from '@/data/hooks/stores/NetworkSummaryStore'
 import {
   arrow,
+  CLASS,
+  pipe,
   shape,
   UUID_A,
   UUID_B,
+  UUID_C,
 } from '@/models/AnnotationModel/impl/testFixtures'
 import { createNetworkSummary } from '@/models/NetworkSummaryModel/impl/networkSummaryImpl'
 import { ValueTypeName } from '@/models/TableModel/ValueTypeName'
@@ -146,6 +149,30 @@ describe('AnnotationContextMenu', () => {
       select([UUID_A])
       expect(disabled()['modify']).toBe(false)
       select([UUID_A, UUID_B])
+      expect(disabled()['modify']).toBe(false)
+    })
+
+    it('Modify Annotation... is disabled when the one selected is a group', () => {
+      act(() => {
+        useNetworkSummaryStore.getState().deleteAll()
+        useAnnotationStore.getState().remove(NET)
+      })
+      seed([
+        shape({ parent: UUID_C }),
+        pipe({
+          type: `${CLASS}.GroupAnnotation`,
+          uuid: UUID_C,
+          canvas: 'foreground',
+          name: 'G',
+          x: '0',
+          y: '0',
+          z: '1',
+          memberUUIDs: UUID_A,
+        }),
+      ])
+      select([UUID_C])
+      expect(disabled()['modify']).toBe(true)
+      select([UUID_A])
       expect(disabled()['modify']).toBe(false)
     })
   })

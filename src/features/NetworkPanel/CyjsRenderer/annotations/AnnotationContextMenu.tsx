@@ -77,9 +77,10 @@ export const AnnotationContextMenu = ({
     selected?.some((uuid) => uuid.toLowerCase() === a.uuid.toLowerCase()),
   )
   const canPasteStyle = canPasteStyleOnto(held, chosen)
-  // Several selected open the panel on those it can edit; groups are skipped.
+  // The panel edits creatable types only: one selected group opens nothing,
+  // and several selected open the panel on those it can edit.
   const canModify =
-    single !== undefined ||
+    canCopyStyle ||
     (chosen.length > 1 &&
       chosen.some((a) =>
         (CREATABLE_TYPES as readonly string[]).includes(a.type),
