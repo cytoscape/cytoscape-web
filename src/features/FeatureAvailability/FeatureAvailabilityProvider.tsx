@@ -16,8 +16,10 @@ import { useFeatureAvailabilityPolling } from './useFeatureAvailabilityPolling'
 export const FeatureAvailabilityProvider: React.FC<{
   children: ReactNode
 }> = ({ children }) => {
+  // Use the polling hook to get current state
   const state = useFeatureAvailabilityPolling()
 
+  // Compute tooltip based on state
   const tooltip = useMemo(() => {
     if (state.isSafari) {
       return 'This feature is not available in Safari.'

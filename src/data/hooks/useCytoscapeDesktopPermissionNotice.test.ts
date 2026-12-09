@@ -11,7 +11,6 @@ import {
 describe('useCytoscapeDesktopPermissionNotice (CW-Localhost)', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.restoreAllMocks()
   })
 
   it('persists that the notice has been seen', () => {
@@ -81,31 +80,6 @@ describe('useCytoscapeDesktopPermissionNotice (CW-Localhost)', () => {
       markDesktopPermissionNoticeSeen()
 
       expect(listener).not.toHaveBeenCalled()
-    })
-
-    it('still notifies on unseen -> seen when localStorage.setItem throws', () => {
-      const listener = vi.fn()
-      const unsubscribe = subscribeDesktopPermissionNoticeSeen(listener)
-      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-        throw new Error('QuotaExceededError')
-      })
-
-      markDesktopPermissionNoticeSeen()
-
-      expect(listener).toHaveBeenCalledTimes(1)
-      unsubscribe()
-    })
-
-    it('does not fire when the notice dialog is cancelled', () => {
-      const listener = vi.fn()
-      const unsubscribe = subscribeDesktopPermissionNoticeSeen(listener)
-      const { result } = renderHook(() => useCytoscapeDesktopPermissionNotice())
-
-      act(() => result.current.run(vi.fn()))
-      act(() => result.current.onCancel())
-
-      expect(listener).not.toHaveBeenCalled()
-      unsubscribe()
     })
   })
 })

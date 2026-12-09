@@ -1,12 +1,7 @@
 import { createContext } from 'react'
 
 export type FeatureAvailabilityState = {
-  /**
-   * Cytoscape Desktop availability:
-   * - `null`: not yet probed before first-use permission notice acceptance
-   * - `true`: Cytoscape Desktop responded OK
-   * - `false`: Safari, or Cytoscape Desktop is unreachable
-   */
+  /** null until the permission notice is accepted */
   isCyDeskAvailable: boolean | null
   isSafari: boolean
 }
