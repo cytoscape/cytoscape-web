@@ -147,9 +147,12 @@ styleId, bypasses }`). The old `cyVisualStyles` and `cyStyleLibrary` are left
   known kind, a built-in kind only on a built-in id, a complete visual style,
   known visual property names in bypasses). `visualStyleProblem` also checks
   that each mapping has what its type needs (a discrete `vpValueMap` Map; a
-  continuous `min`, `max` and `controlPoints` of numeric points), or the
-  fingerprint and CX2 export throw on it later. An unreadable row is logged and
-  skipped, never repaired; rejection messages never call a value's own
+  continuous `min` and `max` with a numeric value, which may lack a `vpValue`
+  as the CX2 importer produces, and `controlPoints` of numeric points with
+  values), or the fingerprint and CX2 export throw on it later. An unreadable row is logged and
+  skipped, never repaired: a stored discrete mapping without its entry list is
+  rejected before deserialization would turn it into an empty Map. Rejection
+  messages never call a value's own
   `toString` (`describeValue`), so one hostile row cannot abort the rest. A
   shared style read with bypasses has them dropped.
 - **Boot.** `loadWorkspaceState` calls `hydrate()` with the other workspace
@@ -159,8 +162,9 @@ styleId, bypasses }`). The old `cyVisualStyles` and `cyStyleLibrary` are left
   never rejects (a failed read is logged and can be retried). It merges rather
   than replaces: an entry changed in memory during the read (edited, reset,
   deleted, unbound; detected by object identity, since store state is
-  immutable) keeps its in-memory state, and rows read before a `deleteAll()`
-  are dropped. A stored edited built-in replaces an unchanged in-memory one and
+  immutable, plus a record of ids deleted during the read, which identity
+  alone misses for a network bound and unbound again) keeps its in-memory
+  state, and rows read before a `deleteAll()` are dropped. A stored edited built-in replaces an unchanged in-memory one and
   keeps the built-in's name, and every bound network is re-projected. A binding
   whose style has no readable row moves to Minimal; the repair is written back
   only if, in one transaction, the database still has that binding and still
@@ -170,7 +174,9 @@ styleId, bypasses }`). The old `cyVisualStyles` and `cyStyleLibrary` are left
   not showing, and every binding is in memory. `cyStyles` is applied before
   `cyStyleBindings` in a batch. A binding that arrives before its style (in an
   earlier batch) keeps the peer's style id and is drawn with Minimal until the
-  style lands, which re-projects it; style edits on it are ignored until then.
+  style lands, which re-projects it; meanwhile it follows Minimal's changes,
+  and style edits on it are ignored. A peer's built-in row never renames the
+  built-in.
   `applyStoredStyle` / `applyStoredBinding` never write; a deleted built-in row
   means the built-in was reset, and a deleted workspace style moves its
   networks to Minimal, as the peer's binding rows will.

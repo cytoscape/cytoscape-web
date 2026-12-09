@@ -35,7 +35,7 @@ import {
   createStyleSet,
   isValidStyleSet,
 } from '../../models/VisualStyleModel/impl/visualStyleSetImpl'
-import { describeValue } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
+import { describeValue } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { DEFAULT_STYLE_NAME } from '../../models/VisualStyleModel/VisualStyleSet'
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
 import { Workspace } from '../../models/WorkspaceModel'

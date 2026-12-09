@@ -3,17 +3,18 @@ import { readdirSync, readFileSync } from 'fs'
 import path from 'path'
 import { describe, expect, it } from 'vitest'
 
-import { createCyNetworkFromCx2 } from '../../../models/CxModel/impl/converter'
-import { splitBypasses } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
+import { createCyNetworkFromCx2 } from '@/models/CxModel/impl/converter'
+import { styleFingerprint } from '@/models/CxModel/impl/styleFingerprint'
+import { splitBypasses } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 
 import {
   FALLBACK_STYLE_ID,
   NetworkStyleBinding,
   SharedStyle,
   VisualPropertyName,
-} from '../../../models/VisualStyleModel'
-import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
-import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
+} from '@/models/VisualStyleModel'
+import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
+import * as VisualStyleImpl from '@/models/VisualStyleModel/impl/visualStyleImpl'
 import {
   bindingToRow,
   rowToBinding,
@@ -160,6 +161,29 @@ describe('rows with incomplete mappings', () => {
     expect(rowToSharedStyle(withMapping(mapping)).ok).toBe(false)
   })
 
+  // Review on #1062: deserialization turned these into an empty Map, so the
+  // later check could not see the gap.
+  it.each([
+    ['a discrete mapping without values', { type: 'discrete', attribute: 'a' }],
+    [
+      'a discrete mapping with an object for values',
+      { type: 'discrete', attribute: 'a', vpValueMap: {} },
+    ],
+  ])('reject %s', (_label, mapping) => {
+    expect(rowToSharedStyle(withMapping(mapping))).toEqual({
+      ok: false,
+      reason:
+        'nodeBackgroundColor has a discrete mapping with no vpValueMap entries',
+    })
+  })
+
+  it('accept a discrete mapping with an empty entry list', () => {
+    const result = rowToSharedStyle(
+      withMapping({ type: 'discrete', attribute: 'a', vpValueMap: [] }),
+    )
+    expect(result.ok).toBe(true)
+  })
+
   it('accept a complete passthrough mapping', () => {
     const result = rowToSharedStyle(
       withMapping({ type: 'passthrough', attribute: 'name' }),
@@ -179,6 +203,32 @@ describe('styles from CX2 fixtures', () => {
     const { visualStyle } = splitBypasses(
       createCyNetworkFromCx2('fixture', cx).visualStyle,
     )
+    const result = rowToSharedStyle(
+      sharedStyleToRow(workspaceStyle({ visualStyle })),
+    )
+    expect(result.ok ? 'ok' : result.reason).toBe('ok')
+  })
+})
+
+// Review on #1062: a CX2 continuous mapping whose inner interval omits its
+// value imports with an undefined min.vpValue. Such a style must still pass,
+// fingerprint and survive storage, or it would be dropped on reload.
+describe('a CX2 continuous mapping missing an inner value', () => {
+  it('imports to a style that is stored and read back', () => {
+    const dir = path.resolve(__dirname, '../../../../test/fixtures/cx2/valid')
+    const cx = JSON.parse(
+      readFileSync(path.join(dir, 'images.valid.cx2'), 'utf8'),
+    )
+    const vp = cx.find((a: any) => a.visualProperties).visualProperties[0]
+    const map = vp.nodeMapping.NODE_BACKGROUND_COLOR.definition.map
+    expect(map.length).toBeGreaterThan(2)
+    delete map[1].minVPValue
+
+    const { visualStyle } = splitBypasses(
+      createCyNetworkFromCx2('fixture', cx).visualStyle,
+    )
+    expect((visualStyle[BG].mapping as any).min.vpValue).toBeUndefined()
+    expect(styleFingerprint(visualStyle)).toEqual(expect.any(String))
     const result = rowToSharedStyle(
       sharedStyleToRow(workspaceStyle({ visualStyle })),
     )

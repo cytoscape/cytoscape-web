@@ -178,9 +178,10 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
  *   `defaultValue`, and — when present — a `mapping` with a known `type` and
  *   an `attribute`.
  * - A mapping carries what its type needs to be drawn and exported: a discrete
- *   mapping a `vpValueMap` Map; a continuous one `min` and `max` points and a
- *   `controlPoints` list whose points each have a numeric `value` and a
- *   `vpValue`. Without them the mapper and `convertContinuousMappingToCX` throw
+ *   mapping a `vpValueMap` Map; a continuous one `min` and `max` points with a
+ *   numeric `value` (their `vpValue` may be missing: the CX2 importer leaves it
+ *   undefined when a file omits it) and a `controlPoints` list whose points
+ *   each have a numeric `value` and a `vpValue`. Without them the mapper and `convertContinuousMappingToCX` throw
  *   on first use (`controlPoints.length` of undefined), far from the input
  *   that caused it.
  *
@@ -251,11 +252,13 @@ export const visualStyleProblem = (value: unknown): string | undefined => {
   return undefined
 }
 
-/** A continuous mapping point the mappers can use: numeric value, a vpValue. */
+/** A point with a numeric attribute value, as every mapper reads it. */
+const isNumericPoint = (point: unknown): point is Record<string, unknown> =>
+  isPlainRecord(point) && typeof point.value === 'number'
+
+/** A control point: a numeric value and the visual value it maps to. */
 const isControlPoint = (point: unknown): boolean =>
-  isPlainRecord(point) &&
-  typeof point.value === 'number' &&
-  point.vpValue !== undefined
+  isNumericPoint(point) && point.vpValue !== undefined
 
 /**
  * What a mapping of a known type lacks, or undefined when it has what that
@@ -268,7 +271,10 @@ const mappingStructureProblem = (
     return mapping.vpValueMap instanceof Map ? undefined : 'with no vpValueMap'
   }
   if (mapping.type === MappingFunctionType.Continuous) {
-    if (!isControlPoint(mapping.min) || !isControlPoint(mapping.max)) {
+    // min and max need a numeric value but may lack a vpValue: the CX2
+    // importer leaves it undefined when the file omits the inner interval's
+    // value, and every host-made style must pass this check (review on #1062).
+    if (!isNumericPoint(mapping.min) || !isNumericPoint(mapping.max)) {
       return 'with no usable min or max point'
     }
     if (

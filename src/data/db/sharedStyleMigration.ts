@@ -26,15 +26,15 @@
 import {
   styleFingerprint,
   bypassedChartSlots,
-} from '../../models/CxModel/impl/styleFingerprint'
-import { IdType } from '../../models/IdType'
+} from '@/models/CxModel/impl/styleFingerprint'
+import { IdType } from '@/models/IdType'
 import {
   DEFAULT_STYLE_NAME,
   NetworkStyleBinding,
   SharedStyle,
   StyleTemplate,
   VisualStyleSet,
-} from '../../models/VisualStyleModel'
+} from '@/models/VisualStyleModel'
 import {
   createBuiltinStyles,
   describeValue,
@@ -43,12 +43,12 @@ import {
   pickMergeCandidate,
   splitBypasses,
   uniqueRegistryStyleName,
-} from '../../models/VisualStyleModel/impl/sharedStyleImpl'
+} from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import {
   createStyleId,
   isValidStyleSet,
-} from '../../models/VisualStyleModel/impl/visualStyleSetImpl'
-import { logDb } from '../../debug'
+} from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
+import { logDb } from '@/debug'
 
 /** One `cyVisualStyles` row, deserialized. */
 export interface LegacyNetworkStyles {

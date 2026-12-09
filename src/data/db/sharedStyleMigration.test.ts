@@ -7,10 +7,10 @@ import {
   VisualPropertyName,
   VisualStyle,
   VisualStyleSet,
-} from '../../models/VisualStyleModel'
-import { PRESET_VISUAL_STYLES } from '../../models/VisualStyleModel/impl/presetVisualStyles'
-import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
-import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
+} from '@/models/VisualStyleModel'
+import { PRESET_VISUAL_STYLES } from '@/models/VisualStyleModel/impl/presetVisualStyles'
+import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
+import * as VisualStyleImpl from '@/models/VisualStyleModel/impl/visualStyleImpl'
 import {
   LegacyNetworkStyles,
   migrateLegacyStyles,
@@ -32,11 +32,18 @@ const network = (
   const styles: VisualStyleSet['styles'] = {}
   entries.forEach((entry, i) => {
     const id = entry.id ?? `${networkId}-style-${i}`
-    styles[id] = {
-      id,
-      name: entry.name ?? 'Default',
-      visualStyle: entry.visualStyle,
-    }
+    // defineProperty, not assignment: assigning `__proto__` would replace the
+    // record's prototype instead of adding an entry (review on #1062).
+    Object.defineProperty(styles, id, {
+      value: {
+        id,
+        name: entry.name ?? 'Default',
+        visualStyle: entry.visualStyle,
+      },
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
   })
   return {
     networkId,
@@ -180,6 +187,11 @@ describe('migrateLegacyStyles', () => {
     expect(ids).not.toContain('__proto__')
     expect(ids).not.toContain(FALLBACK_STYLE_ID)
     expect(new Set(ids).size).toBe(ids.length)
+    // Every network was migrated, each to a style with a safe id.
+    expect(result.bindings.map((b) => b.networkId)).toEqual(['a', 'b', 'c'])
+    const b = result.bindings.find((x) => x.networkId === 'b')!
+    expect(b.styleId).not.toBe('__proto__')
+    expect(ids).toContain(b.styleId)
   })
 
   it('skips rows with an unusable network id or an invalid set', () => {

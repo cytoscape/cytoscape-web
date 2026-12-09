@@ -1334,16 +1334,18 @@ style: every `VisualPropertyName` present, each one an object carrying a valid
 present — a `mapping` with a known `type`
 (`'passthrough'`/`'discrete'`/`'continuous'`), an `attribute`, and what its type
 needs: a discrete mapping a `vpValueMap` that is a `Map`, a continuous one `min`
-and `max` points and a `controlPoints` array, each point with a numeric `value`
-and a `vpValue`. The message names what is wrong (`"visualStyle missing 65 of
-66 visual properties (…)"`, `"visualStyle edgeWidth has no defaultValue"`,
-`"visualStyle nodeSize has a continuous mapping with no usable controlPoints
+and `max` points with a numeric `value` (their `vpValue` may be missing, as in
+a CX2 file that omits an interval's inner value) and a `controlPoints` array,
+each point with a numeric `value` and a `vpValue`. The message names what is
+wrong (`"visualStyle missing 65 of 66 visual properties (…)"`, `"visualStyle
+edgeWidth has no defaultValue"`, `"visualStyle nodeSize has a continuous mapping with no usable controlPoints
 list"`).
 
 A partial style is rejected rather than merged over the defaults. This method
 is "make B look like A", and quietly substituting Cytoscape Web defaults for
 the properties A did not mention would not do that. Every style the host
-produces is complete, so `getVisualStyle` output always passes; build a style
+produces is complete, so `getVisualStyle` output passes for styles the host
+built or imported from CX2 with numeric mapping bounds; build a style
 from scratch with `setDefault` and `create*Mapping` instead of hand-assembling
 one to pass here.
 

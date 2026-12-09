@@ -7,7 +7,7 @@
  * it becomes store state, and a row that fails is skipped with the reason,
  * never repaired into something it did not say.
  */
-import { IdType } from '../../../models/IdType'
+import { IdType } from '@/models/IdType'
 import {
   NetworkBypasses,
   NetworkStyleBinding,
@@ -15,7 +15,7 @@ import {
   StyleKind,
   VisualPropertyName,
   VisualPropertyValueType,
-} from '../../../models/VisualStyleModel'
+} from '@/models/VisualStyleModel'
 import {
   describeError,
   describeValue,
@@ -24,8 +24,8 @@ import {
   isUsableRecordKey,
   normalizeStyleName,
   splitBypasses,
-} from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
-import { visualStyleProblem } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
+} from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import { visualStyleProblem } from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   deserializeVisualStyle,
   serializeVisualStyle,
@@ -59,6 +59,29 @@ const STYLE_KINDS: ReadonlySet<string> = new Set(['builtin', 'workspace'])
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * What deserialization would paper over. `deserializeVisualStyle` turns a
+ * missing or malformed discrete `vpValueMap` into an empty Map, so the check
+ * after it cannot see the gap; a stored discrete mapping must carry its entry
+ * list (an empty list is fine).
+ */
+const serializedMappingProblem = (
+  visualStyle: Record<string, unknown>,
+): string | undefined => {
+  for (const [vpName, vp] of Object.entries(visualStyle)) {
+    if (!isRecord(vp) || !isRecord(vp.mapping)) {
+      continue
+    }
+    if (
+      vp.mapping.type === 'discrete' &&
+      !Array.isArray(vp.mapping.vpValueMap)
+    ) {
+      return `${vpName} has a discrete mapping with no vpValueMap entries`
+    }
+  }
+  return undefined
+}
 
 export const sharedStyleToRow = (style: SharedStyle): SharedStyleRow => ({
   id: style.id,
@@ -95,6 +118,10 @@ export const rowToSharedStyle = (row: unknown): RowResult<SharedStyle> => {
   }
   if (!isRecord(visualStyle)) {
     return { ok: false, reason: 'missing visual style' }
+  }
+  const serializedProblem = serializedMappingProblem(visualStyle)
+  if (serializedProblem !== undefined) {
+    return { ok: false, reason: serializedProblem }
   }
   let deserialized
   try {

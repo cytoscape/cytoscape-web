@@ -101,6 +101,22 @@ let lastCreatedAt = 0
  * before a deleteAll() must not bring back what it removed.
  */
 let clearCount = 0
+
+/**
+ * Ids deleted while hydrate() is reading the tables. Object identity catches
+ * every other change made during the read, but not one that ends where it
+ * started: a network bound and unbound again has no binding before or after,
+ * and its stored row would come back (review on #1062).
+ */
+let deletedDuringRead:
+  | { styles: Set<IdType>; bindings: Set<IdType> }
+  | undefined
+const noteStyleDeleted = (styleId: IdType): void => {
+  deletedDuringRead?.styles.add(styleId)
+}
+const noteBindingDeleted = (networkId: IdType): void => {
+  deletedDuringRead?.bindings.add(networkId)
+}
 const nextCreatedAt = (): number => {
   lastCreatedAt = Math.max(Date.now(), lastCreatedAt + 1)
   return lastCreatedAt
@@ -227,8 +243,15 @@ export const useSharedStyleStore = create(
       bindings: Record<IdType, NetworkStyleBinding>,
     ): void => {
       state.styles[style.id] = style
+      const isFallback = style.id === FALLBACK_STYLE_ID
       for (const binding of Object.values(bindings)) {
-        if (binding.styleId === style.id) {
+        // A binding whose style has not arrived yet is drawn with the
+        // fallback, so it follows the fallback's changes too (review on
+        // #1062), and keeps its own style id for when that style lands.
+        const drawnWithThis =
+          binding.styleId === style.id ||
+          (isFallback && own(state.styles, binding.styleId) === undefined)
+        if (drawnWithThis) {
           state.visualStyles[binding.networkId] = projectEffectiveStyle(
             style.visualStyle,
             binding.bypasses,
@@ -344,6 +367,11 @@ export const useSharedStyleStore = create(
         // removed) was changed during the read and is newer than its row.
         const before = get()
         const clearsBefore = clearCount
+        const deleted = {
+          styles: new Set<IdType>(),
+          bindings: new Set<IdType>(),
+        }
+        deletedDuringRead = deleted
         let stored: Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>
         try {
           stored = await getSharedStyleTablesFromDb()
@@ -352,6 +380,10 @@ export const useSharedStyleStore = create(
           // has, and initialized stays false so a later call can retry.
           logStore.error(`[${STORE_LABEL}]: Failed to read stored styles`, e)
           return
+        } finally {
+          if (deletedDuringRead === deleted) {
+            deletedDuringRead = undefined
+          }
         }
         // Computed from the frozen state, outside the update, like every
         // other action; no await lies between this read and the set() below.
@@ -367,8 +399,10 @@ export const useSharedStyleStore = create(
           return
         }
         const styleTouched = (id: IdType): boolean =>
+          deleted.styles.has(id) ||
           own(current.styles, id) !== own(before.styles, id)
         const bindingTouched = (id: IdType): boolean =>
+          deleted.bindings.has(id) ||
           own(current.bindings, id) !== own(before.bindings, id)
 
         const styles: Record<IdType, SharedStyle> = { ...current.styles }
@@ -446,8 +480,15 @@ export const useSharedStyleStore = create(
       applyStoredStyle: (styleId, stored) => {
         const { styles, bindings } = get()
         if (stored !== undefined) {
+          // A built-in's name never changes, whatever the row says; same rule
+          // as hydrate() (review on #1062).
+          const local = own(styles, styleId)
+          const applied =
+            stored.kind === 'builtin' && local !== undefined
+              ? { ...stored, name: local.name }
+              : stored
           set((state) => {
-            writeStyle(state, stored, bindings)
+            writeStyle(state, applied, bindings)
           })
           return
         }
@@ -481,6 +522,7 @@ export const useSharedStyleStore = create(
             )
           }
           delete state.styles[styleId]
+          noteStyleDeleted(styleId)
         })
       },
 
@@ -488,6 +530,7 @@ export const useSharedStyleStore = create(
         if (stored === undefined) {
           set((state) => {
             delete state.bindings[networkId]
+            noteBindingDeleted(networkId)
             delete state.visualStyles[networkId]
           })
           return
@@ -604,6 +647,7 @@ export const useSharedStyleStore = create(
         }
         set((state) => {
           delete state.bindings[networkId]
+          noteBindingDeleted(networkId)
           delete state.visualStyles[networkId]
         })
         persistBindingDeletion(networkId)
@@ -714,6 +758,7 @@ export const useSharedStyleStore = create(
             )
           }
           delete state.styles[styleId]
+          noteStyleDeleted(styleId)
         })
         persistStyleDeletion(styleId)
         written.forEach(persistBinding)
@@ -734,6 +779,7 @@ export const useSharedStyleStore = create(
           set((state) => {
             for (const id of deletable) {
               delete state.styles[id]
+              noteStyleDeleted(id)
             }
           })
           deletable.forEach(persistStyleDeletion)

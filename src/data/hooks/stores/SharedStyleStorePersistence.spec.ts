@@ -322,6 +322,27 @@ describe('SharedStyleStore persistence', () => {
         expect(store().bindings.a).toBeUndefined()
       })
 
+      // Review on #1062: bound and unbound again during the read, the network
+      // has no binding before or after, so identity alone missed it.
+      it('keep a network bound and unbound again', async () => {
+        await putStyleBindingToDb({
+          networkId: 'n',
+          styleId: FALLBACK_STYLE_ID,
+          bypasses: {},
+        })
+        let reading: Promise<void> | undefined
+        act(() => {
+          reading = store().hydrate()
+          store().bindNetworkStyle('n')
+          store().unbindNetwork('n')
+        })
+        await act(async () => {
+          await reading
+        })
+        expect(store().bindings.n).toBeUndefined()
+        expect(store().visualStyles.n).toBeUndefined()
+      })
+
       it('keep everything deleteAll removed', async () => {
         await putSharedStyleToDb(storedStyle())
         await putStyleBindingToDb({
@@ -444,6 +465,38 @@ describe('SharedStyleStore persistence', () => {
           (await getSharedStyleFromDb(styleId))?.visualStyle[BG].defaultValue,
         ).toBe('#FF0000')
       })
+    })
+
+    // Review on #1062: same rule as hydrate().
+    it('keep a built-in’s name whatever its row says', () => {
+      act(() => {
+        store().applyStoredStyle(FALLBACK_STYLE_ID, {
+          id: FALLBACK_STYLE_ID,
+          name: 'Renamed in a file',
+          kind: 'builtin',
+          createdAt: 0,
+          visualStyle: red(),
+        })
+      })
+      const minimal = store().styles[FALLBACK_STYLE_ID]
+      expect(minimal.name).toBe('Minimal')
+      expect(minimal.visualStyle[BG].defaultValue).toBe('#FF0000')
+    })
+
+    // Review on #1062: a binding waiting for its style is drawn with the
+    // fallback, so it must follow the fallback's changes.
+    it('redraw a binding waiting for its style when the fallback changes', () => {
+      act(() => {
+        store().applyStoredBinding('waiting', {
+          networkId: 'waiting',
+          styleId: 'not-here-yet',
+          bypasses: {},
+        })
+        store().bindNetworkStyle('on-minimal')
+        store().setDefault('on-minimal', BG, '#ABCDEF')
+      })
+      expect(store().visualStyles.waiting[BG].defaultValue).toBe('#ABCDEF')
+      expect(store().bindings.waiting.styleId).toBe('not-here-yet')
     })
 
     it('treat a deleted built-in row as a reset', () => {

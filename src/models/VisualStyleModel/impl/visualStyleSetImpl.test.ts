@@ -332,6 +332,17 @@ describe('visualStyleProblem', () => {
         { type: 'discrete', attribute: 'a', vpValueMap: new Map() },
       ],
       [
+        // What the CX2 importer makes when a file omits the inner value.
+        'continuous whose min and max lack a vpValue',
+        {
+          type: 'continuous',
+          attribute: 'a',
+          min: { value: 0 },
+          max: { value: 1 },
+          controlPoints: [],
+        },
+      ],
+      [
         'continuous with every point',
         {
           type: 'continuous',

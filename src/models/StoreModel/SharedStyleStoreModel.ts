@@ -25,7 +25,7 @@ export interface SharedStyleState {
    */
   visualStyles: Record<IdType, VisualStyle>
   /** True once `hydrate()` has loaded the stored rows. */
-  initialized: boolean
+  readonly initialized: boolean
 }
 
 export interface SharedStyleAction {
