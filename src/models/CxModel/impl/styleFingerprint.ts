@@ -13,13 +13,15 @@
  * Bypasses and names never take part: equality ignores both. Neither does a
  * mapping's declared attribute type (see `canonicalize`).
  *
- * Two things the aspect leaves out but rendering depends on are added:
+ * Three things the aspect leaves out but rendering depends on are added:
  *
  * - **Mapping fallbacks.** A mapping carries its own `defaultValue`, which the
  *   renderer draws for unmatched values (`mapperFactory`). It is copied from
  *   the property default when the mapping is created or imported, and later
  *   default edits do not update it, so two styles with the same aspect can
  *   draw unmatched values differently.
+ * - **Continuous mapping boundary values** (`min.vpValue`, `max.vpValue`):
+ *   interpolation anchors that the aspect does not write.
  * - **Chart size and position, for slots the network bypasses.** The builder
  *   writes `nodeImageChartSize<i>` / `nodeImageChartPosition<i>` defaults only
  *   when slot i has a chart default, a mapping or a bypass. Fingerprinting the
@@ -41,6 +43,10 @@ import {
   vpToCX,
 } from '../../VisualStyleModel/impl/cxVisualPropertyConverter'
 import { splitBypasses } from '../../VisualStyleModel/impl/sharedStyleImpl'
+import {
+  ContinuousMappingFunction,
+  MappingFunctionType,
+} from '../../VisualStyleModel/VisualMappingFunction'
 import { buildVisualStyleAspects } from './styleAspectBuilder'
 
 /** Custom graphics slots: nodeImageChart1 … nodeImageChart9. */
@@ -132,6 +138,35 @@ const mappingFallbacks = (
   return fallbacks
 }
 
+/**
+ * Each continuous mapping's boundary values, in CX form. Both mappers in
+ * `mapperFactory` use `min.vpValue` and `max.vpValue` as interpolation (or
+ * step) anchors, but the CX2 aspect writes only the boundary attribute values
+ * and the below/above values, so styles differing only in these would compare
+ * equal.
+ */
+const continuousEndpoints = (
+  visualStyle: VisualStyle,
+): Record<string, unknown> => {
+  const endpoints: Record<string, unknown> = {}
+  for (const vp of Object.values(visualStyle)) {
+    const mapping = vp?.mapping
+    const name = mapping === undefined ? undefined : cxName(vp.name)
+    if (
+      name !== undefined &&
+      mapping !== undefined &&
+      mapping.type === MappingFunctionType.Continuous
+    ) {
+      const { min, max } = mapping as ContinuousMappingFunction
+      endpoints[name] = {
+        min: vpToCX(vp.name, min?.vpValue),
+        max: vpToCX(vp.name, max?.vpValue),
+      }
+    }
+  }
+  return endpoints
+}
+
 /** Size and position defaults of the given chart slots, in CX form. */
 const chartCompanions = (
   visualStyle: VisualStyle,
@@ -182,6 +217,7 @@ export const styleFingerprint = (
     canonicalize({
       visualProperties,
       mappingFallbacks: mappingFallbacks(style),
+      continuousEndpoints: continuousEndpoints(style),
       chartCompanions: chartCompanions(style, slots),
     }),
   )

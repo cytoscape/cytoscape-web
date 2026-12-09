@@ -81,6 +81,9 @@
     unmatched values). It is copied from the property default when the mapping
     is created, and later default edits leave it behind, so two styles with the
     same aspect can still render differently;
+  - each continuous mapping's boundary values (`min.vpValue`,
+    `max.vpValue`), which both continuous mappers use as anchors and the
+    aspect does not write;
   - the size and position defaults of the chart slots the incoming network fills
     through bypasses (`bypassedChartSlots`). The builder writes them only when a
     slot has a chart default, mapping or bypass, so without bypasses they would

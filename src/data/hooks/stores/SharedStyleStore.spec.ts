@@ -12,6 +12,7 @@ import { PRESET_VISUAL_STYLES } from '../../../models/VisualStyleModel/impl/pres
 import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { MappingFunctionType } from '../../../models/VisualStyleModel/VisualMappingFunction'
+import { VisualPropertyValueTypeName } from '../../../models/VisualStyleModel/VisualPropertyValueTypeName'
 import { getNetworksUsingStyle, useSharedStyleStore } from './SharedStyleStore'
 
 const BG = VisualPropertyName.NodeBackgroundColor
@@ -377,6 +378,49 @@ describe('SharedStyleStore', () => {
         bound = result.current.bindNetworkStyle('x', fromCx2(mapped(red())))!
       })
       expect(bound).not.toBe(existing)
+    })
+
+    it('do not merge when a continuous mapping boundary differs', () => {
+      const { result } = setup()
+      // Lower boundary colour minColor; the CX2 aspect does not write it.
+      const continuous = (minColor: string) =>
+        VisualStyleImpl.setContinuousMappingValues(
+          VisualStyleImpl.createContinuousMapping(
+            createVisualStyle(),
+            BG,
+            VisualPropertyValueTypeName.Color,
+            'score',
+            [0, 10],
+          ),
+          BG,
+          { value: 0, vpValue: minColor, inclusive: true },
+          { value: 10, vpValue: '#0000FF', inclusive: true },
+          [
+            { value: 0, vpValue: '#000000', inclusive: true },
+            { value: 10, vpValue: '#0000FF', inclusive: true },
+          ],
+          '#FFFFFF',
+          '#FFFFFF',
+        )
+      let a = ''
+      let b = ''
+      let c = ''
+      act(() => {
+        a = result.current.bindNetworkStyle(
+          'a',
+          fromCx2(continuous('#FF0000')),
+        )!
+        b = result.current.bindNetworkStyle(
+          'b',
+          fromCx2(continuous('#00FF00')),
+        )!
+        c = result.current.bindNetworkStyle(
+          'c',
+          fromCx2(continuous('#FF0000')),
+        )!
+      })
+      expect(b).not.toBe(a)
+      expect(c).toBe(a)
     })
 
     it('can be registered without binding a network', () => {

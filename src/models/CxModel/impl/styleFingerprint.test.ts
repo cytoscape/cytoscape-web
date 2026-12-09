@@ -7,6 +7,7 @@ import { createVisualStyle } from '../../VisualStyleModel/impl/visualStyleFnImpl
 import * as VisualStyleImpl from '../../VisualStyleModel/impl/visualStyleImpl'
 import { PRESET_VISUAL_STYLES } from '../../VisualStyleModel/impl/presetVisualStyles'
 import { VisualPropertyName } from '../../VisualStyleModel/VisualPropertyName'
+import { VisualPropertyValueTypeName } from '../../VisualStyleModel/VisualPropertyValueTypeName'
 import { ValueTypeName } from '../../TableModel'
 import { createCyNetworkFromCx2 } from './converter'
 import { exportCyNetworkToCx2 } from './exporter'
@@ -24,6 +25,27 @@ const fixturesWithStyle = readdirSync(VALID_DIR)
       cx.some((aspect: Record<string, unknown>) => 'visualProperties' in aspect)
     )
   })
+
+/** A continuous colour mapping on `score` whose lower boundary is `minColor`. */
+const continuousStyle = (minColor: string) =>
+  VisualStyleImpl.setContinuousMappingValues(
+    VisualStyleImpl.createContinuousMapping(
+      createVisualStyle(),
+      VisualPropertyName.NodeBackgroundColor,
+      VisualPropertyValueTypeName.Color,
+      'score',
+      [0, 10],
+    ),
+    VisualPropertyName.NodeBackgroundColor,
+    { value: 0, vpValue: minColor, inclusive: true },
+    { value: 10, vpValue: '#0000FF', inclusive: true },
+    [
+      { value: 0, vpValue: '#000000', inclusive: true },
+      { value: 10, vpValue: '#0000FF', inclusive: true },
+    ],
+    '#FFFFFF',
+    '#FFFFFF',
+  )
 
 describe('styleFingerprint', () => {
   it('is equal for separately built identical styles', () => {
@@ -166,6 +188,17 @@ describe('styleFingerprint', () => {
     )
     // For a network without that chart the size changes nothing it draws.
     expect(styleFingerprint(sized(30))).toBe(styleFingerprint(sized(80)))
+  })
+
+  // Both continuous mappers anchor on min.vpValue / max.vpValue, which the
+  // CX2 aspect does not write (review on #1061).
+  it('tells continuous mappings with different boundary values apart', () => {
+    expect(styleFingerprint(continuousStyle('#FF0000'))).not.toBe(
+      styleFingerprint(continuousStyle('#00FF00')),
+    )
+    expect(styleFingerprint(continuousStyle('#FF0000'))).toBe(
+      styleFingerprint(continuousStyle('#FF0000')),
+    )
   })
 
   it('tells every built-in preset apart', () => {
