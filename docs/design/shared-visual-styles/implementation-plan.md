@@ -237,9 +237,21 @@ make an identical copy to edit separately.
   normalizations (defaults filled in, enum casing, Map vs. array). Required
   test: for every fixture with a style,
   `fingerprint(import(export(import(cx))))` equals `fingerprint(import(cx))`.
+- **What the aspect omits or rounds is added**, so equality covers what the
+  style renders and stores (implemented in `styleFingerprint.ts`, specified in
+  `SHARED_VISUAL_STYLES.md` §2.3): each mapping's own fallback value, each
+  continuous mapping's anchors (`min`, control points, `max`; interior
+  `inclusive` flags, which no mapper reads, are ignored), and the exact size
+  and position defaults of every populated chart slot. A mapping's declared
+  attribute type is left out (it does not survive a round trip).
+- **The comparison depends on the incoming network.** Chart slots the network
+  fills only through bypasses bring their size and position defaults into the
+  comparison when the network is bound; a style only registered (an inactive
+  legacy entry, whose bypasses are dropped) is compared without them. So there
+  is no single precomputed fingerprint per style: the store fingerprints
+  candidates per comparison, cached per style object and chart-slot set.
 - An edited style changes its fingerprint, so it stops matching its old CX2
   copies. That is correct (the CX2 copy is older) and must be tested.
-- Index: `Map<fingerprint, styleId[]>` in memory, updated per style on edit.
 
 ### 4.4 Naming
 
@@ -333,21 +345,36 @@ name). Because Minimal is shared, editing one such network's style edits Minimal
 for all of them, as in Desktop; the "Used by N networks" notice (§6.2) is the
 warning.
 
-## 5. Persistence (IndexedDB, `cyweb-db`, version 16)
+## 5. Persistence (IndexedDB, `cyweb-db`)
 
-| Table            | Row                                            | Notes                                                                                                  |
-| ---------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `cyStyles` (new) | `{ id, name, kind, visualStyle }` (serialized) | Workspace styles, plus a built-in **only once its property values are edited**. Reset deletes the row. |
-| `cyVisualStyles` | `{ id: networkId, styleId, bypasses }`         | Repurposed: one binding per network. Same primary key.                                                 |
-| `cyStyleLibrary` | dropped                                        | Rows migrated to `cyStyles` (`kind: 'workspace'`).                                                     |
+| Table                   | Row                                                       | Notes                                                                                                                                                                              |
+| ----------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cyStyles` (new)        | `{ id, name, kind, createdAt, visualStyle }` (serialized) | Workspace styles, plus a built-in **only once its property values are edited**. Reset deletes the row. `createdAt` keeps the merge tie-break ("the oldest") stable across reloads. |
+| `cyStyleBindings` (new) | `{ id: networkId, styleId, bypasses }`                    | One binding per network.                                                                                                                                                           |
+| `cyVisualStyles`        | unchanged until the switch-over                           | The old store keeps reading and writing it. Migrated and dropped at the switch-over.                                                                                               |
+| `cyStyleLibrary`        | unchanged until the switch-over                           | Migrated to `cyStyles` (`kind: 'workspace'`) and dropped at the switch-over.                                                                                                       |
 
-- **Dexie `upgrade()` for v16** (a separate version, since v10–v15 are on
-  disk): for each `cyVisualStyles` row (legacy `{ id, visualStyle }` and set
-  rows), strip bypasses from every entry, merge by fingerprint into `cyStyles`
-  (these rows came from CX2 imports or from copies of them, so the CX2 merge
-  rule applies), write the binding (active entry + its bypasses). Then
-  migrate `cyStyleLibrary`. Names are made unique as rows are added. Unit-test
-  with `fake-indexeddb` against fixture rows of each shape.
+- **Phase 2 adds tables; it does not rewrite old ones.** The old store still
+  runs the app in phase 2, reads `cyVisualStyles` rows as style sets, and would
+  treat binding-shaped rows as corrupt (or overwrite them with set rows). So
+  phase 2 adds `cyStyles` and `cyStyleBindings` (a new Dexie version, since
+  v10–v15 are on disk) and leaves `cyVisualStyles` and `cyStyleLibrary` alone.
+  The migration ships as a tested function in phase 2 and runs in the Dexie
+  version that lands with the switch-over (phase 3), which also drops the two
+  old tables.
+- **Migration** (from `cyVisualStyles` set rows and legacy `{ id, visualStyle }`
+  rows): strip bypasses from every entry; write the binding (active entry + its
+  bypasses). Merging follows origin, which old rows do not record:
+  - **Across networks, identical entries merge.** Copies between networks came
+    from copy-in or from CX2 imports, which is the duplication #1060 removes.
+  - **Within one network's set, entries never merge with each other.** Two
+    identical entries in one set exist because someone made them (Duplicate,
+    New Style), and the user decided in-app styles never merge.
+  - Library templates (`cyStyleLibrary`) are in-app styles: they are added
+    as they are, never merged.
+    Names are made unique as rows are added; `createdAt` follows row order.
+    Unit-test with `fake-indexeddb` against fixture rows of each shape, including
+    a set holding two identical entries.
 - **Boot**: load all `cyStyles` rows and all bindings in `loadWorkspaceState`,
   so usage counts and fan-out (§4.6) cover every locally stored network.
 - Persistence middleware: replace `persistNetworkSlices` on `visualStyles` with
@@ -448,14 +475,20 @@ Tracked in issue #1060.
    bypass isolation between two networks on one style, delete → Minimal,
    built-in rename / delete refused, built-in reset, CX2 merge vs. in-app
    no-merge, unique names.
-2. **DB v16 + migration + boot hydration + cross-tab + inventory.** Adds
-   persistence to the store; still not wired to the UI.
+2. **New tables + persistence + migration function + boot hydration +
+   cross-tab + inventory.** Adds `cyStyles` and `cyStyleBindings` and persists
+   the new store to them; the old tables stay untouched (§5). The migration is
+   written and tested here but not run. Still not wired to the UI.
 3. **Load / create paths — the switch-over.** `useVisualStyleStore` becomes the
-   shared store; `styleSets`, `add()` and the library store go. Replace all
-   `add()` callers with `bindNetworkStyle` / `assignStyle`; delete the
-   renderer's re-registration; CX2 import merge incl. legacy
-   `cyWebVisualStyles`; style-less sources → Minimal; copies share the source's
-   style.
+   shared store; `styleSets`, `add()` and the library store go. The Dexie
+   version that runs the migration and drops `cyVisualStyles` /
+   `cyStyleLibrary` lands here. Replace all `add()` callers with
+   `bindNetworkStyle` / `assignStyle`; delete the renderer's re-registration;
+   CX2 import merge incl. legacy `cyWebVisualStyles`; style-less sources →
+   Minimal; copies share the source's style. **Docs in the same change:** a
+   duplicated network or a new network from a selection now shares its
+   source's style, so the pages that say otherwise change here (run
+   `scripts/check-manual-drift.mjs`).
 4. **Save / export paths.** `resolveEffectiveStyle`, one-entry set into the
    unchanged exporter, modified-flag fan-out, `useSaveWorkspaceToNDEx` fix.
    CX2 regression test: for each fixture, export before and after this change
@@ -466,13 +499,20 @@ Tracked in issue #1060.
    removal, "Also remove unused styles", Hierarchy Viewer binding.
 7. **App API + api-types + events**, then MCODE (and NetworkAnalyzer if
    needed) updated against it.
-8. **Docs + manual.** Retire `MULTIPLE_VISUAL_STYLES.md`;
-   `src/features/Manual/content/styles.mdx` (sections; the "reuse a style on
-   another network" recipe becomes one click), `creating-networks.mdx`,
-   `advanced.mdx`, screenshot recipes in `screenshots/recipes.ts`,
-   `Vizmapper_docs/Vizmapper.md`, `db_docs/Database.md`, `CyjsRenderer_docs`.
-   Run `scripts/check-manual-drift.mjs`.
-9. **Follow-up:** style options into `SharedStyle` (§4.8).
+8. **Docs wrap-up.** Retire `MULTIPLE_VISUAL_STYLES.md` (AGENTS.md §6,
+   `docs/README.md`), drop the spec's "in progress" markers, and sweep for
+   anything the earlier phases missed.
+
+**Every behavior-changing phase updates its own docs** (AGENTS.md: "a change
+that alters behavior updates, in the same change, the docs that describe it"):
+the co-located `<Feature>_docs/`, `SHARED_VISUAL_STYLES.md`, and the manual
+pages `scripts/check-manual-drift.mjs` lists. The pages most affected:
+`src/features/Manual/content/styles.mdx` (phases 3 and 6: sections, sharing,
+the "reuse a style on another network" recipe becomes one click),
+`creating-networks.mdx` and `advanced.mdx` (phases 3 and 4), screenshot recipes
+in `screenshots/recipes.ts` (phase 6), `Vizmapper_docs/Vizmapper.md` (phase 6),
+`db_docs/Database.md` (phases 2 and 3), `CyjsRenderer_docs` (phase 3), and the
+App API docs (phase 7). 9. **Follow-up:** style options into `SharedStyle` (§4.8).
 
 Phases 1 and 2 are additive. Phases 3–5 change what the app runs on and leave
 no usable intermediate state between them: land them on one branch and merge

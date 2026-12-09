@@ -161,9 +161,9 @@ describe('styleFingerprint', () => {
     )
   })
 
-  // A chart that exists only as a bypass is sized and placed by the style's
-  // size and position defaults, which the builder omits once bypasses are
-  // stripped (review on #1061).
+  // For a chart that exists only as a bypass, the style's size and position
+  // defaults are what the network's CX2 export writes with it, and the builder
+  // omits them once bypasses are stripped (review on #1061).
   it('compares chart size and position for slots filled by bypasses', () => {
     const chart = {
       type: 'image',
@@ -199,6 +199,74 @@ describe('styleFingerprint', () => {
     expect(styleFingerprint(continuousStyle('#FF0000'))).toBe(
       styleFingerprint(continuousStyle('#FF0000')),
     )
+  })
+
+  // The aspect writes only intervals between adjacent control points, so a
+  // lone control point vanishes from it; both mappers still use it.
+  it('tells a mapping with a lone control point from one without', () => {
+    const withPoint = VisualStyleImpl.setContinuousMappingValues(
+      continuousStyle('#FF0000'),
+      VisualPropertyName.NodeBackgroundColor,
+      { value: 0, vpValue: '#FF0000', inclusive: true },
+      { value: 10, vpValue: '#0000FF', inclusive: true },
+      [{ value: 5, vpValue: '#FF00FF' }],
+      '#FFFFFF',
+      '#FFFFFF',
+    )
+    const withoutPoint = VisualStyleImpl.setContinuousMappingValues(
+      continuousStyle('#FF0000'),
+      VisualPropertyName.NodeBackgroundColor,
+      { value: 0, vpValue: '#FF0000', inclusive: true },
+      { value: 10, vpValue: '#0000FF', inclusive: true },
+      [],
+      '#FFFFFF',
+      '#FFFFFF',
+    )
+    expect(styleFingerprint(withPoint)).not.toBe(styleFingerprint(withoutPoint))
+  })
+
+  // An edit writes inclusive: false on control points, an import drops the
+  // flag and the next export writes true; no mapper reads it.
+  it('ignores the inclusive flags of interior control points', () => {
+    const points = (inclusive: boolean) =>
+      VisualStyleImpl.setContinuousMappingValues(
+        continuousStyle('#FF0000'),
+        VisualPropertyName.NodeBackgroundColor,
+        { value: 0, vpValue: '#FF0000', inclusive: true },
+        { value: 10, vpValue: '#0000FF', inclusive: true },
+        [
+          { value: 0, vpValue: '#FF0000', inclusive },
+          { value: 5, vpValue: '#FF00FF', inclusive },
+          { value: 10, vpValue: '#0000FF', inclusive },
+        ],
+        '#FFFFFF',
+        '#FFFFFF',
+      )
+    expect(styleFingerprint(points(false))).toBe(styleFingerprint(points(true)))
+  })
+
+  // vpToCX rounds chart sizes to one decimal for Cytoscape Desktop; equality
+  // must not.
+  it('compares chart sizes exactly for slots the style fills', () => {
+    const chart: any = {
+      type: 'image',
+      name: 'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+      properties: { url: 'https://example.org/a.png' },
+    }
+    const sized = (size: number) =>
+      VisualStyleImpl.setDefault(
+        VisualStyleImpl.setDefault(
+          createVisualStyle(),
+          VisualPropertyName.NodeImageChart1,
+          chart,
+        ),
+        VisualPropertyName.NodeImageChartSize1,
+        size,
+      )
+    expect(styleFingerprint(sized(30.01))).not.toBe(
+      styleFingerprint(sized(30.04)),
+    )
+    expect(styleFingerprint(sized(30.01))).toBe(styleFingerprint(sized(30.01)))
   })
 
   it('tells every built-in preset apart', () => {

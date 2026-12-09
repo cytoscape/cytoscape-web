@@ -122,13 +122,17 @@ export const getNetworksUsingStyle = (
 const resolveIncoming = (
   styles: Record<IdType, SharedStyle>,
   incoming: IncomingStyle,
+  forNetwork: boolean,
 ): { style: SharedStyle; created: boolean; bypasses: NetworkBypasses } => {
   const { visualStyle, bypasses } = splitBypasses(incoming.visualStyle)
   const all = Object.values(styles)
   if (incoming.fromCx2) {
-    // Compare what THIS network renders: the size and position of charts it
-    // only has through bypasses count too.
-    const options = { bypassedChartSlots: bypassedChartSlots(bypasses) }
+    // When a network is bound, its bypasses come with it, so the size and
+    // position of charts it has only through bypasses count too. When the
+    // style is only registered, its bypasses are dropped and must not count.
+    const options = {
+      bypassedChartSlots: forNetwork ? bypassedChartSlots(bypasses) : [],
+    }
     const fingerprint = styleFingerprint(visualStyle, options)
     const match = pickMergeCandidate(
       all.filter(
@@ -287,6 +291,7 @@ export const useSharedStyleStore = create(
         const { style, created, bypasses } = resolveIncoming(
           get().styles,
           incoming,
+          true,
         )
         set((state) => {
           if (created) {
@@ -302,7 +307,11 @@ export const useSharedStyleStore = create(
       },
 
       registerStyle: (incoming) => {
-        const { style, created } = resolveIncoming(get().styles, incoming)
+        const { style, created } = resolveIncoming(
+          get().styles,
+          incoming,
+          false,
+        )
         if (created) {
           set((state) => {
             state.styles[style.id] = style
@@ -375,11 +384,15 @@ export const useSharedStyleStore = create(
       },
 
       createStyle: (name, visualStyle) => {
-        const { style } = resolveIncoming(get().styles, {
-          visualStyle,
-          name,
-          fromCx2: false,
-        })
+        const { style } = resolveIncoming(
+          get().styles,
+          {
+            visualStyle,
+            name,
+            fromCx2: false,
+          },
+          false,
+        )
         set((state) => {
           state.styles[style.id] = style
         })
@@ -457,7 +470,9 @@ export const useSharedStyleStore = create(
         const used = new Set(
           Object.values(bindings).map((binding) => binding.styleId),
         )
-        const deletable = styleIds.filter(
+        // Each id once: a repeated id passes the filter twice but is deleted
+        // once.
+        const deletable = [...new Set(styleIds)].filter(
           (id) => own(styles, id)?.kind === 'workspace' && !used.has(id),
         )
         if (deletable.length > 0) {

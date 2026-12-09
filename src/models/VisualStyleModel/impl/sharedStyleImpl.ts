@@ -156,7 +156,9 @@ export const uniqueRegistryStyleName = (
   }
   let counter = 2
   // Keep the suffix inside the length limit.
-  const stem = root.slice(0, MAX_STYLE_NAME_LENGTH - 8)
+  // trimEnd: a cut that ends on a blank would give "name  2", which
+  // normalizes to a different name than the one stored.
+  const stem = root.slice(0, MAX_STYLE_NAME_LENGTH - 8).trimEnd()
   while (taken.has(nameKey(`${stem} ${counter}`))) {
     counter += 1
   }

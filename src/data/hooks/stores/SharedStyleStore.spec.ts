@@ -322,7 +322,7 @@ describe('SharedStyleStore', () => {
       )
     })
 
-    it('do not merge when a chart they bypass would change size', () => {
+    it('do not merge when a bypassed chart slot has a different size default', () => {
       const { result } = setup()
       const chart: any = {
         type: 'image',
@@ -421,6 +421,39 @@ describe('SharedStyleStore', () => {
       })
       expect(b).not.toBe(a)
       expect(c).toBe(a)
+    })
+
+    // A registered style's bypasses are dropped, so they must not decide the
+    // match either (review on #1061).
+    it('are registered by their own content, not by bypasses they drop', () => {
+      const { result } = setup()
+      const chart: any = {
+        type: 'image',
+        name: 'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+        properties: { url: 'https://example.org/a.png' },
+      }
+      const sized = (size: number) =>
+        VisualStyleImpl.setDefault(
+          createVisualStyle(),
+          VisualPropertyName.NodeImageChartSize1,
+          size,
+        )
+      let existing = ''
+      let registered = ''
+      act(() => {
+        existing = result.current.createStyle('Size 80', sized(80))
+        registered = result.current.registerStyle(
+          fromCx2(
+            VisualStyleImpl.setBypass(
+              sized(30),
+              VisualPropertyName.NodeImageChart1,
+              ['n1'],
+              chart,
+            ),
+          ),
+        )
+      })
+      expect(registered).toBe(existing)
     })
 
     it('can be registered without binding a network', () => {
@@ -582,6 +615,15 @@ describe('SharedStyleStore', () => {
         ])
       })
       expect(deleted).toEqual([unused])
+      let again: string[] = []
+      let twice = ''
+      act(() => {
+        twice = result.current.createStyle('Twice', createVisualStyle())
+      })
+      act(() => {
+        again = result.current.deleteUnusedStyles([twice, twice])
+      })
+      expect(again).toEqual([twice])
       expect(result.current.styles[used]).toBeDefined()
       expect(result.current.styles[FALLBACK_STYLE_ID]).toBeDefined()
     })

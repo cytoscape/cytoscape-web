@@ -139,6 +139,14 @@ describe('style names', () => {
     expect(name.endsWith(' 2')).toBe(true)
   })
 
+  it('never leaves a double blank before the number', () => {
+    // A blank exactly where the stem is cut.
+    const base = 'a'.repeat(MAX_STYLE_NAME_LENGTH - 9) + ' ' + 'b'.repeat(8)
+    const name = uniqueRegistryStyleName(base, [style('a', base)], 'X')
+    expect(name).toBe('a'.repeat(MAX_STYLE_NAME_LENGTH - 9) + ' 2')
+    expect(normalizeStyleName(name)).toBe(name)
+  })
+
   it('accepts names that are object keys without special meaning', () => {
     const styles = [style('a', '__proto__')]
     expect(isStyleNameTaken('__proto__', styles)).toBe(true)

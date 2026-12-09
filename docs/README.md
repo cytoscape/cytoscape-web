@@ -15,7 +15,7 @@ This directory contains all project documentation for Cytoscape Web. Documents a
 
 | Directory                          | Audience    | Purpose                                               | Status       |
 | ---------------------------------- | ----------- | ----------------------------------------------------- | ------------ |
-| [specifications/](specifications/) | LLM + Human | Behavioral specs, validation rules, creation patterns | 14 documents |
+| [specifications/](specifications/) | LLM + Human | Behavioral specs, validation rules, creation patterns | 16 documents |
 | [prompts/](prompts/)               | LLM         | Workflow templates for LLM-assisted tasks             | 5 templates  |
 | [design/](design/)                 | LLM + Human | Feature and subsystem design documents (incl. ADRs)   | In use       |
 | [guides/](guides/)                 | Human       | Core Developer's Guide (index) and how-to guides      | Index only   |

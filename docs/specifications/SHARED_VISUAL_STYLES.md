@@ -76,19 +76,25 @@
   with a style. A mapping's declared attribute type is left out: it is written
   only when the column is missing from the table, so it does not survive a
   round trip.
-- Equality also covers two things the aspect omits but rendering uses:
+- Equality also covers what the aspect omits or rounds:
   - each mapping's own fallback value (`mapping.defaultValue`, drawn for
     unmatched values). It is copied from the property default when the mapping
     is created, and later default edits leave it behind, so two styles with the
     same aspect can still render differently;
-  - each continuous mapping's boundary values (`min.vpValue`,
-    `max.vpValue`), which both continuous mappers use as anchors and the
-    aspect does not write;
-  - the size and position defaults of the chart slots the incoming network fills
-    through bypasses (`bypassedChartSlots`). The builder writes them only when a
-    slot has a chart default, mapping or bypass, so without bypasses they would
-    drop out, yet they size and place that network's charts. Equality is
-    therefore judged for what the incoming network renders.
+  - each continuous mapping's anchors as both mappers read them: `min`, every
+    control point (a lone one included, which the aspect cannot express) and
+    `max`. The `inclusive` flags of interior control points are ignored: no
+    mapper reads them, an edit writes false and an import drops them;
+  - the exact size and position defaults of every populated chart slot (a
+    chart default or mapping in the style). The aspect writes sizes rounded to
+    one decimal for Cytoscape Desktop. Today's renderer sizes charts by the
+    node, so this protects the stored style and its CX2 export, not current
+    pixels.
+- **The comparison depends on how the style arrives.** When a network is
+  bound, chart slots it fills only through bypasses bring their size and
+  position defaults into the comparison too (`bypassedChartSlots`), since its
+  CX2 export writes them with those charts. A style only registered (an
+  inactive legacy entry, whose bypasses are dropped) is compared without them.
 - Lookups of style and network ids check own properties only, so ids such as
   `constructor` or `toString` are unknown rather than inherited members, and a
   network id that cannot key a record (`__proto__`, `constructor`,
