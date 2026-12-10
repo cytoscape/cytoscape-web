@@ -74,6 +74,7 @@ import {
   repairStyleBindingInDb,
 } from '../../db'
 import { isHydrating } from './hydrationContext'
+import { useWorkspaceStore } from './WorkspaceStore'
 
 /**
  * Log prefix. A literal: `useSharedStyleStore.name` is empty under
@@ -213,6 +214,41 @@ export const getNetworksUsingStyle = (
     .map((binding) => binding.networkId)
 
 /**
+ * Mark the workspace networks bound to a style modified: a change to the
+ * style changes what each of them draws and what its CX2 says, so Save
+ * Workspace must upload them all (#1060, plan §4.6).
+ *
+ * Only for a change made in this tab, through the actions that edit, rename
+ * or reset a style. Boot reads and another tab's rows never call it: that
+ * tab marked its own networks, and the workspace row carries the flags.
+ * `except` is the network an edit came through, which its caller marks
+ * (`postEdit`, `markNetworkModified`, #680). Networks outside the workspace
+ * (Hierarchy Viewer subnetworks share their root's style) get no flag.
+ * Skips networks already marked: each mark rebuilds the workspace object.
+ */
+const markStyleUsersModified = (
+  bindings: Record<IdType, NetworkStyleBinding>,
+  styleId: IdType,
+  except?: IdType,
+): void => {
+  if (isHydrating()) {
+    return
+  }
+  const { workspace, setNetworkModified } = useWorkspaceStore.getState()
+  const inWorkspace = new Set(workspace?.networkIds ?? [])
+  for (const networkId of getNetworksUsingStyle({ bindings }, styleId)) {
+    if (
+      networkId === except ||
+      !inWorkspace.has(networkId) ||
+      workspace?.networkModified?.[networkId] === true
+    ) {
+      continue
+    }
+    setNetworkModified(networkId, true)
+  }
+}
+
+/**
  * The registry style an incoming style resolves to: an identical existing
  * style when it comes from CX2 and one matches (bypasses and names ignored),
  * otherwise a new workspace style. Pure: the caller writes the result.
@@ -309,11 +345,19 @@ export const useSharedStyleStore = create(
         )
         return
       }
-      const nextStyle = { ...style, visualStyle: edit(style.visualStyle) }
+      const edited = edit(style.visualStyle)
+      // The model's setters always return a new object, so compare values:
+      // an edit that changes nothing (the value it already had) writes
+      // nothing and marks no network modified
+      if (isEqual(edited, style.visualStyle)) {
+        return
+      }
+      const nextStyle = { ...style, visualStyle: edited }
       set((state) => {
         writeStyle(state, nextStyle, bindings)
       })
       persistStyle(nextStyle)
+      markStyleUsersModified(bindings, style.id, networkId)
     }
 
     /** Edit one network's bypasses for one visual property. */
@@ -817,11 +861,16 @@ export const useSharedStyleStore = create(
           style.name,
           styleId,
         )
+        if (unique === style.name) {
+          return unique
+        }
         const renamed = { ...style, name: unique }
         set((state) => {
           state.styles[styleId] = renamed
         })
         persistStyle(renamed)
+        // The name is in the CX2 of every network using the style
+        markStyleUsersModified(get().bindings, styleId)
         return unique
       },
 
@@ -890,11 +939,15 @@ export const useSharedStyleStore = create(
         ) {
           return false
         }
+        const wasEdited = !isBuiltinUnchanged(style)
         const reset = { ...style, visualStyle: original }
         set((state) => {
           writeStyle(state, reset, bindings)
         })
         persistStyle(reset)
+        if (wasEdited) {
+          markStyleUsersModified(bindings, styleId)
+        }
         return true
       },
 
