@@ -24,6 +24,7 @@ import {
   validateSnapshotFile,
   validateSnapshotStructure,
 } from './snapshotValidator'
+import { migrateLegacyStyleRows } from '../legacyStyleRows'
 import { recordsFromLegacyAppData } from '../moveAppsToProfileDb'
 import {
   getProfileSetting,
@@ -114,14 +115,16 @@ export interface DatabaseSnapshot {
     [ObjectStoreNames.Summaries]?: any[]
     [ObjectStoreNames.CyNetworks]?: Network[]
     [ObjectStoreNames.CyTables]?: any[]
-    [ObjectStoreNames.CyVisualStyles]?: any[]
+    /** Before DB v17 (#1060): per-network style sets, migrated on import. */
+    cyVisualStyles?: any[]
     [ObjectStoreNames.CyNetworkViews]?: any[]
     [ObjectStoreNames.UiState]?: any[]
     [ObjectStoreNames.ViewSelections]?: any[]
     [ObjectStoreNames.Filters]?: any[]
     [ObjectStoreNames.OpaqueAspects]?: any[]
     [ObjectStoreNames.UndoStacks]?: any[]
-    [ObjectStoreNames.StyleLibrary]?: any[]
+    /** Before DB v17 (#1060): the style library, migrated on import. */
+    cyStyleLibrary?: any[]
     [ObjectStoreNames.WorkspaceFilters]?: any[]
     [ObjectStoreNames.AppliedWorkspaceFilters]?: any[]
     [ObjectStoreNames.SharedStyles]?: any[]
@@ -492,6 +495,63 @@ export const exportDatabaseSnapshotToFile = async (
 }
 
 /**
+ * A snapshot made before DB v17 (#1060) holds per-network style sets
+ * (`cyVisualStyles`) and a style library (`cyStyleLibrary`) instead of shared
+ * styles. They are migrated as the v17 upgrade does, for the snapshot's own
+ * workspace networks, into `cyStyles` / `cyStyleBindings` rows added to what
+ * the snapshot already has; the old tables are not imported.
+ */
+const withLegacyStylesMigrated = (
+  data: Record<string, any>,
+): Record<string, any> => {
+  const legacyStyles = Array.isArray(data.cyVisualStyles)
+    ? data.cyVisualStyles
+    : []
+  const legacyTemplates = Array.isArray(data.cyStyleLibrary)
+    ? data.cyStyleLibrary
+    : []
+  const { cyVisualStyles: _styles, cyStyleLibrary: _library, ...rest } = data
+  if (legacyStyles.length === 0 && legacyTemplates.length === 0) {
+    return rest
+  }
+  const workspaces: unknown[] = Array.isArray(data[ObjectStoreNames.Workspace])
+    ? data[ObjectStoreNames.Workspace]
+    : []
+  const networkIds = new Set<string>(
+    workspaces.flatMap((row) =>
+      typeof row === 'object' &&
+      row !== null &&
+      Array.isArray((row as { networkIds?: unknown }).networkIds)
+        ? (row as { networkIds: unknown[] }).networkIds.filter(
+            (id): id is string => typeof id === 'string',
+          )
+        : [],
+    ),
+  )
+  const migrated = migrateLegacyStyleRows(
+    legacyStyles,
+    legacyTemplates,
+    networkIds,
+  )
+  logDb.info(
+    `[importDatabaseSnapshot] Migrated the snapshot's styles: ${migrated.bindings.length} network(s), ${migrated.styles.length} style(s)`,
+  )
+  const existing = (key: string): unknown[] =>
+    Array.isArray(rest[key]) ? rest[key] : []
+  return {
+    ...rest,
+    [ObjectStoreNames.SharedStyles]: [
+      ...existing(ObjectStoreNames.SharedStyles),
+      ...migrated.styles,
+    ],
+    [ObjectStoreNames.StyleBindings]: [
+      ...existing(ObjectStoreNames.StyleBindings),
+      ...migrated.bindings,
+    ],
+  }
+}
+
+/**
  * Imports a database snapshot from a JSON string.
  *
  * @param snapshotJson - JSON string containing the database snapshot
@@ -591,14 +651,12 @@ export const importDatabaseSnapshot = async (
       [ObjectStoreNames.Summaries]: 'externalId',
       [ObjectStoreNames.CyNetworks]: 'id',
       [ObjectStoreNames.CyTables]: 'id',
-      [ObjectStoreNames.CyVisualStyles]: 'id',
       [ObjectStoreNames.CyNetworkViews]: 'id',
       [ObjectStoreNames.UiState]: 'id',
       [ObjectStoreNames.ViewSelections]: 'id',
       [ObjectStoreNames.Filters]: 'id',
       [ObjectStoreNames.OpaqueAspects]: 'id',
       [ObjectStoreNames.UndoStacks]: 'id',
-      [ObjectStoreNames.StyleLibrary]: 'id',
       [ObjectStoreNames.WorkspaceFilters]: 'id',
       [ObjectStoreNames.AppliedWorkspaceFilters]: 'id',
       [ObjectStoreNames.SharedStyles]: 'id',
@@ -632,11 +690,12 @@ export const importDatabaseSnapshot = async (
     // and putting another profile's change-log into the local tables
     // corrupts cross-tab sync (REVIEW.md R2-7).
     const knownStoreNames = new Set<string>(Object.values(ObjectStoreNames))
+    const snapshotData = withLegacyStylesMigrated(
+      snapshot.data as Record<string, any>,
+    )
     const requestedStores =
       objectStores ||
-      Object.keys(snapshot.data).filter(
-        (key) => (snapshot.data as Record<string, any>)[key] !== undefined,
-      )
+      Object.keys(snapshotData).filter((key) => snapshotData[key] !== undefined)
     const storesToImport = requestedStores.filter((storeName) => {
       if (knownStoreNames.has(storeName)) {
         return true
@@ -649,7 +708,6 @@ export const importDatabaseSnapshot = async (
 
     // Import each object store
     for (const storeName of storesToImport) {
-      const snapshotData = snapshot.data as Record<string, any>
       if (!snapshotData[storeName]) {
         logDb.info(
           `[importDatabaseSnapshot] Store ${storeName} not found in snapshot, skipping`,

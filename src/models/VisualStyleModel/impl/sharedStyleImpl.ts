@@ -83,6 +83,10 @@ export const getBuiltinOriginal = (
   return preset === undefined ? undefined : cloneVisualStyle(preset.visualStyle)
 }
 
+/** A fresh registry entry for one built-in style, or undefined. */
+export const getBuiltinStyle = (styleId: IdType): SharedStyle | undefined =>
+  createBuiltinStyles().find((style) => style.id === styleId)
+
 /** Fresh registry entries for every built-in style, in catalogue order. */
 export const createBuiltinStyles = (): SharedStyle[] =>
   PRESET_VISUAL_STYLES.map((preset) => ({
