@@ -30,15 +30,20 @@ export interface SharedStyleState {
 
 export interface SharedStyleAction {
   /**
-   * Load the stored styles and bindings, once, read in one transaction.
-   * Merged into memory, not swapped in: an entry changed in memory while the
-   * tables were read (edited, reset, deleted, unbound; compared by identity)
-   * is newer and keeps its in-memory state, and rows read before a
-   * `deleteAll()` are dropped. Every bound network is re-projected. A stored edited built-in replaces the built-in only while
-   * the in-memory one is unchanged. A binding whose style is missing is moved
-   * to the fallback; the repair is written back only if the database still
-   * has that binding and still lacks that style (`repairStyleBindingInDb`). Never rejects: a failed
-   * read is logged and leaves `initialized` false, so it can be retried.
+   * Load the stored styles and bindings, once, reading both tables in one
+   * transaction. Calls made while a read is in progress share it.
+   *
+   * Merged into memory, not swapped in: an entry changed in memory during the
+   * read (edited, reset, deleted, unbound; detected by identity plus a record
+   * of deletions) keeps its in-memory state, and rows read before a
+   * `deleteAll()` are dropped. A stored edited built-in replaces the built-in
+   * only while the in-memory one is unchanged. Every bound network is
+   * re-projected. A binding whose style is missing moves to the fallback; the
+   * repair is written back only if the database still has that binding and
+   * still lacks that style (`repairStyleBindingInDb`).
+   *
+   * Never rejects: a failed read is logged and leaves `initialized` false, so
+   * it can be retried.
    */
   hydrate: () => Promise<void>
 
@@ -98,6 +103,18 @@ export interface SharedStyleAction {
 
   /** Forget a network's binding (the network was removed). Styles stay. */
   unbindNetwork: (networkId: IdType) => void
+
+  /**
+   * Forget the bindings of several networks (removed networks, a hierarchy's
+   * subnetworks), in one update and one database write. Styles stay.
+   */
+  unbindNetworks: (networkIds: readonly IdType[]) => void
+
+  /**
+   * Forget every binding (every network was removed). Styles stay, as in
+   * Cytoscape Desktop: a style no network uses is kept.
+   */
+  unbindAll: () => void
 
   /**
    * Point a network at another style, keeping its bypasses. Returns false for

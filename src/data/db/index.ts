@@ -1433,6 +1433,12 @@ export const deleteStyleBindingFromDb = async (
   await db.cyStyleBindings.delete(networkId)
 }
 
+export const deleteStyleBindingsFromDb = async (
+  networkIds: readonly IdType[],
+): Promise<void> => {
+  await db.cyStyleBindings.bulkDelete([...networkIds])
+}
+
 /** Empty both shared-style tables in one transaction. */
 export const clearSharedStylesFromDb = async (): Promise<void> => {
   await db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
