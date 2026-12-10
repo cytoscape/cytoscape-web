@@ -283,8 +283,8 @@ the **Data → New Network** items:
 
 The new network opens and is added to the **WORKSPACE** panel, named after the
 current network followed by a number, such as *Galactose(1)*. It keeps the
-node positions, all node and edge columns, and the network's visual styles,
-including style bypasses. Nothing is selected in it. Like a duplicate, it is
+node positions, all node and edge columns, and the network's style bypasses,
+and it uses the same style as the current network. Nothing is selected in it. Like a duplicate, it is
 local until you save it to NDEx, and the current network does not change.
 
 These items use the selection in the main network view. In a hierarchy, they
@@ -349,7 +349,7 @@ network to Cytoscape desktop 3.8.0 or later, running on the same computer
 **Connect to Cytoscape Desktop** window explains that your browser may ask
 for permission to reach the local network; allow it to continue.
 
-Cytoscape Desktop receives only the network's active style. See
+Cytoscape Desktop receives the network's style. See
 [Styles in CX2 Files and NDEx](styles#styles-in-cx2-files-and-ndex).
 
 <a id="download_cx2_file" />
@@ -358,8 +358,7 @@ Cytoscape Desktop receives only the network's active style. See
 **Data → Download Network File (.cx2)** saves the current network as a
 [CX2 JSON](https://cytoscape.org/cx/cx2/specification/cytoscape-exchange-format-specification-(version-2)/)
 file named after the network. The file includes the network's layout and
-all of its styles. Programs other than Cytoscape Web see only the active
-style; see [Styles in CX2 Files and NDEx](styles#styles-in-cx2-files-and-ndex).
+its style; see [Styles in CX2 Files and NDEx](styles#styles-in-cx2-files-and-ndex).
 
 CX2 files can be opened in Cytoscape desktop, uploaded to NDEx, read with the
 [NDEx2 Python Client](https://ndex2.readthedocs.io/en/latest/index.html), and
