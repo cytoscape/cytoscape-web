@@ -3,9 +3,9 @@ import { IdType } from '../../models/IdType'
 import { MessageSeverity } from '../../models/MessageModel'
 import { buildClonedNetworkSummary } from './cloneNetworkUtil'
 import { useMessageStore } from './stores/MessageStore'
+import { newLocalNetworkId } from './useAddLocalNetwork'
 import {
   getNetworkSnapshot,
-  newLocalNetworkId,
   useAddLocalNetworkCopy,
 } from './useAddLocalNetworkCopy'
 

@@ -1,5 +1,3 @@
-import { v4 as uuidv4 } from 'uuid'
-
 import { CyNetwork } from '../../models/CyNetworkModel'
 import {
   exportCyNetworkToCx2,
@@ -7,8 +5,6 @@ import {
 } from '../../models/CxModel/impl'
 import { IdType } from '../../models/IdType'
 import { NetworkSummary } from '../../models/NetworkSummaryModel'
-import { putNetworkSummaryToDb } from '../db'
-import { useUrlNavigation } from './navigation/useUrlNavigation'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useOpaqueAspectStore } from './stores/OpaqueAspectStore'
@@ -16,8 +12,7 @@ import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useViewModelStore } from './stores/ViewModelStore'
 import { resolveEffectiveStyle } from './stores/VisualStyleStore'
-import { useWorkspaceStore } from './stores/WorkspaceStore'
-import { useRegisterNetwork } from './useRegisterNetwork'
+import { useAddLocalNetwork } from './useAddLocalNetwork'
 
 /** A loaded network gathered from the stores, plus its summary. */
 export interface NetworkSnapshot {
@@ -72,27 +67,17 @@ export const getNetworkSnapshot = (
   }
 }
 
-/** Generates the id of a new local network. */
-export const newLocalNetworkId = (): IdType => uuidv4()
-
 /**
- * Returns a function that adds `cyNetwork` to the workspace as a new local
- * network, makes it current and navigates to it. The network is round-tripped
- * through CX2, so the copy is fully detached from the stores it was read
- * from. Throws when the CX2 conversion fails; callers report the error.
+ * Returns a function that adds a copy of `cyNetwork` to the workspace as a new
+ * local network and opens it. The network is round-tripped through CX2, so the
+ * copy is fully detached from the stores it was read from. Throws when the CX2
+ * conversion fails; callers report the error.
  *
  * Shared by Duplicate Network (CW-755) and New Network from the selection
  * (#1056).
  */
 export const useAddLocalNetworkCopy = () => {
-  const registerNetwork = useRegisterNetwork()
-  const { navigateToNetwork } = useUrlNavigation()
-  const addNetworkToWorkspace = useWorkspaceStore(
-    (state) => state.addNetworkIds,
-  )
-  const setCurrentNetworkId = useWorkspaceStore(
-    (state) => state.setCurrentNetworkId,
-  )
+  const addLocalNetwork = useAddLocalNetwork()
 
   return (
     newNetworkId: IdType,
@@ -106,18 +91,8 @@ export const useAddLocalNetworkCopy = () => {
       keepDuplicateColumns: true,
     })
 
-    // Register the copy first, then add it to the workspace and navigate to it.
-    addNetworkToWorkspace(newNetworkId)
     // The copy shares its source's style (#1060), with the source's bypasses
     // for the elements it kept: element ids survive the CX2 round trip.
-    registerNetwork(newNetworkId, copy, newSummary, sourceSummary.externalId)
-    void putNetworkSummaryToDb(newSummary)
-    setCurrentNetworkId(newNetworkId)
-    navigateToNetwork({
-      workspaceId: useWorkspaceStore.getState().workspace.id,
-      networkId: newNetworkId,
-      searchParams: new URLSearchParams(location.search),
-      replace: false,
-    })
+    addLocalNetwork(newNetworkId, copy, newSummary, sourceSummary.externalId)
   }
 }

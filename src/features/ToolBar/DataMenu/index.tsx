@@ -54,6 +54,7 @@ import { LoadFromNdexDialog } from './LoadFromNdexDialog'
 import { LoadFromNdexMenuItem } from './LoadFromNdexMenuItem'
 import LoadWorkspaceDialog from './LoadWorkspaceDialog'
 import { LoadWorkspaceMenuItem } from './LoadWorkspaceMenuItem'
+import { NewEmptyNetworkMenuItem } from './NewEmptyNetworkMenuItem'
 import { NewNetworkFromSelectionMenuItem } from './NewNetworkFromSelectionMenuItem'
 import { useFileUploadDialogStore } from './store/fileUploadDialogStore'
 import { useLoadFromNdexDialogStore } from './store/loadFromNdexDialogStore'
@@ -289,6 +290,9 @@ export const DataMenu = () => {
         },
         {
           template: <DuplicateNetworkMenuItem onClick={handleClose} />,
+        },
+        {
+          template: <NewEmptyNetworkMenuItem onClick={handleClose} />,
         },
       ],
     },
