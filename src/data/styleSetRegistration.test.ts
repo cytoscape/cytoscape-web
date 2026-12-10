@@ -48,17 +48,13 @@ const BINDS_ACTIVE_STYLE_ONLY = /\bbindStylesOfCyNetwork\(\s*[^,]+,\s*\{/
 const CARRIES_STYLE_SET = /\bvisualStyleSet\b/
 
 /**
- * Paths that bind a style without the set, for a stated reason.
- *
- * `MergeDialog` binds the merged network's style only when the first source
- * network is not loaded: a merged network has no CX2 of its own, and the style
- * it shares is that network's active one.
+ * Paths that bind a style without the set, for a stated reason. None today:
+ * the merge binds through `bindMergedNetworkStyle`, which registers an
+ * unopened first source with its whole set (review on #1063).
  *
  * Add an entry only with a reason, and only when the omission is deliberate.
  */
-const DELIBERATE_OMISSIONS = new Set([
-  'features/MergeNetworks/components/MergeDialog.tsx',
-])
+const DELIBERATE_OMISSIONS = new Set<string>([])
 
 const sources = collect(SRC).map((file) => ({
   path: relative(SRC, file).split('\\').join('/'),

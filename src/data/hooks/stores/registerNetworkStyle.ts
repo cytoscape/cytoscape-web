@@ -21,6 +21,10 @@ import {
   projectEffectiveStyle,
   splitBypasses,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import {
+  cloneVisualStyle,
+  stripBypasses,
+} from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
 import { useSharedStyleStore } from './SharedStyleStore'
 
 /** The parts of a `CyNetwork` its style is read from. */
@@ -159,4 +163,80 @@ export const bindLoadedNetworkStyle = (
     return
   }
   bindStylesOfCyNetwork(networkId, cyNetwork, { fromCx2: true })
+}
+
+/**
+ * A `CyNetwork` just bound, with the style it was bound to in place of the
+ * one it was read with: the registry may have merged that into another
+ * style, or (`sourceHasStyle: false`) replaced the converter's default with
+ * Minimal. Its style set is the one-entry set naming that style. Detached
+ * copies: the store's objects are frozen. An unbound network is returned as
+ * it is.
+ */
+export const withBoundStyle = <T extends NetworkStyleSource>(
+  networkId: IdType,
+  cyNetwork: T,
+): T & Pick<CyNetwork, 'visualStyleSet'> => {
+  const { bindings, styles, visualStyles } = useSharedStyleStore.getState()
+  if (!Object.prototype.hasOwnProperty.call(bindings, networkId)) {
+    return cyNetwork
+  }
+  const effective = visualStyles[networkId]
+  const styleId = bindings[networkId].styleId
+  const style = Object.prototype.hasOwnProperty.call(styles, styleId)
+    ? styles[styleId]
+    : undefined
+  if (effective === undefined || style === undefined) {
+    return cyNetwork
+  }
+  const visualStyle = cloneVisualStyle(effective)
+  const { sourceHasStyle: _source, ...rest } = cyNetwork
+  return {
+    ...rest,
+    visualStyle,
+    visualStyleSet: {
+      activeStyleId: style.id,
+      styles: { [style.id]: { id: style.id, name: style.name, visualStyle } },
+    },
+  } as unknown as T & Pick<CyNetwork, 'visualStyleSet'>
+}
+
+/**
+ * Bind a merged network to the style of its first source network, without
+ * bypasses: a merge gives elements new ids. A first source never opened has no
+ * binding yet: it first gets the one opening it would give, from the copy the
+ * merge was built with (`source`), so both share one style even after it is
+ * edited. With no source style at all, the merged style is bound as CX2.
+ */
+export const bindMergedNetworkStyle = (
+  networkId: IdType,
+  sourceNetworkId: IdType | undefined,
+  source: Partial<NetworkStyleSource> | undefined,
+  mergedVisualStyle: VisualStyle,
+): void => {
+  const isBound = (id: IdType): boolean =>
+    Object.prototype.hasOwnProperty.call(
+      useSharedStyleStore.getState().bindings,
+      id,
+    )
+  if (
+    sourceNetworkId !== undefined &&
+    source?.visualStyle !== undefined &&
+    !isBound(sourceNetworkId)
+  ) {
+    bindLoadedNetworkStyle(sourceNetworkId, {
+      visualStyle: source.visualStyle,
+      visualStyleSet: source.visualStyleSet,
+      sourceHasStyle: source.sourceHasStyle,
+    })
+  }
+  if (sourceNetworkId !== undefined && isBound(sourceNetworkId)) {
+    bindStyleLike(networkId, sourceNetworkId, new Set())
+    return
+  }
+  bindStylesOfCyNetwork(
+    networkId,
+    { visualStyle: stripBypasses(mergedVisualStyle) },
+    { fromCx2: true },
+  )
 }

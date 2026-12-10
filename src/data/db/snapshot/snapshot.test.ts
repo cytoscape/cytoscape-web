@@ -360,6 +360,40 @@ describe('Database Snapshot Import/Export', () => {
       )
     })
 
+    // Review on #1063: the snapshot's undo history names the legacy ids,
+    // including one renamed to avoid a clash with the destination
+    it('points the snapshot undo history at the migrated style ids', () => {
+      const data = {
+        workspace: [{ id: 'ws', networkIds: ['net-a'] }],
+        cyVisualStyles: [v10Row('net-a', 'fixed-style-id', '#123123')],
+        undoStacks: [
+          {
+            id: 'net-a',
+            undoRedoStack: {
+              undoStack: [
+                {
+                  undoCommand: 'SWITCH_STYLE',
+                  description: 'switch',
+                  undoParams: ['net-a', 'fixed-style-id'],
+                  redoParams: ['net-a', 'fixed-style-id'],
+                },
+              ],
+              redoStack: [],
+            },
+          },
+        ],
+      }
+      const migrated = withLegacyStylesMigrated(
+        data,
+        new Set(['fixed-style-id']),
+      )
+      const newId = migrated.cyStyles[0].id
+      expect(newId).not.toBe('fixed-style-id')
+      const edit = migrated.undoStacks[0].undoRedoStack.undoStack[0]
+      expect(edit.undoParams).toEqual(['net-a', newId])
+      expect(edit.redoParams).toEqual(['net-a', newId])
+    })
+
     it('stops when it cannot check the destination style ids', async () => {
       await putNetworkToDb({ id: 'keep-me', nodes: [], edges: [] })
       const snapshotJson = await snapshotWith({

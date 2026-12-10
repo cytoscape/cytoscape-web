@@ -479,6 +479,27 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       expect(useSubNetworkStore.getState().currentSubNetworkId).toBe(SUB_B)
     })
 
+    // Review on #1063: the root is registered from the whole fetched network,
+    // so one that carried no style binds to Minimal, not the converter's
+    // default
+    it('binds the root to Minimal when the fetched network has no style', async () => {
+      vi.mocked(fetchNdexSubnetworkByQuery).mockImplementation(
+        async ([hierarchyId, , , subsystemId]) => ({
+          ...cyNetworkOf(getSubNetworkId(hierarchyId, subsystemId)),
+          sourceHasStyle: false,
+        }),
+      )
+      const bindStyle = useVisualStyleStore.getState()
+        .bindNetworkStyle as unknown as Mock
+      followHierarchy()
+      render(<FollowsHierarchy />)
+      await shown(SUB_A)
+
+      const rootCalls = bindStyle.mock.calls.filter(([id]) => id === 'root')
+      // bindFallbackStyle: no incoming style at all
+      expect(rootCalls).toEqual([['root']])
+    })
+
     // Review of #985: a service may replace the subnetwork, style included,
     // while its layout waits. The fetched style is added before the wait,
     // and finishing the run must not write it again over the replacement.

@@ -19,7 +19,10 @@ import { useNetworkStore } from '../hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../hooks/stores/NetworkSummaryStore'
 import { useTableStore } from '../hooks/stores/TableStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
-import { bindStylesOfCyNetwork } from '../hooks/stores/registerNetworkStyle'
+import {
+  bindStylesOfCyNetwork,
+  withBoundStyle,
+} from '../hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../hooks/stores/WorkspaceStore'
 
 /**
@@ -139,7 +142,8 @@ export const useCreateNetworkFromCx2 = (): ((
         }
       }
 
-      return cyNetwork
+      // The style it was bound to, which may differ from the file's
+      return withBoundStyle(network.id, cyNetwork)
     },
     [
       addNetwork,

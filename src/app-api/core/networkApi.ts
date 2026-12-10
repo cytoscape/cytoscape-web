@@ -17,6 +17,7 @@ import {
   bindFallbackStyle,
   bindStyleLike,
   bindStylesOfCyNetwork,
+  withBoundStyle,
 } from '../../data/hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { Cx2 } from '../../models/CxModel/Cx2'
@@ -451,7 +452,11 @@ export const networkApi: NetworkApi = {
         useWorkspaceStore.getState().setCurrentNetworkId(network.id)
       }
 
-      return ok({ networkId: network.id, cyNetwork })
+      // The style it was bound to, which may differ from the file's
+      return ok({
+        networkId: network.id,
+        cyNetwork: withBoundStyle(network.id, cyNetwork),
+      })
     } catch (e) {
       if (e instanceof ColumnTypeConflictError) {
         return fail(AppCodes.INVALID_CX2, e.message)

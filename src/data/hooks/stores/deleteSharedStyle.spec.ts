@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   closeDb,
   deleteDb,
+  getStyleBindingFromDb,
   getUndoRedoStackFromDb,
   initializeDb,
   putUndoRedoStackToDb,
@@ -114,7 +115,7 @@ describe('deleteSharedStyle', () => {
 
   // Review on #1063: the deletion notifies listeners (style:switched); an
   // assignment one makes in response must stay undoable
-  it('clears history before the deletion notifies listeners', () => {
+  it('clears history before the deletion notifies listeners', async () => {
     act(() => {
       store().bindNetworkStyle('n', {
         visualStyle: createVisualStyle(),
@@ -143,6 +144,13 @@ describe('deleteSharedStyle', () => {
 
     expect(store().bindings.n.styleId).toBe(other)
     expect(stackOf('n').undoStack).toEqual([listenerEdit])
+    // Review on #1063: the deletion's Minimal binding, captured before the
+    // listener ran, must not be written over the listener's
+    await vi.waitFor(async () => {
+      expect((await getStyleBindingFromDb('n'))?.styleId).toBe(other)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect((await getStyleBindingFromDb('n'))?.styleId).toBe(other)
   })
 
   it('stackNamesStyle matches either side of a switch', () => {

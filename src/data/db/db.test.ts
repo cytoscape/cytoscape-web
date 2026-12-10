@@ -80,6 +80,7 @@ import {
   getAllSharedStylesFromDb,
   getDb,
   getNetworkStyleFromDb,
+  getSharedStyleTablesFromDb,
   getStyleBindingFromDb,
   keepAppTablesThisSession,
   putSharedStyleToDb,
@@ -1663,6 +1664,104 @@ describe('schema upgrade from v13', () => {
 
   // Review on #1063: a session held at v14 (the installed-app copy failed)
   // has no binding table; it reads a network's style from its legacy row
+  // Review on #1063: undo history names the legacy style ids, which the
+  // upgrade replaces
+  it('points stored undo history at the migrated style ids', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME, { addons: [] })
+    old.version(16).stores({
+      workspace: 'id',
+      cyVisualStyles: 'id',
+      cyStyleLibrary: 'id',
+      cyStyles: 'id',
+      cyStyleBindings: 'id',
+      undoStacks: 'id',
+    })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a', 'net-b'],
+    })
+    // Identical styles: net-b-s merges into the style net-a-s became
+    for (const id of ['net-a', 'net-b']) {
+      await old.table('cyVisualStyles').put({
+        id,
+        activeStyleId: `${id}-s`,
+        styles: {
+          [`${id}-s`]: {
+            id: `${id}-s`,
+            name: 'Default',
+            visualStyle: legacyStyle('#111111'),
+          },
+        },
+      })
+    }
+    const switchEdit = (from: string, to: string) => ({
+      undoCommand: UndoCommandType.SWITCH_STYLE,
+      description: 'switch',
+      undoParams: ['net-b', from],
+      redoParams: ['net-b', to],
+    })
+    await old.table('undoStacks').put({
+      id: 'net-b',
+      undoRedoStack: {
+        undoStack: [switchEdit('net-a-s', 'net-b-s')],
+        redoStack: [],
+      },
+    })
+    await old.table('undoStacks').put({
+      id: 'net-c',
+      undoRedoStack: {
+        undoStack: [switchEdit('net-a-s', 'gone-s')],
+        redoStack: [],
+      },
+    })
+    old.close()
+
+    await initializeDb()
+
+    const styleId = (await getStyleBindingFromDb('net-a'))?.styleId
+    expect(styleId).toBeDefined()
+    const remapped = (await getUndoRedoStackFromDb('net-b'))?.undoRedoStack
+    expect(remapped?.undoStack[0].undoParams).toEqual(['net-b', styleId])
+    expect(remapped?.undoStack[0].redoParams).toEqual(['net-b', styleId])
+    // An id that went nowhere: the history cannot be replayed safely
+    expect(
+      (await getUndoRedoStackFromDb('net-c'))?.undoRedoStack.undoStack,
+    ).toEqual([])
+  })
+
+  // Review on #1063: a v14 database from before the shared-style tables has
+  // none; a session held at v14 must read that as nothing stored, not fail
+  it('reads missing shared-style tables as empty in a session held at v14', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    // dexie-observable's addon is registered globally, as in the app
+    const old = new Dexie(DB_NAME)
+    old.version(14).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    old.close()
+
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      const stores = await storeNamesOnDisk()
+      expect(stores).not.toContain('cyStyleBindings')
+      expect(await getSharedStyleTablesFromDb()).toEqual({
+        styles: [],
+        bindings: [],
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  })
+
   it('reads the legacy style row in a session held at v14', async () => {
     ensureDebugNamespace()
     await deleteDb()

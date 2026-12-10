@@ -87,11 +87,16 @@ const mockVisualStyles: Record<string, any> = {}
 const mockBindFallbackStyle = vi.fn()
 const mockBindStyleLike = vi.fn()
 const mockBindStylesOfCyNetwork = vi.fn()
+const mockWithBoundStyle = vi.fn(
+  (_networkId: unknown, cyNetwork: unknown) => cyNetwork,
+)
 vi.mock('../../data/hooks/stores/registerNetworkStyle', () => ({
   bindFallbackStyle: (...args: unknown[]) => mockBindFallbackStyle(...args),
   bindStyleLike: (...args: unknown[]) => mockBindStyleLike(...args),
   bindStylesOfCyNetwork: (...args: unknown[]) =>
     mockBindStylesOfCyNetwork(...args),
+  withBoundStyle: (networkId: unknown, cyNetwork: unknown) =>
+    mockWithBoundStyle(networkId, cyNetwork),
 }))
 
 vi.mock('../../data/hooks/stores/VisualStyleStore', () => ({
@@ -415,6 +420,22 @@ describe('networkApi', () => {
         expect.objectContaining({ visualStyle: expect.anything() }),
         { fromCx2: true },
       )
+    })
+
+    // Review on #1063: the network may have been bound to another style
+    // than the file's (merged, or Minimal for a file with none)
+    it('returns the CyNetwork with the style it was bound to', () => {
+      const bound = { bound: true }
+      mockWithBoundStyle.mockReturnValueOnce(bound)
+      const result = networkApi.createNetworkFromCx2({ cxData: fakeCx2 as any })
+      expect(result.success).toBe(true)
+      if (result.success) {
+        expect(mockWithBoundStyle).toHaveBeenCalledWith(
+          'test-uuid',
+          expect.objectContaining({ visualStyle: expect.anything() }),
+        )
+        expect(result.data.cyNetwork).toBe(bound)
+      }
     })
 
     it('returns ok with networkId and cyNetwork on success', () => {

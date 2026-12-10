@@ -49,12 +49,7 @@ import { useOpaqueAspectStore } from '../../../data/hooks/stores/OpaqueAspectSto
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
-import {
-  bindStyleLike,
-  bindStylesOfCyNetwork,
-} from '../../../data/hooks/stores/registerNetworkStyle'
-import { stripBypasses } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
+import { bindMergedNetworkStyle } from '../../../data/hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useLoadCyNetwork } from '../../../data/hooks/useLoadCyNetwork'
 import { logUi } from '../../../debug'
@@ -562,10 +557,25 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
   const loadNetworkById = async (networkId: IdType) => {
     const currentToken = await getToken()
     const res = await loadCyNetwork(networkId, currentToken)
-    const { network, nodeTable, edgeTable, visualStyle } = res
+    const {
+      network,
+      nodeTable,
+      edgeTable,
+      visualStyle,
+      visualStyleSet,
+      sourceHasStyle,
+    } = res
     const summary = netSummaries[networkId]
     const netTable = getNetTableFromSummary(summary)
-    return { network, nodeTable, edgeTable, netTable, visualStyle }
+    return {
+      network,
+      nodeTable,
+      edgeTable,
+      netTable,
+      visualStyle,
+      visualStyleSet,
+      sourceHasStyle,
+    }
   }
   const handleStrictRemoveModeChange = (
     event: React.ChangeEvent<HTMLInputElement>,
@@ -620,26 +630,14 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
       setVisualStyleOptions(newNetworkId, newCyNetwork.visualStyleOptions)
       addNetworkToWorkspace(newNetworkId)
       addNewNetwork(newCyNetwork.network)
-      // The merged network shares the first network's style (#1060), without
-      // bypasses: a merge gives elements new ids. A first network that is not
-      // loaded has no binding to share; its style is merged in from the copy
-      // the merge was built with.
+      // The merged network shares the first network's style (#1060)
       const styleSource = sourceNetworkIds[0]
-      if (
-        styleSource !== undefined &&
-        Object.prototype.hasOwnProperty.call(
-          useVisualStyleStore.getState().bindings,
-          styleSource,
-        )
-      ) {
-        bindStyleLike(newNetworkId, styleSource, new Set())
-      } else {
-        bindStylesOfCyNetwork(
-          newNetworkId,
-          { visualStyle: stripBypasses(newCyNetwork.visualStyle) },
-          { fromCx2: true },
-        )
-      }
+      bindMergedNetworkStyle(
+        newNetworkId,
+        styleSource,
+        styleSource === undefined ? undefined : networkRecords[styleSource],
+        newCyNetwork.visualStyle,
+      )
       setTables(newNetworkId, newCyNetwork.nodeTable, newCyNetwork.edgeTable)
       setViewModel(newNetworkId, newCyNetwork.networkViews[0])
       // Persist merged opaque aspects so they survive and are re-exported to CX2

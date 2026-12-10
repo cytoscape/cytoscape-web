@@ -23,8 +23,10 @@ import {
   bindStyleLike,
   bindStylesOfCyNetwork,
   bindLoadedNetworkStyle,
+  bindMergedNetworkStyle,
   bindToStyleOf,
   waitForStoredStyles,
+  withBoundStyle,
 } from './registerNetworkStyle'
 import { useSharedStyleStore } from './SharedStyleStore'
 
@@ -175,6 +177,94 @@ describe('registerNetworkStyle', () => {
         bindToStyleOf('sub', 'not-loaded', colored('#333333'))
       })
       expect(store().bindings.sub.styleId).not.toBe(FALLBACK_STYLE_ID)
+    })
+  })
+
+  // Review on #1063: a merge whose first network was never opened
+  describe('bindMergedNetworkStyle', () => {
+    it('binds an unopened first source, and the merge shares its style', () => {
+      const sourceStyle = VisualStyleImpl.setBypass(
+        colored('#111111'),
+        BG,
+        ['n1'],
+        '#FF0000',
+      )
+      act(() => {
+        bindMergedNetworkStyle(
+          'merged',
+          'source',
+          { visualStyle: sourceStyle },
+          sourceStyle,
+        )
+      })
+      const sourceStyleId = store().bindings.source.styleId
+      expect(store().bindings.merged.styleId).toBe(sourceStyleId)
+      // The source keeps its bypasses, the merge gets none
+      expect(store().bindings.source.bypasses[BG]?.get('n1')).toBe('#FF0000')
+      expect(store().bindings.merged.bypasses).toEqual({})
+
+      // Opening the source later keeps that binding, even once edited
+      act(() => {
+        store().setDefault('merged', BG, '#222222')
+        bindLoadedNetworkStyle('source', { visualStyle: sourceStyle })
+      })
+      expect(store().bindings.source.styleId).toBe(sourceStyleId)
+    })
+
+    it('shares a bound source style without touching its binding', () => {
+      let sourceStyleId: string | undefined
+      act(() => {
+        sourceStyleId = bindStylesOfCyNetwork(
+          'source',
+          { visualStyle: colored('#111111') },
+          { fromCx2: true },
+        )
+        bindMergedNetworkStyle(
+          'merged',
+          'source',
+          undefined,
+          colored('#999999'),
+        )
+      })
+      expect(store().bindings.merged.styleId).toBe(sourceStyleId)
+    })
+
+    it('binds the merged style when there is no source style', () => {
+      act(() => {
+        bindMergedNetworkStyle('merged', 'gone', undefined, colored('#333333'))
+      })
+      expect(store().bindings.gone).toBeUndefined()
+      expect(store().visualStyles.merged.nodeBackgroundColor.defaultValue).toBe(
+        '#333333',
+      )
+    })
+  })
+
+  // Review on #1063: callers get the style the network was bound to
+  describe('withBoundStyle', () => {
+    it('returns Minimal for a CX2 that carried no style', () => {
+      const read = {
+        visualStyle: colored('#ABCDEF'),
+        sourceHasStyle: false as const,
+        other: 'kept',
+      }
+      act(() => {
+        bindStylesOfCyNetwork('plain', read, { fromCx2: true })
+      })
+      const bound = withBoundStyle('plain', read)
+      expect(bound.visualStyle.nodeBackgroundColor.defaultValue).toBe(
+        store().styles[FALLBACK_STYLE_ID].visualStyle.nodeBackgroundColor
+          .defaultValue,
+      )
+      expect(bound.visualStyleSet?.activeStyleId).toBe(FALLBACK_STYLE_ID)
+      expect(bound.other).toBe('kept')
+      // A detached copy, which the caller may change
+      expect(Object.isFrozen(bound.visualStyle)).toBe(false)
+    })
+
+    it('returns an unbound network as it is', () => {
+      const read = { visualStyle: colored('#ABCDEF') }
+      expect(withBoundStyle('unbound', read)).toBe(read)
     })
   })
 

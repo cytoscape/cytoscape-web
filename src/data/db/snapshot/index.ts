@@ -25,7 +25,10 @@ import {
   validateSnapshotFile,
   validateSnapshotStructure,
 } from './snapshotValidator'
-import { migrateLegacyStyleRows } from '../legacyStyleRows'
+import {
+  migrateLegacyStyleRows,
+  remapUndoStackStyleIds,
+} from '../legacyStyleRows'
 import { recordsFromLegacyAppData } from '../moveAppsToProfileDb'
 import {
   getProfileSetting,
@@ -565,8 +568,24 @@ export const withLegacyStylesMigrated = (
   )
   const existing = (key: string): unknown[] =>
     Array.isArray(rest[key]) ? rest[key] : []
+  // The snapshot's undo history names the legacy style ids: point it at the
+  // ids the styles have now, renamed ones included
+  const styleIdMap = new Map(
+    [...converted.styleIdMap].map(([legacyId, styleId]) => [
+      legacyId,
+      renamedIds.get(styleId) ?? styleId,
+    ]),
+  )
+  const undoStacks = Array.isArray(rest[ObjectStoreNames.UndoStacks])
+    ? {
+        [ObjectStoreNames.UndoStacks]: (
+          rest[ObjectStoreNames.UndoStacks] as unknown[]
+        ).map((row) => remapUndoStackStyleIds(row, styleIdMap)),
+      }
+    : {}
   return {
     ...rest,
+    ...undoStacks,
     [ObjectStoreNames.SharedStyles]: [
       ...existing(ObjectStoreNames.SharedStyles),
       ...migrated.styles,

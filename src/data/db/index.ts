@@ -45,7 +45,11 @@ import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOpt
 import { Workspace } from '../../models/WorkspaceModel'
 import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
 import { getNetworkViewId } from '../hooks/stores/ViewModelStore'
-import { migrateLegacyStyleRows, readLegacyStyleRow } from './legacyStyleRows'
+import {
+  migrateLegacyStyleRows,
+  readLegacyStyleRow,
+  remapUndoStackStyleIds,
+} from './legacyStyleRows'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
 import { decodeRichValues, encodeRichValues } from './serialization/richValues'
@@ -298,13 +302,25 @@ const migrateStylesInUpgrade = async (tx: Transaction): Promise<void> => {
       .objectStoreNames
     const legacyRows = async (name: string): Promise<unknown[]> =>
       onDisk.contains(name) ? await tx.table(name).toArray() : []
-    const { styles, bindings } = migrateLegacyStyleRows(
+    const { styles, bindings, styleIdMap } = migrateLegacyStyleRows(
       await legacyRows('cyVisualStyles'),
       await legacyRows('cyStyleLibrary'),
       networkIds,
     )
     await tx.table(ObjectStoreNames.SharedStyles).bulkPut(styles)
     await tx.table(ObjectStoreNames.StyleBindings).bulkPut(bindings)
+    // Undo history names the legacy style ids: point it at the new ones
+    if (styleIdMap.size > 0 && onDisk.contains(ObjectStoreNames.UndoStacks)) {
+      await tx
+        .table(ObjectStoreNames.UndoStacks)
+        .toCollection()
+        .modify((row: Record<string, unknown>) => {
+          const next = remapUndoStackStyleIds(row, styleIdMap)
+          if (next !== row) {
+            row.undoRedoStack = (next as Record<string, unknown>).undoRedoStack
+          }
+        })
+    }
     logDb.info(
       `[migrateStylesInUpgrade] Migrated ${bindings.length} network(s) to ${styles.length} shared style(s)`,
     )
@@ -1054,8 +1070,15 @@ export const getAllSharedStylesFromDb = async (): Promise<SharedStyle[]> =>
 export const getSharedStyleTablesFromDb = async (): Promise<{
   styles: SharedStyle[]
   bindings: NetworkStyleBinding[]
-}> =>
-  db.transaction('r', db.cyStyles, db.cyStyleBindings, async () => {
+}> => {
+  // A session held at v14 (startupOpen) on a database that predates the
+  // shared-style tables: nothing is stored yet, which is a successful read,
+  // not a failed one. Its networks' styles come from their legacy rows
+  // (getNetworkStyleFromDb).
+  if (keepAppTables && !hasSharedStyleTables()) {
+    return { styles: [], bindings: [] }
+  }
+  return db.transaction('r', db.cyStyles, db.cyStyleBindings, async () => {
     const [styleRows, bindingRows] = await Promise.all([
       db.cyStyles.toArray(),
       db.cyStyleBindings.toArray(),
@@ -1065,6 +1088,17 @@ export const getSharedStyleTablesFromDb = async (): Promise<{
       bindings: readableBindings(bindingRows),
     }
   })
+}
+
+/** Whether the open database has the shared-style tables (v16+, or v14+ when created by this build). */
+const hasSharedStyleTables = (): boolean => {
+  const names = db.backendDB()?.objectStoreNames
+  return (
+    names !== undefined &&
+    names.contains(ObjectStoreNames.SharedStyles) &&
+    names.contains(ObjectStoreNames.StyleBindings)
+  )
+}
 
 /**
  * Point a network's binding at `fallbackStyleId` only if, inside one

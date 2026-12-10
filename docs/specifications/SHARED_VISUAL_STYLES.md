@@ -203,20 +203,24 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   for example) gets that property's default rather than being rejected. A
   row whose active id is not an own entry is skipped; the others still
   migrate. A legacy table the database never had (the library before v10)
-  reads as empty. A failed migration is logged, and the networks then use
-  Minimal.
+  reads as empty. Stored undo history names the legacy style ids: its style
+  assignments are rewritten to the migrated ids, and a history naming an id
+  that went nowhere is cleared. A failed migration is logged, and the networks
+  then use Minimal.
 - **Snapshot import.** A snapshot made before v17 gets the same conversion,
   before anything is cleared: a legacy table that is present but not an array
   rejects the import and leaves the current data alone. Importing without
   clearing, a migrated style whose id the destination already has gets a free
   id, and its bindings follow. If the destination's style ids cannot be read,
-  the import stops before writing anything.
+  the import stops before writing anything. The snapshot's undo history is
+  rewritten to the new ids, renamed ones included.
 - **A tab that cannot upgrade** (an older app holding the database at v16)
   keeps reading: `hydrate()` survives missing tables, and the networks use
   Minimal for that session. **A session held at v14** (boot could not copy
   the installed apps, `keepAppTablesThisSession`) has no binding table:
   `getNetworkStyleFromDb` reads the network's legacy `cyVisualStyles` row
-  instead, and the next start migrates it.
+  instead, `hydrate()` reads the missing tables as empty (nothing stored yet,
+  not a failed read), and the next start migrates it.
 
 ### 3.2 Where a network's style comes from
 
@@ -230,7 +234,7 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
 | Duplicate, New Network From Selection, App API `createNetworkFromNodeList`                                   | `bindStyleLike`: the source's style, with the bypasses of the kept elements                                                                                                                   |
 | HierarchyViewer subnetworks                                                                                  | `bindToStyleOf`: the root network's style by identity (content stops matching once it is edited), with the subnetwork's own bypasses                                                          |
 | CX2 with no `visualProperties` or usable `cyWebVisualStyles` aspect (`sourceHasStyle: false`)                | Minimal, with the file's bypasses                                                                                                                                                             |
-| Merge                                                                                                        | the first source network's style, without bypasses                                                                                                                                            |
+| Merge                                                                                                        | `bindMergedNetworkStyle`: the first source network's style, without bypasses; a first source never opened is bound first, as opening it would                                                 |
 
 If the boot read failed, `waitForStoredStyles()` resolves false and the loader
 fails rather than bind over a binding it never read; a retry reads again.
@@ -244,7 +248,10 @@ IndexedDB, of those networks and of every network whose history assigns the
 style: edits recorded under it would otherwise land on another style. The
 history is cleared before the deletion notifies listeners, so an assignment a
 listener makes in response stays undoable. For the same reason an assignment
-records its undo entry before it takes effect.
+records its undo entry before it takes effect, and a binding is written to
+IndexedDB only while it is still the network's binding (a listener may have
+replaced it). The CX2 create paths return the `CyNetwork` with the style it
+was bound to (`withBoundStyle`), not the one read from the file.
 
 ## 4. CX2
 

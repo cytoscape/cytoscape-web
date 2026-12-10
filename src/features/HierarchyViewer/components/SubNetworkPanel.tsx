@@ -27,6 +27,7 @@ import { runEngineLayout } from '../../../models/LayoutModel/impl/runEngineLayou
 import { Network } from '../../../models/NetworkModel'
 import { Table, ValueType } from '../../../models/TableModel'
 import { NetworkView } from '../../../models/ViewModel'
+import { CyNetwork } from '../../../models/CyNetworkModel'
 import { VisualStyle } from '../../../models/VisualStyleModel'
 import { VisualStyleOptions } from '../../../models/VisualStyleModel/VisualStyleOptions'
 import { DefaultRenderer } from '../../DefaultRenderer'
@@ -456,9 +457,11 @@ export const SubNetworkPanel = ({
    */
   const addFetchedStyle = (
     newUuid: IdType,
-    visualStyle: VisualStyle | undefined,
+    fetched:
+      | Pick<CyNetwork, 'visualStyle' | 'visualStyleSet' | 'sourceHasStyle'>
+      | undefined,
   ): void => {
-    if (visualStyle === undefined) {
+    if (fetched?.visualStyle === undefined) {
       bindStyleLike(newUuid, rootNetworkId)
       return
     }
@@ -468,11 +471,13 @@ export const SubNetworkPanel = ({
         rootNetworkId,
       )
     ) {
-      bindStylesOfCyNetwork(rootNetworkId, { visualStyle }, { fromCx2: true })
+      // The whole fetched style: its other named styles, its active style's
+      // name, and Minimal when the network carried no style
+      bindStylesOfCyNetwork(rootNetworkId, fetched, { fromCx2: true })
     }
     // The root's style by identity, with the subnetwork's own bypasses: the
     // fetched content no longer matches once that style has been edited
-    bindToStyleOf(newUuid, rootNetworkId, visualStyle)
+    bindToStyleOf(newUuid, rootNetworkId, fetched.visualStyle)
   }
 
   /**
@@ -486,7 +491,7 @@ export const SubNetworkPanel = ({
       return ''
     }
 
-    const { network, visualStyle, networkViews, networkAttributes } = data
+    const { network, networkViews, networkAttributes } = data
 
     const { nodes } = network
     const nodeCount = nodes.length
@@ -508,7 +513,7 @@ export const SubNetworkPanel = ({
     )
 
     if (addStyle) {
-      addFetchedStyle(newUuid, visualStyle)
+      addFetchedStyle(newUuid, data)
     }
 
     // Register objects to the stores.
@@ -680,7 +685,7 @@ export const SubNetworkPanel = ({
     setProcessingProgress(95)
     addViewModel(newNetworkId, networkView)
     // The style comes before the layout, which can wait: see updateNetworkView
-    addFetchedStyle(newNetworkId, data?.visualStyle)
+    addFetchedStyle(newNetworkId, data)
     await yieldToUI()
 
     // Step 6: Apply default layout if needed
