@@ -32,11 +32,21 @@ vi.mock('../../data/hooks/stores/TableStore', () => ({
 // ── Mock: VisualStyleStore ────────────────────────────────────────────────────
 
 const mockVisualStyles: Record<string, any> = {}
+const mockVisualStyleSet = { activeStyleId: 's1', styles: {} }
 vi.mock('../../data/hooks/stores/VisualStyleStore', () => ({
   useVisualStyleStore: {
     getState: vi.fn(() => ({ visualStyles: mockVisualStyles })),
   },
   getVisualStyleSetSnapshot: vi.fn(() => undefined),
+  // The effective style and its one-entry set (#1060), from the mocked styles
+  resolveEffectiveStyle: vi.fn((networkId: string) =>
+    mockVisualStyles[networkId] === undefined
+      ? undefined
+      : {
+          visualStyle: mockVisualStyles[networkId],
+          visualStyleSet: mockVisualStyleSet,
+        },
+  ),
 }))
 
 // ── Mock: ViewModelStore ──────────────────────────────────────────────────────
@@ -159,6 +169,8 @@ describe('exportToCx2 — happy path', () => {
         nodeTable: mockNodeTable,
         edgeTable: mockEdgeTable,
         visualStyle: mockVisualStyle,
+        // The one-entry set naming the network's registry style (#1060)
+        visualStyleSet: mockVisualStyleSet,
         networkViews: [mockViewModel],
       }),
       undefined, // no summary

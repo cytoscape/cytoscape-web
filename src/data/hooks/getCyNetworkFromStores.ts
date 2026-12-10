@@ -7,10 +7,7 @@ import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useUndoStore } from './stores/UndoStore'
 import { useViewModelStore } from './stores/ViewModelStore'
-import {
-  getVisualStyleSetSnapshot,
-  useVisualStyleStore,
-} from './stores/VisualStyleStore'
+import { resolveEffectiveStyle } from './stores/VisualStyleStore'
 
 /**
  * Assemble a complete CyNetwork from the in-memory stores, or undefined when
@@ -29,7 +26,9 @@ export const getCyNetworkFromStores = (
   const network = useNetworkStore.getState().networks.get(networkId)
   const tables = useTableStore.getState().tables[networkId]
   const networkViews = useViewModelStore.getState().viewModels[networkId]
-  const visualStyle = useVisualStyleStore.getState().visualStyles[networkId]
+  // The effective style, as every save and export writes it (#1060)
+  const effectiveStyle = resolveEffectiveStyle(networkId)
+  const visualStyle = effectiveStyle?.visualStyle
 
   if (
     network === undefined ||
@@ -54,7 +53,7 @@ export const getCyNetworkFromStores = (
     nodeTable: tables.nodeTable,
     edgeTable: tables.edgeTable,
     visualStyle,
-    visualStyleSet: getVisualStyleSetSnapshot(networkId),
+    visualStyleSet: effectiveStyle?.visualStyleSet,
     // Shallow copies, not the stored objects: ViewModelStore.add mutates the
     // view it is given (viewId/type defaults, selection carry-over) and store
     // state is Immer-frozen, so re-adding the originals would throw.

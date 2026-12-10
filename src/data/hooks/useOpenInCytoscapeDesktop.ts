@@ -26,7 +26,7 @@ import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useViewModelStore } from './stores/ViewModelStore'
 import {
-  getVisualStyleSetSnapshot,
+  resolveEffectiveStyle,
   useVisualStyleStore,
 } from './stores/VisualStyleStore'
 
@@ -68,12 +68,14 @@ export const useOpenNetworkInCytoscape = () => {
       })
     }
 
+    // A bound network's effective style wins over the one passed in (#1060)
+    const effectiveStyle = resolveEffectiveStyle(network.id)
     const cyNetwork: CyNetwork = {
       network,
       nodeTable: table.nodeTable,
       edgeTable: table.edgeTable,
-      visualStyle,
-      visualStyleSet: getVisualStyleSetSnapshot(network.id),
+      visualStyle: effectiveStyle?.visualStyle ?? visualStyle,
+      visualStyleSet: effectiveStyle?.visualStyleSet,
       networkViews: [viewModel],
       visualStyleOptions,
       otherAspects: opaqueAspects ? [opaqueAspects as any] : undefined,
