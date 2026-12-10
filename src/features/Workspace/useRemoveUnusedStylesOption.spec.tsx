@@ -123,4 +123,30 @@ describe('useRemoveUnusedStylesOption (#1060)', () => {
 
     expect(store().styles[onlyA]).toBeUndefined()
   })
+
+  // Review on #1069: a deletion notifies listeners synchronously, and one can
+  // assign a style still waiting to be deleted to a remaining network
+  it('keeps a style a listener assigns while the others are deleted', () => {
+    const second = store().createStyle('Second', createVisualStyle())
+    act(() => {
+      store().assignStyle('b', second)
+    })
+    // a and b go; c stays on `shared`, so onlyA and second are candidates
+    const unsubscribe = useVisualStyleStore.subscribe((now, before) => {
+      if (onlyA in before.styles && !(onlyA in now.styles)) {
+        store().assignStyle('c', second)
+      }
+    })
+    try {
+      render(<Harness networkIds={['a', 'b']} />)
+      fireEvent.click(screen.getByTestId('remove-unused-styles-checkbox'))
+      fireEvent.click(screen.getByTestId('confirm'))
+    } finally {
+      unsubscribe()
+    }
+
+    expect(store().styles[onlyA]).toBeUndefined()
+    expect(store().styles[second]).toBeDefined()
+    expect(store().bindings.c.styleId).toBe(second)
+  })
 })

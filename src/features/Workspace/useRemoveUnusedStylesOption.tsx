@@ -17,10 +17,11 @@ import { IdType } from '@/models/IdType'
  * `control` is the checkbox, or null when removing these networks would leave
  * no style unused. It is unchecked each time the dialog opens. Call `apply`
  * right after removing the networks: removal unbinds them synchronously, so
- * no workspace network uses those styles by then (checked again). Each is
- * deleted through `deleteSharedStyle` (review on #1066): it clears the undo
- * history of every network whose history assigns the style, and moves any
- * binding left on it to Minimal. Those are the removed hierarchy's
+ * no workspace network uses those styles by then. That is checked again
+ * before each deletion, since a listener told of the one before can assign a
+ * style. Each is deleted through `deleteSharedStyle` (review on #1066): it
+ * clears the undo history of every network whose history assigns the style,
+ * and moves any binding left on it to Minimal. Those are the removed hierarchy's
  * subnetworks, whose bindings are cleaned up asynchronously.
  * `deleteSharedStyle` never deletes a built-in.
  *
@@ -80,12 +81,13 @@ export const useRemoveUnusedStylesOption = (
     if (!checked || count === 0) {
       return
     }
-    // Read fresh: the removal just ran
-    const usage = getStyleUsage(
-      useVisualStyleStore.getState(),
-      useWorkspaceStore.getState().workspace.networkIds,
-    )
     for (const styleId of candidates) {
+      // Read fresh for each style: the removal just ran, and a listener told
+      // of the last deletion may have assigned this one (review on #1069)
+      const usage = getStyleUsage(
+        useVisualStyleStore.getState(),
+        useWorkspaceStore.getState().workspace.networkIds,
+      )
       if (!Object.prototype.hasOwnProperty.call(usage, styleId)) {
         deleteSharedStyle(styleId)
       }
