@@ -170,7 +170,6 @@ export type { AppParameter, ParameterValue } from './ElementTypes'
 export {
   ColumnTypeFilter,
   LayoutAlgorithmType,
-  MAX_STYLES_PER_NETWORK,
   ParameterUiType,
   ValidationType,
   ValueTypeName,

@@ -3,15 +3,11 @@
 > How styles live in one workspace registry, how each network is bound to one
 > of them, and how styles arrive from and leave in CX2.
 >
-> **Status: being implemented (#1060).** Since the switch-over (phase 3, DB
-> v17) the app runs on the registry: `useVisualStyleStore` is an alias of
-> `useSharedStyleStore`, and the per-network style sets of
-> [MULTIPLE_VISUAL_STYLES.md](MULTIPLE_VISUAL_STYLES.md) and their tables are
-> gone. Undo records `ASSIGN_STYLE` (phase 5), the UI is final (phase 6), and
-> the App API speaks the registry (phase 7: `listStyles`, `assignStyle`, the
-> `style:*` events; `src/app-api/api_docs/Api.md`). Phases and open design notes:
-> `docs/design/shared-visual-styles/implementation-plan.md`. Sections marked
-> _(planned)_ describe behavior not built yet.
+> **Status: implemented (#1060).** `useVisualStyleStore` is an alias of
+> `useSharedStyleStore` (DB v17). It replaced per-network sets of named styles,
+> whose tables v17 dropped. The App API's style methods and `style:*` events
+> are in `src/app-api/api_docs/Api.md`. Design notes and open questions:
+> `docs/design/shared-visual-styles/implementation-plan.md`.
 
 ## 1. Concepts
 
@@ -298,9 +294,9 @@ binding (never opened here) is written as its NDEx copy has it.
 `sharedStyleExport.test.ts` checks every valid CX2 fixture exports through the
 registry exactly as the converter's own output does. Export writes the effective
 style into the standard aspects (`visualProperties`, `nodeBypasses`,
-`edgeBypasses`, `visualEditorProperties`) and, under the existing rules of
-MULTIPLE_VISUAL_STYLES.md §4, a one-entry `cyWebVisualStyles` aspect carrying
-the style's id and name (omitted when the name is "Default"). Import binds the
+`edgeBypasses`, `visualEditorProperties`) and a one-entry `cyWebVisualStyles`
+aspect carrying the style's id and name (§4.1; omitted when the name is
+"Default"). Import binds the
 network through `bindNetworkStyle`; every entry of a legacy multi-style
 `cyWebVisualStyles` aspect goes through the same merge, the active one becomes
 the binding, and bypasses of inactive entries are dropped. A network saved with
@@ -309,6 +305,46 @@ applied style.
 
 The NDEx workspace document carries no styles. A network's style enters the
 registry when the network is first opened (lazy, as today).
+
+### 4.1 The `cyWebVisualStyles` aspect
+
+An opaque aspect NDEx preserves. Earlier versions wrote a network's whole set
+of named styles in it; this one writes one entry, the network's style, and
+reads any number. Per-style content uses the encoding of the standard aspects,
+so it reuses their converters (`buildVisualStyleAspects` for export,
+`createVisualStyleFromCx` for import). Converter:
+`src/models/CxModel/impl/converters/visualStyleSetConverter.ts`. In memory a
+document's styles travel as a `VisualStyleSet` (`VisualStyleSet.ts`) between
+the converters, the registry and service apps; the registry stores none.
+
+```json
+{ "cyWebVisualStyles": [{
+    "version": "1.0",
+    "activeStyleId": "<style id>",
+    "styles": [{
+      "id": "<style id>",
+      "name": "<display name>",
+      "visualProperties": { "default": {…}, "nodeMapping": {…}, "edgeMapping": {…} },
+      "nodeBypasses": [{ "id": 1, "v": {…} }],
+      "edgeBypasses": [{ "id": 2, "v": {…} }]
+    }]
+}]}
+```
+
+- **Omitted** when the style is named "Default": the standard aspects already
+  say everything, so the common case stays plain CX2.
+- **Validated on import** with zod. A malformed shape, a dangling
+  `activeStyleId`, duplicate ids, an unsupported major `version` or more than
+  `MAX_STYLES_PER_NETWORK` (50) entries logs a warning, and the network is read
+  from the standard aspects alone: a bad aspect never breaks loading.
+- **Kept when unusable.** The raw aspect then stays in `otherAspects` and is
+  written back as it came, so a document from a newer format version survives
+  an open-and-save. A raw copy is dropped only when export writes a fresh
+  aspect.
+- **The standard aspects win** for the active entry's content: tools that do
+  not know this aspect edit only `visualProperties`, and a stale entry must not
+  revert their edits.
+- `visualEditorProperties` (`nodeSizeLocked` etc.) stay per network (§5).
 
 ## 5. Not yet decided here
 

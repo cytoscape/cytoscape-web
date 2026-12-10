@@ -1,6 +1,7 @@
 # Shared Visual Styles — Draft Implementation Plan
 
-> Status: **DRAFT, revision 3** (2026-12-09), all questions answered. Proposal to replace per-network,
+> Status: **implemented, revision 3** (2026-12-10): phases 1–8 merged into
+> `feat/1060-shared-styles`; §8 item 9 and §10's origin fingerprint are open. Proposal to replace per-network,
 > copy-on-assign named styles with a Cytoscape Desktop–like model: a style is a
 > stand-alone entity that any number of networks reference; editing it restyles
 > all of them.
@@ -9,8 +10,9 @@
 > **Minimal** is the fallback style), "Save Style as Preset…" postponed, CX2
 > output unchanged, dedup only for styles arriving from CX2.
 >
-> Supersedes, once implemented, most of
-> `docs/specifications/MULTIPLE_VISUAL_STYLES.md` (§1, §2, §3 and §5).
+> Superseded most of `MULTIPLE_VISUAL_STYLES.md` (§1, §2, §3 and §5), which
+> phase 8 retired; its CX2 aspect rules (§4) moved to
+> `docs/specifications/SHARED_VISUAL_STYLES.md` §4.1.
 
 ## 1. Goal
 
@@ -528,7 +530,11 @@ Tracked in issue #1060.
    source's style since phase 3), in its own repo.
 8. **Docs wrap-up.** Retire `MULTIPLE_VISUAL_STYLES.md` (AGENTS.md §6,
    `docs/README.md`), drop the spec's "in progress" markers, and sweep for
-   anything the earlier phases missed.
+   anything the earlier phases missed. Done: the old spec is deleted and its
+   `cyWebVisualStyles` rules live in the new spec's §4.1. The sweep found
+   `MAX_STYLES_PER_NETWORK` still exported from the App API as the cap
+   `applyVisualStyle` enforced; it is removed (it now bounds only the aspect
+   on import).
 
 **Every behavior-changing phase updates its own docs** (AGENTS.md: "a change
 that alters behavior updates, in the same change, the docs that describe it"):
@@ -539,7 +545,9 @@ the "reuse a style on another network" recipe becomes one click),
 `creating-networks.mdx` and `advanced.mdx` (phases 3 and 4), screenshot recipes
 in `screenshots/recipes.ts` (phase 6), `Vizmapper_docs/Vizmapper.md` (phase 6),
 `db_docs/Database.md` (phases 2 and 3), `CyjsRenderer_docs` (phase 3), and the
-App API docs (phase 7). 9. **Follow-up:** style options into `SharedStyle` (§4.8).
+App API docs (phase 7).
+
+9. **Follow-up:** style options into `SharedStyle` (§4.8).
 
 Phases 1 and 2 are additive. Phases 3–5 change what the app runs on and leave
 no usable intermediate state between them: land them on one branch and merge

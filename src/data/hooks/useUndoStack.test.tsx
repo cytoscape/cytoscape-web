@@ -314,8 +314,8 @@ describe('useUndoStack', () => {
       expect(activeStyleId()).toBe(copyId)
     })
 
-    // The load-bearing case, and the reason switchStyle no longer clears the
-    // undo history: an edit recorded under style A must still undo against A
+    // The load-bearing case, and the reason assigning a style does not clear
+    // the undo history: an edit recorded under style A must still undo against A
     // after the user has switched to B. The switch reverts FIRST, which puts A
     // back in place before the older edit replays.
     it('restores the style before undoing edits recorded under it', () => {
