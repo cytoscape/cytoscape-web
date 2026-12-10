@@ -23,21 +23,35 @@ vi.mock('../../data/hooks/stores/WorkspaceStore', () => ({
 
 // ── Mock: VisualStyleStore ────────────────────────────────────────────────────
 
-const mockSetDefault = vi.fn()
-const mockSetBypass = vi.fn()
-const mockDeleteBypass = vi.fn()
-const mockCreatePassthroughMapping = vi.fn()
-const mockRemoveMapping = vi.fn()
-const mockSetMapping = vi.fn()
-const mockSetContinuousMappingValues = vi.fn()
-
 // Mutable visualStyles map for tests
 const mockVisualStyles: Record<string, any> = {}
+
+// As the store does, an edit of the style replaces the network's effective
+// style object; the API marks the network modified only when it did (#1060).
+// Edits that change nothing are tested against the real store
+// (visualStyleApi.styleSet.test.ts).
+const replacesStyle = (networkId: string): void => {
+  mockVisualStyles[networkId] = { ...mockVisualStyles[networkId] }
+}
+
+const mockSetDefault = vi.fn(replacesStyle)
+const mockSetBypass = vi.fn()
+const mockDeleteBypass = vi.fn()
+const mockCreatePassthroughMapping = vi.fn(replacesStyle)
+// Removing a mapping the property does not have changes nothing
+const mockRemoveMapping = vi.fn((networkId: string, vpName: string) => {
+  if (mockVisualStyles[networkId]?.[vpName]?.mapping !== undefined) {
+    replacesStyle(networkId)
+  }
+})
+const mockSetMapping = vi.fn(replacesStyle)
+const mockSetContinuousMappingValues = vi.fn(replacesStyle)
 
 // Mimics VisualStyleStore.createContinuousMapping: installs a default
 // continuous mapping so callers can read it back via visualStyles.
 const mockCreateContinuousMapping = vi.fn(
   (networkId: string, vpName: string) => {
+    replacesStyle(networkId)
     mockVisualStyles[networkId][vpName] = {
       ...mockVisualStyles[networkId][vpName],
       mapping: {

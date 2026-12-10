@@ -417,6 +417,49 @@ describe('applyVisualStyle', () => {
   })
 })
 
+// Review on #1064: a call that leaves the style as it was must not mark a
+// clean network modified, or Save Workspace uploads it for nothing
+describe('style edits that change nothing', () => {
+  const currentShape = (): unknown =>
+    activeStyleOf('net1')[VPN.NodeShape].defaultValue
+
+  beforeEach(() => {
+    registerNetwork('net1')
+    mockSetNetworkModified.mockClear()
+  })
+
+  it('setDefault with the value it has marks nothing', () => {
+    expect(
+      visualStyleApi.setDefault('net1', VPN.NodeShape, currentShape() as any)
+        .success,
+    ).toBe(true)
+    expect(mockSetNetworkModified).not.toHaveBeenCalled()
+
+    expect(
+      visualStyleApi.setDefault('net1', VPN.NodeShape, 'diamond' as any)
+        .success,
+    ).toBe(true)
+    expect(mockSetNetworkModified).toHaveBeenCalledWith('net1', true)
+  })
+
+  it('setDefaults with the values it has marks nothing', () => {
+    expect(
+      visualStyleApi.setDefaults('net1', {
+        [VPN.NodeShape]: currentShape(),
+      } as any).success,
+    ).toBe(true)
+    expect(mockSetNetworkModified).not.toHaveBeenCalled()
+  })
+
+  it('deleteMapping of a mapping it does not have marks nothing', () => {
+    expect(activeStyleOf('net1')[VPN.NodeShape].mapping).toBeUndefined()
+    expect(visualStyleApi.deleteMapping('net1', VPN.NodeShape).success).toBe(
+      true,
+    )
+    expect(mockSetNetworkModified).not.toHaveBeenCalled()
+  })
+})
+
 describe('getStyles', () => {
   it('fails with APP1 for a network with no style in memory', () => {
     const result = visualStyleApi.getStyles('nope')

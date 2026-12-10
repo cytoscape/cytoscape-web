@@ -224,7 +224,7 @@ export const getNetworksUsingStyle = (
  * `except` is the network an edit came through, which its caller marks
  * (`postEdit`, `markNetworkModified`, #680). Networks outside the workspace
  * (Hierarchy Viewer subnetworks share their root's style) get no flag.
- * Skips networks already marked: each mark rebuilds the workspace object.
+ * Skips networks already marked, and writes the workspace once.
  */
 const markStyleUsersModified = (
   bindings: Record<IdType, NetworkStyleBinding>,
@@ -234,18 +234,26 @@ const markStyleUsersModified = (
   if (isHydrating()) {
     return
   }
-  const { workspace, setNetworkModified } = useWorkspaceStore.getState()
+  const { workspace, set } = useWorkspaceStore.getState()
   const inWorkspace = new Set(workspace?.networkIds ?? [])
-  for (const networkId of getNetworksUsingStyle({ bindings }, styleId)) {
-    if (
-      networkId === except ||
-      !inWorkspace.has(networkId) ||
-      workspace?.networkModified?.[networkId] === true
-    ) {
-      continue
-    }
-    setNetworkModified(networkId, true)
+  const toMark = getNetworksUsingStyle({ bindings }, styleId).filter(
+    (networkId) =>
+      networkId !== except &&
+      inWorkspace.has(networkId) &&
+      workspace?.networkModified?.[networkId] !== true,
+  )
+  if (toMark.length === 0) {
+    return
   }
+  // One workspace write for all of them: each write copies the flags and
+  // persists the whole workspace row (review on #1064)
+  set({
+    ...workspace,
+    networkModified: {
+      ...workspace.networkModified,
+      ...Object.fromEntries(toMark.map((networkId) => [networkId, true])),
+    },
+  })
 }
 
 /**

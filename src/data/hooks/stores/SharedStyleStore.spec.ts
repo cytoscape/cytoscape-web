@@ -712,9 +712,19 @@ describe('SharedStyleStore', () => {
     })
 
     it('marks the other workspace networks on the style after an edit', () => {
+      // Review on #1064: one workspace write however many networks it marks
+      let writes = 0
+      const unsubscribe = useWorkspaceStore.subscribe(
+        (state) => state.workspace,
+        () => {
+          writes += 1
+        },
+      )
       act(() => {
         useSharedStyleStore.getState().setDefault('a', BG, '#00FF00')
       })
+      unsubscribe()
+      expect(writes).toBe(1)
       expect(modified('b')).toBe(true)
       expect(modified('c')).toBe(true)
       // The network the edit came through is marked by its caller (postEdit)
