@@ -53,6 +53,9 @@ export const useAddLocalNetwork = () => {
       networkId,
       searchParams: new URLSearchParams(location.search),
       replace: false,
+      // Every caller answers a menu click, and the network is already current:
+      // a throttled navigation would leave the URL on another one
+      userInitiated: true,
     })
   }
 }

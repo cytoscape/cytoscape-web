@@ -99,7 +99,12 @@ describe('useCreateEmptyNetwork (#1075)', () => {
     expect(workspace.networkIds).toEqual([id])
     expect(workspace.currentNetworkId).toBe(id)
     expect(navigateToNetwork).toHaveBeenCalledWith(
-      expect.objectContaining({ networkId: id, replace: false }),
+      expect.objectContaining({
+        networkId: id,
+        replace: false,
+        // Or the 300 ms throttle drops a second one made in quick succession
+        userInitiated: true,
+      }),
     )
     expect(useMessageStore.getState().messages).toEqual([
       expect.objectContaining({ severity: MessageSeverity.SUCCESS }),

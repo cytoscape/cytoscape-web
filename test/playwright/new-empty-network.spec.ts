@@ -136,7 +136,7 @@ test.describe('New Network > Empty', () => {
       .toEqual({ name: 'Network', nodes: 1, style: 'Minimal' })
   })
 
-  test('keeps and opens a network asked for before startup ends', async ({
+  test('keeps the networks asked for before startup ends, and opens the last', async ({
     page,
   }) => {
     // Startup waits for a ?import= download; hold it until Empty was clicked
@@ -162,15 +162,16 @@ test.describe('New Network > Empty', () => {
     await importRequest
 
     await createEmptyNetwork(page)
+    await createEmptyNetwork(page)
     release()
 
-    // The imported network and the new one, with the new one open
+    // The imported network and the two new ones, with the last one open
     await expect
       .poll(() => getWorkspaceNetworkCount(page), { timeout: 15000 })
-      .toBe(2)
+      .toBe(3)
     await expect
       .poll(() => currentNetwork(page))
-      .toEqual({ name: 'Network', nodes: 0, style: 'Minimal' })
+      .toEqual({ name: 'Network 1', nodes: 0, style: 'Minimal' })
     const id = await page.evaluate(
       () =>
         (
