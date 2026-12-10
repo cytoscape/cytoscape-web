@@ -832,7 +832,7 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       },
       {
         id: 'pick-preset',
-        alt: 'The Styles dialog, with Dark ringed under General Styles',
+        alt: 'The Styles dialog, with Dark ringed under Presets',
         step: 2,
         steps: [
           { click: { testid: 'style-manager-picker-button' } },
@@ -860,7 +860,7 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       },
       {
         id: 'pick-again',
-        alt: 'The Styles dialog of the second network, with Dark ringed under General Styles',
+        alt: 'The Styles dialog of the second network, with Dark ringed under Presets',
         step: 5,
         steps: [
           { click: { text: HSF1_NAME } },
