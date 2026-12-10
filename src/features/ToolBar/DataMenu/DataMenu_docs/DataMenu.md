@@ -20,7 +20,8 @@ The `DataMenu` feature implements the **Data** toolbar menu. It centralizes all 
     - `JoinTableToNetworkMenuItem`: Join external tables to existing networks (TableDataLoader integration).
   - **New Network** (submenu)
     - `NewNetworkFromSelectionMenuItem` (`mode` = `SubnetworkEdgeMode.AllEdges` / `SelectedEdges`): **From Selected Nodes, All Edges** and **From Selected Nodes, Selected Edges** (#1056). Creates a local network from the selection in the current network's view through `useCreateNetworkFromSelection`; the model side is `models/CyNetworkModel/impl/subnetwork.ts`. As in Cytoscape Desktop, *All Edges* keeps every edge whose two ends are selected and ignores the edge selection, while *Selected Edges* keeps only the selected edges and adds their end nodes, so selected edges alone are enough. The new network keeps the table rows (all columns), node positions, every named visual style and the bypasses of the kept elements; it drops opaque aspects, which may name elements that were left out, and starts with nothing selected. It is named `<source>(n)` like Desktop's subnetworks (the counter is a `BigInt`, so any suffix counts on exactly). Its summary is marked `hasLayout: true` so the initial layout never replaces the copied positions, and the CX2 round-trip keeps `z`. Enablement runs the same `getSubnetworkElements` as the command, so selected ids no longer in the network do not enable it. The rows are disabled, with a tooltip, without a loaded network, without the selection the mode needs, or while a hierarchy's subsystem view is active.
-    - `DuplicateNetworkMenuItem`: **Duplicate Network**, after a separator. Copies the whole current network (`useCloneNetwork`). Both commands share `useAddLocalNetworkCopy`, which round-trips the network through CX2, registers it, adds it to the workspace and opens it.
+    - `DuplicateNetworkMenuItem`: **Duplicate Network**, after a separator. Copies the whole current network (`useCloneNetwork`). Both commands share `useAddLocalNetworkCopy`, which round-trips the network through CX2, then hands it to `useAddLocalNetwork` to register it, add it to the workspace and open it.
+    - `NewEmptyNetworkMenuItem`: **Empty**, right after Duplicate Network (#1075). Creates a local network with no nodes or edges (`useCreateEmptyNetwork`, through the same `useAddLocalNetwork`; the model side is `models/CyNetworkModel/impl/emptyNetwork.ts`). It is always enabled, since it needs no current network; clicked before startup ends, it waits for it (`onCrossTabSyncReady`), because startup replaces the workspace and then navigates. The network is named `Network`, or `Network <n>` with the first free number when the workspace has that name, and is bound to the Minimal style (`sourceHasStyle: false`). Its tables have the columns a SIF import creates, so nodes and edges added by hand get a name, and its summary is marked `hasLayout: true` so no later initial layout moves them.
   - **Saving / Exporting**
     - `SaveToNDExMenuItem`: Save current network to NDEx.
     - `CopyNetworkToNDExMenuItem`: Copy network to NDEx as a new entry.
@@ -46,7 +47,7 @@ The main `DataMenu` component wires these items into a hierarchical menu model.
   - **Open from NDEx / Workspace / Sample Networks**
   - **Open in Cytoscape Desktop**
   - **Import** (file import + table join)
-  - **New Network** (from the selection, or a duplicate), between two separators
+  - **New Network** (from the selection, a duplicate, or empty), between two separators
   - **Save / Copy / Download / Export**
   - **Remove**
 - Separator items (`{ separator: true }`) visually segment logical groups.

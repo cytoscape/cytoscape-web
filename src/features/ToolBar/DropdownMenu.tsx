@@ -278,6 +278,7 @@ function MenuLevel({
         const row = (
           <Box
             key={index}
+            data-testid={item.dataTestId}
             role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
             aria-checked={item.checked}
             tabIndex={item.disabled === true ? -1 : 0}
