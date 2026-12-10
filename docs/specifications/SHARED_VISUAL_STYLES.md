@@ -150,7 +150,7 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
 - **Known limitation: undo is per network, styles are shared.** Interleaved
   edits of one property through two networks undo out of order: undoing A's
   edit restores the value A saw, over a later change made through B. A
-  style-scoped undo stack is a possible follow-up.
+  style-scoped undo history is proposed in #1073 (low priority).
 - **Modified flags.** A change to a style changes the CX2 of every network
   using it, so the store marks the workspace networks bound to it modified
   (`markStyleUsersModified`): after an edit (`editStyleOf`: defaults,
@@ -349,19 +349,20 @@ the converters, the registry and service apps; the registry stores none.
   revert their edits.
 - `visualEditorProperties` (`nodeSizeLocked` etc.) stay per network (§5).
 
-## 5. Not yet decided here
+## 5. Known limits and follow-ups
 
 `nodeSizeLocked` and `arrowColorMatchesEdge` belong to the style (Desktop keeps
 them as style dependencies) but are still stored per network; moving them is a
-follow-up. User presets ("Save Style as Preset…") and storing edited built-ins
-in `cyweb-profile-db` are out of scope for #1060.
+follow-up. Also left for later: user presets ("Save Style as Preset…", #1070),
+keeping edited built-ins in `cyweb-profile-db` (#1071), and saving styles with
+the NDEx workspace (#1072).
 
 **Networks opened after their shared style was edited.** Styles enter the
 registry when a network is first opened, and a CX2 import merges only into a
 style with the same content now. Two networks that arrive with identical styles
 therefore share one only if both are opened before it is edited. Otherwise the
-later one gets a style of its own, as its CX2 says. Whether a registry style
-should also match the content it arrived with (an "origin fingerprint") is to
-be decided after #1060's phases merge; see the implementation plan's §10. CX2
-cannot carry which networks share a style; only saving the shared styles with
-the NDEx workspace can guarantee it.
+later one gets a style of its own, as its CX2 says. This is accepted: matching
+a registry style by the content it arrived with as well (an "origin
+fingerprint") was considered and rejected, see the implementation plan's §10.
+CX2 cannot carry which networks share a style; only saving the shared styles
+with the NDEx workspace (#1072) can guarantee it.

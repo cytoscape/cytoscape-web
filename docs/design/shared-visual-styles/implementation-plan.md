@@ -1,10 +1,10 @@
-# Shared Visual Styles — Draft Implementation Plan
+# Shared Visual Styles — Implementation Plan
 
-> Status: **implemented, revision 3** (2026-12-10): phases 1–8 merged into
-> `feat/1060-shared-styles`; §8 item 9 and §10's origin fingerprint are open. Proposal to replace per-network,
-> copy-on-assign named styles with a Cytoscape Desktop–like model: a style is a
-> stand-alone entity that any number of networks reference; editing it restyles
-> all of them.
+> Status: **implemented, revision 3** (2026-12-10): phases 1–8 are in
+> `development` (#1069). §8 item 9 is open; the follow-ups in §11 have their own
+> issues. Proposal to replace per-network, copy-on-assign named styles with a
+> Cytoscape Desktop–like model: a style is a stand-alone entity that any number
+> of networks reference; editing it restyles all of them.
 >
 > Revision 2 records the decisions in §10: no built-in "Default" (the built-in
 > **Minimal** is the fallback style), "Save Style as Preset…" postponed, CX2
@@ -303,7 +303,7 @@ Editing a shared style must:
   older edits on another style.
 - **Known limitation:** interleaved edits of the same VP from two networks undo
   non-linearly (A's undo restores A's old value over B's later change). Document
-  it; a style-scoped undo stack is a possible follow-up.
+  it; a style-scoped undo history is proposed in #1073.
 - `deleteStyle` clears the undo history of every network that was bound to the
   style **and** of any network whose persisted stack (`undoStacks` table) has an
   `ASSIGN_STYLE` entry naming it, for the reason the current spec gives (§2
@@ -402,7 +402,7 @@ warning.
   nothing.
 - Load Workspace deletes `cyweb-db`, so edited built-ins reset when another
   workspace is opened. Moving edited built-ins to `cyweb-profile-db` is the
-  later feature (§11); the manual says so until then.
+  later feature (#1071); the manual says so until then.
 
 ## 6. UI
 
@@ -605,7 +605,7 @@ Decided (2026-12-09):
   though old rows do not record their origin; entries of one network's set stay
   apart (§5).
 
-### Follow-up, to decide after every phase has merged
+### Decided after every phase had merged
 
 **Styles of networks opened after an edit (origin fingerprint).** Styles enter
 the registry lazily, when a network is first opened (§4.5), and a CX2 import
@@ -619,23 +619,25 @@ This is not a regression: B's CX2 records the old look, and the result is
 what the file says. But it depends on the order the user happens to open
 networks in, which is hard to predict.
 
-The candidate fix: a style created or merged from CX2 keeps the fingerprint(s)
-of the content it arrived with (a `SharedStyle` field, persisted in its
-`cyStyles` row). An incoming style then matches on its current content _or_
-that origin content, so B binds to A's edited style whatever the order. The
-cost: any network saved with the old content also joins the edited style.
+**Decided (2026-12-10): keep it this way, no origin fingerprint.** The rejected
+fix: a style created or merged from CX2 keeps the fingerprint(s) of the content
+it arrived with (a `SharedStyle` field, persisted in its `cyStyles` row). An
+incoming style then matches on its current content _or_ that origin content, so
+B binds to A's edited style whatever the order. Rejected because the current
+behavior is not a regression and loses no data, and the fix adds complexity to
+an already complex design. Any network saved with the old content would also
+join the edited style.
 
-Decide once phases 3–8 are merged. Note that no CX2-based rule can guarantee
-the intended sharing. CX2 carries one network's look, not which style it
-shares with which network. That is guaranteed only once the shared styles,
-and each network's binding, are saved with the NDEx workspace (deferred, see
-§11).
+No CX2-based rule can guarantee the intended sharing anyway. CX2 carries one
+network's look, not which style it shares with which network. That is
+guaranteed only once the shared styles, and each network's binding, are saved
+with the NDEx workspace (#1072).
 
 ## 11. Out of scope
 
 - **Save Style as Preset…** and **Remove from Presets** (user presets, saved to
-  the profile).
+  the profile): #1070.
 - Moving edited built-ins and user presets to `cyweb-profile-db` (only those;
-  other styles stay with the workspace).
-- Writing styles into the NDEx workspace document.
-- Style-scoped undo.
+  other styles stay with the workspace): #1071.
+- Writing styles into the NDEx workspace document: #1072.
+- Style-scoped undo: #1073, low priority.
