@@ -14,7 +14,6 @@ import {
   ContinuousFunctionControlPoint,
   ContinuousMappingFunction,
   MappingFunctionType,
-  MAX_STYLES_PER_NETWORK,
   VisualMappingFunction,
   VisualProperty,
   VisualPropertyGroup,
@@ -454,19 +453,21 @@ export const visualStyleApi: VisualStyleApi = {
 
   getStyles(networkId): ApiResult<{ styles: NamedStyleInfo[] }> {
     try {
-      const styleSet = useVisualStyleStore.getState().styleSets[networkId]
-      if (styleSet === undefined) {
+      const { bindings, styles } = useVisualStyleStore.getState()
+      if (!Object.prototype.hasOwnProperty.call(bindings, networkId)) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      // Metadata only. The inactive entries hold their content inline and
-      // the active one's lives in the working copy, so returning content
-      // here would mean cloning the whole set to list two fields of it.
-      const styles = Object.values(styleSet.styles).map((entry) => ({
-        id: entry.id,
-        name: entry.name,
-        active: entry.id === styleSet.activeStyleId,
-      }))
-      return ok({ styles })
+      // Styles are shared since #1060: every workspace style is available to
+      // every network, and `active` marks the one this network uses. Metadata
+      // only. (Phase 7 replaces this with listStyles / getAssignedStyle.)
+      const assignedId = bindings[networkId].styleId
+      return ok({
+        styles: Object.values(styles).map((style) => ({
+          id: style.id,
+          name: style.name,
+          active: style.id === assignedId,
+        })),
+      })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -862,50 +863,39 @@ export const visualStyleApi: VisualStyleApi = {
       if (problem !== undefined) {
         return fail(AppCodes.INVALID_INPUT, `visualStyle ${problem}`)
       }
-      const styleSet = store.styleSets[networkId]
-      if (styleSet === undefined) {
+      const binding = Object.prototype.hasOwnProperty.call(
+        store.bindings,
+        networkId,
+      )
+        ? store.bindings[networkId]
+        : undefined
+      if (binding === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      // Checked here rather than read off importStyle's return value:
-      // importStyle reports both an unknown network and a full set as
-      // `undefined`, so the reason has to be established before the call.
-      if (Object.keys(styleSet.styles).length >= MAX_STYLES_PER_NETWORK) {
-        return fail(AppCodes.STYLE_SET_FULL, networkId, MAX_STYLES_PER_NETWORK)
-      }
 
-      const previousStyleId = styleSet.activeStyleId
-      const styleId = store.importStyle(
-        networkId,
+      // A new workspace style (an app's style is never merged into an existing
+      // one), assigned to this network, as the Vizmapper's New Style does.
+      const previousStyleId = binding.styleId
+      // A copy: the store freezes what it holds, and the app keeps its object.
+      const styleId = store.createStyle(
         options?.name ?? DEFAULT_IMPORTED_STYLE_NAME,
-        visualStyle,
+        cloneVisualStyle(visualStyle),
       )
-      if (styleId === undefined) {
-        return fail(
-          AppCodes.OPERATION_FAILED,
-          `Could not add a visual style to network ${networkId}`,
-        )
-      }
-
-      // Same two steps, in the same order, as the Vizmapper's copy-in path
-      // (StyleManager.handleCopyIn).
-      if (useVisualStyleStore.getState().switchStyle(networkId, styleId)) {
-        // The STORED name, read fresh: importStyle de-duplicates, so a
-        // second copy from the same source is "X 2" and the undo
-        // description has to match what the user sees in the style list.
-        const storedName =
-          useVisualStyleStore.getState().styleSets[networkId]?.styles[styleId]
-            ?.name ?? options?.name
+      if (useVisualStyleStore.getState().assignStyle(networkId, styleId)) {
+        // The STORED name, read fresh: createStyle makes names unique, so a
+        // second style with the same name is "X 2", and the undo description
+        // has to match what the user sees in the style list.
+        const storedName = useVisualStyleStore.getState().styles[styleId]?.name
         corePostEdit(
           networkId,
           UndoCommandType.SWITCH_STYLE,
-          `Switch style to "${storedName ?? DEFAULT_IMPORTED_STYLE_NAME}"`,
+          `Use style "${storedName ?? DEFAULT_IMPORTED_STYLE_NAME}"`,
           [networkId, previousStyleId],
           [networkId, styleId],
         )
       } else {
-        // corePostEdit marks the network itself, so this only covers the
-        // case where the switch failed: the copy still landed in the style
-        // set and has to be saveable.
+        // corePostEdit marks the network itself, so this only covers the case
+        // where the assignment failed: the style was still created.
         markNetworkModified(networkId)
       }
       return ok({ styleId })
@@ -916,35 +906,30 @@ export const visualStyleApi: VisualStyleApi = {
 
   switchStyle(networkId, styleId): ApiResult {
     try {
-      const styleSet = useVisualStyleStore.getState().styleSets[networkId]
-      if (styleSet === undefined) {
+      const { bindings, styles } = useVisualStyleStore.getState()
+      if (!Object.prototype.hasOwnProperty.call(bindings, networkId)) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      const target = styleSet.styles[styleId]
-      if (target === undefined) {
+      if (!Object.prototype.hasOwnProperty.call(styles, styleId)) {
         return fail(AppCodes.STYLE_NOT_FOUND, styleId, networkId)
       }
-      // Already active: nothing changed, so no undo entry and no modified
-      // mark. An app that re-asserts a style on every event must not dirty
-      // a clean network — same reasoning as deleteBypass.
-      const previousStyleId = styleSet.activeStyleId
+      // Already used: nothing changed, so no undo entry and no modified mark.
+      // An app that re-asserts a style on every event must not dirty a clean
+      // network — same reasoning as deleteBypass.
+      const previousStyleId = bindings[networkId].styleId
       if (styleId === previousStyleId) {
         return ok()
       }
-
-      if (!useVisualStyleStore.getState().switchStyle(networkId, styleId)) {
-        // Both of the store's other refusals — unknown network, unknown
-        // style — are already ruled out above, so this is the entry whose
-        // content is missing: a set that broke its own invariant.
+      if (!useVisualStyleStore.getState().assignStyle(networkId, styleId)) {
         return fail(
           AppCodes.OPERATION_FAILED,
-          `Style ${styleId} of network ${networkId} has no content`,
+          `Could not assign style ${styleId} to network ${networkId}`,
         )
       }
       corePostEdit(
         networkId,
         UndoCommandType.SWITCH_STYLE,
-        `Switch style to "${target.name}"`,
+        `Use style "${styles[styleId].name}"`,
         [networkId, previousStyleId],
         [networkId, styleId],
       )

@@ -142,14 +142,14 @@ function triggerViewModelSub(curr: any, prev: any): void {
 }
 
 /**
- * The VisualStyleStore subscription reads two slices — `styleSets` for
+ * The VisualStyleStore subscription reads two slices — `bindings` for
  * style:switched and `visualStyles` for style:changed. Fixtures name only
  * the one under test, so the other defaults to empty.
  */
 function triggerVisualStyleSub(curr: any, prev: any): void {
   visualStyleSubs[0](
-    { styleSets: {}, visualStyles: {}, ...curr },
-    { styleSets: {}, visualStyles: {}, ...prev },
+    { bindings: {}, visualStyles: {}, ...curr },
+    { bindings: {}, visualStyles: {}, ...prev },
   )
 }
 
@@ -448,8 +448,12 @@ describe('selection:changed', () => {
 describe('style:switched', () => {
   it('dispatches when the active style of a network changes', () => {
     triggerVisualStyleSub(
-      { styleSets: { net1: { activeStyleId: 's2', styles: {} } } },
-      { styleSets: { net1: { activeStyleId: 's1', styles: {} } } },
+      {
+        bindings: { net1: { networkId: 'net1', styleId: 's2', bypasses: {} } },
+      },
+      {
+        bindings: { net1: { networkId: 'net1', styleId: 's1', bypasses: {} } },
+      },
     )
 
     expect(dispatchSpy).toHaveBeenCalledTimes(1)
@@ -463,8 +467,12 @@ describe('style:switched', () => {
 
   it('does not dispatch when the active style is unchanged', () => {
     triggerVisualStyleSub(
-      { styleSets: { net1: { activeStyleId: 's1', styles: {} } } },
-      { styleSets: { net1: { activeStyleId: 's1', styles: {} } } },
+      {
+        bindings: { net1: { networkId: 'net1', styleId: 's1', bypasses: {} } },
+      },
+      {
+        bindings: { net1: { networkId: 'net1', styleId: 's1', bypasses: {} } },
+      },
     )
 
     expect(dispatchSpy).not.toHaveBeenCalled()
@@ -472,8 +480,10 @@ describe('style:switched', () => {
 
   it('does not dispatch for a newly registered network (network:created covers it)', () => {
     triggerVisualStyleSub(
-      { styleSets: { net1: { activeStyleId: 's1', styles: {} } } },
-      { styleSets: {} },
+      {
+        bindings: { net1: { networkId: 'net1', styleId: 's1', bypasses: {} } },
+      },
+      { bindings: {} },
     )
 
     expect(dispatchSpy).not.toHaveBeenCalled()
@@ -485,7 +495,7 @@ describe('style:switched', () => {
     // handling the burst cannot tell it apart from N separate property edits.
     triggerVisualStyleSub(
       {
-        styleSets: { net1: { activeStyleId: 's2', styles: {} } },
+        bindings: { net1: { networkId: 'net1', styleId: 's2', bypasses: {} } },
         visualStyles: {
           net1: {
             NODE_BACKGROUND_COLOR: { value: '#000' },
@@ -494,7 +504,7 @@ describe('style:switched', () => {
         },
       },
       {
-        styleSets: { net1: { activeStyleId: 's1', styles: {} } },
+        bindings: { net1: { networkId: 'net1', styleId: 's1', bypasses: {} } },
         visualStyles: {
           net1: {
             NODE_BACKGROUND_COLOR: { value: '#fff' },

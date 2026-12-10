@@ -174,16 +174,23 @@ export function initEventBus(): void {
     // A style switch replaces the active style wholesale, so the loop below
     // reports it as one style:changed per differing property — up to ~60 of
     // them, with nothing saying they are one operation. This is that signal.
-    for (const networkId of Object.keys(curr.styleSets) as IdType[]) {
-      const activeStyleId = curr.styleSets[networkId]?.activeStyleId
-      const previousStyleId = prev.styleSets[networkId]?.activeStyleId
-      // A network's first style set (network just registered) is covered by
+    // Styles are shared since #1060: a network "switches" when its binding
+    // names another style.
+    for (const networkId of Object.keys(curr.bindings) as IdType[]) {
+      const styleId = curr.bindings[networkId]?.styleId
+      const previousStyleId = Object.prototype.hasOwnProperty.call(
+        prev.bindings,
+        networkId,
+      )
+        ? prev.bindings[networkId].styleId
+        : undefined
+      // A network's first binding (network just registered) is covered by
       // network:created
-      if (previousStyleId === undefined || activeStyleId === undefined) continue
-      if (activeStyleId === previousStyleId) continue
+      if (previousStyleId === undefined || styleId === undefined) continue
+      if (styleId === previousStyleId) continue
       dispatchCyWebEvent('style:switched', {
         networkId,
-        styleId: activeStyleId,
+        styleId,
         previousStyleId,
       })
     }

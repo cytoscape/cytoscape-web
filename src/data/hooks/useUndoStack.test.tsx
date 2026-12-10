@@ -254,22 +254,27 @@ describe('useUndoStack', () => {
   })
 
   describe('SWITCH_STYLE', () => {
-    // Two named styles on NETWORK_ID: the original ("Default") plus a copy.
-    // Returns both ids with the original still active.
+    // NETWORK_ID bound to a style of its own, plus a second registry style
+    // (#1060). Returns both ids with the first one assigned.
     const seedTwoStyles = (): { defaultId: string; copyId: string } => {
+      let defaultId: string | undefined
       let copyId: string | undefined
       act(() => {
-        useVisualStyleStore.getState().add(NETWORK_ID, createVisualStyle())
+        defaultId = useVisualStyleStore
+          .getState()
+          .bindNetworkStyle(NETWORK_ID, {
+            visualStyle: createVisualStyle(),
+            fromCx2: false,
+          })
         copyId = useVisualStyleStore
           .getState()
-          .createStyle(NETWORK_ID, 'Publication')
+          .createStyle('Publication', createVisualStyle())
       })
-      const styleSet = useVisualStyleStore.getState().styleSets[NETWORK_ID]
-      return { defaultId: styleSet.activeStyleId, copyId: copyId as string }
+      return { defaultId: defaultId as string, copyId: copyId as string }
     }
 
     const activeStyleId = (): string =>
-      useVisualStyleStore.getState().styleSets[NETWORK_ID].activeStyleId
+      useVisualStyleStore.getState().bindings[NETWORK_ID].styleId
 
     const nodeShape = (): unknown =>
       useVisualStyleStore.getState().visualStyles[NETWORK_ID].nodeShape
@@ -288,7 +293,7 @@ describe('useUndoStack', () => {
       const { defaultId, copyId } = seedTwoStyles()
 
       act(() => {
-        useVisualStyleStore.getState().switchStyle(NETWORK_ID, copyId)
+        useVisualStyleStore.getState().assignStyle(NETWORK_ID, copyId)
         result.current.postEdit(
           UndoCommandType.SWITCH_STYLE,
           'Switch style to "Publication"',
@@ -335,7 +340,7 @@ describe('useUndoStack', () => {
 
       // 2. Switch to the other style
       act(() => {
-        useVisualStyleStore.getState().switchStyle(NETWORK_ID, copyId)
+        useVisualStyleStore.getState().assignStyle(NETWORK_ID, copyId)
         result.current.postEdit(
           UndoCommandType.SWITCH_STYLE,
           'Switch style to "Publication"',
@@ -361,7 +366,7 @@ describe('useUndoStack', () => {
     })
 
     it('discards the edit when the target style no longer exists', () => {
-      // switchStyle only warns on an unknown style, so without the explicit
+      // assignStyle only warns on an unknown style, so without the explicit
       // throw in the command map the edit would move to the redo stack as
       // though the switch had happened.
       const { result } = renderHook(() => useUndoStack(), {
