@@ -3,10 +3,12 @@
 > How styles live in one workspace registry, how each network is bound to one
 > of them, and how styles arrive from and leave in CX2.
 >
-> **Status: being implemented (#1060).** The model, the registry store
-> (`useSharedStyleStore`) and its persistence exist; the app still runs on the
-> per-network style sets of [MULTIPLE_VISUAL_STYLES.md](MULTIPLE_VISUAL_STYLES.md)
-> until the switch-over phase. Phases and open design notes:
+> **Status: being implemented (#1060).** Since the switch-over (phase 3, DB
+> v17) the app runs on the registry: `useVisualStyleStore` is an alias of
+> `useSharedStyleStore`, and the per-network style sets of
+> [MULTIPLE_VISUAL_STYLES.md](MULTIPLE_VISUAL_STYLES.md) and their tables are
+> gone. The picker's final layout, undo naming and the App API's new names
+> follow in later phases. Phases and open design notes:
 > `docs/design/shared-visual-styles/implementation-plan.md`. Sections marked
 > _(planned)_ describe behavior not built yet.
 
@@ -127,16 +129,22 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
   `renameStyle`, `deleteStyle`, `deleteUnusedStyles`, `resetBuiltinStyle`,
   `deleteAll`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
   `applyStoredStyle` and `applyStoredBinding` for persistence and sync.
-- _(planned)_ Marking every network bound to an edited style as modified; undo
-  (`ASSIGN_STYLE`).
+- Assigning a style posts the `SWITCH_STYLE` undo command (`Use style "…"`),
+  replayed through `assignStyle`. Renaming a style marks every network that
+  uses it modified.
+- _(planned)_ Marking every network bound to an edited style as modified;
+  renaming the undo command to `ASSIGN_STYLE`.
 
-### 3.1 Persistence (DB v16)
+### 3.1 Persistence (DB v16, old tables dropped in v17)
 
 - **Tables:** `cyStyles` (one row per style: `{ id, name, kind, createdAt,
 visualStyle }`) and `cyStyleBindings` (one row per network: `{ id: networkId,
-styleId, bypasses }`). The old `cyVisualStyles` and `cyStyleLibrary` are left
-  as they are until the switch-over; the migration then runs in a later Dexie
-  version and drops them (`sharedStyleMigration.ts`, below).
+styleId, bypasses }`), from v16. v17 migrates and drops the old
+  `cyVisualStyles` and `cyStyleLibrary` (below).
+- **Reading a network.** `getCyNetworkFromDb` reads no style table of its own:
+  `getNetworkStyleFromDb` projects the network's binding onto its stored style
+  (or the built-in, or Minimal when the network has no binding) and returns it
+  with a one-entry style set.
 - **Write-through.** Every action writes the rows it changed after updating the
   store: an edit writes one style row however many networks use the style; a
   bypass edit writes one binding row. A **built-in** has a row only while its
@@ -180,15 +188,43 @@ styleId, bypasses }`). The old `cyVisualStyles` and `cyStyleLibrary` are left
   `applyStoredStyle` / `applyStoredBinding` never write; a deleted built-in row
   means the built-in was reset, and a deleted workspace style moves its
   networks to Minimal, as the peer's binding rows will.
-- **Migration** (`migrateLegacyStyles`, tested, not run yet). Per-network style
-  sets and library templates become styles and bindings: identical entries
-  merge across networks (bypasses and names ignored; the accepted trade-off in
-  the plan's §5), never within one network's set; an entry identical to a
-  built-in binds to it; templates are added as they are; the active entry
-  becomes the binding with its bypasses, inactive entries' bypasses are
-  dropped.
+- **Migration** (DB v17). The upgrade reads the workspace's `networkIds`, the
+  old `cyVisualStyles` rows and the `cyStyleLibrary` templates
+  (`legacyStyleRows.ts`, which checks every row), runs `migrateLegacyStyles`,
+  and writes styles and bindings; Dexie then drops the old tables. Per-network
+  style sets and library templates become styles and bindings: identical
+  entries merge across networks (bypasses and names ignored; the accepted
+  trade-off in the plan's §5), never within one network's set; an entry
+  identical to a built-in binds to it; templates are added as they are; the
+  active entry becomes the binding with its bypasses, inactive entries'
+  bypasses are dropped. Only workspace networks are migrated: rows for
+  HierarchyViewer subnetworks are dropped and rebound from their root when
+  viewed. A style written before a visual property existed (the node charts,
+  for example) gets that property's default rather than being rejected. A
+  failed migration is logged, and the networks then use Minimal. Importing a
+  database snapshot made before v17 runs the same conversion on its rows.
+- **A tab that cannot upgrade** (an older app holding the database at v16)
+  keeps reading: `hydrate()` survives missing tables, and the networks use
+  Minimal for that session.
 
-## 4. CX2 _(planned)_
+### 3.2 Where a network's style comes from
+
+`registerNetworkStyle.ts` holds the helpers every path uses:
+
+| Path                                                                                                         | Binding                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NDEx, CX2 file, URL import, Service App result, App API `createNetworkFromCx2`, HierarchyViewer root network | `bindStylesOfCyNetwork(…, { fromCx2: true })`: inactive entries of a multi-style set are registered, the active one is bound; all merge with identical registry styles                        |
+| Network read back from IndexedDB                                                                             | `bindLoadedNetworkStyle`: keeps the stored binding (after `waitForStoredStyles()`, since a deep link can load before boot's `hydrate()` finishes), else binds the network's style as from CX2 |
+| SIF, edge list, table import, empty network, App API `createNetworkFromEdgeList`                             | `bindFallbackStyle`: Minimal                                                                                                                                                                  |
+| Duplicate, New Network From Selection, App API `createNetworkFromNodeList`, HierarchyViewer subnetworks      | `bindStyleLike`: the source's style, with the bypasses of the kept elements                                                                                                                   |
+| Merge                                                                                                        | the first source network's style, without bypasses                                                                                                                                            |
+
+Removing a network unbinds it (`unbindNetwork`, `unbindAll`, `unbindNetworks`
+for a hierarchy's subnetworks); its style stays. Deleting a style
+(`deleteSharedStyle`) moves its networks to Minimal, marks them modified and
+clears their undo history, whose edits may name the deleted style.
+
+## 4. CX2
 
 The CX2 a network is saved as does not change. Export writes the effective
 style into the standard aspects (`visualProperties`, `nodeBypasses`,

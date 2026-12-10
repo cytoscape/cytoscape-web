@@ -329,7 +329,7 @@ test.describe('manual', () => {
       await expect
         .poll(
           async () =>
-            await storeKeys(manual, 'cyweb-manual-db', 'cyVisualStyles'),
+            await storeKeys(manual, 'cyweb-manual-db', 'cyStyleBindings'),
         )
         .toContain(demoId)
 
@@ -340,7 +340,7 @@ test.describe('manual', () => {
         editorNetworksBefore,
       )
       expect(
-        await storeKeys(editor, 'cyweb-db', 'cyVisualStyles'),
+        await storeKeys(editor, 'cyweb-db', 'cyStyleBindings'),
       ).not.toContain(demoId)
       // The editor writes its own uiState row on its own schedule, so compare
       // content, not the whole row: nothing in it may name the demo network.

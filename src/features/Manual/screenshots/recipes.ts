@@ -274,8 +274,6 @@ const BYPASS_VALUE =
   '[data-testid="bypass-form-popover"] :text("Apply the bypass value") + *'
 const HSF1_NETWORK = 'src/assets/networks/hsf1-neighborhood.cx2'
 const HSF1_NAME = 'HSF1 neighborhood'
-/** A style tile in the Workspace Styles section of the Styles dialog. */
-const WORKSPACE_STYLE_TILE = '[data-testid^="style-picker-library-"]'
 /** Written by fixtures/make-egfr-images.mjs. */
 const EGFR_IMAGES_NETWORK =
   'src/features/Manual/screenshots/fixtures/egfr-images.cx2'
@@ -817,13 +815,13 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
     ],
   },
   {
-    id: 'general-style',
-    title: 'Copy a General Style to Two Networks',
+    id: 'share-style',
+    title: 'Use One Style on Two Networks',
     viewport: { width: 1280, height: 800 },
     frames: [
       {
         id: 'open-picker',
-        alt: 'The STYLE tab, with the active style name above the NODES tab ringed',
+        alt: "The STYLE tab, with the style's name above the NODES tab ringed",
         step: 1,
         steps: [
           { importNetwork: HSF1_NETWORK, expectText: HSF1_NAME },
@@ -845,7 +843,7 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       },
       {
         id: 'preset-applied',
-        alt: 'The network drawn with its copy of Dark, now the active style',
+        alt: 'The network drawn with Dark',
         step: 3,
         steps: [
           { click: { testid: 'style-picker-preset-preset-dark' } },
@@ -854,57 +852,41 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
         highlight: [{ testid: 'style-manager-picker-button' }],
       },
       {
-        id: 'save-menu',
-        alt: 'The style menu, with Save Style to Workspace ringed',
-        step: 4,
-        steps: [{ click: { testid: 'style-manager-menu-button' } }],
-        highlight: [{ testid: 'style-manager-save-to-library-menu-item' }],
-      },
-      {
-        id: 'save-name',
-        alt: 'The Save Style to Workspace dialog, with Save ringed',
-        step: 5,
-        steps: [
-          { click: { testid: 'style-manager-save-to-library-menu-item' } },
-          { waitFor: { testid: 'style-name-dialog' } },
-        ],
-        highlight: [{ testid: 'style-name-confirm-button' }],
-      },
-      {
         id: 'second-network',
         alt: 'The WORKSPACE tab, with the HSF1 neighborhood network ringed',
-        step: 6,
-        steps: [
-          { click: { testid: 'style-name-confirm-button' } },
-          { click: { testid: 'network-browser-panel-workspace-tab' } },
-        ],
+        step: 4,
+        steps: [{ click: { testid: 'network-browser-panel-workspace-tab' } }],
         highlight: [{ text: HSF1_NAME }],
       },
       {
-        id: 'pick-workspace-style',
-        alt: 'The Styles dialog of the second network, with Dark ringed under Workspace Styles',
-        step: 7,
+        id: 'pick-again',
+        alt: 'The Styles dialog of the second network, with Dark ringed under General Styles',
+        step: 5,
         steps: [
           { click: { text: HSF1_NAME } },
           { wait: 1500 },
           { click: { testid: 'network-browser-panel-style-tab' } },
           { click: { testid: 'style-manager-picker-button' } },
-          { waitFor: { testid: 'style-picker-section-library' } },
-          { hover: { selector: WORKSPACE_STYLE_TILE } },
+          { waitFor: { testid: 'style-picker-dialog' } },
+          { hover: { testid: 'style-picker-preset-preset-dark' } },
         ],
-        highlight: [{ selector: WORKSPACE_STYLE_TILE }],
+        highlight: [{ testid: 'style-picker-preset-preset-dark' }],
       },
       {
         id: 'second-applied',
-        alt: 'The HSF1 neighborhood network drawn with its own copy of Dark',
-        step: 8,
-        steps: [{ click: { selector: WORKSPACE_STYLE_TILE } }, { wait: 1000 }],
+        alt: 'The HSF1 neighborhood network drawn with Dark, the style both networks now use',
+        step: 6,
+        steps: [
+          { click: { testid: 'style-picker-preset-preset-dark' } },
+          { wait: 1000 },
+        ],
         highlight: [{ testid: 'style-manager-picker-button' }],
       },
     ],
     sources: [
       'src/features/Vizmapper/StyleManager/**',
       'src/models/VisualStyleModel/impl/presetVisualStyles.ts',
+      'src/data/hooks/stores/SharedStyleStore.ts',
     ],
   },
   {

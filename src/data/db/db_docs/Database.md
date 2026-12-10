@@ -9,25 +9,26 @@ The database module provides local persistence for Cytoscape Web using IndexedDB
 ### Database Structure
 
 The database uses Dexie (IndexedDB wrapper) with the following object stores
-(`ObjectStoreNames` in `index.ts`, schema v16):
+(`ObjectStoreNames` in `index.ts`, schema v17):
 
 - **`workspace`**: Workspace configuration and metadata
 - **`summaries`**: Network summary metadata (NDEx and local networks)
 - **`cyNetworks`**: Network topology (nodes and edges)
 - **`cyTables`**: Node and edge attribute tables
-- **`cyVisualStyles`**: Visual style definitions
 - **`cyNetworkViews`**: Network view configurations (camera, selection, decorators)
 - **`uiState`**: UI panel visibility and layout state
 - **`filters`**: Filter configurations
 - **`opaqueAspects`**: Non-core aspects attached to networks
 - **`undoStacks`**: Undo/redo stack data
-- **`cyStyleLibrary`**: The workspace style library (from v10)
 - **`viewSelections`**: Per-view selections (from v11)
 - **`appData`**: Data apps save through the app API (from v12)
 - **`workspaceFilters`**: The FILTER tab's filters (from v13)
 - **`appliedWorkspaceFilters`**: The workspace filter last applied to each network (from v14)
 - **`cyStyles`**: Shared visual styles, one row per style (from v16, #1060)
 - **`cyStyleBindings`**: Which shared style each network uses, with its bypasses (from v16, #1060)
+
+v17 migrated and dropped the per-network `cyVisualStyles` rows and the
+`cyStyleLibrary` templates (see Shared Style Operations below).
 
 Installed apps are not here: they live in the profile database (see below).
 v15 dropped `apps`, `serviceApps` and `appSettings`; a database opened at
@@ -169,7 +170,7 @@ one keeps it at v14 too. While the tables are kept:
 
 ### Database Versioning
 
-The database uses version-based migrations. The current version is defined in `currentVersion` (currently version 16). When the database schema changes:
+The database uses version-based migrations. The current version is defined in `currentVersion` (currently version 17). When the database schema changes:
 
 1. Increment `currentVersion`
 2. Update `ObjectStoreNames` if adding new stores
@@ -237,33 +238,11 @@ a file starts writing Web Storage without being listed.
 - `deleteNetworkSummaryFromDb(externalId)`: Delete summary
 - `clearNetworkSummaryFromDb()`: Clear all summaries
 
-### Visual Style Operations
-
-Since DB v10 a `cyVisualStyles` row holds a network's complete named-style
-set (`{ id, activeStyleId, styles }`). Legacy single-style rows
-(`{ id, visualStyle }`) are normalized on read. See
-`docs/specifications/MULTIPLE_VISUAL_STYLES.md`.
-
-- `putVisualStyleSetToDb(id, styleSet)`: Persist a network's complete style set
-- `getVisualStyleSetFromDb(id)`: Retrieve the style set (wraps legacy rows)
-- `putVisualStyleToDb(id, visualStyle)`: Update the ACTIVE style only (preserves inactive styles)
-- `getVisualStyleFromDb(id)`: Retrieve the ACTIVE style only
-- `deleteVisualStyleFromDb(id)`: Delete a network's style row
-- `clearVisualStyleFromDb()`: Clear all visual styles
-
-### Style Library Operations (from v10)
-
-- `putStyleTemplateToDb(template)`: Add or update a workspace-level style template
-- `getAllStyleTemplatesFromDb()`: List all templates
-- `deleteStyleTemplateFromDb(id)`: Delete a template
-- `clearStyleLibraryFromDb()`: Clear the library
-
 ### Shared Style Operations (from v16)
 
 Shared visual styles (#1060, `docs/specifications/SHARED_VISUAL_STYLES.md`).
-`useSharedStyleStore` writes through to these tables; until the switch-over
-(phase 3 of #1060) the app still runs on `cyVisualStyles` and `cyStyleLibrary`,
-which v16 leaves untouched. Rows are converted and checked in
+`useSharedStyleStore` (aliased as `useVisualStyleStore`) writes through to
+these tables. Rows are converted and checked in
 `serialization/sharedStyleRows.ts`: a snapshot import can write anything here,
 so an unreadable row is logged and skipped, never repaired.
 
@@ -277,10 +256,24 @@ so an unreadable row is logged and skipped, never repaired.
 - `getAllStyleBindingsFromDb()` / `getStyleBindingFromDb(networkId)`
 - `putStyleBindingToDb(binding)` / `deleteStyleBindingFromDb(networkId)`
 - `clearSharedStylesFromDb()`: empty both tables in one transaction
+- `deleteStyleBindingsFromDb(networkIds)`: unbind several networks at once
+- `getNetworkStyleFromDb(networkId)`: the network's effective style (its
+  binding projected onto the stored style, a built-in, or Minimal when
+  unbound) and a one-entry style set; `getCyNetworkFromDb` uses it
 
-`sharedStyleMigration.ts` (`migrateLegacyStyles`) turns the old tables' rows
-into styles and bindings. It is tested but not run yet: the Dexie version that
-runs it, and drops the old tables, lands with the switch-over.
+**The v17 upgrade** reads the workspace's `networkIds`, the old
+`cyVisualStyles` rows and the `cyStyleLibrary` templates inside the upgrade
+transaction (Dexie keeps a table a version deletes readable during that
+version's upgrade), converts them with `legacyStyleRows.ts` and
+`sharedStyleMigration.ts` (`migrateLegacyStyles`), writes `cyStyles` /
+`cyStyleBindings`, and the old tables are dropped. `legacyStyleRows.ts`
+checks every row, accepts the pre-v10 `{ id, visualStyle }` shape, and gives
+a style written before a visual property existed that property's default.
+Only workspace networks are migrated. A failed migration is logged; the
+networks then use Minimal. `Keys` declares both old tables `null`, and
+`KeysWithAppTables` restores them, so a reset that keeps app tables (v14)
+does not drop them before the upgrade has read them. The snapshot import
+converts a pre-v17 snapshot's rows the same way.
 
 ### Network View Operations
 

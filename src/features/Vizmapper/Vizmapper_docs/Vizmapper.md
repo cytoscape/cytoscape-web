@@ -47,36 +47,32 @@ The Vizmapper is organized around visual properties, which are grouped into thre
   - Supports selection-based bypasses
   - Can target specific node/edge IDs
 
-### Style Manager (multiple visual styles)
+### Style Manager (shared styles)
+
+Every network uses one style from the workspace registry (`useSharedStyleStore`,
+#1060); several networks can share one, and editing it restyles all of them.
 
 - **StyleManager/StyleManager.tsx**: Selector row rendered above the tabs
-  - Dropdown to switch the network's active named style
-  - Menu: New Style (copy of current), Duplicate, Rename, Delete,
-    Save Style to Workspace, Apply Style from Workspace
-  - Every operation marks the network as modified
-  - Switching styles clears the network's undo/redo history (recorded edits
-    reference the previous style)
-- **StyleManager/StyleNameDialog.tsx**: Name prompt shared by create/rename/save
-- **StyleManager/StyleLibraryDialog.tsx**: Workspace-level style library browser,
-  titled "Workspace Styles" in the UI (#704);
-  applying a template copies it into the network's style set (copy-on-assign)
+  - Shows the network's style; clicking it opens the Styles dialog
+  - Menu: New Style (copy of current), Duplicate Current Style, Rename Current
+    Style, Delete Current Style. Rename and Delete are disabled for built-ins
+  - New Style creates a workspace style and assigns it; Duplicate only adds a
+    style. Assigning a style posts an undoable `SWITCH_STYLE` edit
+    (`Use style "…"`), which marks the network modified
+  - Rename marks every network using the style modified. Delete
+    (`deleteSharedStyle`) asks first, says how many networks use the style,
+    moves them to Minimal and clears their undo history
+- **StyleManager/StyleNameDialog.tsx**: Name prompt shared by create/rename
 - **StyleManager/StylePickerDialog.tsx**: The Styles dialog, a grid of style
-  tiles in four sections (This Network, Other Networks, Workspace Styles,
-  General Styles)
-  - This Network and Workspace Styles tiles have a ⋮ menu with Rename,
-    Duplicate and Delete; Other Networks and General Styles tiles have none
-    (another network's style; a built-in style)
-  - On a Workspace Styles tile these change only the browser-local saved
-    style: networks already using a copy are unaffected, nothing is recorded
-    for undo, and no network is marked modified. Delete asks for confirmation
-    because it cannot be undone. Duplicate numbers the name ("X" → "X 2")
+  tiles in three sections: This Network (the assigned style), Other Styles
+  (the other workspace styles, used or not) and General Styles (built-ins)
+  - Clicking any tile assigns that style; nothing is copied
+  - Workspace style tiles have a ⋮ menu with Rename, Duplicate and Delete;
+    built-in tiles offer Duplicate only
   - The Styles dialog stays open under the Rename / Delete dialogs and shows
-    the result; only Close, switching style or copying a style in closes it
-- **StyleManager/WorkspaceStyleDialogs.tsx**: Rename prompt and delete
-  confirmation for a workspace style, shared by `StyleLibraryDialog` and the
-  Workspace Styles tile menu in `StylePickerDialog`
-- See `docs/specifications/MULTIPLE_VISUAL_STYLES.md` for the full model,
-  IndexedDB, and CX2/NDEx persistence design
+    the result; only Close or assigning a style closes it
+- See `docs/specifications/SHARED_VISUAL_STYLES.md` for the model,
+  persistence and CX2 rules
 
 ### Supporting Components
 

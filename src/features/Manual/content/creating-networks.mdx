@@ -295,7 +295,9 @@ are unavailable while a subsystem's network is the active view.
 **Data → New Network → Duplicate Network** makes an independent copy of the current network
 in your workspace, named *Copy of* followed by the original name. The copy is
 local until you save it to NDEx. It does not require signing in, and later
-changes to either network do not affect the other.
+changes to the nodes, edges or tables of either network do not affect the
+other. Both networks use the same style, so a change to that style changes
+both; see [Styles and Networks](styles#styles-and-networks).
 
 <a id="save_to_NDEx" />
 ## Save to NDEx
@@ -329,10 +331,9 @@ stores its name, the list of networks and the current network. It does not
 include your apps or Service Apps: they stay in this browser.
 
 <Note severity="warning">
-A workspace saved to NDEx does not include **Workspace Styles**, the style
-library described in [Managing Several Styles](styles#managing-several-styles).
-That library stays in this browser. Each network's own styles are saved with
-the network.
+A workspace saved to NDEx does not include styles that no network uses. They
+stay in this browser. Each network's style is saved with the network; see
+[Styles and Networks](styles#styles-and-networks).
 </Note>
 
 The **WORKSPACE** panel also has a ⋮ menu on each network row. A dot on that

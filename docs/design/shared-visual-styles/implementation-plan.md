@@ -337,11 +337,12 @@ differently if only one has the lock; say so in the spec.
 ### 4.10 Networks without a style get Minimal
 
 `bindNetworkStyle` assigns `FALLBACK_STYLE_ID` when the source provides no style:
-SIF and table imports, a new empty network, a merge, a CX2 without a
+SIF and table imports, a new empty network, a CX2 without a
 `visualProperties` aspect, App API `createNetworkFromEdgeList`. A network
 copy and "new network from selection" (#1056) and App API subnetwork creation
 **share** the source's style instead (bypasses copied with the elements they
-name). Because Minimal is shared, editing one such network's style edits Minimal
+name). A merge shares the first source network's style, without bypasses
+(changed in phase 3 from Minimal: it keeps the look merges have today). Because Minimal is shared, editing one such network's style edits Minimal
 for all of them, as in Desktop; the "Used by N networks" notice (§6.2) is the
 warning.
 
@@ -351,8 +352,8 @@ warning.
 | ----------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cyStyles` (new)        | `{ id, name, kind, createdAt, visualStyle }` (serialized) | Workspace styles, plus a built-in **only once its property values are edited**. Reset deletes the row. `createdAt` keeps the merge tie-break ("the oldest") stable across reloads. |
 | `cyStyleBindings` (new) | `{ id: networkId, styleId, bypasses }`                    | One binding per network.                                                                                                                                                           |
-| `cyVisualStyles`        | unchanged until the switch-over                           | The old store keeps reading and writing it. Migrated and dropped at the switch-over.                                                                                               |
-| `cyStyleLibrary`        | unchanged until the switch-over                           | Migrated to `cyStyles` (`kind: 'workspace'`) and dropped at the switch-over.                                                                                                       |
+| `cyVisualStyles`        | dropped in v17                                            | Migrated to bindings and styles by the v17 upgrade (phase 3), then dropped.                                                                                                        |
+| `cyStyleLibrary`        | dropped in v17                                            | Migrated to `cyStyles` (`kind: 'workspace'`) by the v17 upgrade, then dropped.                                                                                                     |
 
 - **Phase 2 adds tables; it does not rewrite old ones.** The old store still
   runs the app in phase 2, reads `cyVisualStyles` rows as style sets, and would
