@@ -32,7 +32,11 @@ uses it. Bypasses stay per network.
 - **`APP14 STYLE_SET_FULL` is removed**: a network no longer owns a set of
   styles. `APP15 STYLE_NOT_FOUND` now also reports an id unknown to the
   workspace registry. **`MAX_STYLES_PER_NETWORK` is no longer exported**: it
-  was the cap behind `APP14`, and nothing an app calls is capped now.
+  was the cap behind `APP14`, and creating or assigning styles is no longer
+  capped per network. It still bounds a `cyWebVisualStyles` aspect read by
+  `network.createNetworkFromCx2`: one with more than 50 entries is ignored
+  (the network uses the style of the standard aspects, and the raw aspect is
+  kept and written back).
 - **`network.createNetworkFromEdgeList`** networks (and SIF and table
   imports) use the built-in **Minimal** style instead of the old default
   look. `createNetworkFromNodeList` networks share their source's style.
