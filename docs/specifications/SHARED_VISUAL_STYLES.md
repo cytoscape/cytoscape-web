@@ -7,8 +7,9 @@
 > v17) the app runs on the registry: `useVisualStyleStore` is an alias of
 > `useSharedStyleStore`, and the per-network style sets of
 > [MULTIPLE_VISUAL_STYLES.md](MULTIPLE_VISUAL_STYLES.md) and their tables are
-> gone. Undo records `ASSIGN_STYLE` (phase 5) and the UI is final (phase 6);
-> the App API's new names follow in phase 7. Phases and open design notes:
+> gone. Undo records `ASSIGN_STYLE` (phase 5), the UI is final (phase 6), and
+> the App API speaks the registry (phase 7: `listStyles`, `assignStyle`, the
+> `style:*` events; `src/app-api/api_docs/Api.md`). Phases and open design notes:
 > `docs/design/shared-visual-styles/implementation-plan.md`. Sections marked
 > _(planned)_ describe behavior not built yet.
 
