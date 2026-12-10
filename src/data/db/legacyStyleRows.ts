@@ -16,11 +16,9 @@ import {
   VisualStyle,
   VisualStyleSet,
 } from '@/models/VisualStyleModel'
-import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
 import {
   describeError,
   describeValue,
-  getBuiltinStyle,
   isUsableRecordKey,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import {
@@ -178,11 +176,7 @@ export const migrateLegacyStyleRows = (
   styleRows: readonly unknown[],
   templateRows: readonly unknown[],
   workspaceNetworkIds: ReadonlySet<IdType>,
-): {
-  styles: SharedStyleRow[]
-  bindings: StyleBindingRow[]
-  styleIdMap: ReadonlyMap<IdType, IdType>
-} => {
+): { styles: SharedStyleRow[]; bindings: StyleBindingRow[] } => {
   const networks = styleRows
     .map(readLegacyStyleRow)
     .filter(
@@ -192,73 +186,40 @@ export const migrateLegacyStyleRows = (
   const templates = templateRows
     .map(readLegacyTemplateRow)
     .filter((template): template is StyleTemplate => template !== undefined)
-  const { styles, bindings, styleIdMap } = migrateLegacyStyles(
-    networks,
-    templates,
-  )
+  const { styles, bindings } = migrateLegacyStyles(networks, templates)
   return {
     styles: styles.map(sharedStyleToRow),
     bindings: bindings.map(bindingToRow),
-    styleIdMap,
   }
 }
 
 /**
- * An `undoStacks` row recorded before the migration, with the style ids its
- * style assignments (`SWITCH_STYLE`) name rewritten through `styleIdMap`.
- * Legacy ids no longer exist after the migration: replaying an assignment
- * naming one would fail, and the older edits would then land on whichever
- * style the network uses. A stack naming an id the map does not know is
- * cleared for the same reason. Any other row is returned as it is.
+ * The command pre-v17 builds recorded a style assignment with, replaced by
+ * `ASSIGN_STYLE` (#1060). Kept only to find it in stored history.
  */
-export const remapUndoStackStyleIds = (
-  row: unknown,
-  styleIdMap: ReadonlyMap<IdType, IdType>,
-): unknown => {
+const LEGACY_STYLE_SWITCH = 'SWITCH_STYLE'
+
+/**
+ * An `undoStacks` row with its history cleared when either stack holds a
+ * style switch recorded before v17 (`SWITCH_STYLE`), else the row as it is.
+ *
+ * The switch names a legacy style id that no longer exists, and no build
+ * replays the command any more: undo discards an unknown entry and goes on,
+ * so the older edits behind it would land on whichever style the network
+ * uses now. History without style switches is kept: its edits name only the
+ * network, which the migration bound to the equivalent of its style.
+ */
+export const clearHistoryWithStyleSwitches = (row: unknown): unknown => {
   if (!isRecord(row) || !isRecord(row.undoRedoStack)) {
     return row
   }
+  const hasSwitch = (edits: unknown): boolean =>
+    Array.isArray(edits) &&
+    edits.some(
+      (edit) => isRecord(edit) && edit.undoCommand === LEGACY_STYLE_SWITCH,
+    )
   const stack = row.undoRedoStack
-  let unknownId = false
-  const remapParams = (params: unknown): unknown => {
-    if (!Array.isArray(params) || typeof params[1] !== 'string') {
-      unknownId = true
-      return params
-    }
-    if (getBuiltinStyle(params[1]) !== undefined) {
-      return params
-    }
-    const mapped = styleIdMap.get(params[1])
-    if (mapped === undefined) {
-      unknownId = true
-      return params
-    }
-    return [params[0], mapped, ...params.slice(2)]
-  }
-  let changed = false
-  const remapEdits = (edits: unknown): unknown =>
-    Array.isArray(edits)
-      ? edits.map((edit) => {
-          if (
-            !isRecord(edit) ||
-            edit.undoCommand !== UndoCommandType.SWITCH_STYLE
-          ) {
-            return edit
-          }
-          changed = true
-          return {
-            ...edit,
-            undoParams: remapParams(edit.undoParams),
-            redoParams: remapParams(edit.redoParams),
-          }
-        })
-      : edits
-  const undoStack = remapEdits(stack.undoStack)
-  const redoStack = remapEdits(stack.redoStack)
-  if (unknownId) {
-    return { ...row, undoRedoStack: { undoStack: [], redoStack: [] } }
-  }
-  return changed
-    ? { ...row, undoRedoStack: { ...stack, undoStack, redoStack } }
+  return hasSwitch(stack.undoStack) || hasSwitch(stack.redoStack)
+    ? { ...row, undoRedoStack: { undoStack: [], redoStack: [] } }
     : row
 }

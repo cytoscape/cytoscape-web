@@ -27,7 +27,7 @@ import {
 } from './snapshotValidator'
 import {
   migrateLegacyStyleRows,
-  remapUndoStackStyleIds,
+  clearHistoryWithStyleSwitches,
 } from '../legacyStyleRows'
 import { recordsFromLegacyAppData } from '../moveAppsToProfileDb'
 import {
@@ -522,7 +522,23 @@ export const withLegacyStylesMigrated = (
   }
   const legacyStyles: unknown[] = data.cyVisualStyles ?? []
   const legacyTemplates: unknown[] = data.cyStyleLibrary ?? []
-  const { cyVisualStyles: _styles, cyStyleLibrary: _library, ...rest } = data
+  const {
+    cyVisualStyles: _styles,
+    cyStyleLibrary: _library,
+    ...withoutLegacy
+  } = data
+  // Any snapshot: history holding a pre-v17 style switch cannot be replayed
+  // safely (clearHistoryWithStyleSwitches); the rest is kept
+  const rest: Record<string, any> = Array.isArray(
+    withoutLegacy[ObjectStoreNames.UndoStacks],
+  )
+    ? {
+        ...withoutLegacy,
+        [ObjectStoreNames.UndoStacks]: (
+          withoutLegacy[ObjectStoreNames.UndoStacks] as unknown[]
+        ).map(clearHistoryWithStyleSwitches),
+      }
+    : withoutLegacy
   if (legacyStyles.length === 0 && legacyTemplates.length === 0) {
     return rest
   }
@@ -568,24 +584,8 @@ export const withLegacyStylesMigrated = (
   )
   const existing = (key: string): unknown[] =>
     Array.isArray(rest[key]) ? rest[key] : []
-  // The snapshot's undo history names the legacy style ids: point it at the
-  // ids the styles have now, renamed ones included
-  const styleIdMap = new Map(
-    [...converted.styleIdMap].map(([legacyId, styleId]) => [
-      legacyId,
-      renamedIds.get(styleId) ?? styleId,
-    ]),
-  )
-  const undoStacks = Array.isArray(rest[ObjectStoreNames.UndoStacks])
-    ? {
-        [ObjectStoreNames.UndoStacks]: (
-          rest[ObjectStoreNames.UndoStacks] as unknown[]
-        ).map((row) => remapUndoStackStyleIds(row, styleIdMap)),
-      }
-    : {}
   return {
     ...rest,
-    ...undoStacks,
     [ObjectStoreNames.SharedStyles]: [
       ...existing(ObjectStoreNames.SharedStyles),
       ...migrated.styles,

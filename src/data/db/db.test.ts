@@ -1662,11 +1662,9 @@ describe('schema upgrade from v13', () => {
     expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#444444')
   })
 
-  // Review on #1063: a session held at v14 (the installed-app copy failed)
-  // has no binding table; it reads a network's style from its legacy row
-  // Review on #1063: undo history names the legacy style ids, which the
-  // upgrade replaces
-  it('points stored undo history at the migrated style ids', async () => {
+  // #1060 phase 5: a pre-v17 style switch (SWITCH_STYLE) is no longer
+  // replayed, so history holding one is cleared; the rest is kept
+  it('clears stored undo history holding a pre-v17 style switch', async () => {
     ensureDebugNamespace()
     await deleteDb()
     await closeDb()
@@ -1685,37 +1683,34 @@ describe('schema upgrade from v13', () => {
       ...createWorkspaceModel('ws-1'),
       networkIds: ['net-a', 'net-b'],
     })
-    // Identical styles: net-b-s merges into the style net-a-s became
     for (const id of ['net-a', 'net-b']) {
       await old.table('cyVisualStyles').put({
         id,
-        activeStyleId: `${id}-s`,
-        styles: {
-          [`${id}-s`]: {
-            id: `${id}-s`,
-            name: 'Default',
-            visualStyle: legacyStyle('#111111'),
-          },
-        },
+        visualStyle: legacyStyle('#111111'),
       })
     }
-    const switchEdit = (from: string, to: string) => ({
-      undoCommand: UndoCommandType.SWITCH_STYLE,
-      description: 'switch',
-      undoParams: ['net-b', from],
-      redoParams: ['net-b', to],
+    const shapeEdit = (networkId: string) => ({
+      undoCommand: UndoCommandType.SET_DEFAULT_VP_VALUE,
+      description: 'shape',
+      undoParams: [networkId, 'nodeShape', 'ellipse'],
+      redoParams: [networkId, 'nodeShape', 'diamond'],
+    })
+    await old.table('undoStacks').put({
+      id: 'net-a',
+      undoRedoStack: { undoStack: [shapeEdit('net-a')], redoStack: [] },
     })
     await old.table('undoStacks').put({
       id: 'net-b',
       undoRedoStack: {
-        undoStack: [switchEdit('net-a-s', 'net-b-s')],
-        redoStack: [],
-      },
-    })
-    await old.table('undoStacks').put({
-      id: 'net-c',
-      undoRedoStack: {
-        undoStack: [switchEdit('net-a-s', 'gone-s')],
+        undoStack: [
+          shapeEdit('net-b'),
+          {
+            undoCommand: 'SWITCH_STYLE',
+            description: 'switch',
+            undoParams: ['net-b', 'old-1'],
+            redoParams: ['net-b', 'old-2'],
+          },
+        ],
         redoStack: [],
       },
     })
@@ -1723,14 +1718,11 @@ describe('schema upgrade from v13', () => {
 
     await initializeDb()
 
-    const styleId = (await getStyleBindingFromDb('net-a'))?.styleId
-    expect(styleId).toBeDefined()
-    const remapped = (await getUndoRedoStackFromDb('net-b'))?.undoRedoStack
-    expect(remapped?.undoStack[0].undoParams).toEqual(['net-b', styleId])
-    expect(remapped?.undoStack[0].redoParams).toEqual(['net-b', styleId])
-    // An id that went nowhere: the history cannot be replayed safely
     expect(
-      (await getUndoRedoStackFromDb('net-c'))?.undoRedoStack.undoStack,
+      (await getUndoRedoStackFromDb('net-a'))?.undoRedoStack.undoStack,
+    ).toHaveLength(1)
+    expect(
+      (await getUndoRedoStackFromDb('net-b'))?.undoRedoStack.undoStack,
     ).toEqual([])
   })
 

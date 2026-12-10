@@ -38,7 +38,11 @@ export const UndoCommandType = {
   CREATE_EDGES_BATCH: 'CREATE_EDGES_BATCH',
   MOVE_EDGES: 'MOVE_EDGES',
   SET_CONTINUOUS_MAPPING: 'SET_CONTINUOUS_MAPPING',
-  SWITCH_STYLE: 'SWITCH_STYLE',
+  // A network assigned another shared style (#1060): params are
+  // [networkId, styleId], the style before for undo and after for redo. Only
+  // ids travel, never style content. Replaces SWITCH_STYLE, which pre-v17
+  // builds recorded; the v17 upgrade clears history containing it.
+  ASSIGN_STYLE: 'ASSIGN_STYLE',
 } as const
 
 export type UndoCommandType =

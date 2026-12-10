@@ -938,7 +938,7 @@ export const visualStyleApi: VisualStyleApi = {
       // the stack after this one. corePostEdit marks the network modified.
       corePostEdit(
         networkId,
-        UndoCommandType.SWITCH_STYLE,
+        UndoCommandType.ASSIGN_STYLE,
         `Use style "${storedName ?? DEFAULT_IMPORTED_STYLE_NAME}"`,
         [networkId, previousStyleId],
         [networkId, styleId],
@@ -972,7 +972,7 @@ export const visualStyleApi: VisualStyleApi = {
       // the assignment below cannot be refused.
       corePostEdit(
         networkId,
-        UndoCommandType.SWITCH_STYLE,
+        UndoCommandType.ASSIGN_STYLE,
         `Use style "${styles[styleId].name}"`,
         [networkId, previousStyleId],
         [networkId, styleId],
