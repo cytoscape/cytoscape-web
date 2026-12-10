@@ -2,7 +2,14 @@ import AddBoxOutlinedIcon from '@mui/icons-material/AddBoxOutlined'
 import DownloadIcon from '@mui/icons-material/Download'
 import UploadIcon from '@mui/icons-material/Upload'
 import { ToolbarMenuItem as MenuItem } from '@/features/ToolBar/menuItemModel'
-import { lazy, Suspense, useCallback, useContext, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from 'react'
 
 import { AppConfigContext } from '../../../AppConfigContext'
 import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
@@ -12,6 +19,7 @@ import { useOpenNetworkInCytoscapeFromStores } from '../../../data/hooks/useOpen
 import { useDeleteCyNetwork } from '../../../data/hooks/useDeleteCyNetwork'
 import { RootMenu } from '../../../models/AppModel/RootMenu'
 import { SubnetworkEdgeMode } from '../../../models/CyNetworkModel/impl/subnetwork'
+import { useRemoveUnusedStylesOption } from '../../Workspace/useRemoveUnusedStylesOption'
 import { ConfirmationDialog } from '../../ConfirmationDialog'
 import { LazyDialogBoundary } from '@/features/LazyDialogBoundary'
 import { CytoscapeDesktopPermissionDialog } from '../../CytoscapeDesktopPermissionDialog'
@@ -139,8 +147,24 @@ export const DataMenu = () => {
 
   // Open in Cytoscape Desktop: on first use, the permission notice explains
   // the browser's local-network prompt before anything reaches localhost.
+  const workspaceNetworkIds = useWorkspaceStore(
+    (state) => state.workspace.networkIds,
+  )
   const currentNetworkId = useWorkspaceStore(
     (state) => state.workspace.currentNetworkId,
+  )
+  // "Also remove styles no other network uses" (#1060)
+  const currentNetworkIds = useMemo(
+    () => (currentNetworkId === '' ? [] : [currentNetworkId]),
+    [currentNetworkId],
+  )
+  const removeCurrentNetworkStyles = useRemoveUnusedStylesOption(
+    currentNetworkIds,
+    openDeleteNetworkDialog,
+  )
+  const removeAllNetworkStyles = useRemoveUnusedStylesOption(
+    workspaceNetworkIds,
+    openDeleteAllNetworksDialog,
   )
   const openNetworkInCytoscape = useOpenNetworkInCytoscapeFromStores()
   const desktopNotice = useCytoscapeDesktopPermissionNotice()
@@ -190,6 +214,7 @@ export const DataMenu = () => {
   const handleDeleteNetwork = (): void => {
     handleCloseDeleteNetworkDialog()
     deleteCurrentNetwork()
+    removeCurrentNetworkStyles.apply()
   }
 
   // Delete all networks handlers
@@ -204,6 +229,7 @@ export const DataMenu = () => {
   const handleDeleteAllNetworks = (): void => {
     handleCloseDeleteAllNetworksDialog()
     deleteAllNetworks()
+    removeAllNetworkStyles.apply()
   }
 
   const builtInItems: MenuItem[] = [
@@ -383,7 +409,9 @@ export const DataMenu = () => {
         setOpen={setOpenDeleteNetworkDialog}
         buttonTitle="Yes (cannot be undone)"
         isAlert
-      />
+      >
+        {removeCurrentNetworkStyles.control}
+      </ConfirmationDialog>
       <ConfirmationDialog
         title="Remove All Networks"
         message="Do you really want to delete all networks from this workspace?"
@@ -392,7 +420,9 @@ export const DataMenu = () => {
         setOpen={setOpenDeleteAllNetworksDialog}
         buttonTitle="Yes (cannot be undone)"
         isAlert
-      />
+      >
+        {removeAllNetworkStyles.control}
+      </ConfirmationDialog>
       {saveFlow.dialogs}
       {saveCopyFlow.dialogs}
       {dialogs}
