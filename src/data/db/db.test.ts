@@ -27,10 +27,10 @@ import type { Ui } from '../../models/UiModel'
 import { Panel } from '../../models/UiModel/Panel'
 import { PanelState } from '../../models/UiModel/PanelState'
 import { NetworkView } from '../../models/ViewModel'
-import type { VisualStyle, VisualStyleSet } from '../../models/VisualStyleModel'
+import { FALLBACK_STYLE_ID } from '../../models/VisualStyleModel'
+import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import type { DiscreteMappingFunction } from '../../models/VisualStyleModel/VisualMappingFunction/DiscreteMappingFunction'
 import { MappingFunctionType } from '../../models/VisualStyleModel/VisualMappingFunction/MappingFunctionType'
-import { VisualPropertyGroup } from '../../models/VisualStyleModel/VisualPropertyGroup'
 import {
   NetworkVisualPropertyName,
   NodeVisualPropertyName,
@@ -50,11 +50,9 @@ import {
   clearNetworksFromDb,
   clearNetworkSummaryFromDb,
   clearNetworkViewsFromDb,
-  clearStyleLibraryFromDb,
   clearOpaqueAspectsFromDb,
   clearTablesFromDb,
   clearUndoRedoStackFromDb,
-  clearVisualStyleFromDb,
   closeDb,
   CyNetworkCacheMissError,
   DB_NAME,
@@ -69,21 +67,23 @@ import {
   deleteNetworkSummaryFromDb,
   deleteNetworkViewsFromDb,
   deleteOpaqueAspectsFromDb,
-  deleteStyleTemplateFromDb,
   deleteTablesFromDb,
   deleteUiStateFromDb,
   deleteUndoRedoStackFromDb,
-  deleteVisualStyleFromDb,
   deleteWorkspaceFilterFromDb,
   deleteNetworkScopedAppDataFromDb,
   getAllAppDataFromDb,
   getAllWorkspaceFiltersFromDb,
   getAllNetworkKeys,
-  getAllStyleTemplatesFromDb,
   getCyNetworkFromDb,
   getDatabaseVersion,
+  getAllSharedStylesFromDb,
   getDb,
+  getNetworkStyleFromDb,
+  getSharedStyleTablesFromDb,
   getStyleBindingFromDb,
+  keepAppTablesThisSession,
+  putSharedStyleToDb,
   putStyleBindingToDb,
   getAllFilterConfigsFromDb,
   getFilterFromDb,
@@ -96,10 +96,6 @@ import {
   getUiStateFromDb,
   getUndoRedoStackFromDb,
   getViewSelectionFromDb,
-  getVisualStyleFromDb,
-  getStyleSetMetadataFromDb,
-  getVisualStyleSetFromDb,
-  LEGACY_STYLE_ID,
   getWorkspaceFilterFromDb,
   getWorkspaceFromDb,
   initializeDb,
@@ -110,13 +106,10 @@ import {
   putNetworkViewsToDb,
   putNetworkViewToDb,
   putOpaqueAspectsToDb,
-  putStyleTemplateToDb,
   putTablesToDb,
   putUiStateToDb,
   putUndoRedoStackToDb,
   putViewSelectionToDb,
-  putVisualStyleSetToDb,
-  putVisualStyleToDb,
   putWorkspaceFilterToDb,
   putWorkspaceToDb,
   updateWorkspaceDb,
@@ -220,19 +213,6 @@ const createTableModel = (id: IdType, columnName: string): Table => {
       ],
     ]),
   }
-}
-
-const createVisualStyleModel = (): VisualStyle => {
-  return {
-    [NetworkVisualPropertyName.NetworkBackgroundColor]: {
-      name: NetworkVisualPropertyName.NetworkBackgroundColor,
-      group: VisualPropertyGroup.Network,
-      displayName: 'Network Background Color',
-      type: VisualPropertyValueTypeName.Color,
-      defaultValue: '#ffffff',
-      bypassMap: new Map(),
-    },
-  } as unknown as VisualStyle
 }
 
 const createVisualStyleOptionsModel = (): VisualStyleOptions => {
@@ -515,8 +495,19 @@ describe('CyDB regressions', () => {
     const view = createNetworkView(`${networkId}-view`, '#112233')
     await putNetworkViewToDb(networkId, view)
 
-    const visualStyle = createVisualStyleModel()
-    await putVisualStyleToDb(networkId, visualStyle)
+    // The network's style: a shared style and the network's binding to it
+    await putSharedStyleToDb({
+      id: 'style-complete',
+      name: 'Complete',
+      kind: 'workspace',
+      createdAt: 1,
+      visualStyle: createVisualStyle(),
+    })
+    await putStyleBindingToDb({
+      networkId,
+      styleId: 'style-complete',
+      bypasses: {},
+    })
 
     const visualStyleOptions = createVisualStyleOptionsModel()
     await putUiStateToDb(createUiState(networkId, visualStyleOptions))
@@ -563,34 +554,38 @@ describe('CyDB regressions', () => {
     expect(cyNetwork.undoRedoStack).toEqual(undoRedoStack)
   })
 
-  it('throws a descriptive error when visual style is missing for a network', async () => {
+  // #1060: a network's style is its binding in the shared registry. One with
+  // no binding reads as Minimal; the loader then binds it.
+  it('reads a network with no stored style as Minimal', async () => {
     await setupFreshDb()
 
-    const networkId = 'network-missing-visual-style'
-    const network = createNetworkTopology(networkId)
-    await putNetworkToDb(network)
-
+    const networkId = 'network-without-style'
+    await putNetworkToDb(createNetworkTopology(networkId))
     await putTablesToDb(
       networkId,
       createTableModel(networkId, 'nodeName'),
       createTableModel(`${networkId}-edges`, 'edgeName'),
     )
-
-    const view = createNetworkView(`${networkId}-view`, '#445566')
-    await putNetworkViewToDb(networkId, view)
-
-    await putUiStateToDb(
-      createUiState(networkId, createVisualStyleOptionsModel()),
+    await putNetworkViewToDb(
+      networkId,
+      createNetworkView(`${networkId}-view`, '#445566'),
     )
 
-    // Typed as a cache miss, not a generic failure: useLoadCyNetwork only
-    // falls back to the in-memory stores for this class of error.
-    await expect(getCyNetworkFromDb(networkId)).rejects.toThrow(
-      CyNetworkCacheMissError,
-    )
-    await expect(getCyNetworkFromDb(networkId)).rejects.toThrow(
-      `Visual style not found in IndexedDB for network ${networkId}`,
-    )
+    const cyNetwork = await getCyNetworkFromDb(networkId)
+    expect(cyNetwork.visualStyleSet?.activeStyleId).toBe(FALLBACK_STYLE_ID)
+  })
+
+  it('reads a network style from its binding, bypasses included', async () => {
+    await setupFreshDb()
+    await putStyleBindingToDb({
+      networkId: 'bound',
+      styleId: 'preset-dark',
+      bypasses: { nodeBackgroundColor: new Map([['n1', '#FF0000']]) },
+    })
+    const { visualStyle, visualStyleSet } = await getNetworkStyleFromDb('bound')
+    expect(visualStyleSet?.activeStyleId).toBe('preset-dark')
+    expect(visualStyleSet?.styles['preset-dark'].name).toBe('Dark')
+    expect(visualStyle.nodeBackgroundColor.bypassMap.get('n1')).toBe('#FF0000')
   })
 
   it('throws a cache miss when the network has no tables row', async () => {
@@ -764,25 +759,6 @@ describe('CyDB helper coverage', () => {
     expect(await getNetworkSummaryFromDb('summary-crud')).toBeUndefined()
   })
 
-  it('persists visual styles and supports deletion helpers', async () => {
-    await setupFreshDb()
-
-    const visualStyle = createVisualStyleModel()
-    await putVisualStyleToDb('style-network', visualStyle)
-
-    const stored = await getVisualStyleFromDb('style-network')
-    expect(
-      stored?.[NetworkVisualPropertyName.NetworkBackgroundColor].bypassMap,
-    ).toBeInstanceOf(Map)
-
-    await deleteVisualStyleFromDb('style-network')
-    expect(await getVisualStyleFromDb('style-network')).toBeUndefined()
-
-    await putVisualStyleToDb('style-network', visualStyle)
-    await clearVisualStyleFromDb()
-    expect(await getVisualStyleFromDb('style-network')).toBeUndefined()
-  })
-
   it('clears stored network views when requested', async () => {
     await setupFreshDb()
 
@@ -926,229 +902,6 @@ describe('CyDB helper coverage', () => {
     await putUndoRedoStackToDb('undo-network', undoRedoStack)
     await clearUndoRedoStackFromDb()
     expect(await getUndoRedoStackFromDb('undo-network')).toBeUndefined()
-  })
-})
-
-describe('Visual style sets (multiple styles per network)', () => {
-  afterEach(async () => {
-    await closeDb()
-  })
-
-  const createTwoStyleSet = (): VisualStyleSet => {
-    const styleA = createVisualStyleModel()
-    const styleB = createVisualStyleModel()
-    return {
-      activeStyleId: 'style-a',
-      styles: {
-        'style-a': { id: 'style-a', name: 'Main', visualStyle: styleA },
-        'style-b': { id: 'style-b', name: 'Publication', visualStyle: styleB },
-      },
-    }
-  }
-
-  it('round-trips a complete style set with Maps restored', async () => {
-    await setupFreshDb()
-    const styleSet = createTwoStyleSet()
-    await putVisualStyleSetToDb('multi-style-network', styleSet)
-
-    const stored = await getVisualStyleSetFromDb('multi-style-network')
-    expect(stored).toBeDefined()
-    expect(stored?.activeStyleId).toBe('style-a')
-    expect(Object.keys(stored?.styles ?? {}).sort()).toEqual([
-      'style-a',
-      'style-b',
-    ])
-    expect(stored?.styles['style-b'].name).toBe('Publication')
-    expect(
-      stored?.styles['style-b'].visualStyle[
-        NetworkVisualPropertyName.NetworkBackgroundColor
-      ].bypassMap,
-    ).toBeInstanceOf(Map)
-  })
-
-  it('normalizes legacy single-style rows on read', async () => {
-    await setupFreshDb()
-    const visualStyle = createVisualStyleModel()
-
-    // Write a pre-v10 row shape directly
-    const db = await getDb()
-    await db.cyVisualStyles.put({
-      id: 'legacy-network',
-      visualStyle: serializeVisualStyle(visualStyle),
-    })
-
-    const styleSet = await getVisualStyleSetFromDb('legacy-network')
-    expect(styleSet).toBeDefined()
-    const entries = Object.values(styleSet?.styles ?? {})
-    expect(entries).toHaveLength(1)
-    expect(entries[0].name).toBe('Default')
-    expect(styleSet?.activeStyleId).toBe(entries[0].id)
-
-    // The active-style compatibility reader works on legacy rows too
-    const active = await getVisualStyleFromDb('legacy-network')
-    expect(
-      active?.[NetworkVisualPropertyName.NetworkBackgroundColor].bypassMap,
-    ).toBeInstanceOf(Map)
-  })
-
-  it('returns undefined for corrupted rows instead of throwing', async () => {
-    await setupFreshDb()
-    const db = await getDb()
-
-    // Row with styles but no activeStyleId and no legacy visualStyle
-    await db.cyVisualStyles.put({ id: 'corrupt-1', styles: {} })
-    expect(await getVisualStyleSetFromDb('corrupt-1')).toBeUndefined()
-
-    // Row with neither shape's required fields
-    await db.cyVisualStyles.put({ id: 'corrupt-2' })
-    expect(await getVisualStyleSetFromDb('corrupt-2')).toBeUndefined()
-
-    // Set row whose active pointer dangles
-    await db.cyVisualStyles.put({
-      id: 'corrupt-3',
-      activeStyleId: 'missing',
-      styles: {},
-    })
-    expect(await getVisualStyleSetFromDb('corrupt-3')).toBeUndefined()
-  })
-
-  it('putVisualStyleToDb preserves inactive styles in an existing set', async () => {
-    await setupFreshDb()
-    await putVisualStyleSetToDb('preserve-network', createTwoStyleSet())
-
-    const replacement = createVisualStyleModel()
-    await putVisualStyleToDb('preserve-network', replacement)
-
-    const stored = await getVisualStyleSetFromDb('preserve-network')
-    expect(Object.keys(stored?.styles ?? {}).sort()).toEqual([
-      'style-a',
-      'style-b',
-    ])
-    expect(stored?.activeStyleId).toBe('style-a')
-    expect(stored?.styles['style-b'].name).toBe('Publication')
-  })
-
-  it('putVisualStyleToDb creates a fresh single-style set when no row exists', async () => {
-    await setupFreshDb()
-    await putVisualStyleToDb('fresh-network', createVisualStyleModel())
-
-    const stored = await getVisualStyleSetFromDb('fresh-network')
-    const entries = Object.values(stored?.styles ?? {})
-    expect(entries).toHaveLength(1)
-    expect(entries[0].name).toBe('Default')
-  })
-
-  describe('getStyleSetMetadataFromDb', () => {
-    it('lists names for several networks in one read', async () => {
-      await setupFreshDb()
-      await putVisualStyleSetToDb('net-1', createTwoStyleSet())
-      await putVisualStyleSetToDb('net-2', createTwoStyleSet())
-
-      const metadata = await getStyleSetMetadataFromDb(['net-1', 'net-2'])
-
-      expect(metadata).toHaveLength(2)
-      expect(metadata[0].networkId).toBe('net-1')
-      expect(metadata[0].activeStyleId).toBe('style-a')
-      expect(metadata[0].styles.map((s) => s.name).sort()).toEqual([
-        'Main',
-        'Publication',
-      ])
-    })
-
-    it('omits networks with no style row rather than erroring', async () => {
-      // A network never opened has no row: its style lives only in the CX2 on
-      // the server. Callers use the absence to tell "no styles" from "not local".
-      await setupFreshDb()
-      await putVisualStyleSetToDb('net-1', createTwoStyleSet())
-
-      const metadata = await getStyleSetMetadataFromDb([
-        'net-1',
-        'never-opened',
-      ])
-
-      expect(metadata.map((m) => m.networkId)).toEqual(['net-1'])
-    })
-
-    it('reports a legacy row as a single Default style with the sentinel id', async () => {
-      await setupFreshDb()
-      const db = await getDb()
-      await db.cyVisualStyles.put({
-        id: 'legacy-meta-network',
-        visualStyle: serializeVisualStyle(createVisualStyleModel()),
-      })
-
-      const metadata = await getStyleSetMetadataFromDb(['legacy-meta-network'])
-
-      expect(metadata[0].styles).toEqual([
-        { id: LEGACY_STYLE_ID, name: 'Default' },
-      ])
-      // Entry id and active id agree, so "find by id, else use the active
-      // style" resolves correctly even though the real uuid is minted per read.
-      expect(metadata[0].activeStyleId).toBe(LEGACY_STYLE_ID)
-    })
-
-    it('does not deserialize style content', async () => {
-      // The whole point of this reader: names come straight out of the row, so
-      // a row whose serialized style is garbage still lists correctly. If this
-      // starts failing, the cheap path has grown a parse step.
-      await setupFreshDb()
-      const db = await getDb()
-      await db.cyVisualStyles.put({
-        id: 'unparseable-network',
-        activeStyleId: 'style-x',
-        styles: {
-          'style-x': {
-            id: 'style-x',
-            name: 'Still Listed',
-            visualStyle: 'not a serialized style at all' as any,
-          },
-        },
-      })
-
-      const metadata = await getStyleSetMetadataFromDb(['unparseable-network'])
-
-      expect(metadata[0].styles).toEqual([
-        { id: 'style-x', name: 'Still Listed' },
-      ])
-    })
-
-    it('short-circuits on an empty id list', async () => {
-      await setupFreshDb()
-      expect(await getStyleSetMetadataFromDb([])).toEqual([])
-    })
-  })
-})
-
-describe('Style library persistence', () => {
-  afterEach(async () => {
-    await closeDb()
-  })
-
-  it('supports full CRUD on style templates', async () => {
-    await setupFreshDb()
-
-    const template = {
-      id: 'template-1',
-      name: 'Publication',
-      visualStyle: createVisualStyleModel(),
-    }
-    await putStyleTemplateToDb(template)
-
-    let templates = await getAllStyleTemplatesFromDb()
-    expect(templates).toHaveLength(1)
-    expect(templates[0].name).toBe('Publication')
-    expect(
-      templates[0].visualStyle[NetworkVisualPropertyName.NetworkBackgroundColor]
-        .bypassMap,
-    ).toBeInstanceOf(Map)
-
-    await deleteStyleTemplateFromDb('template-1')
-    templates = await getAllStyleTemplatesFromDb()
-    expect(templates).toHaveLength(0)
-
-    await putStyleTemplateToDb(template)
-    await clearStyleLibraryFromDb()
-    expect(await getAllStyleTemplatesFromDb()).toHaveLength(0)
   })
 })
 
@@ -1806,43 +1559,237 @@ describe('schema upgrade from v13', () => {
     })
   })
 
-  // #1060 phase 2: v16 only adds the shared-style tables. The old style
-  // tables stay as they are, because the running VisualStyleStore still reads
-  // and writes them until the switch-over.
-  it('adds the shared-style tables when upgrading v15 to v16, leaving the old ones', async () => {
+  // #1060 switch-over: v17 migrates the per-network style sets and the style
+  // library into shared styles and bindings, then drops the old tables.
+  const legacyStyle = (color: string) =>
+    serializeVisualStyle({
+      ...createVisualStyle(),
+      nodeBackgroundColor: {
+        ...createVisualStyle().nodeBackgroundColor,
+        defaultValue: color,
+      },
+    })
+
+  it.each([15, 16])(
+    'migrates the styles of a v%i database and drops the old tables',
+    async (version) => {
+      ensureDebugNamespace()
+      await deleteDb()
+      await closeDb()
+      await Dexie.delete(DB_NAME)
+      const old = new Dexie(DB_NAME, { addons: [] })
+      old.version(version).stores({
+        workspace: 'id',
+        cyVisualStyles: 'id',
+        cyStyleLibrary: 'id',
+        ...(version >= 16 ? { cyStyles: 'id', cyStyleBindings: 'id' } : {}),
+      })
+      await old.open()
+      await old.table('workspace').put({
+        ...createWorkspaceModel('ws-1'),
+        networkIds: ['net-a', 'net-b'],
+      })
+      // Two networks whose styles are copies of each other, a legacy
+      // single-style row, and a row for an id outside the workspace (a
+      // Hierarchy Viewer subnetwork).
+      for (const id of ['net-a', 'net-b']) {
+        await old.table('cyVisualStyles').put({
+          id,
+          activeStyleId: `${id}-s`,
+          styles: {
+            [`${id}-s`]: {
+              id: `${id}-s`,
+              name: 'Default',
+              visualStyle: legacyStyle('#111111'),
+            },
+          },
+        })
+      }
+      await old.table('cyVisualStyles').put({
+        id: 'hcx-root_42',
+        visualStyle: legacyStyle('#222222'),
+      })
+      await old.table('cyStyleLibrary').put({
+        id: 'template-1',
+        name: 'Saved',
+        visualStyle: legacyStyle('#333333'),
+      })
+      old.close()
+
+      await initializeDb()
+
+      const stores = await storeNamesOnDisk()
+      expect(stores).not.toContain('cyVisualStyles')
+      expect(stores).not.toContain('cyStyleLibrary')
+      const a = await getStyleBindingFromDb('net-a')
+      const b = await getStyleBindingFromDb('net-b')
+      expect(a?.styleId).toBeDefined()
+      // Identical styles of two networks became one shared style.
+      expect(b?.styleId).toBe(a?.styleId)
+      expect(await getStyleBindingFromDb('hcx-root_42')).toBeUndefined()
+      const names = (await getAllSharedStylesFromDb()).map((s) => s.name)
+      expect(names.sort()).toEqual(['Default', 'Saved'])
+    },
+  )
+
+  // Review on #1063: before v10 there was no style library. Reading the
+  // missing table failed the migration, and v17 then dropped the styles.
+  it('migrates a v9 database, which has no style library', async () => {
     ensureDebugNamespace()
     await deleteDb()
     await closeDb()
     await Dexie.delete(DB_NAME)
-    const v15 = new Dexie(DB_NAME, { addons: [] })
-    v15.version(15).stores({
+    const old = new Dexie(DB_NAME, { addons: [] })
+    old.version(9).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a'],
+    })
+    await old.table('cyVisualStyles').put({
+      id: 'net-a',
+      visualStyle: legacyStyle('#444444'),
+    })
+    old.close()
+
+    await initializeDb()
+
+    expect(await storeNamesOnDisk()).not.toContain('cyVisualStyles')
+    const binding = await getStyleBindingFromDb('net-a')
+    expect(binding?.styleId).toBeDefined()
+    expect(binding?.styleId).not.toBe(FALLBACK_STYLE_ID)
+    const { visualStyle } = await getNetworkStyleFromDb('net-a')
+    expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#444444')
+  })
+
+  // #1060 phase 5: a pre-v17 style switch (SWITCH_STYLE) is no longer
+  // replayed, so history holding one is cleared; the rest is kept
+  it('clears stored undo history holding a pre-v17 style switch', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME, { addons: [] })
+    old.version(16).stores({
       workspace: 'id',
       cyVisualStyles: 'id',
       cyStyleLibrary: 'id',
+      cyStyles: 'id',
+      cyStyleBindings: 'id',
+      undoStacks: 'id',
     })
-    await v15.open()
-    const legacyRow = { id: 'net-1', activeStyleId: 's1', styles: {} }
-    const templateRow = { id: 't1', name: 'Template', visualStyle: {} }
-    await v15.table('cyVisualStyles').put(legacyRow)
-    await v15.table('cyStyleLibrary').put(templateRow)
-    v15.close()
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a', 'net-b'],
+    })
+    for (const id of ['net-a', 'net-b']) {
+      await old.table('cyVisualStyles').put({
+        id,
+        visualStyle: legacyStyle('#111111'),
+      })
+    }
+    const shapeEdit = (networkId: string) => ({
+      undoCommand: UndoCommandType.SET_DEFAULT_VP_VALUE,
+      description: 'shape',
+      undoParams: [networkId, 'nodeShape', 'ellipse'],
+      redoParams: [networkId, 'nodeShape', 'diamond'],
+    })
+    await old.table('undoStacks').put({
+      id: 'net-a',
+      undoRedoStack: { undoStack: [shapeEdit('net-a')], redoStack: [] },
+    })
+    await old.table('undoStacks').put({
+      id: 'net-b',
+      undoRedoStack: {
+        undoStack: [
+          shapeEdit('net-b'),
+          {
+            undoCommand: 'SWITCH_STYLE',
+            description: 'switch',
+            undoParams: ['net-b', 'old-1'],
+            redoParams: ['net-b', 'old-2'],
+          },
+        ],
+        redoStack: [],
+      },
+    })
+    old.close()
+
+    await initializeDb()
+
+    expect(
+      (await getUndoRedoStackFromDb('net-a'))?.undoRedoStack.undoStack,
+    ).toHaveLength(1)
+    expect(
+      (await getUndoRedoStackFromDb('net-b'))?.undoRedoStack.undoStack,
+    ).toEqual([])
+  })
+
+  // Review on #1063: a v14 database from before the shared-style tables has
+  // none; a session held at v14 must read that as nothing stored, not fail
+  it('reads missing shared-style tables as empty in a session held at v14', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    // dexie-observable's addon is registered globally, as in the app
+    const old = new Dexie(DB_NAME)
+    old.version(14).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    old.close()
+
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      const stores = await storeNamesOnDisk()
+      expect(stores).not.toContain('cyStyleBindings')
+      expect(await getSharedStyleTablesFromDb()).toEqual({
+        styles: [],
+        bindings: [],
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  })
+
+  it('reads the legacy style row in a session held at v14', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      const db = await getDb()
+      expect(db.verno).toBe(14)
+      await db.table('cyVisualStyles').put({
+        id: 'net-a',
+        visualStyle: legacyStyle('#555555'),
+      })
+      const { visualStyle } = await getNetworkStyleFromDb('net-a')
+      expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#555555')
+      const missing = await getNetworkStyleFromDb('no-row')
+      expect(missing.visualStyleSet?.activeStyleId).toBe(FALLBACK_STYLE_ID)
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  })
+
+  it('creates no old style tables in a new database', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
 
     await initializeDb()
 
     const stores = await storeNamesOnDisk()
+    expect(stores).not.toContain('cyVisualStyles')
     expect(stores).toContain('cyStyles')
     expect(stores).toContain('cyStyleBindings')
-    const db = await getDb()
-    expect(await db.table('cyVisualStyles').get('net-1')).toEqual(legacyRow)
-    expect(await db.table('cyStyleLibrary').get('t1')).toEqual(templateRow)
-    await putStyleBindingToDb({
-      networkId: 'net-1',
-      styleId: 'preset-minimal',
-      bypasses: {},
-    })
-    expect((await getStyleBindingFromDb('net-1'))?.styleId).toBe(
-      'preset-minimal',
-    )
   })
 
   it('creates no app tables in a new database', async () => {

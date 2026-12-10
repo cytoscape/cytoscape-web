@@ -18,7 +18,7 @@ import { useOpaqueAspectStore } from './stores/OpaqueAspectStore'
 import { useTableStore } from './stores/TableStore'
 import { useUndoStore } from './stores/UndoStore'
 import { useViewModelStore } from './stores/ViewModelStore'
-import { useVisualStyleStore } from './stores/VisualStyleStore'
+import { seedNetworkStyles } from './stores/seedNetworkStyles.testing'
 import { useLoadCyNetwork } from './useLoadCyNetwork'
 
 vi.mock('../db', () => ({
@@ -197,10 +197,7 @@ describe('useLoadCyNetwork', () => {
       useViewModelStore.setState({
         viewModels: { [NET_ID]: [viewModel] },
       } as any)
-      useVisualStyleStore.setState({
-        visualStyles: { [NET_ID]: visualStyle },
-        styleSets: {},
-      } as any)
+      seedNetworkStyles({ [NET_ID]: visualStyle })
       useUndoStore.setState({
         undoRedoStacks: { [NET_ID]: undoRedoStack },
       } as any)
@@ -213,7 +210,7 @@ describe('useLoadCyNetwork', () => {
       useNetworkStore.setState({ networks: new Map() })
       useTableStore.setState({ tables: {} } as any)
       useViewModelStore.setState({ viewModels: {} } as any)
-      useVisualStyleStore.setState({ visualStyles: {}, styleSets: {} } as any)
+      seedNetworkStyles({})
       useUndoStore.setState({ undoRedoStacks: {} } as any)
       useOpaqueAspectStore.setState({ opaqueAspects: {} } as any)
     })

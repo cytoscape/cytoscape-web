@@ -13,6 +13,12 @@ import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummarySt
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
+import {
+  bindFallbackStyle,
+  bindStyleLike,
+  bindStylesOfCyNetwork,
+  withBoundStyle,
+} from '../../data/hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { Cx2 } from '../../models/CxModel/Cx2'
 import { createCyNetworkFromCx2 } from '../../models/CxModel/impl'
@@ -32,9 +38,7 @@ import TableFn, {
   ValueTypeName,
 } from '../../models/TableModel'
 import { createViewModel } from '../../models/ViewModel/impl/viewModelImpl'
-import VisualStyleFn, {
-  VisualPropertyName,
-} from '../../models/VisualStyleModel'
+import VisualStyleFn from '../../models/VisualStyleModel'
 import { AppCodes, ApiResult, fail, ok } from '../types/ApiResult'
 import { validateNodesExist, validateTableElementsExist } from './validation'
 
@@ -196,8 +200,7 @@ export const networkApi: NetworkApi = {
         description,
         edgeList,
       )
-      const { network, nodeTable, edgeTable, visualStyle, networkViews } =
-        cyNetwork
+      const { network, nodeTable, edgeTable, networkViews } = cyNetwork
       const networkId = network.id
 
       const summary = createNetworkSummary({
@@ -210,27 +213,29 @@ export const networkApi: NetworkApi = {
 
       // Add to 5 core stores
       useNetworkStore.getState().add(network)
-      useVisualStyleStore.getState().add(networkId, visualStyle)
+      // An edge list has no style: Minimal, which already labels nodes by
+      // `name` (#1060). Adding a mapping here would edit Minimal for every
+      // network that uses it.
+      bindFallbackStyle(networkId)
       useTableStore.getState().add(networkId, nodeTable, edgeTable)
       useViewModelStore.getState().add(networkId, networkViews[0])
       useNetworkSummaryStore.getState().add(networkId, summary)
-
-      // Create passthrough mapping for node labels (mirrors useCreateNetwork)
-      useVisualStyleStore
-        .getState()
-        .createPassthroughMapping(
-          networkId,
-          VisualPropertyName.NodeLabel,
-          'name',
-          ValueTypeName.String,
-        )
 
       if (addToWorkspace) {
         useWorkspaceStore.getState().addNetworkIds(networkId)
         useWorkspaceStore.getState().setCurrentNetworkId(networkId)
       }
 
-      return ok({ networkId, cyNetwork })
+      return ok({
+        networkId,
+        // What the network draws with (Minimal), not the model helper's default.
+        cyNetwork: {
+          ...cyNetwork,
+          visualStyle:
+            useVisualStyleStore.getState().visualStyles[networkId] ??
+            cyNetwork.visualStyle,
+        },
+      })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -364,29 +369,31 @@ export const networkApi: NetworkApi = {
       })
 
       useNetworkStore.getState().add(network)
-      useVisualStyleStore.getState().add(newNetworkId, visualStyle)
+      // The subnetwork shares its source's style, with the source's bypasses
+      // for the elements it kept (#1060).
+      bindStyleLike(
+        newNetworkId,
+        networkId,
+        new Set([...nodeIds, ...edges.map((edge) => edge.id)]),
+      )
       useTableStore.getState().add(newNetworkId, nodeTable, edgeTable)
       useViewModelStore.getState().add(newNetworkId, networkView)
       useNetworkSummaryStore.getState().add(newNetworkId, summary)
-
-      // Passthrough label mapping when the copied schema has a name column
-      if (nodeTable.columns.some((c) => c.name === 'name')) {
-        useVisualStyleStore
-          .getState()
-          .createPassthroughMapping(
-            newNetworkId,
-            VisualPropertyName.NodeLabel,
-            'name',
-            ValueTypeName.String,
-          )
-      }
 
       if (options?.addToWorkspace ?? true) {
         useWorkspaceStore.getState().addNetworkIds(newNetworkId)
         useWorkspaceStore.getState().setCurrentNetworkId(newNetworkId)
       }
 
-      return ok({ networkId: newNetworkId, cyNetwork })
+      return ok({
+        networkId: newNetworkId,
+        cyNetwork: {
+          ...cyNetwork,
+          visualStyle:
+            useVisualStyleStore.getState().visualStyles[newNetworkId] ??
+            cyNetwork.visualStyle,
+        },
+      })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -403,15 +410,8 @@ export const networkApi: NetworkApi = {
       }
 
       const cyNetwork: CyNetwork = createCyNetworkFromCx2(uuidv4(), cxData)
-      const {
-        network,
-        networkAttributes,
-        nodeTable,
-        edgeTable,
-        visualStyle,
-        visualStyleSet,
-        networkViews,
-      } = cyNetwork
+      const { network, networkAttributes, nodeTable, edgeTable, networkViews } =
+        cyNetwork
 
       let summary
       if (networkAttributes) {
@@ -439,9 +439,7 @@ export const networkApi: NetworkApi = {
 
       // Add to 5 core stores
       useNetworkStore.getState().add(network)
-      useVisualStyleStore
-        .getState()
-        .add(network.id, visualStyle, visualStyleSet)
+      bindStylesOfCyNetwork(network.id, cyNetwork, { fromCx2: true })
       useTableStore.getState().add(network.id, nodeTable, edgeTable)
       useViewModelStore.getState().add(network.id, networkViews[0])
       useNetworkSummaryStore.getState().add(network.id, summary)
@@ -454,7 +452,11 @@ export const networkApi: NetworkApi = {
         useWorkspaceStore.getState().setCurrentNetworkId(network.id)
       }
 
-      return ok({ networkId: network.id, cyNetwork })
+      // The style it was bound to, which may differ from the file's
+      return ok({
+        networkId: network.id,
+        cyNetwork: withBoundStyle(network.id, cyNetwork),
+      })
     } catch (e) {
       if (e instanceof ColumnTypeConflictError) {
         return fail(AppCodes.INVALID_CX2, e.message)

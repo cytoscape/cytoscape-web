@@ -56,7 +56,6 @@ const WORKSPACE_WIDE_TABLES = new Set([
 const NETWORK_KEYED_TABLES = new Set([
   'cyNetworks',
   'cyTables',
-  'cyVisualStyles',
   'cyNetworkViews',
   'viewSelections',
   'opaqueAspects',

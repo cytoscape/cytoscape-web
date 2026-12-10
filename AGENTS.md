@@ -228,8 +228,7 @@ Read these before working in related areas:
 
 - `docs/specifications/STARTUP_SPECIFICATION.md` — boot phase contract, failure policy, timing milestones
 - `docs/specifications/ROUTING_SPECIFICATION.md` — URL routing rules, navigation patterns, search parameter handling
-- `docs/specifications/MULTIPLE_VISUAL_STYLES.md` — Named visual style sets per network, `cyWebVisualStyles` CX2 aspect, workspace styles (style library)
-- `docs/specifications/SHARED_VISUAL_STYLES.md` — Shared styles (#1060, in progress): one style registry, networks bound to a style, CX2 merge rules
+- `docs/specifications/SHARED_VISUAL_STYLES.md` — Shared visual styles (#1060): one style registry, networks bound to a style, CX2 merge rules, the `cyWebVisualStyles` aspect
 - `docs/specifications/EXTERNAL_INPUT_VALIDATION_POLICY.md` — CX2 validation requirements for external data
 - `docs/specifications/HIERARCHY_FILTER_WIDGETS_ASPECT.md` — Hierarchy Viewer `filterWidgets` aspect format and validation
 - `docs/specifications/FILTER_SPECIFICATION.md` — FILTER tab: filter tree, evaluation rules, Cytoscape Desktop filter file format

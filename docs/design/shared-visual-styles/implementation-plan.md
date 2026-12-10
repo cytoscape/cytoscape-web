@@ -1,6 +1,7 @@
 # Shared Visual Styles — Draft Implementation Plan
 
-> Status: **DRAFT, revision 3** (2026-12-09), all questions answered. Proposal to replace per-network,
+> Status: **implemented, revision 3** (2026-12-10): phases 1–8 merged into
+> `feat/1060-shared-styles`; §8 item 9 and §10's origin fingerprint are open. Proposal to replace per-network,
 > copy-on-assign named styles with a Cytoscape Desktop–like model: a style is a
 > stand-alone entity that any number of networks reference; editing it restyles
 > all of them.
@@ -9,8 +10,9 @@
 > **Minimal** is the fallback style), "Save Style as Preset…" postponed, CX2
 > output unchanged, dedup only for styles arriving from CX2.
 >
-> Supersedes, once implemented, most of
-> `docs/specifications/MULTIPLE_VISUAL_STYLES.md` (§1, §2, §3 and §5).
+> Superseded most of `MULTIPLE_VISUAL_STYLES.md` (§1, §2, §3 and §5), which
+> phase 8 retired; its CX2 aspect rules (§4) moved to
+> `docs/specifications/SHARED_VISUAL_STYLES.md` §4.1.
 
 ## 1. Goal
 
@@ -128,7 +130,7 @@ Published apps:
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Multiscale Pathway Viewer (`CecileBeust/mspv-cw-app`, checked at `a7deb06`) | `apis.visualStyle.setBypass(networkId, 'nodeVisibility', ids, 'none' \| 'element')` only (`src/contextMenus.ts`, 3 calls). Also `useNetworkApi().createNetworkFromEdgeList`. | **No code change.** Bypasses stay per network, so its collapse / expand behaves as today. **Visible change:** networks it creates from an edge list would get **Minimal** instead of today's CW default look (§4.10). |
 | MCODE (team-owned)                                                          | `getStyles` (per the team).                                                                                                                                                  | Must move to `listStyles` / `getAssignedStyle` (§7).                                                                                                                                                                  |
-| NetworkAnalyzer (team-owned)                                                | Not checked in this pass.                                                                                                                                                    | Check before phase 7.                                                                                                                                                                                                 |
+| NetworkAnalyzer (team-owned)                                                | None: `network-analyzer-cw/src` makes no style calls (checked in phase 7).                                                                                                   | **No change.**                                                                                                                                                                                                        |
 
 ## 3. Target model
 
@@ -295,8 +297,10 @@ Editing a shared style must:
   time). Undo in network A reverts the shared style, and B follows, which is how
   Desktop's global undo looks.
 - Rename `SWITCH_STYLE` → `ASSIGN_STYLE` (`[networkId, prevStyleId]` /
-  `[networkId, nextStyleId]`). Read `SWITCH_STYLE` entries from old persisted
-  stacks as `ASSIGN_STYLE`.
+  `[networkId, nextStyleId]`). Done in phase 5, with no legacy read (decided
+  then): the v17 upgrade and the snapshot import clear undo history holding a
+  `SWITCH_STYLE` entry, since undo would skip the unknown entry and replay the
+  older edits on another style.
 - **Known limitation:** interleaved edits of the same VP from two networks undo
   non-linearly (A's undo restores A's old value over B's later change). Document
   it; a style-scoped undo stack is a possible follow-up.
@@ -337,11 +341,12 @@ differently if only one has the lock; say so in the spec.
 ### 4.10 Networks without a style get Minimal
 
 `bindNetworkStyle` assigns `FALLBACK_STYLE_ID` when the source provides no style:
-SIF and table imports, a new empty network, a merge, a CX2 without a
+SIF and table imports, a new empty network, a CX2 without a
 `visualProperties` aspect, App API `createNetworkFromEdgeList`. A network
 copy and "new network from selection" (#1056) and App API subnetwork creation
 **share** the source's style instead (bypasses copied with the elements they
-name). Because Minimal is shared, editing one such network's style edits Minimal
+name). A merge shares the first source network's style, without bypasses
+(changed in phase 3 from Minimal: it keeps the look merges have today). Because Minimal is shared, editing one such network's style edits Minimal
 for all of them, as in Desktop; the "Used by N networks" notice (§6.2) is the
 warning.
 
@@ -351,8 +356,8 @@ warning.
 | ----------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cyStyles` (new)        | `{ id, name, kind, createdAt, visualStyle }` (serialized) | Workspace styles, plus a built-in **only once its property values are edited**. Reset deletes the row. `createdAt` keeps the merge tie-break ("the oldest") stable across reloads. |
 | `cyStyleBindings` (new) | `{ id: networkId, styleId, bypasses }`                    | One binding per network.                                                                                                                                                           |
-| `cyVisualStyles`        | unchanged until the switch-over                           | The old store keeps reading and writing it. Migrated and dropped at the switch-over.                                                                                               |
-| `cyStyleLibrary`        | unchanged until the switch-over                           | Migrated to `cyStyles` (`kind: 'workspace'`) and dropped at the switch-over.                                                                                                       |
+| `cyVisualStyles`        | dropped in v17                                            | Migrated to bindings and styles by the v17 upgrade (phase 3), then dropped.                                                                                                        |
+| `cyStyleLibrary`        | dropped in v17                                            | Migrated to `cyStyles` (`kind: 'workspace'`) by the v17 upgrade, then dropped.                                                                                                     |
 
 - **Phase 2 adds tables; it does not rewrite old ones.** The old store still
   runs the app in phase 2, reads `cyVisualStyles` rows as style sets, and would
@@ -505,15 +510,31 @@ Tracked in issue #1060.
    unchanged exporter, modified-flag fan-out, `useSaveWorkspaceToNDEx` fix.
    CX2 regression test: for each fixture, export before and after this change
    is identical for a single-style network.
-5. **Undo.** `ASSIGN_STYLE`, legacy `SWITCH_STYLE` read, delete-time history
-   clearing.
+5. **Undo.** `ASSIGN_STYLE` (no legacy `SWITCH_STYLE` read: the v17 upgrade
+   clears history holding one), delete-time history clearing, the known
+   limitation documented.
 6. **UI.** Picker, StyleManager menu and shared-style notice, library UI
-   removal, "Also remove unused styles", Hierarchy Viewer binding.
+   removal, "Also remove unused styles", Hierarchy Viewer binding. Done: the
+   picker's two groups (workspace styles, then Presets) with a usage badge on
+   each tile (decided then; preset tiles keep their description), and Reset to
+   Original with a confirmation.
 7. **App API + api-types + events**, then MCODE (and NetworkAnalyzer if
-   needed) updated against it.
+   needed) updated against it. Done (CW side): `getAssignedStyle`,
+   `listStyles`, `assignStyle` (was `switchStyle`), `createStyle`,
+   `renameStyle`, `duplicateStyle`, `deleteStyle`; `style:assigned` (was
+   `style:switched`), `style:updated`, `style:created`, `style:deleted`; `APP14`
+   retired, `APP17 BUILTIN_STYLE_READONLY` added. Registry methods stay on
+   `visualStyle`, left out of `forNetwork()` (decided then); no `resetStyle`
+   in the API (decided then). NetworkAnalyzer needs no change. MCODE: drop its
+   style copy onto the cluster network (`createNetworkFromNodeList` shares the
+   source's style since phase 3), in its own repo.
 8. **Docs wrap-up.** Retire `MULTIPLE_VISUAL_STYLES.md` (AGENTS.md §6,
    `docs/README.md`), drop the spec's "in progress" markers, and sweep for
-   anything the earlier phases missed.
+   anything the earlier phases missed. Done: the old spec is deleted and its
+   `cyWebVisualStyles` rules live in the new spec's §4.1. The sweep found
+   `MAX_STYLES_PER_NETWORK` still exported from the App API as the cap
+   `applyVisualStyle` enforced; it is removed (it now bounds only the aspect
+   on import).
 
 **Every behavior-changing phase updates its own docs** (AGENTS.md: "a change
 that alters behavior updates, in the same change, the docs that describe it"):
@@ -524,7 +545,9 @@ the "reuse a style on another network" recipe becomes one click),
 `creating-networks.mdx` and `advanced.mdx` (phases 3 and 4), screenshot recipes
 in `screenshots/recipes.ts` (phase 6), `Vizmapper_docs/Vizmapper.md` (phase 6),
 `db_docs/Database.md` (phases 2 and 3), `CyjsRenderer_docs` (phase 3), and the
-App API docs (phase 7). 9. **Follow-up:** style options into `SharedStyle` (§4.8).
+App API docs (phase 7).
+
+9. **Follow-up:** style options into `SharedStyle` (§4.8).
 
 Phases 1 and 2 are additive. Phases 3–5 change what the app runs on and leave
 no usable intermediate state between them: land them on one branch and merge
@@ -582,7 +605,31 @@ Decided (2026-12-09):
   though old rows do not record their origin; entries of one network's set stay
   apart (§5).
 
-No open questions remain for this plan.
+### Follow-up, to decide after every phase has merged
+
+**Styles of networks opened after an edit (origin fingerprint).** Styles enter
+the registry lazily, when a network is first opened (§4.5), and a CX2 import
+merges only into a registry style with the same content _now_. So when two
+networks of a workspace arrive with identical styles, they share one only if
+both are opened before that style is edited. If network A is opened and its
+style edited first, network B opens with its CX2 style unchanged, matches
+nothing, and gets a separate style ("Default 2"); A's edit does not reach B.
+
+This is not a regression: B's CX2 records the old look, and the result is
+what the file says. But it depends on the order the user happens to open
+networks in, which is hard to predict.
+
+The candidate fix: a style created or merged from CX2 keeps the fingerprint(s)
+of the content it arrived with (a `SharedStyle` field, persisted in its
+`cyStyles` row). An incoming style then matches on its current content _or_
+that origin content, so B binds to A's edited style whatever the order. The
+cost: any network saved with the old content also joins the edited style.
+
+Decide once phases 3–8 are merged. Note that no CX2-based rule can guarantee
+the intended sharing. CX2 carries one network's look, not which style it
+shares with which network. That is guaranteed only once the shared styles,
+and each network's binding, are saved with the NDEx workspace (deferred, see
+§11).
 
 ## 11. Out of scope
 

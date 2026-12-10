@@ -11,7 +11,6 @@ import {
   getUiStateFromDb,
   getUndoRedoStackFromDb,
   getViewSelectionFromDb,
-  getVisualStyleSetFromDb,
   getWorkspaceFilterFromDb,
   getWorkspaceFromDb,
 } from '@/data/db'
@@ -25,7 +24,6 @@ import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useUndoStore } from '@/data/hooks/stores/UndoStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { logUi } from '@/debug'
 import {
@@ -245,21 +243,6 @@ const prepareChange = async (
             selection.selectedEdges,
           )
       }
-    }
-
-    case 'cyVisualStyles': {
-      if (type === ChangeType.DELETED) {
-        return () => useVisualStyleStore.getState().delete(key)
-      }
-      // Hydrate the whole style set, not just the active style: a peer that
-      // created, renamed or switched a named style changed only the set
-      // metadata, and add() keeps the local set when no set is passed.
-      const styleSet = await getVisualStyleSetFromDb(key)
-      const style = styleSet?.styles[styleSet.activeStyleId]?.visualStyle
-      if (!styleSet || !style) {
-        return null
-      }
-      return () => useVisualStyleStore.getState().add(key, style, styleSet)
     }
 
     // Shared styles (#1060). A deletion is applied as one; a row that is gone

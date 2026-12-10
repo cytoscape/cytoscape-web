@@ -6,6 +6,7 @@ import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { IdType } from '@/models/IdType'
 import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
+import { FALLBACK_STYLE_ID } from '@/models/VisualStyleModel'
 import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
 import { StyleManager } from './StyleManager'
 
@@ -17,115 +18,326 @@ vi.mock('./preview/renderStylePreview', () => ({
 }))
 
 const NETWORK_ID: IdType = 'style-manager-network'
+const OTHER_NETWORK_ID: IdType = 'style-manager-other-network'
+
+const store = () => useVisualStyleStore.getState()
+const assignedOf = (networkId: IdType): IdType =>
+  store().bindings[networkId].styleId
+const modified = (networkId: IdType): boolean | undefined =>
+  useWorkspaceStore.getState().workspace.networkModified[networkId]
+
+/** A new workspace style no network uses yet. */
+const addStyle = (name: string): IdType => {
+  let newId: IdType | undefined
+  act(() => {
+    newId = store().createStyle(name, createVisualStyle())
+  })
+  return newId as IdType
+}
 
 describe('StyleManager', () => {
+  let defaultId: IdType
+
   beforeEach(() => {
     // Workspace and undo state are module-level singletons too: without these
     // a test's posted edits and networkModified flags leak into the next one.
     act(() => {
-      useVisualStyleStore.getState().deleteAll()
+      store().deleteAll()
       useUndoStore.getState().deleteAllStacks()
       useWorkspaceStore.setState({
         workspace: {
           ...useWorkspaceStore.getState().workspace,
           currentNetworkId: NETWORK_ID,
+          networkIds: [NETWORK_ID],
           networkModified: {},
         },
       })
-      useVisualStyleStore.getState().add(NETWORK_ID, createVisualStyle())
+      defaultId = store().bindNetworkStyle(NETWORK_ID, {
+        visualStyle: createVisualStyle(),
+        name: 'Default',
+        fromCx2: false,
+      }) as IdType
     })
   })
 
-  it('renders nothing for a network without styles', () => {
+  it('renders nothing for a network without a style', () => {
     render(<StyleManager networkId="unknown-network" />)
     expect(screen.queryByTestId('style-manager')).toBeNull()
   })
 
-  it('shows the active style name in the selector', () => {
+  it("shows the network's style name in the selector", () => {
     render(<StyleManager networkId={NETWORK_ID} />)
-    expect(screen.getByTestId('style-manager')).toBeDefined()
-    expect(screen.getByText('Default')).toBeDefined()
+    expect(screen.getByTestId('style-manager-active-name').textContent).toBe(
+      'Default',
+    )
   })
 
-  it('disables Delete when only one style exists', () => {
+  it('allows deleting a workspace style even when it is the only one', () => {
     render(<StyleManager networkId={NETWORK_ID} />)
     fireEvent.click(screen.getByTestId('style-manager-menu-button'))
-    const deleteItem = screen.getByTestId('style-manager-delete-menu-item')
-    expect(deleteItem.getAttribute('aria-disabled')).toBe('true')
+    expect(
+      screen
+        .getByTestId('style-manager-delete-menu-item')
+        .getAttribute('aria-disabled'),
+    ).toBeNull()
   })
 
-  it('duplicates the current style and marks the network modified', () => {
+  it('cannot rename or delete a built-in', () => {
+    act(() => {
+      store().assignStyle(NETWORK_ID, FALLBACK_STYLE_ID)
+    })
+    render(<StyleManager networkId={NETWORK_ID} />)
+    fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+    for (const item of ['rename', 'delete']) {
+      expect(
+        screen
+          .getByTestId(`style-manager-${item}-menu-item`)
+          .getAttribute('aria-disabled'),
+      ).toBe('true')
+    }
+  })
+
+  it('duplicates the style without changing what the network uses', () => {
     render(<StyleManager networkId={NETWORK_ID} />)
     fireEvent.click(screen.getByTestId('style-manager-menu-button'))
     fireEvent.click(screen.getByTestId('style-manager-duplicate-menu-item'))
 
-    const setState = useVisualStyleStore.getState().styleSets[NETWORK_ID]
-    const names = Object.values(setState.styles).map((entry) => entry.name)
+    const names = Object.values(store().styles)
+      .filter((style) => style.kind === 'workspace')
+      .map((style) => style.name)
     expect(names.sort()).toEqual(['Copy of Default', 'Default'])
-    expect(
-      useWorkspaceStore.getState().workspace.networkModified[NETWORK_ID],
-    ).toBe(true)
+    expect(assignedOf(NETWORK_ID)).toBe(defaultId)
+    // A style no network uses changes nothing a network draws or saves.
+    expect(modified(NETWORK_ID)).toBeUndefined()
   })
 
-  it('creates a named style via the dialog and switches to it', () => {
+  it('creates a named style via the dialog and assigns it, undoably', () => {
     render(<StyleManager networkId={NETWORK_ID} />)
     fireEvent.click(screen.getByTestId('style-manager-menu-button'))
     fireEvent.click(screen.getByTestId('style-manager-new-menu-item'))
 
-    const input = screen.getByTestId('style-name-input')
-    fireEvent.change(input, { target: { value: 'Publication' } })
+    fireEvent.change(screen.getByTestId('style-name-input'), {
+      target: { value: 'Publication' },
+    })
     fireEvent.click(screen.getByTestId('style-name-confirm-button'))
 
-    const setState = useVisualStyleStore.getState().styleSets[NETWORK_ID]
-    const active = setState.styles[setState.activeStyleId]
-    expect(active.name).toBe('Publication')
+    const assigned = store().styles[assignedOf(NETWORK_ID)]
+    expect(assigned.name).toBe('Publication')
+    const stack = useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack
+    expect(stack[stack.length - 1].undoParams).toEqual([NETWORK_ID, defaultId])
+    // Review on #1063: the stored name, not the new style's id
+    expect(stack[stack.length - 1].description).toBe('Use style "Publication"')
   })
 
-  it('renames the current style via the dialog', () => {
+  // Review on #1063: assigning notifies listeners (style:assigned); an
+  // assignment one makes in response must be undone first
+  it('records an assignment before listeners can respond to it', () => {
+    const otherId = addStyle('Other')
+    const thenId = addStyle('Then')
+    const unsubscribe = useVisualStyleStore.subscribe((state, prev) => {
+      if (
+        state.bindings[NETWORK_ID]?.styleId === otherId &&
+        prev.bindings[NETWORK_ID]?.styleId !== otherId
+      ) {
+        useUndoStore.getState().setUndoStack(NETWORK_ID, [
+          ...(useUndoStore.getState().undoRedoStacks[NETWORK_ID]?.undoStack ??
+            []),
+          {
+            undoCommand: UndoCommandType.ASSIGN_STYLE,
+            description: 'listener',
+            undoParams: [NETWORK_ID, otherId],
+            redoParams: [NETWORK_ID, thenId],
+          },
+        ])
+        store().assignStyle(NETWORK_ID, thenId)
+      }
+    })
+    try {
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-picker-button'))
+      fireEvent.click(screen.getByTestId(`style-picker-workspace-${otherId}`))
+    } finally {
+      unsubscribe()
+    }
+
+    const stack = useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack
+    expect(stack.map((edit) => edit.redoParams[1])).toEqual([otherId, thenId])
+    expect(assignedOf(NETWORK_ID)).toBe(thenId)
+  })
+
+  it('renames the style and marks every network using it modified', () => {
+    act(() => {
+      useWorkspaceStore.setState({
+        workspace: {
+          ...useWorkspaceStore.getState().workspace,
+          networkIds: [NETWORK_ID, OTHER_NETWORK_ID],
+        },
+      })
+      store().bindNetworkLike(OTHER_NETWORK_ID, NETWORK_ID)
+    })
     render(<StyleManager networkId={NETWORK_ID} />)
     fireEvent.click(screen.getByTestId('style-manager-menu-button'))
     fireEvent.click(screen.getByTestId('style-manager-rename-menu-item'))
 
-    const input = screen.getByTestId('style-name-input')
-    fireEvent.change(input, { target: { value: 'Renamed' } })
+    fireEvent.change(screen.getByTestId('style-name-input'), {
+      target: { value: 'Renamed' },
+    })
     fireEvent.click(screen.getByTestId('style-name-confirm-button'))
 
-    const setState = useVisualStyleStore.getState().styleSets[NETWORK_ID]
-    expect(setState.styles[setState.activeStyleId].name).toBe('Renamed')
+    expect(store().styles[defaultId].name).toBe('Renamed')
+    expect(modified(NETWORK_ID)).toBe(true)
+    expect(modified(OTHER_NETWORK_ID)).toBe(true)
   })
 
-  it('deletes the current style after confirmation when several exist', () => {
+  it('deletes after confirmation, moving its networks to Minimal', () => {
     act(() => {
-      const newId = useVisualStyleStore
-        .getState()
-        .createStyle(NETWORK_ID, 'Doomed')
-      useVisualStyleStore.getState().switchStyle(NETWORK_ID, newId as IdType)
+      useWorkspaceStore.setState({
+        workspace: {
+          ...useWorkspaceStore.getState().workspace,
+          networkIds: [NETWORK_ID, OTHER_NETWORK_ID],
+        },
+      })
+      store().bindNetworkLike(OTHER_NETWORK_ID, NETWORK_ID)
+      useUndoStore.getState().setUndoStack(NETWORK_ID, [
+        {
+          undoCommand: UndoCommandType.ASSIGN_STYLE,
+          description: 'an older edit',
+          undoParams: [NETWORK_ID, FALLBACK_STYLE_ID],
+          redoParams: [NETWORK_ID, defaultId],
+        },
+      ])
     })
     render(<StyleManager networkId={NETWORK_ID} />)
     fireEvent.click(screen.getByTestId('style-manager-menu-button'))
     fireEvent.click(screen.getByTestId('style-manager-delete-menu-item'))
+
+    // The dialog says what happens to the networks using it
+    expect(
+      screen.getByTestId('style-manager-delete-dialog').textContent,
+    ).toContain('2 networks use it and will use “Minimal” instead.')
     fireEvent.click(screen.getByTestId('style-manager-delete-confirm-button'))
 
-    const setState = useVisualStyleStore.getState().styleSets[NETWORK_ID]
-    const names = Object.values(setState.styles).map((entry) => entry.name)
-    expect(names).toEqual(['Default'])
+    expect(store().styles[defaultId]).toBeUndefined()
+    expect(assignedOf(NETWORK_ID)).toBe(FALLBACK_STYLE_ID)
+    expect(assignedOf(OTHER_NETWORK_ID)).toBe(FALLBACK_STYLE_ID)
+    expect(modified(OTHER_NETWORK_ID)).toBe(true)
+    // An edit naming the deleted style cannot be replayed: history cleared
+    expect(
+      useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack,
+    ).toEqual([])
+  })
+
+  // Review on #1063: a style deleted in another tab while its Delete dialog is
+  // open must not turn the dialog onto this network's style
+  it('confirms nothing once the dialog style is deleted elsewhere', () => {
+    const otherId = addStyle('Other')
+    render(<StyleManager networkId={NETWORK_ID} />)
+    fireEvent.click(screen.getByTestId('style-manager-picker-button'))
+    fireEvent.click(
+      screen.getByTestId(`style-picker-workspace-${otherId}-menu-button`),
+    )
+    fireEvent.click(
+      screen.getByTestId(`style-picker-workspace-${otherId}-action-Delete`),
+    )
+    act(() => {
+      store().deleteStyle(otherId)
+    })
+
+    expect(
+      screen.getByTestId('style-manager-delete-dialog').textContent,
+    ).toContain('This style no longer exists.')
+    const confirm = screen.getByTestId('style-manager-delete-confirm-button')
+    expect(confirm.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(confirm)
+    expect(store().styles[defaultId]).toBeDefined()
+    expect(assignedOf(NETWORK_ID)).toBe(defaultId)
+  })
+
+  // #1060 phase 6
+  describe('shared notice and Reset to Original', () => {
+    const shareWithOther = () =>
+      act(() => {
+        useWorkspaceStore.setState({
+          workspace: {
+            ...useWorkspaceStore.getState().workspace,
+            networkIds: [NETWORK_ID, OTHER_NETWORK_ID],
+          },
+        })
+        store().bindNetworkLike(OTHER_NETWORK_ID, NETWORK_ID)
+      })
+
+    it('shows the notice only while another workspace network shares the style', () => {
+      const { unmount } = render(<StyleManager networkId={NETWORK_ID} />)
+      expect(screen.queryByTestId('style-manager-shared-notice')).toBeNull()
+      unmount()
+
+      shareWithOther()
+      render(<StyleManager networkId={NETWORK_ID} />)
+      expect(
+        screen.getByTestId('style-manager-shared-notice').textContent,
+      ).toBe('Used by 2 networks — changes apply to all.')
+    })
+
+    it('does not count a Hierarchy Viewer subnetwork as sharing', () => {
+      act(() => {
+        store().bindNetworkLike(`${NETWORK_ID}_7`, NETWORK_ID)
+      })
+      render(<StyleManager networkId={NETWORK_ID} />)
+      expect(screen.queryByTestId('style-manager-shared-notice')).toBeNull()
+    })
+
+    it('resets an edited built-in after confirmation', () => {
+      act(() => {
+        store().assignStyle(NETWORK_ID, FALLBACK_STYLE_ID)
+      })
+      const { unmount } = render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+      expect(
+        screen
+          .getByTestId('style-manager-reset-menu-item')
+          .getAttribute('aria-disabled'),
+      ).toBe('true')
+      unmount()
+
+      const original =
+        store().styles[FALLBACK_STYLE_ID].visualStyle.nodeShape.defaultValue
+      act(() => {
+        store().setDefault(NETWORK_ID, 'nodeShape' as any, 'diamond')
+      })
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+      fireEvent.click(screen.getByTestId('style-manager-reset-menu-item'))
+      expect(
+        screen.getByTestId('style-manager-reset-dialog').textContent,
+      ).toContain('This cannot be undone.')
+      fireEvent.click(screen.getByTestId('style-manager-reset-confirm-button'))
+
+      expect(
+        store().styles[FALLBACK_STYLE_ID].visualStyle.nodeShape.defaultValue,
+      ).toBe(original)
+    })
+
+    it('offers no Reset for a workspace style', () => {
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+      expect(screen.queryByTestId('style-manager-reset-menu-item')).toBeNull()
+    })
+  })
+
+  it('has no Save to Workspace or Apply from Workspace items', () => {
+    render(<StyleManager networkId={NETWORK_ID} />)
+    fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+    expect(
+      screen.queryByTestId('style-manager-save-to-library-menu-item'),
+    ).toBeNull()
+    expect(
+      screen.queryByTestId('style-manager-open-library-menu-item'),
+    ).toBeNull()
   })
 
   describe('style picker', () => {
-    const addSecondStyle = (name: string): IdType => {
-      let newId: IdType | undefined
-      act(() => {
-        newId = useVisualStyleStore.getState().createStyle(NETWORK_ID, name)
-      })
-      return newId as IdType
-    }
-
-    it('shows the active style name and opens the picker on click', () => {
+    it('opens the picker on click', () => {
       render(<StyleManager networkId={NETWORK_ID} />)
-
-      expect(screen.getByTestId('style-manager-active-name').textContent).toBe(
-        'Default',
-      )
       expect(screen.queryByTestId('style-picker-dialog')).toBeNull()
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
@@ -133,33 +345,46 @@ describe('StyleManager', () => {
       expect(screen.getByTestId('style-picker-dialog')).toBeDefined()
     })
 
-    it('switches style from a tile and records an undoable edit', () => {
-      const publicationId = addSecondStyle('Publication')
+    it('assigns a style from a tile and records an undoable edit', () => {
+      const publicationId = addStyle('Publication')
       render(<StyleManager networkId={NETWORK_ID} />)
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
-      fireEvent.click(screen.getByTestId(`style-picker-local-${publicationId}`))
+      fireEvent.click(
+        screen.getByTestId(`style-picker-workspace-${publicationId}`),
+      )
 
-      expect(
-        useVisualStyleStore.getState().styleSets[NETWORK_ID].activeStyleId,
-      ).toBe(publicationId)
-
-      // The switch is on the undo stack rather than having wiped it, and only
-      // ids travel — never style content.
+      expect(assignedOf(NETWORK_ID)).toBe(publicationId)
+      // Only ids travel on the stack, never style content.
       const stack = useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack
       const lastEdit = stack[stack.length - 1]
-      expect(lastEdit.undoCommand).toBe(UndoCommandType.SWITCH_STYLE)
-      expect(lastEdit.description).toBe('Switch style to "Publication"')
+      expect(lastEdit.undoCommand).toBe(UndoCommandType.ASSIGN_STYLE)
+      expect(lastEdit.description).toBe('Use style "Publication"')
       expect(lastEdit.redoParams).toEqual([NETWORK_ID, publicationId])
-      expect(lastEdit.undoParams[1]).not.toBe(publicationId)
+      expect(lastEdit.undoParams).toEqual([NETWORK_ID, defaultId])
     })
 
-    it('closes the picker after switching', async () => {
-      const publicationId = addSecondStyle('Publication')
+    it('assigns a built-in without copying it', () => {
+      render(<StyleManager networkId={NETWORK_ID} />)
+      const countBefore = Object.keys(store().styles).length
+
+      fireEvent.click(screen.getByTestId('style-manager-picker-button'))
+      fireEvent.click(
+        screen.getByTestId(`style-picker-preset-${FALLBACK_STYLE_ID}`),
+      )
+
+      expect(assignedOf(NETWORK_ID)).toBe(FALLBACK_STYLE_ID)
+      expect(Object.keys(store().styles)).toHaveLength(countBefore)
+    })
+
+    it('closes the picker after assigning', async () => {
+      const publicationId = addStyle('Publication')
       render(<StyleManager networkId={NETWORK_ID} />)
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
-      fireEvent.click(screen.getByTestId(`style-picker-local-${publicationId}`))
+      fireEvent.click(
+        screen.getByTestId(`style-picker-workspace-${publicationId}`),
+      )
 
       // waitFor, not a bare assertion: the Dialog stays mounted for the length
       // of its exit transition.
@@ -168,28 +393,30 @@ describe('StyleManager', () => {
       )
     })
 
-    it('renames the style a tile menu targeted, not the active one', () => {
+    it("renames the style a tile menu targeted, not the network's", () => {
       // The rename dialog is shared with the MoreVert menu, which always means
-      // "the active style" — a tile has to be able to override that target.
-      const publicationId = addSecondStyle('Publication')
+      // "the network's style": a tile has to be able to override that target.
+      const publicationId = addStyle('Publication')
       render(<StyleManager networkId={NETWORK_ID} />)
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
       fireEvent.click(
-        screen.getByTestId(`style-picker-local-${publicationId}-menu-button`),
+        screen.getByTestId(
+          `style-picker-workspace-${publicationId}-menu-button`,
+        ),
       )
       fireEvent.click(
-        screen.getByTestId(`style-picker-local-${publicationId}-action-Rename`),
+        screen.getByTestId(
+          `style-picker-workspace-${publicationId}-action-Rename`,
+        ),
       )
       fireEvent.change(screen.getByTestId('style-name-input'), {
         target: { value: 'Renamed From Tile' },
       })
       fireEvent.click(screen.getByTestId('style-name-confirm-button'))
 
-      const setState = useVisualStyleStore.getState().styleSets[NETWORK_ID]
-      expect(setState.styles[publicationId].name).toBe('Renamed From Tile')
-      // The active style is untouched.
-      expect(setState.styles[setState.activeStyleId].name).toBe('Default')
+      expect(store().styles[publicationId].name).toBe('Renamed From Tile')
+      expect(store().styles[defaultId].name).toBe('Default')
     })
 
     describe('keeps the picker open around tile Rename / Delete', () => {
@@ -205,15 +432,17 @@ describe('StyleManager', () => {
       const chooseTileAction = (styleId: IdType, label: string): void => {
         fireEvent.click(screen.getByTestId('style-manager-picker-button'))
         fireEvent.click(
-          screen.getByTestId(`style-picker-local-${styleId}-menu-button`),
+          screen.getByTestId(`style-picker-workspace-${styleId}-menu-button`),
         )
         fireEvent.click(
-          screen.getByTestId(`style-picker-local-${styleId}-action-${label}`),
+          screen.getByTestId(
+            `style-picker-workspace-${styleId}-action-${label}`,
+          ),
         )
       }
 
       it('after renaming, showing the new name', async () => {
-        const publicationId = addSecondStyle('Publication')
+        const publicationId = addStyle('Publication')
         render(<StyleManager networkId={NETWORK_ID} />)
 
         chooseTileAction(publicationId, 'Rename')
@@ -224,13 +453,13 @@ describe('StyleManager', () => {
 
         await expectPickerStillOpen('style-name-dialog')
         expect(
-          screen.getByTestId(`style-picker-local-${publicationId}-name`)
+          screen.getByTestId(`style-picker-workspace-${publicationId}-name`)
             .textContent,
         ).toBe('Renamed In Place')
       })
 
       it('after cancelling a rename', async () => {
-        const publicationId = addSecondStyle('Publication')
+        const publicationId = addStyle('Publication')
         render(<StyleManager networkId={NETWORK_ID} />)
 
         chooseTileAction(publicationId, 'Rename')
@@ -240,7 +469,7 @@ describe('StyleManager', () => {
       })
 
       it('after deleting, without the deleted tile', async () => {
-        const publicationId = addSecondStyle('Publication')
+        const publicationId = addStyle('Publication')
         render(<StyleManager networkId={NETWORK_ID} />)
 
         chooseTileAction(publicationId, 'Delete')
@@ -250,12 +479,12 @@ describe('StyleManager', () => {
 
         await expectPickerStillOpen('style-manager-delete-dialog')
         expect(
-          screen.queryByTestId(`style-picker-local-${publicationId}`),
+          screen.queryByTestId(`style-picker-workspace-${publicationId}`),
         ).toBeNull()
       })
 
       it('after cancelling a delete', async () => {
-        const publicationId = addSecondStyle('Publication')
+        const publicationId = addStyle('Publication')
         render(<StyleManager networkId={NETWORK_ID} />)
 
         chooseTileAction(publicationId, 'Delete')
@@ -265,27 +494,25 @@ describe('StyleManager', () => {
 
         await expectPickerStillOpen('style-manager-delete-dialog')
         expect(
-          screen.getByTestId(`style-picker-local-${publicationId}`),
+          screen.getByTestId(`style-picker-workspace-${publicationId}`),
         ).toBeDefined()
       })
     })
 
-    it('does not switch style when a tile menu is opened', () => {
-      const publicationId = addSecondStyle('Publication')
+    it('does not assign a style when a tile menu is opened', () => {
+      const publicationId = addStyle('Publication')
       render(<StyleManager networkId={NETWORK_ID} />)
-      const activeBefore =
-        useVisualStyleStore.getState().styleSets[NETWORK_ID].activeStyleId
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
       fireEvent.click(
-        screen.getByTestId(`style-picker-local-${publicationId}-menu-button`),
+        screen.getByTestId(
+          `style-picker-workspace-${publicationId}-menu-button`,
+        ),
       )
 
       // Without stopPropagation on the menu button the tile's own click handler
-      // would apply the style as a side effect of opening its menu.
-      expect(
-        useVisualStyleStore.getState().styleSets[NETWORK_ID].activeStyleId,
-      ).toBe(activeBefore)
+      // would assign the style as a side effect of opening its menu.
+      expect(assignedOf(NETWORK_ID)).toBe(defaultId)
     })
   })
 })

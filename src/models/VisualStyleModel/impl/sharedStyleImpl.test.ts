@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest'
 
 import { FALLBACK_STYLE_ID, SharedStyle } from '../SharedStyle'
 import { VisualPropertyName } from '../VisualPropertyName'
+import { VisualStyle } from '../VisualStyle'
 import { PRESET_VISUAL_STYLES } from './presetVisualStyles'
 import {
   createBuiltinStyles,
   getBuiltinOriginal,
   isBuiltinStyleId,
   isReusableStyleId,
+  isSameVisualStyle,
   isUsableRecordKey,
   isStyleNameTaken,
   MAX_STYLE_NAME_LENGTH,
@@ -202,5 +204,62 @@ describe('pickMergeCandidate', () => {
     expect(pickMergeCandidate([young, old])?.id).toBe('old')
     expect(pickMergeCandidate([young, old], 'missing')?.id).toBe('old')
     expect(pickMergeCandidate([])).toBeUndefined()
+  })
+})
+
+// Review on #1064: lodash's isEqual finds Map { A => B } equal to
+// Map { B => A }, which made a real edit look like a no-op
+describe('isSameVisualStyle', () => {
+  const withValueMap = (entries: Array<[string, string]>): VisualStyle => {
+    const style = createVisualStyle()
+    return {
+      ...style,
+      nodeLabel: {
+        ...style.nodeLabel,
+        mapping: {
+          type: 'discrete',
+          attribute: 'name',
+          visualPropertyType: 'string',
+          defaultValue: '',
+          vpValueMap: new Map(entries),
+        },
+      },
+    } as unknown as VisualStyle
+  }
+
+  it('tells a swapped key and value apart', () => {
+    expect(
+      isSameVisualStyle(withValueMap([['A', 'B']]), withValueMap([['B', 'A']])),
+    ).toBe(false)
+  })
+
+  it('finds equal styles equal, whatever the Map insertion order', () => {
+    expect(
+      isSameVisualStyle(
+        withValueMap([
+          ['a', 'x'],
+          ['b', 'y'],
+        ]),
+        withValueMap([
+          ['b', 'y'],
+          ['a', 'x'],
+        ]),
+      ),
+    ).toBe(true)
+  })
+
+  it('tells a changed value or a different size apart', () => {
+    expect(
+      isSameVisualStyle(withValueMap([['A', 'B']]), withValueMap([['A', 'X']])),
+    ).toBe(false)
+    expect(
+      isSameVisualStyle(
+        withValueMap([['A', 'B']]),
+        withValueMap([
+          ['A', 'B'],
+          ['C', 'D'],
+        ]),
+      ),
+    ).toBe(false)
   })
 })

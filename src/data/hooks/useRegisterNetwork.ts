@@ -21,7 +21,10 @@ import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useUndoStore } from './stores/UndoStore'
 import { useViewModelStore } from './stores/ViewModelStore'
-import { useVisualStyleStore } from './stores/VisualStyleStore'
+import {
+  bindStyleLike,
+  bindStylesOfCyNetwork,
+} from './stores/registerNetworkStyle'
 import { useWorkspaceStore } from './stores/WorkspaceStore'
 
 /** Schedule the size-based initial layout for a newly registered or reloaded network. */
@@ -67,7 +70,6 @@ export const useRegisterNetwork = () => {
   const { maxNetworkElementsThreshold } = useContext(AppConfigContext)
 
   const addNewNetwork = useNetworkStore((state) => state.add)
-  const addVisualStyle = useVisualStyleStore((state) => state.add)
   const addTable = useTableStore((state) => state.add)
   const addViewModel = useViewModelStore((state) => state.add)
   const addAllOpaqueAspects = useOpaqueAspectStore((state) => state.addAll)
@@ -87,17 +89,21 @@ export const useRegisterNetwork = () => {
   )
   const getFunction = useRendererFunctionStore((state) => state.getFunction)
 
+  /**
+   * @param shareStyleOf a network this one is a copy of: the copy shares that
+   *   network's style, with its bypasses for the elements the copy kept.
+   *   Without it, the network binds to the style it carries (CX2 rules).
+   */
   const registerNetwork = (
     networkId: IdType,
     cyNetwork: CyNetwork,
     summary: NetworkSummary,
+    shareStyleOf?: IdType,
   ) => {
     const {
       network,
       nodeTable,
       edgeTable,
-      visualStyle,
-      visualStyleSet,
       networkViews,
       visualStyleOptions,
       otherAspects,
@@ -106,7 +112,18 @@ export const useRegisterNetwork = () => {
 
     setVisualStyleOptions(networkId, visualStyleOptions)
     addNewNetwork(network)
-    addVisualStyle(networkId, visualStyle, visualStyleSet)
+    if (shareStyleOf === undefined) {
+      bindStylesOfCyNetwork(networkId, cyNetwork, { fromCx2: true })
+    } else {
+      bindStyleLike(
+        networkId,
+        shareStyleOf,
+        new Set([
+          ...network.nodes.map((node) => node.id),
+          ...network.edges.map((edge) => edge.id),
+        ]),
+      )
+    }
     addTable(networkId, nodeTable, edgeTable)
     addViewModel(networkId, networkViews[0])
     addSummary(networkId, summary)

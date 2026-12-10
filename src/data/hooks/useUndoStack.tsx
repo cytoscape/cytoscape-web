@@ -91,7 +91,7 @@ export const useUndoStack = () => {
 
   const setMapping = useVisualStyleStore((state) => state.setMapping)
   const createMapping = useVisualStyleStore((state) => state.createMapping)
-  const switchStyle = useVisualStyleStore((state) => state.switchStyle)
+  const assignStyle = useVisualStyleStore((state) => state.assignStyle)
   const setTable = useTableStore((state) => state.setTable)
   const setColumnName = useTableStore((state) => state.setColumnName)
   const addEdges = useNetworkStore((state) => state.addEdges)
@@ -119,30 +119,34 @@ export const useUndoStack = () => {
   const undoStack = undoRedoStack.undoStack
 
   /**
-   * Replay a style switch, failing loudly when the target style is gone.
+   * Replay a style assignment (recorded as ASSIGN_STYLE: `[networkId,
+   * styleId]`), failing loudly when the target style is gone.
    *
-   * switchStyle() only logs a warning and no-ops on an unknown style. Returning
+   * assignStyle() only logs a warning and no-ops on an unknown style. Returning
    * quietly would let the framework move the edit onto the redo stack as though
    * it had worked, and every older edit in the stack would then be replayed
-   * against whichever style happened to be active. Throwing routes into the
+   * against whichever style happened to be assigned. Throwing routes into the
    * command runner's catch, which logs and discards the edit (REVIEW.md B5).
    */
-  const switchStyleOrThrow = useCallback(
+  const assignStyleOrThrow = useCallback(
     (networkId: IdType, styleId: IdType) => {
-      if (switchStyle(networkId, styleId)) {
+      if (assignStyle(networkId, styleId)) {
         return
       }
-      // switchStyle also returns false for a no-op — the target style is
-      // already active. That is the state the edit asked for, so treating it as
-      // a failure discarded a perfectly replayable edit (and, with it, every
+      // assignStyle also returns false for a no-op — the network already uses
+      // that style. That is the state the edit asked for, so treating it as a
+      // failure discarded a perfectly replayable edit (and, with it, every
       // older edit behind it in the stack).
-      const styleSet = useVisualStyleStore.getState().styleSets[networkId]
-      if (styleSet?.activeStyleId === styleId) {
+      const { bindings } = useVisualStyleStore.getState()
+      if (
+        Object.prototype.hasOwnProperty.call(bindings, networkId) &&
+        bindings[networkId].styleId === styleId
+      ) {
         return
       }
-      throw new Error(`Cannot switch network ${networkId} to style ${styleId}`)
+      throw new Error(`Cannot assign style ${styleId} to network ${networkId}`)
     },
-    [switchStyle],
+    [assignStyle],
   )
 
   /**
@@ -537,8 +541,8 @@ export const useUndoStack = () => {
       [UndoCommandType.SET_CONTINUOUS_MAPPING]: (params: any[]) => {
         setMapping(params[0], params[1], params[2])
       },
-      [UndoCommandType.SWITCH_STYLE]: (params: any[]) => {
-        switchStyleOrThrow(params[0], params[1])
+      [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
+        assignStyleOrThrow(params[0], params[1])
       },
     }
 
@@ -627,7 +631,7 @@ export const useUndoStack = () => {
     addNodeViews,
     addEdgeViews,
     addNodesAndEdges,
-    switchStyleOrThrow,
+    assignStyleOrThrow,
   ])
 
   const redoLastEdit = useCallback(() => {
@@ -995,8 +999,8 @@ export const useUndoStack = () => {
       [UndoCommandType.SET_CONTINUOUS_MAPPING]: (params: any[]) => {
         setMapping(params[0], params[1], params[2])
       },
-      [UndoCommandType.SWITCH_STYLE]: (params: any[]) => {
-        switchStyleOrThrow(params[0], params[1])
+      [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
+        assignStyleOrThrow(params[0], params[1])
       },
     }
     // Same latest-state discipline as undoLastEdit (REVIEW.md B4/B5)
@@ -1082,7 +1086,7 @@ export const useUndoStack = () => {
     tables,
     viewModels,
     visualStyles,
-    switchStyleOrThrow,
+    assignStyleOrThrow,
   ])
 
   // Clears both stacks for the target network (this was a no-op before —
