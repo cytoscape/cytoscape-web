@@ -22,6 +22,7 @@ import {
   VisualPropertyValueTypeName,
   VisualStyle,
 } from '../../models/VisualStyleModel'
+import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import {
   cloneVisualStyle,
   visualStyleProblem,
@@ -784,46 +785,47 @@ export const visualStyleApi: VisualStyleApi = {
       )
       if (invalidBounds) return invalidBounds
 
-      // Two store calls below; the network is marked only if they changed
-      // its style (see changedStyleOf)
-      const styleBefore = store.visualStyles[networkId]
-      store.createContinuousMapping(
-        networkId,
+      // Build the whole mapping first and commit it once (review on #1064).
+      // Two commits (generated defaults, then the caller's values) changed
+      // the style in between even when the result matched what it had, and
+      // each commit marks the other networks on the style modified.
+      // createContinuousMapping computes default min/max/controlPoints/lt/gt
+      // values; the caller's overrides fall back to them.
+      const generated = VisualStyleImpl.createContinuousMapping(
+        store.visualStyles[networkId],
         vpName,
         vpType,
         attribute,
         attributeValues,
-        attributeType,
       )
-
-      // createContinuousMapping computes default min/max/controlPoints/lt/gt values;
-      // read them back so any caller-supplied overrides can fall back to those defaults.
-      const currentMapping = useVisualStyleStore.getState().visualStyles[
-        networkId
-      ][vpName].mapping as ContinuousMappingFunction | undefined
-      if (currentMapping) {
-        const effectiveControlPoints =
-          controlPoints ?? currentMapping.controlPoints
-        const min: ContinuousFunctionControlPoint = controlPoints
-          ? controlPoints[0]
-          : currentMapping.min
-        const max: ContinuousFunctionControlPoint = controlPoints
-          ? controlPoints[controlPoints.length - 1]
-          : currentMapping.max
-        useVisualStyleStore
-          .getState()
-          .setContinuousMappingValues(
-            networkId,
-            vpName,
-            min,
-            max,
-            effectiveControlPoints,
-            ltMinVpValue ?? currentMapping.ltMinVpValue,
-            gtMaxVpValue ?? currentMapping.gtMaxVpValue,
-          )
+      const defaults = generated[vpName].mapping as
+        | ContinuousMappingFunction
+        | undefined
+      const finalStyle =
+        defaults === undefined
+          ? generated
+          : VisualStyleImpl.setContinuousMappingValues(
+              generated,
+              vpName,
+              controlPoints ? controlPoints[0] : defaults.min,
+              controlPoints
+                ? controlPoints[controlPoints.length - 1]
+                : defaults.max,
+              controlPoints ?? defaults.controlPoints,
+              ltMinVpValue ?? defaults.ltMinVpValue,
+              gtMaxVpValue ?? defaults.gtMaxVpValue,
+            )
+      const mapping = finalStyle[vpName].mapping
+      if (mapping === undefined) {
+        return fail(
+          AppCodes.OPERATION_FAILED,
+          `Could not create a continuous mapping for ${vpName}`,
+        )
       }
       if (
-        useVisualStyleStore.getState().visualStyles[networkId] !== styleBefore
+        changedStyleOf(networkId, () =>
+          useVisualStyleStore.getState().setMapping(networkId, vpName, mapping),
+        )
       ) {
         markNetworkModified(networkId)
       }

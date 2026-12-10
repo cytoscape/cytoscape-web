@@ -71,6 +71,43 @@ const mockCreateContinuousMapping = vi.fn(
   },
 )
 
+// The API builds a continuous mapping with the model's functions and commits
+// it once through setMapping (#1060). The model's generator is replaced to
+// install known defaults; setContinuousMappingValues stays real.
+const GENERATED_CONTINUOUS = {
+  attribute: 'score',
+  type: 'continuous',
+  min: { value: 0, vpValue: 'defaultMin' },
+  max: { value: 100, vpValue: 'defaultMax' },
+  controlPoints: [
+    { value: 0, vpValue: 'defaultMin' },
+    { value: 50, vpValue: 'defaultMid' },
+    { value: 100, vpValue: 'defaultMax' },
+  ],
+  ltMinVpValue: 'defaultLtMin',
+  gtMaxVpValue: 'defaultGtMax',
+}
+const mockImplCreateContinuous = vi.fn((visualStyle: any, vpName: string) => ({
+  ...visualStyle,
+  [vpName]: { ...visualStyle[vpName], mapping: { ...GENERATED_CONTINUOUS } },
+}))
+vi.mock(
+  '../../models/VisualStyleModel/impl/visualStyleImpl',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../models/VisualStyleModel/impl/visualStyleImpl')
+    >()),
+    createContinuousMapping: (...args: any[]) =>
+      (mockImplCreateContinuous as any)(...args),
+  }),
+)
+
+/** The mapping the last setMapping call committed. */
+const committedMapping = (): any =>
+  (mockSetMapping.mock.calls as unknown[][])[
+    mockSetMapping.mock.calls.length - 1
+  ][2]
+
 vi.mock('../../data/hooks/stores/VisualStyleStore', () => ({
   useVisualStyleStore: {
     getState: vi.fn(() => ({
@@ -1094,14 +1131,17 @@ describe('createContinuousMapping', () => {
     )
 
     expect(result.success).toBe(true)
-    expect(mockCreateContinuousMapping).toHaveBeenCalledWith(
-      'net1',
+    expect(mockImplCreateContinuous).toHaveBeenCalledWith(
+      expect.anything(),
       VPN.NodeHeight,
       'number',
       'score',
       [0, 50, 100],
-      'double',
     )
+    expect(committedMapping()).toMatchObject({
+      type: 'continuous',
+      attribute: 'score',
+    })
   })
 
   it('returns NetworkNotFound when visual style does not exist', () => {
@@ -1120,7 +1160,7 @@ describe('createContinuousMapping', () => {
     if (!result.success) {
       expect(result.error.code).toBe(AppCodes.NETWORK_NOT_FOUND.code)
     }
-    expect(mockSetContinuousMappingValues).not.toHaveBeenCalled()
+    expect(mockSetMapping).not.toHaveBeenCalled()
   })
 
   it('falls back to the computed defaults when no overrides are given', () => {
@@ -1136,19 +1176,17 @@ describe('createContinuousMapping', () => {
       attributeType: 'double',
     })
 
-    expect(mockSetContinuousMappingValues).toHaveBeenCalledWith(
-      'net1',
-      VPN.NodeHeight,
-      { value: 0, vpValue: 'defaultMin' },
-      { value: 100, vpValue: 'defaultMax' },
-      [
+    expect(committedMapping()).toMatchObject({
+      min: { value: 0, vpValue: 'defaultMin' },
+      max: { value: 100, vpValue: 'defaultMax' },
+      controlPoints: [
         { value: 0, vpValue: 'defaultMin' },
         { value: 50, vpValue: 'defaultMid' },
         { value: 100, vpValue: 'defaultMax' },
       ],
-      'defaultLtMin',
-      'defaultGtMax',
-    )
+      ltMinVpValue: 'defaultLtMin',
+      gtMaxVpValue: 'defaultGtMax',
+    })
   })
 
   it('overrides controlPoints, deriving min/max from the first/last entries', () => {
@@ -1171,15 +1209,13 @@ describe('createContinuousMapping', () => {
       controlPoints,
     })
 
-    expect(mockSetContinuousMappingValues).toHaveBeenCalledWith(
-      'net1',
-      VPN.NodeHeight,
-      { value: 10, vpValue: 20 },
-      { value: 90, vpValue: 60 },
-      controlPoints,
-      'defaultLtMin',
-      'defaultGtMax',
-    )
+    expect(committedMapping()).toMatchObject({
+      min: { value: 10, vpValue: 20 },
+      max: { value: 90, vpValue: 60 },
+      controlPoints: controlPoints,
+      ltMinVpValue: 'defaultLtMin',
+      gtMaxVpValue: 'defaultGtMax',
+    })
   })
 
   it('preserves an explicit inclusive flag on overridden control points', () => {
@@ -1207,15 +1243,13 @@ describe('createContinuousMapping', () => {
       gtMaxVpValue: '#ff0000',
     })
 
-    expect(mockSetContinuousMappingValues).toHaveBeenCalledWith(
-      'net1',
-      VPN.NodeBackgroundColor,
-      { value: 0, vpValue: '#000000', inclusive: true },
-      { value: 100, vpValue: '#ff0000' },
-      controlPoints,
-      '#ffffff',
-      '#ff0000',
-    )
+    expect(committedMapping()).toMatchObject({
+      min: { value: 0, vpValue: '#000000', inclusive: true },
+      max: { value: 100, vpValue: '#ff0000' },
+      controlPoints: controlPoints,
+      ltMinVpValue: '#ffffff',
+      gtMaxVpValue: '#ff0000',
+    })
   })
 
   it('overrides ltMinVpValue and gtMaxVpValue while keeping computed control points', () => {
@@ -1233,19 +1267,17 @@ describe('createContinuousMapping', () => {
       gtMaxVpValue: 'customGtMax',
     })
 
-    expect(mockSetContinuousMappingValues).toHaveBeenCalledWith(
-      'net1',
-      VPN.NodeHeight,
-      { value: 0, vpValue: 'defaultMin' },
-      { value: 100, vpValue: 'defaultMax' },
-      [
+    expect(committedMapping()).toMatchObject({
+      min: { value: 0, vpValue: 'defaultMin' },
+      max: { value: 100, vpValue: 'defaultMax' },
+      controlPoints: [
         { value: 0, vpValue: 'defaultMin' },
         { value: 50, vpValue: 'defaultMid' },
         { value: 100, vpValue: 'defaultMax' },
       ],
-      'customLtMin',
-      'customGtMax',
-    )
+      ltMinVpValue: 'customLtMin',
+      gtMaxVpValue: 'customGtMax',
+    })
   })
 
   it('rejects non-numeric attributeValues (CX2 V7)', () => {
@@ -1271,7 +1303,7 @@ describe('createContinuousMapping', () => {
         StyleCodes.CONTINUOUS_MAPPING_NOT_NUMERIC.code,
       )
     }
-    expect(mockCreateContinuousMapping).not.toHaveBeenCalled()
+    expect(mockImplCreateContinuous).not.toHaveBeenCalled()
   })
 
   it('rejects NaN and Infinity attributeValues (CX2 V7)', () => {
@@ -1351,7 +1383,7 @@ describe('createContinuousMapping', () => {
         StyleCodes.CONTINUOUS_MAPPING_NOT_NUMERIC.code,
       )
     }
-    expect(mockCreateContinuousMapping).not.toHaveBeenCalled()
+    expect(mockImplCreateContinuous).not.toHaveBeenCalled()
   })
 
   it('rejects a continuous mapping on a non-numeric attribute (CX2 MI3)', () => {
@@ -1375,7 +1407,7 @@ describe('createContinuousMapping', () => {
     if (!result.success) {
       expect(result.error.code).toBe(StyleCodes.MAPPING_REQUIRES_NUMERIC.code)
     }
-    expect(mockCreateContinuousMapping).not.toHaveBeenCalled()
+    expect(mockImplCreateContinuous).not.toHaveBeenCalled()
   })
 })
 

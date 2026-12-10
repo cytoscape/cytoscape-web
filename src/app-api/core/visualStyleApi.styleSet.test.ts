@@ -66,6 +66,7 @@ const { useVisualStyleStore } = await import(
   '../../data/hooks/stores/VisualStyleStore'
 )
 const { visualStyleApi } = await import('./visualStyleApi')
+const { useTableStore } = await import('../../data/hooks/stores/TableStore')
 
 const VPN = VisualPropertyName
 
@@ -449,6 +450,46 @@ describe('style edits that change nothing', () => {
       } as any).success,
     ).toBe(true)
     expect(mockSetNetworkModified).not.toHaveBeenCalled()
+  })
+
+  // Review on #1064: the same custom continuous mapping created again used
+  // to commit twice (generated defaults, then the custom points), changing
+  // the style in between and marking the network
+  it('a continuous mapping created again marks nothing the second time', () => {
+    useTableStore.setState({
+      tables: {
+        net1: {
+          nodeTable: {
+            id: 'net1-nodes',
+            columns: [{ name: 'score', type: 'double' }],
+            rows: new Map(),
+          },
+          edgeTable: { id: 'net1-edges', columns: [], rows: new Map() },
+        },
+      },
+    } as any)
+    const create = () =>
+      visualStyleApi.createContinuousMapping('net1', VPN.NodeHeight, {
+        vpType: 'number',
+        attribute: 'score',
+        attributeValues: [0, 100],
+        attributeType: 'double' as any,
+        controlPoints: [
+          { value: 0, vpValue: 20 },
+          { value: 100, vpValue: 60 },
+        ],
+      })
+    expect(create().success).toBe(true)
+    expect(mockSetNetworkModified).toHaveBeenCalledWith('net1', true)
+    const styleAfterFirst = activeStyleOf('net1')
+    mockSetNetworkModified.mockClear()
+    Object.keys(mockNetworkModified).forEach(
+      (k) => delete mockNetworkModified[k],
+    )
+
+    expect(create().success).toBe(true)
+    expect(mockSetNetworkModified).not.toHaveBeenCalled()
+    expect(activeStyleOf('net1')).toBe(styleAfterFirst)
   })
 
   it('deleteMapping of a mapping it does not have marks nothing', () => {
