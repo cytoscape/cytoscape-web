@@ -1030,7 +1030,7 @@ import { VisualPropertyName } from 'cyweb/ApiTypes'
 
 All write methods trigger `style:changed` via the Event Bus, once per network
 whose effective style changed. Edits of a style also fire `style:updated`, and
-assigning one fires `style:assigned` (see [Events](#event-bus)).
+assigning one fires `style:assigned` (see [Events](#event-bus-cywebeventbus)).
 
 ### Styles are shared, as in Cytoscape Desktop (#1060)
 
@@ -1337,8 +1337,15 @@ if (read.success) {
 }
 ```
 
-To make two networks *share* one style rather than copy it, use
-`assignStyle(target, getAssignedStyle(source).styleId)` instead.
+To make two networks *share* one style rather than copy it, assign the
+source's style instead:
+
+```typescript
+const source = visualStyleApi.getAssignedStyle(networkId)
+if (source.success) {
+  visualStyleApi.assignStyle(subnetworkId, source.data.styleId)
+}
+```
 
 | Error Code | Condition                                              |
 | ---------- | ------------------------------------------------------ |
