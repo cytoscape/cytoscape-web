@@ -121,7 +121,11 @@ const compareMapsByKey = (a: unknown, b: unknown): boolean | undefined => {
   return undefined
 }
 
-const isSameValue = (a: unknown, b: unknown): boolean =>
+/**
+ * Whether two style values (a visual property, a mapping, a bypass map) are
+ * equal, comparing Maps key by key (see compareMapsByKey).
+ */
+export const isSameValue = (a: unknown, b: unknown): boolean =>
   isEqualWith(a, b, compareMapsByKey)
 
 /**

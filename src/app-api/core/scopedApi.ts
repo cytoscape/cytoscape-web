@@ -19,7 +19,12 @@ import { layoutApi, type LayoutApi } from './layoutApi'
 import { selectionApi, type SelectionApi } from './selectionApi'
 import { tableApi, type TableApi } from './tableApi'
 import { viewportApi, type ViewportApi } from './viewportApi'
-import { visualStyleApi, type VisualStyleApi } from './visualStyleApi'
+import {
+  STYLE_REGISTRY_METHODS,
+  type StyleRegistryMethod,
+  visualStyleApi,
+  type VisualStyleApi,
+} from './visualStyleApi'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -47,7 +52,13 @@ export interface ScopedCyWebApi {
   table: Scoped<TableApi>
   selection: Scoped<SelectionApi>
   viewport: Scoped<ViewportApi>
-  visualStyle: Scoped<VisualStyleApi>
+  /**
+   * The network-scoped visual-style methods. The style registry
+   * (`listStyles`, `createStyle`, `renameStyle`, `duplicateStyle`,
+   * `deleteStyle`) takes no network id: call it on the top-level
+   * `visualStyle`.
+   */
+  visualStyle: Scoped<Omit<VisualStyleApi, StyleRegistryMethod>>
   export: Scoped<ExportApi>
   /**
    * Only `applyLayout` is network-scoped and therefore bound here. Read
@@ -74,6 +85,17 @@ function scopeDomain<T extends object>(
     scoped[key] = (...args: any[]) => fn(getNetworkId(), ...args)
   }
   return scoped as Scoped<T>
+}
+
+/** A domain without the given methods (those that take no network id). */
+function withoutKeys<T extends object, K extends keyof T>(
+  domain: T,
+  keys: readonly K[],
+): Omit<T, K> {
+  const omitted = new Set<PropertyKey>(keys)
+  return Object.fromEntries(
+    Object.entries(domain).filter(([key]) => !omitted.has(key)),
+  ) as Omit<T, K>
 }
 
 /**
@@ -103,7 +125,10 @@ export function forNetwork(networkId?: IdType): ScopedCyWebApi {
     table: scopeDomain(tableApi, getNetworkId),
     selection: scopeDomain(selectionApi, getNetworkId),
     viewport: scopeDomain(viewportApi, getNetworkId),
-    visualStyle: scopeDomain(visualStyleApi, getNetworkId),
+    visualStyle: scopeDomain(
+      withoutKeys(visualStyleApi, STYLE_REGISTRY_METHODS),
+      getNetworkId,
+    ),
     export: scopeDomain(exportApi, getNetworkId),
     // Only applyLayout is network-scoped; bind it alone rather than the
     // whole layout domain (getAvailableLayouts takes no networkId).

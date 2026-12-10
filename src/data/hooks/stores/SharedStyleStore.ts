@@ -193,7 +193,7 @@ const persistStyleDeletion = (styleId: IdType): void =>
 /**
  * Write a binding the store just set, unless it is no longer the network's
  * binding: the update notifies subscribers synchronously, and one that
- * assigns another style in response (a `style:switched` listener) has
+ * assigns another style in response (a `style:assigned` listener) has
  * already written the newer binding. Writing the older one after it would
  * put it back for reloads and other tabs (review on #1063).
  */

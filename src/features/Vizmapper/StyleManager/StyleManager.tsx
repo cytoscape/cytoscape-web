@@ -152,7 +152,7 @@ export const StyleManager = (props: {
     // Undoable: undoing it restores the previous style BEFORE any older edit
     // replays, so those edits land on the style they were recorded under. Only
     // the ids travel on the stack, never style content. Recorded BEFORE the
-    // assignment: it notifies listeners (style:switched), and an assignment
+    // assignment: it notifies listeners (style:assigned), and an assignment
     // one makes in response must land on the stack after this one.
     postEdit(
       UndoCommandType.ASSIGN_STYLE,

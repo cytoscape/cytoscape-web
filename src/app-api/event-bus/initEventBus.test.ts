@@ -142,14 +142,15 @@ function triggerViewModelSub(curr: any, prev: any): void {
 }
 
 /**
- * The VisualStyleStore subscription reads two slices — `bindings` for
- * style:switched and `visualStyles` for style:changed. Fixtures name only
- * the one under test, so the other defaults to empty.
+ * The VisualStyleStore subscription reads three slices — `styles` for
+ * style:created / updated / deleted, `bindings` for style:assigned and
+ * `visualStyles` for style:changed. Fixtures name only the ones under test,
+ * so the others default to empty.
  */
 function triggerVisualStyleSub(curr: any, prev: any): void {
   visualStyleSubs[0](
-    { bindings: {}, visualStyles: {}, ...curr },
-    { bindings: {}, visualStyles: {}, ...prev },
+    { styles: {}, bindings: {}, visualStyles: {}, ...curr },
+    { styles: {}, bindings: {}, visualStyles: {}, ...prev },
   )
 }
 
@@ -443,9 +444,9 @@ describe('selection:changed', () => {
   })
 })
 
-// ── style:switched ────────────────────────────────────────────────────────────
+// ── style:assigned ────────────────────────────────────────────────────────────
 
-describe('style:switched', () => {
+describe('style:assigned', () => {
   it('dispatches when the active style of a network changes', () => {
     triggerVisualStyleSub(
       {
@@ -457,7 +458,7 @@ describe('style:switched', () => {
     )
 
     expect(dispatchSpy).toHaveBeenCalledTimes(1)
-    expect(dispatchedTypes()).toEqual(['style:switched'])
+    expect(dispatchedTypes()).toEqual(['style:assigned'])
     expect(dispatchedDetails()[0]).toEqual({
       networkId: 'net1',
       styleId: 's2',
@@ -515,8 +516,132 @@ describe('style:switched', () => {
     )
 
     expect(dispatchedTypes()).toEqual([
-      'style:switched',
+      'style:assigned',
       'style:changed',
+      'style:changed',
+    ])
+  })
+})
+
+// ── style:created / style:updated / style:deleted (#1060) ─────────────────────
+
+describe('style registry events', () => {
+  const style = (
+    id: string,
+    visualStyle: Record<string, unknown>,
+    name = id,
+  ) => ({
+    id,
+    name,
+    kind: 'workspace',
+    visualStyle,
+    createdAt: 1,
+  })
+  const red = { nodeBackgroundColor: { defaultValue: '#f00' } }
+  const blue = { nodeBackgroundColor: { defaultValue: '#00f' } }
+
+  afterEach(() => {
+    mockWorkspaceState.workspace.networkIds = []
+  })
+
+  it('dispatches style:created for a style new to the registry', () => {
+    triggerVisualStyleSub({ styles: { s1: style('s1', red) } }, { styles: {} })
+
+    expect(dispatchedTypes()).toEqual(['style:created'])
+    expect(dispatchedDetails()[0]).toEqual({ styleId: 's1' })
+  })
+
+  it('dispatches style:updated once per changed property, not on a rename', () => {
+    const before = style('s1', { ...red, edgeWidth: { defaultValue: 1 } })
+    triggerVisualStyleSub(
+      {
+        styles: {
+          s1: style('s1', { ...blue, edgeWidth: before.visualStyle.edgeWidth }),
+        },
+      },
+      { styles: { s1: before } },
+    )
+    expect(dispatchedTypes()).toEqual(['style:updated'])
+    expect(dispatchedDetails()[0]).toEqual({
+      styleId: 's1',
+      property: 'nodeBackgroundColor',
+    })
+
+    dispatchSpy.mockClear()
+    triggerVisualStyleSub(
+      { styles: { s1: { ...before, name: 'Renamed' } } },
+      { styles: { s1: before } },
+    )
+    expect(dispatchSpy).not.toHaveBeenCalled()
+  })
+
+  it('does not dispatch style:updated for a rebuilt style with the same content', () => {
+    // A workspace reset rebuilds the built-ins as new objects
+    triggerVisualStyleSub(
+      {
+        styles: {
+          s1: style('s1', { nodeBackgroundColor: { defaultValue: '#f00' } }),
+        },
+      },
+      { styles: { s1: style('s1', red) } },
+    )
+    expect(dispatchSpy).not.toHaveBeenCalled()
+  })
+
+  it('dispatches style:deleted with the workspace networks moved off it, last', () => {
+    mockWorkspaceState.workspace.networkIds = ['net1', 'net2']
+    const binding = (networkId: string, styleId: string) => ({
+      networkId,
+      styleId,
+      bypasses: {},
+    })
+    triggerVisualStyleSub(
+      {
+        styles: { min: style('min', red) },
+        bindings: {
+          net1: binding('net1', 'min'),
+          net2: binding('net2', 'min'),
+          net1_7: binding('net1_7', 'min'),
+        },
+      },
+      {
+        styles: { min: style('min', red), gone: style('gone', blue) },
+        bindings: {
+          net1: binding('net1', 'gone'),
+          net2: binding('net2', 'min'),
+          net1_7: binding('net1_7', 'gone'),
+        },
+      },
+    )
+
+    const types = dispatchedTypes()
+    expect(types[types.length - 1]).toBe('style:deleted')
+    expect(types).toContain('style:assigned')
+    expect(dispatchedDetails()[types.length - 1]).toEqual({
+      styleId: 'gone',
+      // The subnetwork net1_7 is not a workspace network
+      reassignedNetworkIds: ['net1'],
+    })
+  })
+
+  it('orders created, updated, assigned and changed in one update', () => {
+    triggerVisualStyleSub(
+      {
+        styles: { s1: style('s1', blue), s2: style('s2', red) },
+        bindings: { net1: { networkId: 'net1', styleId: 's2', bypasses: {} } },
+        visualStyles: { net1: { nodeBackgroundColor: { value: '#f00' } } },
+      },
+      {
+        styles: { s1: style('s1', red) },
+        bindings: { net1: { networkId: 'net1', styleId: 's1', bypasses: {} } },
+        visualStyles: { net1: { nodeBackgroundColor: { value: '#00f' } } },
+      },
+    )
+
+    expect(dispatchedTypes()).toEqual([
+      'style:created',
+      'style:updated',
+      'style:assigned',
       'style:changed',
     ])
   })
