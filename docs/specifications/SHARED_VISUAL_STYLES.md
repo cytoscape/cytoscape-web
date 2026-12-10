@@ -291,3 +291,13 @@ registry when the network is first opened (lazy, as today).
 them as style dependencies) but are still stored per network; moving them is a
 follow-up. User presets ("Save Style as Preset…") and storing edited built-ins
 in `cyweb-profile-db` are out of scope for #1060.
+
+**Networks opened after their shared style was edited.** Styles enter the
+registry when a network is first opened, and a CX2 import merges only into a
+style with the same content now. Two networks that arrive with identical styles
+therefore share one only if both are opened before it is edited. Otherwise the
+later one gets a style of its own, as its CX2 says. Whether a registry style
+should also match the content it arrived with (an "origin fingerprint") is to
+be decided after #1060's phases merge; see the implementation plan's §10. CX2
+cannot carry which networks share a style; only saving the shared styles with
+the NDEx workspace can guarantee it.
