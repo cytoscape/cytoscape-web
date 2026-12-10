@@ -733,6 +733,40 @@ describe('SharedStyleStore', () => {
       expect(modified('sub')).toBeUndefined()
     })
 
+    // Review on #1064: lodash's isEqual took Map { A => B } for Map { B => A },
+    // so this real edit was dropped as a no-op
+    it('applies an edit that swaps a mapping key and value', () => {
+      const discrete = (entries: Array<[string, string]>) => ({
+        type: MappingFunctionType.Discrete,
+        attribute: 'name',
+        visualPropertyType: VisualPropertyValueTypeName.String,
+        defaultValue: '',
+        vpValueMap: new Map(entries),
+      })
+      act(() => {
+        useSharedStyleStore
+          .getState()
+          .setMapping(
+            'a',
+            VisualPropertyName.NodeLabel,
+            discrete([['A', 'B']]) as any,
+          )
+      })
+      act(() => {
+        useSharedStyleStore
+          .getState()
+          .setMapping(
+            'a',
+            VisualPropertyName.NodeLabel,
+            discrete([['B', 'A']]) as any,
+          )
+      })
+      const mapping = useSharedStyleStore.getState().visualStyles.a[
+        VisualPropertyName.NodeLabel
+      ].mapping as unknown as { vpValueMap: Map<string, string> }
+      expect([...mapping.vpValueMap]).toEqual([['B', 'A']])
+    })
+
     it('marks nothing for an edit that changes nothing', () => {
       act(() => {
         useSharedStyleStore.getState().setDefault('a', BG, '#FF0000')

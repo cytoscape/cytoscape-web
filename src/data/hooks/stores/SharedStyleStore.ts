@@ -21,7 +21,6 @@
  * style and every network's projection share their unchanged objects, and no
  * draft proxy ever escapes into another part of the tree.
  */
-import isEqual from 'lodash/isEqual'
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 
@@ -52,6 +51,7 @@ import {
   describeValue,
   getBuiltinOriginal,
   isReusableStyleId,
+  isSameVisualStyle,
   isUsableRecordKey,
   pickMergeCandidate,
   projectEffectiveStyle,
@@ -148,7 +148,7 @@ const isBuiltinUnchanged = (style: SharedStyle): boolean => {
     }
     builtinOriginals.set(style.id, original)
   }
-  return isEqual(style.visualStyle, original)
+  return isSameVisualStyle(style.visualStyle, original)
 }
 
 /**
@@ -357,7 +357,7 @@ export const useSharedStyleStore = create(
       // The model's setters always return a new object, so compare values:
       // an edit that changes nothing (the value it already had) writes
       // nothing and marks no network modified
-      if (isEqual(edited, style.visualStyle)) {
+      if (isSameVisualStyle(edited, style.visualStyle)) {
         return
       }
       const nextStyle = { ...style, visualStyle: edited }
