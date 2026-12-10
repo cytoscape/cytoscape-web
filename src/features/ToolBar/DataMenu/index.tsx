@@ -19,7 +19,7 @@ import { useOpenNetworkInCytoscapeFromStores } from '../../../data/hooks/useOpen
 import { useDeleteCyNetwork } from '../../../data/hooks/useDeleteCyNetwork'
 import { RootMenu } from '../../../models/AppModel/RootMenu'
 import { SubnetworkEdgeMode } from '../../../models/CyNetworkModel/impl/subnetwork'
-import { useRemoveUnusedStylesOption } from '../../Workspace/useRemoveUnusedStylesOption'
+import { useRemoveUnusedStylesOption } from '@/features/Workspace/useRemoveUnusedStylesOption'
 import { ConfirmationDialog } from '../../ConfirmationDialog'
 import { LazyDialogBoundary } from '@/features/LazyDialogBoundary'
 import { CytoscapeDesktopPermissionDialog } from '../../CytoscapeDesktopPermissionDialog'
