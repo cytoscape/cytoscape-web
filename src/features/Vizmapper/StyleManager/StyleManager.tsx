@@ -143,7 +143,7 @@ export const StyleManager = (props: {
     // assignment: it notifies listeners (style:switched), and an assignment
     // one makes in response must land on the stack after this one.
     postEdit(
-      UndoCommandType.SWITCH_STYLE,
+      UndoCommandType.ASSIGN_STYLE,
       `Use style "${target.name}"`,
       [networkId, previousStyleId],
       [networkId, styleId],

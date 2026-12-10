@@ -48,7 +48,7 @@ import { getNetworkViewId } from '../hooks/stores/ViewModelStore'
 import {
   migrateLegacyStyleRows,
   readLegacyStyleRow,
-  remapUndoStackStyleIds,
+  clearHistoryWithStyleSwitches,
 } from './legacyStyleRows'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
@@ -302,20 +302,21 @@ const migrateStylesInUpgrade = async (tx: Transaction): Promise<void> => {
       .objectStoreNames
     const legacyRows = async (name: string): Promise<unknown[]> =>
       onDisk.contains(name) ? await tx.table(name).toArray() : []
-    const { styles, bindings, styleIdMap } = migrateLegacyStyleRows(
+    const { styles, bindings } = migrateLegacyStyleRows(
       await legacyRows('cyVisualStyles'),
       await legacyRows('cyStyleLibrary'),
       networkIds,
     )
     await tx.table(ObjectStoreNames.SharedStyles).bulkPut(styles)
     await tx.table(ObjectStoreNames.StyleBindings).bulkPut(bindings)
-    // Undo history names the legacy style ids: point it at the new ones
-    if (styleIdMap.size > 0 && onDisk.contains(ObjectStoreNames.UndoStacks)) {
+    // History holding a pre-v17 style switch cannot be replayed safely
+    // (clearHistoryWithStyleSwitches); the rest is kept
+    if (onDisk.contains(ObjectStoreNames.UndoStacks)) {
       await tx
         .table(ObjectStoreNames.UndoStacks)
         .toCollection()
         .modify((row: Record<string, unknown>) => {
-          const next = remapUndoStackStyleIds(row, styleIdMap)
+          const next = clearHistoryWithStyleSwitches(row)
           if (next !== row) {
             row.undoRedoStack = (next as Record<string, unknown>).undoRedoStack
           }

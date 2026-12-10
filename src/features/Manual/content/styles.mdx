@@ -165,6 +165,11 @@ The bar above the **NODES**, **EDGES** and **NETWORK** tabs shows the style the
 network uses. Click its name to open the **Styles** dialog. Clicking a style
 there makes the network use it. Nothing is copied, and you can undo the change.
 
+Each network keeps its own undo history, even when it shares a style. Undoing a
+style change made through one network restores the value that network had
+before, even if you have changed the same property through another network
+since.
+
 | Section        | Shows                                           |
 | -------------- | ----------------------------------------------- |
 | This Network   | The style this network uses                     |

@@ -119,7 +119,7 @@ export const useUndoStack = () => {
   const undoStack = undoRedoStack.undoStack
 
   /**
-   * Replay a style assignment (recorded as SWITCH_STYLE: `[networkId,
+   * Replay a style assignment (recorded as ASSIGN_STYLE: `[networkId,
    * styleId]`), failing loudly when the target style is gone.
    *
    * assignStyle() only logs a warning and no-ops on an unknown style. Returning
@@ -128,7 +128,7 @@ export const useUndoStack = () => {
    * against whichever style happened to be assigned. Throwing routes into the
    * command runner's catch, which logs and discards the edit (REVIEW.md B5).
    */
-  const switchStyleOrThrow = useCallback(
+  const assignStyleOrThrow = useCallback(
     (networkId: IdType, styleId: IdType) => {
       if (assignStyle(networkId, styleId)) {
         return
@@ -541,8 +541,8 @@ export const useUndoStack = () => {
       [UndoCommandType.SET_CONTINUOUS_MAPPING]: (params: any[]) => {
         setMapping(params[0], params[1], params[2])
       },
-      [UndoCommandType.SWITCH_STYLE]: (params: any[]) => {
-        switchStyleOrThrow(params[0], params[1])
+      [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
+        assignStyleOrThrow(params[0], params[1])
       },
     }
 
@@ -631,7 +631,7 @@ export const useUndoStack = () => {
     addNodeViews,
     addEdgeViews,
     addNodesAndEdges,
-    switchStyleOrThrow,
+    assignStyleOrThrow,
   ])
 
   const redoLastEdit = useCallback(() => {
@@ -999,8 +999,8 @@ export const useUndoStack = () => {
       [UndoCommandType.SET_CONTINUOUS_MAPPING]: (params: any[]) => {
         setMapping(params[0], params[1], params[2])
       },
-      [UndoCommandType.SWITCH_STYLE]: (params: any[]) => {
-        switchStyleOrThrow(params[0], params[1])
+      [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
+        assignStyleOrThrow(params[0], params[1])
       },
     }
     // Same latest-state discipline as undoLastEdit (REVIEW.md B4/B5)
@@ -1086,7 +1086,7 @@ export const useUndoStack = () => {
     tables,
     viewModels,
     visualStyles,
-    switchStyleOrThrow,
+    assignStyleOrThrow,
   ])
 
   // Clears both stacks for the target network (this was a no-op before —

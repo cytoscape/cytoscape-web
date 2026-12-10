@@ -253,7 +253,7 @@ describe('useUndoStack', () => {
     expect(useUndoStore.getState().undoRedoStacks[NETWORK_ID]).toBeUndefined()
   })
 
-  describe('SWITCH_STYLE', () => {
+  describe('ASSIGN_STYLE', () => {
     // NETWORK_ID bound to a style of its own, plus a second registry style
     // (#1060). Returns both ids with the first one assigned.
     const seedTwoStyles = (): { defaultId: string; copyId: string } => {
@@ -295,7 +295,7 @@ describe('useUndoStack', () => {
       act(() => {
         useVisualStyleStore.getState().assignStyle(NETWORK_ID, copyId)
         result.current.postEdit(
-          UndoCommandType.SWITCH_STYLE,
+          UndoCommandType.ASSIGN_STYLE,
           'Switch style to "Publication"',
           [NETWORK_ID, defaultId],
           [NETWORK_ID, copyId],
@@ -342,7 +342,7 @@ describe('useUndoStack', () => {
       act(() => {
         useVisualStyleStore.getState().assignStyle(NETWORK_ID, copyId)
         result.current.postEdit(
-          UndoCommandType.SWITCH_STYLE,
+          UndoCommandType.ASSIGN_STYLE,
           'Switch style to "Publication"',
           [NETWORK_ID, defaultId],
           [NETWORK_ID, copyId],
@@ -365,6 +365,43 @@ describe('useUndoStack', () => {
       expect(nodeShape()).toBe('ellipse')
     })
 
+    // #1060 phase 5: SWITCH_STYLE is gone. An entry recorded with it is
+    // unknown, and undo discards only that entry: the edit behind it would
+    // then replay on whichever style the network uses. The v17 upgrade and
+    // the snapshot import clear such histories for that reason
+    // (clearHistoryWithStyleSwitches).
+    it('discards an unknown command alone, keeping the edit behind it', () => {
+      const { result } = renderHook(() => useUndoStack(), {
+        wrapper: makeWrapper(10),
+      })
+      seedTwoStyles()
+      const olderEdit = {
+        undoCommand: UndoCommandType.SET_DEFAULT_VP_VALUE,
+        description: 'set node shape',
+        undoParams: [NETWORK_ID, 'nodeShape', 'ellipse'],
+        redoParams: [NETWORK_ID, 'nodeShape', 'diamond'],
+      }
+      act(() => {
+        useUndoStore.getState().setUndoStack(NETWORK_ID, [
+          olderEdit,
+          {
+            undoCommand: 'SWITCH_STYLE' as any,
+            description: 'Switch style to "Gone"',
+            undoParams: [NETWORK_ID, 'legacy-style-id'],
+            redoParams: [NETWORK_ID, 'legacy-style-id'],
+          },
+        ])
+      })
+
+      act(() => {
+        result.current.undoLastEdit()
+      })
+
+      const stacks = useUndoStore.getState().undoRedoStacks[NETWORK_ID]
+      expect(stacks.undoStack).toEqual([olderEdit])
+      expect(stacks.redoStack).toHaveLength(0)
+    })
+
     it('discards the edit when the target style no longer exists', () => {
       // assignStyle only warns on an unknown style, so without the explicit
       // throw in the command map the edit would move to the redo stack as
@@ -377,7 +414,7 @@ describe('useUndoStack', () => {
       act(() => {
         useUndoStore.getState().setUndoStack(NETWORK_ID, [
           {
-            undoCommand: UndoCommandType.SWITCH_STYLE,
+            undoCommand: UndoCommandType.ASSIGN_STYLE,
             description: 'Switch style to "Gone"',
             undoParams: [NETWORK_ID, 'deleted-style-id'],
             redoParams: [NETWORK_ID, 'deleted-style-id'],

@@ -22,7 +22,7 @@ const stackOf = (networkId: IdType) =>
   useUndoStore.getState().undoRedoStacks[networkId]
 
 const switchEdit = (networkId: IdType, from: IdType, to: IdType): Edit => ({
-  undoCommand: UndoCommandType.SWITCH_STYLE,
+  undoCommand: UndoCommandType.ASSIGN_STYLE,
   description: 'switch',
   undoParams: [networkId, from],
   redoParams: [networkId, to],

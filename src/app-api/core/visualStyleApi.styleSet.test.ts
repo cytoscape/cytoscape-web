@@ -358,7 +358,7 @@ describe('applyVisualStyle', () => {
     expect(styleNamed(result.data.styleId)).toBe('MCODE cluster')
   })
 
-  it('records one SWITCH_STYLE undo entry on the target network s stack', () => {
+  it('records one ASSIGN_STYLE undo entry on the target network s stack', () => {
     registerNetwork('net1')
     const previousStyleId = assignedOf('net1')
 
@@ -370,7 +370,7 @@ describe('applyVisualStyle', () => {
     const [networkId, stack] = mockSetUndoStack.mock.calls[0]
     expect(networkId).toBe('net1')
     expect(stack).toHaveLength(1)
-    expect(stack[0].undoCommand).toBe(UndoCommandType.SWITCH_STYLE)
+    expect(stack[0].undoCommand).toBe(UndoCommandType.ASSIGN_STYLE)
     expect(stack[0].undoParams).toEqual(['net1', previousStyleId])
     expect(stack[0].redoParams).toEqual(['net1', result.data.styleId])
   })
@@ -639,7 +639,7 @@ describe('switchStyle', () => {
     )
   })
 
-  it('records one SWITCH_STYLE undo entry and marks the network modified', () => {
+  it('records one ASSIGN_STYLE undo entry and marks the network modified', () => {
     const { originalId, blueId } = withTwoStyles()
 
     visualStyleApi.switchStyle('net1', blueId)
@@ -647,7 +647,7 @@ describe('switchStyle', () => {
     expect(mockSetUndoStack).toHaveBeenCalledTimes(1)
     const [networkId, stack] = mockSetUndoStack.mock.calls[0]
     expect(networkId).toBe('net1')
-    expect(stack[0].undoCommand).toBe(UndoCommandType.SWITCH_STYLE)
+    expect(stack[0].undoCommand).toBe(UndoCommandType.ASSIGN_STYLE)
     expect(stack[0].description).toBe('Use style "Blue"')
     expect(stack[0].undoParams).toEqual(['net1', originalId])
     expect(stack[0].redoParams).toEqual(['net1', blueId])

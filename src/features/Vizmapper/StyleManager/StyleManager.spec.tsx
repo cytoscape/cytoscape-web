@@ -143,7 +143,7 @@ describe('StyleManager', () => {
           ...(useUndoStore.getState().undoRedoStacks[NETWORK_ID]?.undoStack ??
             []),
           {
-            undoCommand: UndoCommandType.SWITCH_STYLE,
+            undoCommand: UndoCommandType.ASSIGN_STYLE,
             description: 'listener',
             undoParams: [NETWORK_ID, otherId],
             redoParams: [NETWORK_ID, thenId],
@@ -194,7 +194,7 @@ describe('StyleManager', () => {
       store().bindNetworkLike(OTHER_NETWORK_ID, NETWORK_ID)
       useUndoStore.getState().setUndoStack(NETWORK_ID, [
         {
-          undoCommand: UndoCommandType.SWITCH_STYLE,
+          undoCommand: UndoCommandType.ASSIGN_STYLE,
           description: 'an older edit',
           undoParams: [NETWORK_ID, FALLBACK_STYLE_ID],
           redoParams: [NETWORK_ID, defaultId],
@@ -281,7 +281,7 @@ describe('StyleManager', () => {
       // Only ids travel on the stack, never style content.
       const stack = useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack
       const lastEdit = stack[stack.length - 1]
-      expect(lastEdit.undoCommand).toBe(UndoCommandType.SWITCH_STYLE)
+      expect(lastEdit.undoCommand).toBe(UndoCommandType.ASSIGN_STYLE)
       expect(lastEdit.description).toBe('Use style "Publication"')
       expect(lastEdit.redoParams).toEqual([NETWORK_ID, publicationId])
       expect(lastEdit.undoParams).toEqual([NETWORK_ID, defaultId])

@@ -360,38 +360,40 @@ describe('Database Snapshot Import/Export', () => {
       )
     })
 
-    // Review on #1063: the snapshot's undo history names the legacy ids,
-    // including one renamed to avoid a clash with the destination
-    it('points the snapshot undo history at the migrated style ids', () => {
-      const data = {
-        workspace: [{ id: 'ws', networkIds: ['net-a'] }],
-        cyVisualStyles: [v10Row('net-a', 'fixed-style-id', '#123123')],
-        undoStacks: [
+    // #1060 phase 5: a snapshot's history holding a pre-v17 style switch
+    // (SWITCH_STYLE) is cleared, with or without legacy style rows; the rest
+    // is kept
+    it('clears snapshot undo history holding a pre-v17 style switch', () => {
+      const stack = (undoCommand: string) => ({
+        undoStack: [
           {
-            id: 'net-a',
-            undoRedoStack: {
-              undoStack: [
-                {
-                  undoCommand: 'SWITCH_STYLE',
-                  description: 'switch',
-                  undoParams: ['net-a', 'fixed-style-id'],
-                  redoParams: ['net-a', 'fixed-style-id'],
-                },
-              ],
-              redoStack: [],
-            },
+            undoCommand,
+            description: 'edit',
+            undoParams: ['net', 'a'],
+            redoParams: ['net', 'b'],
           },
         ],
+        redoStack: [],
+      })
+      const undoStacks = [
+        { id: 'switched', undoRedoStack: stack('SWITCH_STYLE') },
+        { id: 'plain', undoRedoStack: stack('SET_DEFAULT_VP_VALUE') },
+      ]
+      for (const data of [
+        {
+          workspace: [{ id: 'ws', networkIds: ['net-a'] }],
+          cyVisualStyles: [v10Row('net-a', 'fixed-style-id', '#123123')],
+          undoStacks,
+        },
+        { undoStacks },
+      ]) {
+        const migrated = withLegacyStylesMigrated(data)
+        const byId = Object.fromEntries(
+          migrated.undoStacks.map((row: any) => [row.id, row.undoRedoStack]),
+        )
+        expect(byId.switched).toEqual({ undoStack: [], redoStack: [] })
+        expect(byId.plain.undoStack).toHaveLength(1)
       }
-      const migrated = withLegacyStylesMigrated(
-        data,
-        new Set(['fixed-style-id']),
-      )
-      const newId = migrated.cyStyles[0].id
-      expect(newId).not.toBe('fixed-style-id')
-      const edit = migrated.undoStacks[0].undoRedoStack.undoStack[0]
-      expect(edit.undoParams).toEqual(['net-a', newId])
-      expect(edit.redoParams).toEqual(['net-a', newId])
     })
 
     it('stops when it cannot check the destination style ids', async () => {

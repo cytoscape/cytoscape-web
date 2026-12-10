@@ -129,8 +129,20 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
   `renameStyle`, `deleteStyle`, `deleteUnusedStyles`, `resetBuiltinStyle`,
   `deleteAll`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
   `applyStoredStyle` and `applyStoredBinding` for persistence and sync.
-- Assigning a style posts the `SWITCH_STYLE` undo command (`Use style "…"`),
-  replayed through `assignStyle`.
+- **Undo.** Assigning a style posts the `ASSIGN_STYLE` undo command
+  (`Use style "…"`, params `[networkId, styleId]`, ids only), replayed
+  through `assignStyle`: an undo restores the earlier style before older edits
+  replay, so they land on the style they were recorded under. Replaying an
+  assignment to a style that no longer exists discards it. Edit commands stay
+  `networkId`-keyed and resolve the binding at replay time, so undoing an edit
+  made through A changes the shared style, and B follows. Delete, rename,
+  duplicate and reset are not undoable. `SWITCH_STYLE`, the name earlier
+  builds recorded, is gone: the v17 upgrade and the snapshot import clear
+  history holding it (§3.1).
+- **Known limitation: undo is per network, styles are shared.** Interleaved
+  edits of one property through two networks undo out of order: undoing A's
+  edit restores the value A saw, over a later change made through B. A
+  style-scoped undo stack is a possible follow-up.
 - **Modified flags.** A change to a style changes the CX2 of every network
   using it, so the store marks the workspace networks bound to it modified
   (`markStyleUsersModified`): after an edit (`editStyleOf`: defaults,
@@ -141,7 +153,6 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
   nothing. Boot reads and another tab's rows never mark: that tab marked its
   own networks, and the workspace row carries the flags. Hierarchy Viewer
   subnetworks, which are not workspace networks, get no flag.
-- _(planned)_ Renaming the undo command to `ASSIGN_STYLE`.
 
 ### 3.1 Persistence (DB v16, old tables dropped in v17)
 
@@ -211,17 +222,19 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   for example) gets that property's default rather than being rejected. A
   row whose active id is not an own entry is skipped; the others still
   migrate. A legacy table the database never had (the library before v10)
-  reads as empty. Stored undo history names the legacy style ids: its style
-  assignments are rewritten to the migrated ids, and a history naming an id
-  that went nowhere is cleared. A failed migration is logged, and the networks
-  then use Minimal.
+  reads as empty. Stored undo history holding a style switch
+  (`SWITCH_STYLE`) is cleared (`clearHistoryWithStyleSwitches`): it names a
+  legacy style id, and no build replays the command, so undo would skip it and
+  replay the older edits on another style. History without one is kept. A
+  failed migration is logged, and the networks then use Minimal.
 - **Snapshot import.** A snapshot made before v17 gets the same conversion,
   before anything is cleared: a legacy table that is present but not an array
   rejects the import and leaves the current data alone. Importing without
   clearing, a migrated style whose id the destination already has gets a free
   id, and its bindings follow. If the destination's style ids cannot be read,
-  the import stops before writing anything. The snapshot's undo history is
-  rewritten to the new ids, renamed ones included.
+  the import stops before writing anything. The snapshot's undo history
+  holding a style switch is cleared, as in the upgrade, whatever the
+  snapshot's version.
 - **A tab that cannot upgrade** (an older app holding the database at v16)
   keeps reading: `hydrate()` survives missing tables, and the networks use
   Minimal for that session. **A session held at v14** (boot could not copy

@@ -38,7 +38,7 @@ export const stackNamesStyle = (
 ): boolean =>
   [...(stack.undoStack ?? []), ...(stack.redoStack ?? [])].some(
     (edit) =>
-      edit.undoCommand === UndoCommandType.SWITCH_STYLE &&
+      edit.undoCommand === UndoCommandType.ASSIGN_STYLE &&
       (edit.undoParams?.[1] === styleId || edit.redoParams?.[1] === styleId),
   )
 

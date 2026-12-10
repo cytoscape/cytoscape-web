@@ -57,7 +57,7 @@ Every network uses one style from the workspace registry (`useSharedStyleStore`,
   - Menu: New Style (copy of current), Duplicate Current Style, Rename Current
     Style, Delete Current Style. Rename and Delete are disabled for built-ins
   - New Style creates a workspace style and assigns it; Duplicate only adds a
-    style. Assigning a style posts an undoable `SWITCH_STYLE` edit
+    style. Assigning a style posts an undoable `ASSIGN_STYLE` edit
     (`Use style "…"`), which marks the network modified
   - Rename marks every network using the style modified. Delete
     (`deleteSharedStyle`) asks first, says how many networks use the style,

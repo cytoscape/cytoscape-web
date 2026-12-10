@@ -295,8 +295,10 @@ Editing a shared style must:
   time). Undo in network A reverts the shared style, and B follows, which is how
   Desktop's global undo looks.
 - Rename `SWITCH_STYLE` → `ASSIGN_STYLE` (`[networkId, prevStyleId]` /
-  `[networkId, nextStyleId]`). Read `SWITCH_STYLE` entries from old persisted
-  stacks as `ASSIGN_STYLE`.
+  `[networkId, nextStyleId]`). Done in phase 5, with no legacy read (decided
+  then): the v17 upgrade and the snapshot import clear undo history holding a
+  `SWITCH_STYLE` entry, since undo would skip the unknown entry and replay the
+  older edits on another style.
 - **Known limitation:** interleaved edits of the same VP from two networks undo
   non-linearly (A's undo restores A's old value over B's later change). Document
   it; a style-scoped undo stack is a possible follow-up.
@@ -506,8 +508,9 @@ Tracked in issue #1060.
    unchanged exporter, modified-flag fan-out, `useSaveWorkspaceToNDEx` fix.
    CX2 regression test: for each fixture, export before and after this change
    is identical for a single-style network.
-5. **Undo.** `ASSIGN_STYLE`, legacy `SWITCH_STYLE` read, delete-time history
-   clearing.
+5. **Undo.** `ASSIGN_STYLE` (no legacy `SWITCH_STYLE` read: the v17 upgrade
+   clears history holding one), delete-time history clearing, the known
+   limitation documented.
 6. **UI.** Picker, StyleManager menu and shared-style notice, library UI
    removal, "Also remove unused styles", Hierarchy Viewer binding.
 7. **App API + api-types + events**, then MCODE (and NetworkAnalyzer if

@@ -278,8 +278,9 @@ a style written before a visual property existed that property's default.
 Only workspace networks are migrated. A failed migration is logged; the
 networks then use Minimal. `Keys` declares both old tables `null`, and
 `KeysWithAppTables` restores them, so a reset that keeps app tables (v14)
-does not drop them before the upgrade has read them. The snapshot import
-converts a pre-v17 snapshot's rows the same way.
+does not drop them before the upgrade has read them. Undo history holding a
+pre-v17 style switch (`SWITCH_STYLE`, no longer replayed) is cleared; the rest
+is kept. The snapshot import converts a pre-v17 snapshot's rows the same way.
 
 ### Network View Operations
 
