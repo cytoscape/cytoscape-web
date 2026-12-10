@@ -71,7 +71,13 @@ export const ConfirmationDialog = (
         >
           {message}
         </DialogContentText>
-        {children}
+        {children !== undefined && (
+          // The dialog is portaled, but React events still bubble through
+          // the component tree: a click on an option here must not reach a
+          // clickable row the dialog is rendered in (a WORKSPACE row
+          // navigates). The buttons stop propagation for the same reason.
+          <div onClick={(e) => e.stopPropagation()}>{children}</div>
+        )}
       </DialogContent>
       <DialogActions>
         <Button

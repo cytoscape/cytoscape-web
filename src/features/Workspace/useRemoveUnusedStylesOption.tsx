@@ -1,7 +1,11 @@
 import { Checkbox, FormControlLabel } from '@mui/material'
 import { useEffect, useMemo, useState } from 'react'
 
-import { getStylesOnlyUsedBy } from '@/data/hooks/stores/SharedStyleStore'
+import { deleteSharedStyle } from '@/data/hooks/stores/deleteSharedStyle'
+import {
+  getStylesOnlyUsedBy,
+  getStyleUsage,
+} from '@/data/hooks/stores/SharedStyleStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { IdType } from '@/models/IdType'
@@ -13,8 +17,12 @@ import { IdType } from '@/models/IdType'
  * `control` is the checkbox, or null when removing these networks would leave
  * no style unused. It is unchecked each time the dialog opens. Call `apply`
  * right after removing the networks: removal unbinds them synchronously, so
- * the styles only they used are unused by then. `deleteUnusedStyles` checks
- * that again and never deletes a built-in.
+ * no workspace network uses those styles by then (checked again). Each is
+ * deleted through `deleteSharedStyle` (review on #1066): it clears the undo
+ * history of every network whose history assigns the style, and moves any
+ * binding left on it to Minimal. Those are the removed hierarchy's
+ * subnetworks, whose bindings are cleaned up asynchronously.
+ * `deleteSharedStyle` never deletes a built-in.
  *
  * Styles that no network used before are left alone, and the App API's
  * `deleteNetwork` keeps every style.
@@ -32,9 +40,6 @@ export const useRemoveUnusedStylesOption = (
 
   const bindings = useVisualStyleStore((state) => state.bindings)
   const styles = useVisualStyleStore((state) => state.styles)
-  const deleteUnusedStyles = useVisualStyleStore(
-    (state) => state.deleteUnusedStyles,
-  )
   const workspaceNetworkIds = useWorkspaceStore(
     (state) => state.workspace.networkIds,
   )
@@ -72,8 +77,18 @@ export const useRemoveUnusedStylesOption = (
     )
 
   const apply = (): void => {
-    if (checked && count > 0) {
-      deleteUnusedStyles(candidates)
+    if (!checked || count === 0) {
+      return
+    }
+    // Read fresh: the removal just ran
+    const usage = getStyleUsage(
+      useVisualStyleStore.getState(),
+      useWorkspaceStore.getState().workspace.networkIds,
+    )
+    for (const styleId of candidates) {
+      if (!Object.prototype.hasOwnProperty.call(usage, styleId)) {
+        deleteSharedStyle(styleId)
+      }
     }
   }
 

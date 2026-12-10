@@ -79,8 +79,13 @@ export const deleteSharedStyle = (styleId: IdType): IdType[] | undefined => {
   if (rebound === undefined) {
     return undefined
   }
+  // Workspace networks only: a Hierarchy Viewer subnetwork moved to Minimal
+  // is not a network the user saves
+  const inWorkspace = new Set(useWorkspaceStore.getState().workspace.networkIds)
   for (const networkId of rebound) {
-    useWorkspaceStore.getState().setNetworkModified(networkId, true)
+    if (inWorkspace.has(networkId)) {
+      useWorkspaceStore.getState().setNetworkModified(networkId, true)
+    }
   }
   return rebound
 }

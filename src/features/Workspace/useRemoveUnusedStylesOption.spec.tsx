@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { useUndoStore } from '@/data/hooks/stores/UndoStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { IdType } from '@/models/IdType'
+import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
 import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '@/models/VisualStyleModel/impl/visualStyleImpl'
 import { useRemoveUnusedStylesOption } from './useRemoveUnusedStylesOption'
@@ -83,5 +85,42 @@ describe('useRemoveUnusedStylesOption (#1060)', () => {
     expect(store().styles[onlyA]).toBeUndefined()
     // c still uses it
     expect(store().styles[shared]).toBeDefined()
+  })
+
+  // Review on #1066: deleting through deleteSharedStyle clears the history
+  // of a network that once assigned the style; older edits behind that
+  // assignment would otherwise land on the style it uses now
+  it('clears the undo history that assigns a removed style', () => {
+    act(() => {
+      useUndoStore.getState().setUndoStack('c', [
+        {
+          undoCommand: UndoCommandType.ASSIGN_STYLE,
+          description: 'Use style',
+          undoParams: ['c', onlyA],
+          redoParams: ['c', shared],
+        },
+      ])
+    })
+    render(<Harness networkIds={['a']} />)
+    fireEvent.click(screen.getByTestId('remove-unused-styles-checkbox'))
+
+    fireEvent.click(screen.getByTestId('confirm'))
+
+    expect(store().styles[onlyA]).toBeUndefined()
+    expect(useUndoStore.getState().undoRedoStacks.c.undoStack).toEqual([])
+  })
+
+  // Review on #1066: a removed hierarchy's subnetworks are unbound later,
+  // asynchronously; their bindings must not keep the style
+  it('removes a style still bound to the removed network subnetworks', () => {
+    act(() => {
+      store().bindNetworkLike('a_7', 'a')
+    })
+    render(<Harness networkIds={['a']} />)
+    fireEvent.click(screen.getByTestId('remove-unused-styles-checkbox'))
+
+    fireEvent.click(screen.getByTestId('confirm'))
+
+    expect(store().styles[onlyA]).toBeUndefined()
   })
 })
