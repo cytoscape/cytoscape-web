@@ -7,8 +7,8 @@
 > v17) the app runs on the registry: `useVisualStyleStore` is an alias of
 > `useSharedStyleStore`, and the per-network style sets of
 > [MULTIPLE_VISUAL_STYLES.md](MULTIPLE_VISUAL_STYLES.md) and their tables are
-> gone. The picker's final layout, undo naming and the App API's new names
-> follow in later phases. Phases and open design notes:
+> gone. Undo records `ASSIGN_STYLE` (phase 5) and the UI is final (phase 6);
+> the App API's new names follow in phase 7. Phases and open design notes:
 > `docs/design/shared-visual-styles/implementation-plan.md`. Sections marked
 > _(planned)_ describe behavior not built yet.
 
@@ -106,9 +106,20 @@
 
 - Deleting a workspace style binds its networks to Minimal, keeping their
   bypasses. Built-ins cannot be deleted.
-- Styles no network uses are kept, as in Desktop. _(planned)_ The confirmation
-  for removing networks offers **Also remove styles no other network uses**,
-  limited to workspace styles whose only networks are the ones being removed.
+- Styles no network uses are kept, as in Desktop. The confirmation for
+  removing networks (Data → Remove Current Network / Remove All Networks, and
+  the WORKSPACE row's Remove) offers **Also remove … no other network uses**,
+  unchecked: workspace styles whose only workspace networks are the ones being
+  removed (`getStylesOnlyUsedBy`), never a built-in or a style that was
+  already unused (`useRemoveUnusedStylesOption`). The App API's
+  `deleteNetwork` keeps every style.
+- **Usage counts** (the picker's badges, the "Used by N networks — changes
+  apply to all" notice, the delete and reset confirmations) count workspace
+  networks only (`getStyleUsage`): Hierarchy Viewer subnetworks bound to their
+  root's style are not networks the user sees.
+- An edited built-in can be reset to the original (**Reset to Original**,
+  `resetBuiltinStyle`, after a confirmation; not undoable). `isBuiltinEdited`
+  enables it.
 
 ## 3. Store
 

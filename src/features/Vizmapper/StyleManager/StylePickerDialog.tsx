@@ -12,6 +12,10 @@ import {
 import { useEffect, useState } from 'react'
 
 import { CyDialog } from '@/components/CyDialog'
+import {
+  getStyleUsage,
+  isBuiltinEdited,
+} from '@/data/hooks/stores/SharedStyleStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { IdType } from '@/models/IdType'
@@ -29,21 +33,26 @@ export interface StylePickerDialogProps {
   onRename: (styleId: IdType) => void
   onDuplicate: (styleId: IdType) => void
   onDelete: (styleId: IdType) => void
+  /** Reset an edited built-in to what it ships with. */
+  onReset: (styleId: IdType) => void
 }
 
 const matches = (name: string, query: string): boolean =>
   query.trim() === '' || name.toLowerCase().includes(query.trim().toLowerCase())
 
 const Section = (props: {
-  title: string
+  /** None for the workspace styles, which come first without a header. */
+  title?: string
   hint: string
   children: React.ReactNode
   testId: string
 }): React.ReactElement => (
   <Box sx={{ mb: 2 }} data-testid={props.testId}>
-    <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-      {props.title}
-    </Typography>
+    {props.title !== undefined && (
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+        {props.title}
+      </Typography>
+    )}
     {/* The hint says what a click does there: a style is shared, so using
         one here also ties this network to its later edits. */}
     <Typography
@@ -76,8 +85,10 @@ const PRESET_DESCRIPTIONS: ReadonlyMap<IdType, string> = new Map(
  * assigns the style to this network; nothing is copied. Editing a style then
  * restyles every network that uses it.
  *
- * Sections: this network's style, the other workspace styles, and the
- * built-in presets. Their final layout and names come with phase 6 of #1060.
+ * Two groups: the workspace styles, by name and with no header, then the
+ * built-in **Presets**. The network's own style is marked by its ring and
+ * check badge, wherever it sits; every tile used by a workspace network
+ * shows how many.
  */
 export const StylePickerDialog = (
   props: StylePickerDialogProps,
@@ -90,6 +101,7 @@ export const StylePickerDialog = (
     onRename,
     onDuplicate,
     onDelete,
+    onReset,
   } = props
 
   const styles = useVisualStyleStore((state) => state.styles)
@@ -112,16 +124,16 @@ export const StylePickerDialog = (
     ? bindings[networkId].styleId
     : undefined
   const all = Object.values(styles)
-  const assigned = all.filter((style) => style.id === assignedId)
   const workspace = all
-    .filter((style) => style.kind === 'workspace' && style.id !== assignedId)
+    .filter((style) => style.kind === 'workspace')
     .sort((a, b) => a.name.localeCompare(b.name))
   const builtins = all.filter((style) => style.kind === 'builtin')
+  // Workspace networks only: Hierarchy Viewer subnetworks are not counted
+  const usage = getStyleUsage({ bindings }, networkIds)
 
   const visible = (style: SharedStyle): boolean =>
     matches(style.name, query) ||
     matches(PRESET_DESCRIPTIONS.get(style.id) ?? '', query)
-  const visibleAssigned = assigned.filter(visible)
   const visibleWorkspace = workspace.filter(visible)
   const visibleBuiltins = builtins.filter(visible)
 
@@ -133,7 +145,15 @@ export const StylePickerDialog = (
 
   const actionsFor = (style: SharedStyle): StyleTileAction[] =>
     style.kind === 'builtin'
-      ? [{ label: 'Duplicate', onSelect: () => onDuplicate(style.id) }]
+      ? [
+          { label: 'Duplicate', onSelect: () => onDuplicate(style.id) },
+          {
+            label: 'Reset to Original',
+            onSelect: () => onReset(style.id),
+            // Nothing to reset until the built-in has been edited
+            disabled: !isBuiltinEdited(style),
+          },
+        ]
       : [
           { label: 'Rename', onSelect: () => onRename(style.id) },
           { label: 'Duplicate', onSelect: () => onDuplicate(style.id) },
@@ -150,14 +170,17 @@ export const StylePickerDialog = (
       selected={style.id === assignedId}
       onClick={() => onSwitch(style.id)}
       actions={actionsFor(style)}
+      usageCount={
+        Object.prototype.hasOwnProperty.call(usage, style.id)
+          ? usage[style.id]
+          : 0
+      }
       testId={`${testPrefix}-${style.id}`}
     />
   )
 
   const nothingMatches =
-    visibleAssigned.length === 0 &&
-    visibleWorkspace.length === 0 &&
-    visibleBuiltins.length === 0
+    visibleWorkspace.length === 0 && visibleBuiltins.length === 0
 
   return (
     <CyDialog
@@ -188,19 +211,8 @@ export const StylePickerDialog = (
         />
       </Box>
       <DialogContent sx={{ pt: 0 }}>
-        {visibleAssigned.length > 0 && (
-          <Section
-            title="This Network"
-            hint="The style this network uses"
-            testId="style-picker-section-local"
-          >
-            {visibleAssigned.map((style) => tile(style, 'style-picker-local'))}
-          </Section>
-        )}
-
         {visibleWorkspace.length > 0 && (
           <Section
-            title="Other Styles"
             hint="Click to use — changes to a style apply to every network using it"
             testId="style-picker-section-workspace"
           >
@@ -212,8 +224,8 @@ export const StylePickerDialog = (
 
         {visibleBuiltins.length > 0 && (
           <Section
-            title="General Styles"
-            hint="Click to use"
+            title="Presets"
+            hint="Styles that come with Cytoscape Web. Click to use; you can change them, and reset them to the original"
             testId="style-picker-section-presets"
           >
             {visibleBuiltins.map((style) => tile(style, 'style-picker-preset'))}

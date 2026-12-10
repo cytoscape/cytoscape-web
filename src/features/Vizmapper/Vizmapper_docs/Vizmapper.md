@@ -54,23 +54,33 @@ Every network uses one style from the workspace registry (`useSharedStyleStore`,
 
 - **StyleManager/StyleManager.tsx**: Selector row rendered above the tabs
   - Shows the network's style; clicking it opens the Styles dialog
+  - When other workspace networks use the same style, a notice under the row:
+    "Used by N networks — changes apply to all"
   - Menu: New Style (copy of current), Duplicate Current Style, Rename Current
-    Style, Delete Current Style. Rename and Delete are disabled for built-ins
+    Style, Delete Current Style, and Reset to Original for a built-in (enabled
+    once it is edited). Rename and Delete are disabled for built-ins
   - New Style creates a workspace style and assigns it; Duplicate only adds a
     style. Assigning a style posts an undoable `ASSIGN_STYLE` edit
     (`Use style "…"`), which marks the network modified
   - Rename marks every network using the style modified. Delete
     (`deleteSharedStyle`) asks first, says how many networks use the style,
-    moves them to Minimal and clears their undo history
+    moves them to Minimal and clears their undo history. Reset asks first;
+    neither can be undone
+  - Usage counts are of workspace networks only (`getStyleUsage`)
 - **StyleManager/StyleNameDialog.tsx**: Name prompt shared by create/rename
 - **StyleManager/StylePickerDialog.tsx**: The Styles dialog, a grid of style
-  tiles in three sections: This Network (the assigned style), Other Styles
-  (the other workspace styles, used or not) and General Styles (built-ins)
+  tiles in two groups: the workspace styles by name (no header), then
+  **Presets** (built-ins, each with its one-line description)
+  - The network's style has a ring and a check badge (top-left); a tile used
+    by any workspace network shows how many in a badge at the bottom-right of
+    its thumbnail, with "Used by N networks" on hover
   - Clicking any tile assigns that style; nothing is copied
   - Workspace style tiles have a ⋮ menu with Rename, Duplicate and Delete;
-    built-in tiles offer Duplicate only
-  - The Styles dialog stays open under the Rename / Delete dialogs and shows
-    the result; only Close or assigning a style closes it
+    built-in tiles offer Duplicate and Reset to Original (enabled once edited)
+  - The Styles dialog stays open under the Rename / Delete / Reset dialogs and
+    shows the result; only Close or assigning a style closes it
+- **StyleManager/StyleTile.tsx**: one tile: thumbnail, name, second line,
+  selected badge, usage badge (`usageCount`), and the ⋮ menu
 - See `docs/specifications/SHARED_VISUAL_STYLES.md` for the model,
   persistence and CX2 rules
 

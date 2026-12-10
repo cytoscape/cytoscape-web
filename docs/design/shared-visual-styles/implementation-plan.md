@@ -512,7 +512,10 @@ Tracked in issue #1060.
    clears history holding one), delete-time history clearing, the known
    limitation documented.
 6. **UI.** Picker, StyleManager menu and shared-style notice, library UI
-   removal, "Also remove unused styles", Hierarchy Viewer binding.
+   removal, "Also remove unused styles", Hierarchy Viewer binding. Done: the
+   picker's two groups (workspace styles, then Presets) with a usage badge on
+   each tile (decided then; preset tiles keep their description), and Reset to
+   Original with a confirmation.
 7. **App API + api-types + events**, then MCODE (and NetworkAnalyzer if
    needed) updated against it.
 8. **Docs wrap-up.** Retire `MULTIPLE_VISUAL_STYLES.md` (AGENTS.md §6,

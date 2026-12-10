@@ -170,22 +170,25 @@ style change made through one network restores the value that network had
 before, even if you have changed the same property through another network
 since.
 
-| Section        | Shows                                           |
-| -------------- | ----------------------------------------------- |
-| This Network   | The style this network uses                     |
-| Other Styles   | The other styles in your workspace, used or not |
-| General Styles | The styles that come with Cytoscape Web         |
+The **Styles** dialog lists the styles in your workspace first, used or not,
+then the **Presets** that come with Cytoscape Web. The style this network uses
+has a check mark and a colored border. A number at the bottom right of a style
+says how many networks use it; point at it to see "Used by 3 networks". When
+other networks use the same style as this one, a line under the bar says so:
+"Used by 3 networks — changes apply to all."
 
 Point at a style to show its ⋮ button, with **Rename**, **Duplicate** and
-**Delete**. The **Styles** dialog stays open while you use them. General
-styles offer only **Duplicate**: they cannot be renamed or deleted, but you can
-change them like any other style. Changing or renaming a style marks every
-network that uses it as modified, so **Save Workspace** saves them all. Deleting a style asks first and cannot be undone: the
-networks that used it switch to **Minimal**, and their undo history is
-cleared.
+**Delete**. The **Styles** dialog stays open while you use them. Presets offer
+only **Duplicate** and **Reset to Original**: they cannot be renamed or
+deleted, but you can change them like any other style, and **Reset to
+Original** puts back the preset as it comes with Cytoscape Web. Changing or
+renaming a style marks every network that uses it as modified, so **Save
+Workspace** saves them all. Deleting or resetting a style asks first and cannot
+be undone. The networks that used a deleted style switch to **Minimal**, and
+their undo history is cleared.
 
-Type in **Search styles** to filter every section by name. The general
-styles are:
+Type in **Search styles** to filter the styles by name; presets also match on
+what they look like. The presets are:
 
 | Style         | Looks like                       |
 | ------------- | -------------------------------- |
@@ -203,8 +206,9 @@ The ⋮ button at the right of the bar manages the network's style:
 - **New Style (copy of current)…** makes a copy under a name you choose, and
   the network uses the copy;
 - **Duplicate Current Style** makes a copy that no network uses yet;
-- **Rename Current Style…** and **Delete Current Style…**, which general
-  styles do not offer.
+- **Rename Current Style…** and **Delete Current Style…**, which presets do
+  not offer;
+- **Reset to Original…**, for a preset you have changed.
 
 Where a network's style comes from:
 
@@ -217,8 +221,10 @@ Where a network's style comes from:
 - A duplicated network, or a network made from a selection, uses the same
   style as the network it came from.
 
-Removing a network keeps its style in the workspace. Styles live in this
-browser's local workspace.
+Removing a network keeps its style in the workspace, unless you check **Also
+remove the style no other network uses** in the confirmation. The option
+appears only when the network is the last one using a style of yours; presets
+are never removed. Styles live in this browser's local workspace.
 
 ### Use One Style on Two Networks
 
@@ -226,7 +232,7 @@ browser's local workspace.
 
 1. Open the **STYLE** tab and click the style's name, above the **NODES**
    tab.
-2. In the **Styles** dialog, under **General Styles**, click **Dark**.
+2. In the **Styles** dialog, under **Presets**, click **Dark**.
 3. The network now uses Dark.
 4. In the **WORKSPACE** tab, click the second network.
 5. In the **STYLE** tab, click the style name again, and click **Dark**.

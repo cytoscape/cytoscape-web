@@ -13,7 +13,13 @@ import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualS
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { MappingFunctionType } from '../../../models/VisualStyleModel/VisualMappingFunction'
 import { VisualPropertyValueTypeName } from '../../../models/VisualStyleModel/VisualPropertyValueTypeName'
-import { getNetworksUsingStyle, useSharedStyleStore } from './SharedStyleStore'
+import {
+  getNetworksUsingStyle,
+  getStylesOnlyUsedBy,
+  getStyleUsage,
+  isBuiltinEdited,
+  useSharedStyleStore,
+} from './SharedStyleStore'
 import { useWorkspaceStore } from './WorkspaceStore'
 
 const BG = VisualPropertyName.NodeBackgroundColor
@@ -821,6 +827,65 @@ describe('SharedStyleStore', () => {
         useSharedStyleStore.getState().applyStoredStyle(other, stored)
       })
       expect(useWorkspaceStore.getState().workspace.networkModified).toEqual({})
+    })
+  })
+
+  // #1060 phase 6: usage counts, the styles a removal leaves unused, and
+  // whether a built-in can be reset
+  describe('usage helpers', () => {
+    let shared: string
+    let solo: string
+    beforeEach(() => {
+      act(() => {
+        const store = useSharedStyleStore.getState()
+        shared = store.bindNetworkStyle('a', {
+          visualStyle: red(),
+          fromCx2: false,
+        })!
+        store.bindNetworkLike('b', 'a')
+        store.bindNetworkLike('a_42', 'a') // Hierarchy Viewer subnetwork
+        solo = store.bindNetworkStyle('c', {
+          visualStyle: createVisualStyle(),
+          fromCx2: false,
+        })!
+        store.createStyle('Unused', createVisualStyle())
+      })
+    })
+    const state = () => useSharedStyleStore.getState()
+
+    it('counts workspace networks only', () => {
+      const usage = getStyleUsage(state(), ['a', 'b', 'c'])
+      expect(usage[shared]).toBe(2)
+      expect(usage[solo]).toBe(1)
+      expect(Object.keys(usage)).toHaveLength(2)
+    })
+
+    it('finds the styles only the removed networks use', () => {
+      const workspace = ['a', 'b', 'c']
+      expect(getStylesOnlyUsedBy(state(), ['c'], workspace)).toEqual([solo])
+      // b still uses a's style; the unused style was unused already
+      expect(getStylesOnlyUsedBy(state(), ['a'], workspace)).toEqual([])
+      expect(getStylesOnlyUsedBy(state(), ['a', 'b'], workspace)).toEqual([
+        shared,
+      ])
+    })
+
+    it('never offers a built-in', () => {
+      act(() => {
+        state().assignStyle('c', FALLBACK_STYLE_ID)
+      })
+      expect(getStylesOnlyUsedBy(state(), ['c'], ['a', 'b', 'c'])).toEqual([])
+    })
+
+    it('tells an edited built-in from an unchanged one', () => {
+      const minimal = () => state().styles[FALLBACK_STYLE_ID]
+      expect(isBuiltinEdited(minimal())).toBe(false)
+      act(() => {
+        state().assignStyle('c', FALLBACK_STYLE_ID)
+        state().setDefault('c', BG, '#123456')
+      })
+      expect(isBuiltinEdited(minimal())).toBe(true)
+      expect(isBuiltinEdited(state().styles[shared])).toBe(false)
     })
   })
 })

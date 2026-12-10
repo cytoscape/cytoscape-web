@@ -191,6 +191,12 @@ describe('StyleManager', () => {
 
   it('deletes after confirmation, moving its networks to Minimal', () => {
     act(() => {
+      useWorkspaceStore.setState({
+        workspace: {
+          ...useWorkspaceStore.getState().workspace,
+          networkIds: [NETWORK_ID, OTHER_NETWORK_ID],
+        },
+      })
       store().bindNetworkLike(OTHER_NETWORK_ID, NETWORK_ID)
       useUndoStore.getState().setUndoStack(NETWORK_ID, [
         {
@@ -245,6 +251,77 @@ describe('StyleManager', () => {
     fireEvent.click(confirm)
     expect(store().styles[defaultId]).toBeDefined()
     expect(assignedOf(NETWORK_ID)).toBe(defaultId)
+  })
+
+  // #1060 phase 6
+  describe('shared notice and Reset to Original', () => {
+    const shareWithOther = () =>
+      act(() => {
+        useWorkspaceStore.setState({
+          workspace: {
+            ...useWorkspaceStore.getState().workspace,
+            networkIds: [NETWORK_ID, OTHER_NETWORK_ID],
+          },
+        })
+        store().bindNetworkLike(OTHER_NETWORK_ID, NETWORK_ID)
+      })
+
+    it('shows the notice only while another workspace network shares the style', () => {
+      const { unmount } = render(<StyleManager networkId={NETWORK_ID} />)
+      expect(screen.queryByTestId('style-manager-shared-notice')).toBeNull()
+      unmount()
+
+      shareWithOther()
+      render(<StyleManager networkId={NETWORK_ID} />)
+      expect(
+        screen.getByTestId('style-manager-shared-notice').textContent,
+      ).toBe('Used by 2 networks — changes apply to all.')
+    })
+
+    it('does not count a Hierarchy Viewer subnetwork as sharing', () => {
+      act(() => {
+        store().bindNetworkLike(`${NETWORK_ID}_7`, NETWORK_ID)
+      })
+      render(<StyleManager networkId={NETWORK_ID} />)
+      expect(screen.queryByTestId('style-manager-shared-notice')).toBeNull()
+    })
+
+    it('resets an edited built-in after confirmation', () => {
+      act(() => {
+        store().assignStyle(NETWORK_ID, FALLBACK_STYLE_ID)
+      })
+      const { unmount } = render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+      expect(
+        screen
+          .getByTestId('style-manager-reset-menu-item')
+          .getAttribute('aria-disabled'),
+      ).toBe('true')
+      unmount()
+
+      const original =
+        store().styles[FALLBACK_STYLE_ID].visualStyle.nodeShape.defaultValue
+      act(() => {
+        store().setDefault(NETWORK_ID, 'nodeShape' as any, 'diamond')
+      })
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+      fireEvent.click(screen.getByTestId('style-manager-reset-menu-item'))
+      expect(
+        screen.getByTestId('style-manager-reset-dialog').textContent,
+      ).toContain('This cannot be undone.')
+      fireEvent.click(screen.getByTestId('style-manager-reset-confirm-button'))
+
+      expect(
+        store().styles[FALLBACK_STYLE_ID].visualStyle.nodeShape.defaultValue,
+      ).toBe(original)
+    })
+
+    it('offers no Reset for a workspace style', () => {
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+      expect(screen.queryByTestId('style-manager-reset-menu-item')).toBeNull()
+    })
   })
 
   it('has no Save to Workspace or Apply from Workspace items', () => {

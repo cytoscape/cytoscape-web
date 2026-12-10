@@ -19,8 +19,12 @@ import { useState } from 'react'
 
 import { CyDialog } from '@/components/CyDialog'
 import { deleteSharedStyle } from '@/data/hooks/stores/deleteSharedStyle'
-import { getNetworksUsingStyle } from '@/data/hooks/stores/SharedStyleStore'
+import {
+  getStyleUsage,
+  isBuiltinEdited,
+} from '@/data/hooks/stores/SharedStyleStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useUndoStack } from '@/data/hooks/useUndoStack'
 import { logUi } from '@/debug'
 import { IdType } from '@/models/IdType'
@@ -32,7 +36,7 @@ import { useStyleThumbnail } from './preview/useStyleThumbnail'
 import { StyleNameDialog } from './StyleNameDialog'
 import { StylePickerDialog } from './StylePickerDialog'
 
-type DialogKind = 'none' | 'create' | 'rename' | 'delete'
+type DialogKind = 'none' | 'create' | 'rename' | 'delete' | 'reset'
 
 /**
  * Style selector + management menu shown at the top of the Vizmapper panel.
@@ -44,7 +48,8 @@ type DialogKind = 'none' | 'create' | 'rename' | 'delete'
  *
  * The MoreVert menu creates (a copy of the current style, assigned to this
  * network), duplicates, renames and deletes. Built-ins cannot be renamed or
- * deleted.
+ * deleted; an edited one can be reset to its original. When other workspace
+ * networks use the same style, a notice under the row says so.
  */
 export const StyleManager = (props: {
   networkId: IdType
@@ -56,6 +61,13 @@ export const StyleManager = (props: {
     Object.prototype.hasOwnProperty.call(state.bindings, networkId)
       ? state.bindings[networkId]
       : undefined,
+  )
+  const bindings = useVisualStyleStore((state) => state.bindings)
+  const workspaceNetworkIds = useWorkspaceStore(
+    (state) => state.workspace.networkIds,
+  )
+  const resetBuiltinStyle = useVisualStyleStore(
+    (state) => state.resetBuiltinStyle,
   )
   const assignStyle = useVisualStyleStore((state) => state.assignStyle)
   const createStyle = useVisualStyleStore((state) => state.createStyle)
@@ -187,139 +199,181 @@ export const StyleManager = (props: {
     closeDialog()
   }
 
+  const handleReset = (): void => {
+    if (targetEntry !== undefined) {
+      // Not undoable. The store marks every network using it modified.
+      resetBuiltinStyle(targetEntry.id)
+    }
+    closeDialog()
+  }
+
+  // Workspace networks only: Hierarchy Viewer subnetworks are not counted
+  const usage = getStyleUsage({ bindings }, workspaceNetworkIds)
+  const usageOf = (styleId: IdType | undefined): number =>
+    styleId !== undefined &&
+    Object.prototype.hasOwnProperty.call(usage, styleId)
+      ? usage[styleId]
+      : 0
+  const sharedWith = usageOf(activeStyleId)
   const isBuiltin = activeEntry.kind === 'builtin'
-  const usingCount =
-    targetEntry === undefined
-      ? 0
-      : getNetworksUsingStyle(useVisualStyleStore.getState(), targetEntry.id)
-          .length
+  const usingCount = usageOf(targetEntry?.id)
+  const usesText = (count: number): string =>
+    `${count} network${count === 1 ? ' uses' : 's use'} it`
 
   return (
     <Box
       data-testid="style-manager"
       sx={{
-        display: 'flex',
-        alignItems: 'center',
         p: 1,
         backgroundColor: 'background.default',
         borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
       }}
     >
-      <Tooltip title={`${activeEntry.name} — click to browse styles`}>
-        <ButtonBase
-          onClick={() => setPickerOpen(true)}
-          data-testid="style-manager-picker-button"
-          sx={{
-            flexGrow: 1,
-            minWidth: 0,
-            px: 0.5,
-            py: 0.5,
-            gap: 0.75,
-            justifyContent: 'flex-start',
-            backgroundColor: 'background.paper',
-            border: (theme) => `1px solid ${theme.palette.divider}`,
-            borderRadius: 1,
-            '&:hover': { borderColor: 'text.primary' },
-          }}
-        >
-          {/* The live style, visible without opening anything. */}
-          <Box
+      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+        <Tooltip title={`${activeEntry.name} — click to browse styles`}>
+          <ButtonBase
+            onClick={() => setPickerOpen(true)}
+            data-testid="style-manager-picker-button"
             sx={{
-              width: 32,
-              height: 30,
-              flexShrink: 0,
-              borderRadius: 1,
-              // The thumbnail's own background, so a dark style does not show
-              // a white box while its thumbnail renders
-              backgroundColor: previewBackgroundColor(activeVisualStyle),
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              overflow: 'hidden',
+              flexGrow: 1,
+              minWidth: 0,
+              px: 0.5,
+              py: 0.5,
+              gap: 0.75,
+              justifyContent: 'flex-start',
+              backgroundColor: 'background.paper',
               border: (theme) => `1px solid ${theme.palette.divider}`,
+              borderRadius: 1,
+              '&:hover': { borderColor: 'text.primary' },
             }}
           >
-            {activeThumbnail !== undefined && (
-              <Box
-                component="img"
-                src={activeThumbnail}
-                alt=""
-                data-testid="style-manager-active-thumbnail"
-                sx={{ width: 'fit-content', height: '100%', display: 'block' }}
-              />
-            )}
-          </Box>
-          <Typography
-            variant="body2"
-            data-testid="style-manager-active-name"
-            sx={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
+            {/* The live style, visible without opening anything. */}
+            <Box
+              sx={{
+                width: 32,
+                height: 30,
+                flexShrink: 0,
+                borderRadius: 1,
+                // The thumbnail's own background, so a dark style does not show
+                // a white box while its thumbnail renders
+                backgroundColor: previewBackgroundColor(activeVisualStyle),
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                border: (theme) => `1px solid ${theme.palette.divider}`,
+              }}
+            >
+              {activeThumbnail !== undefined && (
+                <Box
+                  component="img"
+                  src={activeThumbnail}
+                  alt=""
+                  data-testid="style-manager-active-thumbnail"
+                  sx={{
+                    width: 'fit-content',
+                    height: '100%',
+                    display: 'block',
+                  }}
+                />
+              )}
+            </Box>
+            <Typography
+              variant="body2"
+              data-testid="style-manager-active-name"
+              sx={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {activeEntry.name}
+            </Typography>
+            <UnfoldMoreIcon sx={{ ml: 'auto', color: 'action.active' }} />
+          </ButtonBase>
+        </Tooltip>
+        <Tooltip title="Manage styles">
+          <IconButton
+            size="small"
+            sx={{ ml: 0.5 }}
+            onClick={(e) => setMenuAnchor(e.currentTarget)}
+            data-testid="style-manager-menu-button"
           >
-            {activeEntry.name}
-          </Typography>
-          <UnfoldMoreIcon sx={{ ml: 'auto', color: 'action.active' }} />
-        </ButtonBase>
-      </Tooltip>
-      <Tooltip title="Manage styles">
-        <IconButton
-          size="small"
-          sx={{ ml: 0.5 }}
-          onClick={(e) => setMenuAnchor(e.currentTarget)}
-          data-testid="style-manager-menu-button"
+            <MoreVertIcon />
+          </IconButton>
+        </Tooltip>
+        <Menu
+          anchorEl={menuAnchor}
+          open={menuAnchor !== null}
+          onClose={closeMenu}
         >
-          <MoreVertIcon />
-        </IconButton>
-      </Tooltip>
-      <Menu
-        anchorEl={menuAnchor}
-        open={menuAnchor !== null}
-        onClose={closeMenu}
-      >
-        <MenuItem
-          onClick={() => {
-            closeMenu()
-            setDialog('create')
-          }}
-          data-testid="style-manager-new-menu-item"
+          <MenuItem
+            onClick={() => {
+              closeMenu()
+              setDialog('create')
+            }}
+            data-testid="style-manager-new-menu-item"
+          >
+            <ListItemText>New Style (copy of current)…</ListItemText>
+          </MenuItem>
+          <MenuItem
+            onClick={() => {
+              closeMenu()
+              handleDuplicate()
+            }}
+            data-testid="style-manager-duplicate-menu-item"
+          >
+            <ListItemText>Duplicate Current Style</ListItemText>
+          </MenuItem>
+          <MenuItem
+            // A built-in's name never changes
+            disabled={isBuiltin}
+            onClick={() => {
+              closeMenu()
+              openDialogFor('rename', activeStyleId)
+            }}
+            data-testid="style-manager-rename-menu-item"
+          >
+            <ListItemText>Rename Current Style…</ListItemText>
+          </MenuItem>
+          <MenuItem
+            // Built-ins cannot be deleted; deleting another style moves its
+            // networks to Minimal
+            disabled={isBuiltin}
+            onClick={() => {
+              closeMenu()
+              openDialogFor('delete', activeStyleId)
+            }}
+            data-testid="style-manager-delete-menu-item"
+          >
+            <ListItemText>Delete Current Style…</ListItemText>
+          </MenuItem>
+          {isBuiltin && (
+            <MenuItem
+              // Nothing to reset until the built-in has been edited
+              disabled={!isBuiltinEdited(activeEntry)}
+              onClick={() => {
+                closeMenu()
+                openDialogFor('reset', activeStyleId)
+              }}
+              data-testid="style-manager-reset-menu-item"
+            >
+              <ListItemText>Reset to Original…</ListItemText>
+            </MenuItem>
+          )}
+        </Menu>
+      </Box>
+
+      {sharedWith > 1 && (
+        // A style is shared: an edit here restyles the other networks too
+        <Typography
+          variant="caption"
+          data-testid="style-manager-shared-notice"
+          sx={{ color: 'text.secondary', display: 'block', mt: 0.5, px: 0.5 }}
         >
-          <ListItemText>New Style (copy of current)…</ListItemText>
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            closeMenu()
-            handleDuplicate()
-          }}
-          data-testid="style-manager-duplicate-menu-item"
-        >
-          <ListItemText>Duplicate Current Style</ListItemText>
-        </MenuItem>
-        <MenuItem
-          // A built-in's name never changes
-          disabled={isBuiltin}
-          onClick={() => {
-            closeMenu()
-            openDialogFor('rename', activeStyleId)
-          }}
-          data-testid="style-manager-rename-menu-item"
-        >
-          <ListItemText>Rename Current Style…</ListItemText>
-        </MenuItem>
-        <MenuItem
-          // Built-ins cannot be deleted; deleting another style moves its
-          // networks to Minimal
-          disabled={isBuiltin}
-          onClick={() => {
-            closeMenu()
-            openDialogFor('delete', activeStyleId)
-          }}
-          data-testid="style-manager-delete-menu-item"
-        >
-          <ListItemText>Delete Current Style…</ListItemText>
-        </MenuItem>
-      </Menu>
+          Used by {sharedWith} networks — changes apply to all.
+        </Typography>
+      )}
 
       <StylePickerDialog
         open={pickerOpen}
@@ -332,6 +386,7 @@ export const StyleManager = (props: {
         onRename={(styleId) => openDialogFor('rename', styleId)}
         onDuplicate={(styleId) => handleDuplicate(styleId)}
         onDelete={(styleId) => openDialogFor('delete', styleId)}
+        onReset={(styleId) => openDialogFor('reset', styleId)}
       />
 
       <StyleNameDialog
@@ -364,7 +419,7 @@ export const StyleManager = (props: {
                 Delete the style &ldquo;{targetEntry.name}&rdquo;?{' '}
                 {usingCount === 0
                   ? 'No network uses it.'
-                  : `${usingCount} network${usingCount === 1 ? ' uses' : 's use'} it and will use “Minimal” instead.`}{' '}
+                  : `${usesText(usingCount)} and will use “Minimal” instead.`}{' '}
                 This cannot be undone.
               </>
             )}
@@ -385,6 +440,44 @@ export const StyleManager = (props: {
             data-testid="style-manager-delete-confirm-button"
           >
             Delete
+          </Button>
+        </DialogActions>
+      </CyDialog>
+      <CyDialog
+        open={dialog === 'reset'}
+        data-testid="style-manager-reset-dialog"
+      >
+        <DialogTitle>Reset Style</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {targetEntry === undefined ? (
+              'This style no longer exists.'
+            ) : (
+              <>
+                Reset &ldquo;{targetEntry.name}&rdquo; to the original?{' '}
+                {usingCount === 0
+                  ? 'No network uses it.'
+                  : `${usesText(usingCount)}.`}{' '}
+                This cannot be undone.
+              </>
+            )}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={closeDialog}
+            data-testid="style-manager-reset-cancel-button"
+          >
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={targetEntry === undefined}
+            onClick={handleReset}
+            data-testid="style-manager-reset-confirm-button"
+          >
+            Reset
           </Button>
         </DialogActions>
       </CyDialog>
