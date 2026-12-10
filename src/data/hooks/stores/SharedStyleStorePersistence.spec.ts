@@ -173,6 +173,61 @@ describe('SharedStyleStore persistence', () => {
     expect(await getStyleBindingFromDb('a')).toBeUndefined()
   })
 
+  // A subscriber runs synchronously inside createStyle's set(); a style:created
+  // listener that renames or deletes the style writes before createStyle does,
+  // and the original row must not overwrite that (review on #1067).
+  describe('a listener that changes a style as it is created', () => {
+    const onCreated = (act_: (styleId: string) => void) =>
+      useSharedStyleStore.subscribe((now, before) => {
+        for (const id of Object.keys(now.styles)) {
+          if (!(id in before.styles)) act_(id)
+        }
+      })
+
+    it('keeps the rename it made', async () => {
+      const unsubscribe = onCreated((id) =>
+        store().renameStyle(id, 'Renamed by a listener'),
+      )
+      let styleId = ''
+      try {
+        act(() => {
+          styleId = store().createStyle('Original', red())
+        })
+      } finally {
+        unsubscribe()
+      }
+      act(() => {
+        store().bindNetworkStyle('marker')
+      })
+      await eventually(async () => {
+        expect(await getStyleBindingFromDb('marker')).toBeDefined()
+      })
+      expect((await getSharedStyleFromDb(styleId))?.name).toBe(
+        'Renamed by a listener',
+      )
+    })
+
+    it('does not put back a style it deleted', async () => {
+      const unsubscribe = onCreated((id) => store().deleteStyle(id))
+      let styleId = ''
+      try {
+        act(() => {
+          styleId = store().createStyle('Doomed', red())
+        })
+      } finally {
+        unsubscribe()
+      }
+      act(() => {
+        store().bindNetworkStyle('marker')
+      })
+      await eventually(async () => {
+        expect(await getStyleBindingFromDb('marker')).toBeDefined()
+      })
+      expect(store().styles[styleId]).toBeUndefined()
+      expect(await getSharedStyleFromDb(styleId)).toBeUndefined()
+    })
+  })
+
   describe('hydrate', () => {
     const storedStyle = (
       overrides: Partial<SharedStyle> = {},
