@@ -328,9 +328,38 @@ const markStyleUsersModified = (
 }
 
 /**
- * The registry style an incoming style resolves to: an identical existing
- * style when it comes from CX2 and one matches (bypasses and names ignored),
- * otherwise a new workspace style. Pure: the caller writes the result.
+ * The registry style an incoming style merges into: an identical one when it
+ * comes from CX2 (bypasses and names ignored), or undefined when it becomes a
+ * new style.
+ */
+export const findMergeTarget = (
+  styles: Record<IdType, SharedStyle>,
+  incoming: IncomingStyle,
+  forNetwork: boolean,
+): SharedStyle | undefined => {
+  if (!incoming.fromCx2) {
+    return undefined
+  }
+  const { visualStyle, bypasses } = splitBypasses(incoming.visualStyle)
+  // When a network is bound, its bypasses come with it, so the size and
+  // position of charts it has only through bypasses count too. When the
+  // style is only registered, its bypasses are dropped and must not count.
+  const options = {
+    bypassedChartSlots: forNetwork ? bypassedChartSlots(bypasses) : [],
+  }
+  const fingerprint = styleFingerprint(visualStyle, options)
+  return pickMergeCandidate(
+    Object.values(styles).filter(
+      (style) => styleFingerprint(style.visualStyle, options) === fingerprint,
+    ),
+    incoming.styleId,
+  )
+}
+
+/**
+ * The registry style an incoming style resolves to: the one it merges into
+ * ({@link findMergeTarget}), otherwise a new workspace style. Pure: the caller
+ * writes the result.
  */
 const resolveIncoming = (
   styles: Record<IdType, SharedStyle>,
@@ -338,24 +367,9 @@ const resolveIncoming = (
   forNetwork: boolean,
 ): { style: SharedStyle; created: boolean; bypasses: NetworkBypasses } => {
   const { visualStyle, bypasses } = splitBypasses(incoming.visualStyle)
-  const all = Object.values(styles)
-  if (incoming.fromCx2) {
-    // When a network is bound, its bypasses come with it, so the size and
-    // position of charts it has only through bypasses count too. When the
-    // style is only registered, its bypasses are dropped and must not count.
-    const options = {
-      bypassedChartSlots: forNetwork ? bypassedChartSlots(bypasses) : [],
-    }
-    const fingerprint = styleFingerprint(visualStyle, options)
-    const match = pickMergeCandidate(
-      all.filter(
-        (style) => styleFingerprint(style.visualStyle, options) === fingerprint,
-      ),
-      incoming.styleId,
-    )
-    if (match !== undefined) {
-      return { style: match, created: false, bypasses }
-    }
+  const match = findMergeTarget(styles, incoming, forNetwork)
+  if (match !== undefined) {
+    return { style: match, created: false, bypasses }
   }
   const id =
     isReusableStyleId(incoming.styleId) &&
@@ -367,7 +381,7 @@ const resolveIncoming = (
       id,
       name: uniqueRegistryStyleName(
         incoming.name ?? '',
-        all,
+        Object.values(styles),
         incoming.fromCx2 ? DEFAULT_STYLE_NAME : NEW_STYLE_NAME,
       ),
       kind: 'workspace',

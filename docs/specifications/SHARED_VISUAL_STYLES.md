@@ -279,7 +279,10 @@ history is cleared before the deletion notifies listeners, so an assignment a
 listener makes in response stays undoable. For the same reason an assignment
 records its undo entry before it takes effect, and a binding is written to
 IndexedDB only while it is still the network's binding (a listener may have
-replaced it). The CX2 create paths return the `CyNetwork` with the style it
+replaced it). A network rebound without an undo entry (a service app's
+`updateNetwork` result that carries another style) has its history cleared the
+same way, before the rebinding (`registerNetworkStyle.ts`); it is kept when the
+result carries the style the network already uses. The CX2 create paths return the `CyNetwork` with the style it
 was bound to (`withBoundStyle`), not the one read from the file.
 
 ## 4. CX2

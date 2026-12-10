@@ -88,6 +88,7 @@ The ServiceApps feature is primarily a hook-based system that manages:
 - The runner awaits each result action in response order. Network updates target the network that was active when the task started.
 - An `updateLayouts` action applies its node coordinates together. If a layout is running or others are queued, the action waits for its turn in the layout queue. Removing the target network cancels its waiting coordinate update.
 - Before each action that writes to the target network (`updateNetwork`, `updateTables`, `updateLayouts`, `updateSelection`, `addTables`), the runner checks that the network is still in the `NetworkStore`. If it was deleted while the service ran or while an earlier action waited, the action is skipped and one warning message is shown for the run. `addNetworks` and `openURL` still run. Without the check, `updateNetwork` would add the deleted network back to the stores, outside the workspace list.
+- `updateNetwork` binds the network to the style in the response, merged into an identical workspace style. If that is another style than the one the network uses, the network's undo history is cleared: its style edits would otherwise replay on the new style and change every network sharing it. When the response carries the same style, the history is kept.
 - The request's `visualStyle` and its one-entry style set (the style's id and name) are captured together when the task starts, before the access token is fetched, so both describe the same active style.
 - Handlers can:
   - Create new networks from results

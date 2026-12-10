@@ -8,6 +8,7 @@ import {
   initializeDb,
   putStyleBindingToDb,
 } from '@/data/db'
+import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
 import {
   FALLBACK_STYLE_ID,
   VisualPropertyName,
@@ -29,6 +30,7 @@ import {
   withBoundStyle,
 } from './registerNetworkStyle'
 import { useSharedStyleStore } from './SharedStyleStore'
+import { useUndoStore } from './UndoStore'
 
 const BG = VisualPropertyName.NodeBackgroundColor
 
@@ -181,6 +183,95 @@ describe('registerNetworkStyle', () => {
   })
 
   // Review on #1063: a merge whose first network was never opened
+  // Review on #1069: edits are replayed on the style the network uses then, so
+  // one recorded under its old style would change the new one, and with it
+  // every other network using that
+  describe('rebinding a network that has undo history', () => {
+    const edit = {
+      undoCommand: UndoCommandType.SET_DEFAULT_VP_VALUE,
+      description: 'Set default',
+      undoParams: ['a', BG, '#000000'],
+      redoParams: ['a', BG, '#111111'],
+    }
+    const historyOf = (networkId: string) =>
+      useUndoStore.getState().undoRedoStacks[networkId]
+    const bind = (networkId: string, color: string) =>
+      bindStylesOfCyNetwork(
+        networkId,
+        { visualStyle: colored(color) },
+        { fromCx2: true },
+      )
+
+    beforeEach(() => {
+      act(() => {
+        bind('a', '#111111')
+        bind('b', '#222222')
+        useUndoStore
+          .getState()
+          .addStack('a', { undoStack: [edit], redoStack: [edit] })
+      })
+    })
+
+    it('clears it when the network moves to a style another one uses', async () => {
+      await db.putUndoRedoStackToDb('a', historyOf('a'))
+      act(() => {
+        bind('a', '#222222')
+      })
+      expect(store().bindings.a.styleId).toBe(store().bindings.b.styleId)
+      expect(historyOf('a')).toEqual({ undoStack: [], redoStack: [] })
+      await vi.waitFor(async () => {
+        const stored = await db.getUndoRedoStackFromDb('a')
+        expect(stored?.undoRedoStack.undoStack).toEqual([])
+      })
+    })
+
+    it('clears it when the network gets a new style, Minimal or another network style', () => {
+      const rebind = [
+        () => bind('a', '#333333'),
+        () => bindFallbackStyle('a'),
+        () => bindToStyleOf('a', 'b', colored('#222222')),
+      ]
+      for (const move of rebind) {
+        act(() => {
+          bind('a', '#111111')
+          useUndoStore
+            .getState()
+            .addStack('a', { undoStack: [edit], redoStack: [] })
+          move()
+        })
+        expect(historyOf('a').undoStack).toEqual([])
+      }
+    })
+
+    it('keeps it when the network keeps its style', () => {
+      act(() => {
+        bind('a', '#111111')
+      })
+      expect(historyOf('a')).toEqual({ undoStack: [edit], redoStack: [edit] })
+    })
+
+    it('keeps what a listener records in response', () => {
+      const before = store().bindings.a.styleId
+      const assigned = { ...edit, undoCommand: UndoCommandType.ASSIGN_STYLE }
+      const unsubscribe = useSharedStyleStore.subscribe((now, prev) => {
+        if (
+          prev.bindings.a.styleId === before &&
+          now.bindings.a.styleId !== before
+        ) {
+          useUndoStore.getState().setUndoStack('a', [assigned])
+        }
+      })
+      try {
+        act(() => {
+          bind('a', '#222222')
+        })
+      } finally {
+        unsubscribe()
+      }
+      expect(historyOf('a').undoStack).toEqual([assigned])
+    })
+  })
+
   describe('bindMergedNetworkStyle', () => {
     it('binds an unopened first source, and the merge shares its style', () => {
       const sourceStyle = VisualStyleImpl.setBypass(

@@ -18,6 +18,10 @@ import { CyNetwork } from '@/models/CyNetworkModel'
 import { IdType } from '@/models/IdType'
 import { FALLBACK_STYLE_ID, VisualStyle } from '@/models/VisualStyleModel'
 import {
+  IncomingStyle,
+  NetworkBypasses,
+} from '@/models/VisualStyleModel/SharedStyle'
+import {
   projectEffectiveStyle,
   splitBypasses,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
@@ -25,13 +29,54 @@ import {
   cloneVisualStyle,
   stripBypasses,
 } from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
-import { useSharedStyleStore } from './SharedStyleStore'
+import { clearUndoHistory } from './clearUndoHistory'
+import { findMergeTarget, useSharedStyleStore } from './SharedStyleStore'
 
 /** The parts of a `CyNetwork` its style is read from. */
 type NetworkStyleSource = Pick<
   CyNetwork,
   'visualStyle' | 'visualStyleSet' | 'sourceHasStyle'
 >
+
+/** The style a network is bound to, or undefined when it has no binding. */
+const boundStyleId = (networkId: IdType): IdType | undefined => {
+  const { bindings } = useSharedStyleStore.getState()
+  return Object.prototype.hasOwnProperty.call(bindings, networkId)
+    ? bindings[networkId].styleId
+    : undefined
+}
+
+/**
+ * Call before binding a network: when it already uses another style (a
+ * service app replaced the network), its undo history goes
+ * ({@link clearUndoHistory}), since none of these paths records an undo entry
+ * (review on #1069). `nextStyleId` is undefined for a style about to be
+ * created.
+ */
+const clearHistoryIfRebinding = (
+  networkId: IdType,
+  nextStyleId: IdType | undefined,
+): void => {
+  const current = boundStyleId(networkId)
+  if (current !== undefined && current !== nextStyleId) {
+    clearUndoHistory(networkId)
+  }
+}
+
+/** Bind a network to a style it arrives with. */
+const bindIncomingStyle = (
+  networkId: IdType,
+  incoming: IncomingStyle,
+): IdType | undefined => {
+  if (boundStyleId(networkId) !== undefined) {
+    const { styles } = useSharedStyleStore.getState()
+    clearHistoryIfRebinding(
+      networkId,
+      findMergeTarget(styles, incoming, true)?.id,
+    )
+  }
+  return useSharedStyleStore.getState().bindNetworkStyle(networkId, incoming)
+}
 
 /**
  * Bind a network to the style(s) of a `CyNetwork` built from CX2 (or any
@@ -58,7 +103,7 @@ export const bindStylesOfCyNetwork = (
     // Minimal's own content with the file's bypasses: identical to Minimal,
     // so it merges into it, and the bypasses stay with the network
     const minimal = store.styles[FALLBACK_STYLE_ID]
-    return store.bindNetworkStyle(networkId, {
+    return bindIncomingStyle(networkId, {
       visualStyle: projectEffectiveStyle(minimal.visualStyle, bypasses),
       styleId: FALLBACK_STYLE_ID,
       fromCx2: true,
@@ -79,7 +124,7 @@ export const bindStylesOfCyNetwork = (
       })
     }
   }
-  return store.bindNetworkStyle(networkId, {
+  return bindIncomingStyle(networkId, {
     visualStyle: cyNetwork.visualStyle,
     name: active?.name,
     styleId: active?.id,
@@ -88,8 +133,29 @@ export const bindStylesOfCyNetwork = (
 }
 
 /** Bind a network from a source with no style (SIF, an edge list) to Minimal. */
-export const bindFallbackStyle = (networkId: IdType): IdType | undefined =>
-  useSharedStyleStore.getState().bindNetworkStyle(networkId)
+export const bindFallbackStyle = (networkId: IdType): IdType | undefined => {
+  clearHistoryIfRebinding(networkId, FALLBACK_STYLE_ID)
+  return useSharedStyleStore.getState().bindNetworkStyle(networkId)
+}
+
+/**
+ * Bind a network to the style `sourceNetworkId` uses. False, changing
+ * nothing, when the source has no binding.
+ */
+const bindNetworkLike = (
+  networkId: IdType,
+  sourceNetworkId: IdType,
+  keepElementIds?: ReadonlySet<IdType>,
+  ownBypasses?: NetworkBypasses,
+): boolean => {
+  const sourceStyleId = boundStyleId(sourceNetworkId)
+  if (sourceStyleId !== undefined) {
+    clearHistoryIfRebinding(networkId, sourceStyleId)
+  }
+  return useSharedStyleStore
+    .getState()
+    .bindNetworkLike(networkId, sourceNetworkId, keepElementIds, ownBypasses)
+}
 
 /**
  * Bind a copy to its source's style, with the source's bypasses for the
@@ -101,9 +167,7 @@ export const bindStyleLike = (
   sourceNetworkId: IdType,
   keepElementIds?: ReadonlySet<IdType>,
 ): void => {
-  const shared = useSharedStyleStore
-    .getState()
-    .bindNetworkLike(networkId, sourceNetworkId, keepElementIds)
+  const shared = bindNetworkLike(networkId, sourceNetworkId, keepElementIds)
   if (!shared) {
     bindFallbackStyle(networkId)
   }
@@ -121,9 +185,12 @@ export const bindToStyleOf = (
   visualStyle: VisualStyle,
 ): void => {
   const { bypasses } = splitBypasses(visualStyle)
-  const shared = useSharedStyleStore
-    .getState()
-    .bindNetworkLike(networkId, sourceNetworkId, undefined, bypasses)
+  const shared = bindNetworkLike(
+    networkId,
+    sourceNetworkId,
+    undefined,
+    bypasses,
+  )
   if (!shared) {
     bindStylesOfCyNetwork(networkId, { visualStyle }, { fromCx2: true })
   }

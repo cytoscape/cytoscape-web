@@ -23,7 +23,8 @@ import {
   UndoCommandType,
   UndoRedoStack,
 } from '@/models/StoreModel/UndoStoreModel'
-import { clearMatchingUndoStacksInDb, putUndoRedoStackToDb } from '../../db'
+import { clearMatchingUndoStacksInDb } from '../../db'
+import { clearUndoHistory } from './clearUndoHistory'
 import { getNetworksUsingStyle } from './SharedStyleStore'
 import { useUndoStore } from './UndoStore'
 import { useVisualStyleStore } from './VisualStyleStore'
@@ -59,14 +60,7 @@ export const deleteSharedStyle = (styleId: IdType): IdType[] | undefined => {
     }
   }
   for (const networkId of affected) {
-    const empty = { undoStack: [], redoStack: [] }
-    useUndoStore.getState().addStack(networkId, empty)
-    void putUndoRedoStackToDb(networkId, empty).catch((e) => {
-      logStore.error(
-        `[${LABEL}]: Failed to persist the cleared undo stack of ${networkId}`,
-        e,
-      )
-    })
+    clearUndoHistory(networkId)
   }
   // Networks not loaded here: their stacks are only in IndexedDB
   void clearMatchingUndoStacksInDb((stack) =>
