@@ -60,6 +60,7 @@ or removing a spec.
 - **`local-file-import.spec.ts`** — Local Network File Import (1 test)
 - **`network-download.spec.ts`** — Network Download (1 test)
 - **`network-property-menu.spec.ts`** — Network summary overflow menu (10 tests)
+- **`new-empty-network.spec.ts`** — New Network > Empty (3 tests)
 - **`onboarding-flow.spec.ts`** — first-run onboarding (3 tests)
 - **`onboarding-tour-anchors.spec.ts`** — onboarding tour anchors (2 tests)
 - **`remote-app-load.spec.ts`** — host loads a real federated remote (3 tests)

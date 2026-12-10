@@ -3,10 +3,10 @@ import {
   createEmptyCyNetwork,
   suggestEmptyNetworkName,
 } from '../../models/CyNetworkModel'
-import { IdType } from '../../models/IdType'
 import { MessageSeverity } from '../../models/MessageModel'
 import { Visibility } from '../../models/NetworkSummaryModel'
 import { createNetworkSummary } from '../../models/NetworkSummaryModel/impl/networkSummaryImpl'
+import { onCrossTabSyncReady } from '../sync/crossTabSyncGate'
 import { useMessageStore } from './stores/MessageStore'
 import {
   getWorkspaceNetworkNames,
@@ -18,12 +18,17 @@ import {
  * Returns a function that creates a local network with no nodes or edges,
  * adds it to the workspace and opens it (#1075): Data → New Network → Empty.
  * The network uses the Minimal style.
+ *
+ * The toolbar is usable while the app is still starting. Startup replaces the
+ * workspace and then navigates to its current network, so a network added
+ * before that would be lost: the command waits until startup ends, also when
+ * it failed. Afterwards it runs at once.
  */
 export const useCreateEmptyNetwork = () => {
   const addLocalNetwork = useAddLocalNetwork()
   const addMessage = useMessageStore((state) => state.addMessage)
 
-  return (): IdType | undefined => {
+  const createEmptyNetwork = (): void => {
     try {
       const networkId = newLocalNetworkId()
       const name = suggestEmptyNetworkName(getWorkspaceNetworkNames())
@@ -42,7 +47,6 @@ export const useCreateEmptyNetwork = () => {
         duration: 4000,
         severity: MessageSeverity.SUCCESS,
       })
-      return networkId
     } catch (e) {
       logApp.error(`[useCreateEmptyNetwork]: Failed to create network`, e)
       addMessage({
@@ -52,7 +56,10 @@ export const useCreateEmptyNetwork = () => {
         duration: 4000,
         severity: MessageSeverity.ERROR,
       })
-      return undefined
     }
+  }
+
+  return (): void => {
+    onCrossTabSyncReady(createEmptyNetwork)
   }
 }

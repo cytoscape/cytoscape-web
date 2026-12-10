@@ -1,18 +1,34 @@
+import fs from 'fs'
+import path from 'path'
 import type { Page } from '@playwright/test'
 
-import { expect, gotoAndWaitReady, test } from './fixtures'
+import {
+  expect,
+  getWorkspaceNetworkCount,
+  gotoAndWaitReady,
+  test,
+} from './fixtures'
 
 /**
  * Data → New Network → Empty (#1075). The hook's unit tests cover the stores;
  * this covers what they cannot: the menu works with no network loaded, the
- * renderer mounts a network with no nodes, and that network survives a reload.
+ * renderer mounts a network with no nodes, and that network survives a reload
+ * and a slow startup.
+ *
+ * Test plan: comprehensive-test-plan.md, section 2.9.
  */
+
+const CX2_FIXTURE = path.resolve(
+  __dirname,
+  '../fixtures/cx2/valid/small-network.valid.cx2',
+)
+const IMPORT_URL = 'https://fixtures.invalid/slow-startup.cx2'
 
 type ApiWindow = { CyWebApi: any }
 
 const openNewNetworkMenu = async (page: Page): Promise<void> => {
   await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
-  await page.getByRole('menuitem', { name: 'New Network' }).click()
+  await page.getByTestId('new-network-submenu').click()
   await expect(page.getByTestId('new-network-empty')).toBeVisible()
 }
 
@@ -92,7 +108,7 @@ test.describe('New Network > Empty', () => {
       .toEqual({ name: 'Network 1', nodes: 0, style: 'Minimal' })
 
     await openNewNetworkMenu(page)
-    await page.getByRole('menuitem', { name: 'Duplicate Network' }).click()
+    await page.getByTestId('duplicate-network').click()
     await expect
       .poll(() => currentNetwork(page))
       .toEqual({ name: 'Copy of Network 1', nodes: 0, style: 'Minimal' })
@@ -114,9 +130,53 @@ test.describe('New Network > Empty', () => {
       .toEqual({ name: 'Network', nodes: 0, style: 'Minimal' })
 
     await page.locator('[data-testid="toolbar-edit-menu-menu-button"]').click()
-    await page.getByRole('menuitem', { name: 'Create Node' }).click()
+    await page.getByTestId('create-node').click()
     await expect
       .poll(() => currentNetwork(page))
       .toEqual({ name: 'Network', nodes: 1, style: 'Minimal' })
+  })
+
+  test('keeps and opens a network asked for before startup ends', async ({
+    page,
+  }) => {
+    // Startup waits for a ?import= download; hold it until Empty was clicked
+    let release = (): void => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const cx2 = fs.readFileSync(CX2_FIXTURE, 'utf8')
+    await page.route(IMPORT_URL, async (route) => {
+      await held
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: {
+          'access-control-allow-origin': '*',
+          'content-length': String(Buffer.byteLength(cx2)),
+        },
+        body: route.request().method() === 'HEAD' ? undefined : cx2,
+      })
+    })
+    const importRequest = page.waitForRequest(IMPORT_URL)
+    await page.goto(`/?import=${encodeURIComponent(IMPORT_URL)}`)
+    await importRequest
+
+    await createEmptyNetwork(page)
+    release()
+
+    // The imported network and the new one, with the new one open
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 15000 })
+      .toBe(2)
+    await expect
+      .poll(() => currentNetwork(page))
+      .toEqual({ name: 'Network', nodes: 0, style: 'Minimal' })
+    const id = await page.evaluate(
+      () =>
+        (
+          window as unknown as ApiWindow
+        ).CyWebApi.workspace.getCurrentNetworkId().data.networkId as string,
+    )
+    await expect(page).toHaveURL(new RegExp(`/networks/${id}$`))
   })
 })

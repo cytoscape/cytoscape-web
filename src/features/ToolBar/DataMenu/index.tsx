@@ -267,6 +267,7 @@ export const DataMenu = () => {
     },
     {
       label: 'New Network',
+      dataTestId: 'new-network-submenu',
       icon: <AddBoxOutlinedIcon sx={{ mr: 1 }} />,
       items: [
         {

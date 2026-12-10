@@ -6,6 +6,10 @@ import { createNetworkSummary } from '../../models/NetworkSummaryModel/impl/netw
 import { Visibility } from '../../models/NetworkSummaryModel'
 import { FALLBACK_STYLE_ID } from '../../models/VisualStyleModel'
 import { putNetworkSummaryToDb } from '../db'
+import {
+  markCrossTabSyncReady,
+  resetCrossTabSyncGateForTesting,
+} from '../sync/crossTabSyncGate'
 import { useMessageStore } from './stores/MessageStore'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
@@ -39,12 +43,16 @@ vi.mock('../db', async (importOriginal) => {
 
 const create = (): string => {
   const { result } = renderHook(() => useCreateEmptyNetwork())
-  let id: string | undefined
+  const before = useWorkspaceStore.getState().workspace.networkIds.length
   act(() => {
-    id = result.current()
+    result.current()
   })
-  if (id === undefined) throw new Error('No network was created')
-  return id
+  const { networkIds, currentNetworkId } =
+    useWorkspaceStore.getState().workspace
+  if (networkIds.length !== before + 1) {
+    throw new Error('No network was created')
+  }
+  return currentNetworkId
 }
 
 const nameOf = (id: string): string =>
@@ -53,6 +61,7 @@ const nameOf = (id: string): string =>
 describe('useCreateEmptyNetwork (#1075)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    markCrossTabSyncReady()
     act(() => {
       useNetworkStore.getState().deleteAll()
       useTableStore.getState().deleteAll()
@@ -95,6 +104,46 @@ describe('useCreateEmptyNetwork (#1075)', () => {
     expect(useMessageStore.getState().messages).toEqual([
       expect.objectContaining({ severity: MessageSeverity.SUCCESS }),
     ])
+  })
+
+  // The toolbar is usable before startup ends. Startup then replaces the
+  // workspace and navigates to its current network, which would drop a network
+  // added earlier.
+  it('waits for startup to finish before creating the network', () => {
+    resetCrossTabSyncGateForTesting()
+    const { result, unmount } = renderHook(() => useCreateEmptyNetwork())
+    act(() => {
+      result.current()
+    })
+    // The menu row is gone by the time startup ends
+    unmount()
+    expect(useWorkspaceStore.getState().workspace.networkIds).toEqual([])
+    expect(useMessageStore.getState().messages).toEqual([])
+
+    const { workspace } = useWorkspaceStore.getState()
+    act(() => {
+      useWorkspaceStore.getState().set({
+        ...workspace,
+        id: 'stored',
+        networkIds: ['old'],
+        currentNetworkId: 'old',
+      })
+    })
+    expect(navigateToNetwork).not.toHaveBeenCalled()
+
+    act(() => {
+      markCrossTabSyncReady()
+    })
+    const after = useWorkspaceStore.getState().workspace
+    expect(after.networkIds).toHaveLength(2)
+    expect(after.networkIds).toContain('old')
+    expect(after.currentNetworkId).not.toBe('old')
+    expect(navigateToNetwork).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        workspaceId: 'stored',
+        networkId: after.currentNetworkId,
+      }),
+    )
   })
 
   it('uses the Minimal style itself, not a copy of it', () => {

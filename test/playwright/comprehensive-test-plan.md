@@ -249,6 +249,21 @@ The application uses a URL structure of `/:workspaceId/networks/:networkId?param
 
 **Warning:** This is a destructive operation - verify confirmation mechanism
 
+#### 2.9 Create an Empty Network
+**Steps:**
+1. Click "Data" menu → "New Network" → "Empty", in a workspace with no networks
+2. Repeat step 1
+3. Click "Data" menu → "New Network" → "Duplicate Network"
+4. Reload the page with an empty network open, then click "Edit" menu → "Create Node"
+5. Open the app with a slow `?import=` URL, and click "Empty" before startup ends
+
+**Expected Results:**
+- "Empty" is right after "Duplicate Network", and is enabled with no network loaded
+- A network with no nodes opens, named "Network", then "Network 1", with the Minimal style
+- The empty network can be duplicated
+- The empty network opens again after the reload, and the node is added to it
+- After a slow startup, both the imported and the empty network are listed, and the empty one is open
+
 ### 3. Edit Menu Operations
 
 #### 3.1 Edit Menu Opens and Shows Options
