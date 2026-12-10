@@ -103,6 +103,18 @@ describe('getActiveStyle', () => {
 })
 
 describe('isValidStyleSet', () => {
+  // Review on #1063: an active id like `toString` must not resolve
+  // through the prototype
+  it('rejects an active id that only an inherited property answers', () => {
+    const style = createVisualStyle()
+    expect(
+      isValidStyleSet({
+        activeStyleId: 'toString',
+        styles: { a: { id: 'a', name: 'A', visualStyle: style } },
+      }),
+    ).toBe(false)
+  })
+
   it('should reject an empty set', () => {
     expect(
       isValidStyleSet({ activeStyleId: 'x', styles: {} } as VisualStyleSet),

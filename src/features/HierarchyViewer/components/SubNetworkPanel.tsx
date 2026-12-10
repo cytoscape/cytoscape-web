@@ -16,6 +16,7 @@ import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore
 import {
   bindStyleLike,
   bindStylesOfCyNetwork,
+  bindToStyleOf,
 } from '../../../data/hooks/stores/registerNetworkStyle'
 import { logApi, logUi } from '../../../debug'
 import { FilterConfig } from '../../../models/FilterModel'
@@ -469,7 +470,9 @@ export const SubNetworkPanel = ({
     ) {
       bindStylesOfCyNetwork(rootNetworkId, { visualStyle }, { fromCx2: true })
     }
-    bindStylesOfCyNetwork(newUuid, { visualStyle }, { fromCx2: true })
+    // The root's style by identity, with the subnetwork's own bypasses: the
+    // fetched content no longer matches once that style has been edited
+    bindToStyleOf(newUuid, rootNetworkId, visualStyle)
   }
 
   /**

@@ -12,6 +12,7 @@ import { logDb, registerDebugTool } from '../../../debug'
 import { InstalledApp } from '../../../models/AppModel/InstalledApp'
 import { parseInstalledApps } from '../../../models/AppModel/impl/installedAppRecord'
 import { Network } from '../../../models/NetworkModel'
+import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   getDatabaseVersion,
   getDb,
@@ -500,16 +501,24 @@ export const exportDatabaseSnapshotToFile = async (
  * styles. They are migrated as the v17 upgrade does, for the snapshot's own
  * workspace networks, into `cyStyles` / `cyStyleBindings` rows added to what
  * the snapshot already has; the old tables are not imported.
+ *
+ * Runs before anything is cleared: it throws on a legacy table that is present
+ * but not an array, which must leave the current data alone. A migrated style
+ * whose id is in `takenStyleIds` (a style the destination already has, when
+ * importing without clearing) gets a fresh id, and its bindings follow: style
+ * rows are keyed by style id now, not by network id, so they can collide.
  */
-const withLegacyStylesMigrated = (
+export const withLegacyStylesMigrated = (
   data: Record<string, any>,
+  takenStyleIds: ReadonlySet<string> = new Set(),
 ): Record<string, any> => {
-  const legacyStyles = Array.isArray(data.cyVisualStyles)
-    ? data.cyVisualStyles
-    : []
-  const legacyTemplates = Array.isArray(data.cyStyleLibrary)
-    ? data.cyStyleLibrary
-    : []
+  for (const key of ['cyVisualStyles', 'cyStyleLibrary']) {
+    if (data[key] !== undefined && !Array.isArray(data[key])) {
+      throw new Error(`Snapshot validation failed: ${key} must be an array`)
+    }
+  }
+  const legacyStyles: unknown[] = data.cyVisualStyles ?? []
+  const legacyTemplates: unknown[] = data.cyStyleLibrary ?? []
   const { cyVisualStyles: _styles, cyStyleLibrary: _library, ...rest } = data
   if (legacyStyles.length === 0 && legacyTemplates.length === 0) {
     return rest
@@ -528,11 +537,29 @@ const withLegacyStylesMigrated = (
         : [],
     ),
   )
-  const migrated = migrateLegacyStyleRows(
+  const converted = migrateLegacyStyleRows(
     legacyStyles,
     legacyTemplates,
     networkIds,
   )
+  const renamedIds = new Map<string, string>()
+  for (const style of converted.styles) {
+    if (takenStyleIds.has(style.id)) {
+      renamedIds.set(style.id, createStyleId())
+    }
+  }
+  const migrated = {
+    styles: converted.styles.map((style) =>
+      renamedIds.has(style.id)
+        ? { ...style, id: renamedIds.get(style.id)! }
+        : style,
+    ),
+    bindings: converted.bindings.map((binding) =>
+      renamedIds.has(binding.styleId)
+        ? { ...binding, styleId: renamedIds.get(binding.styleId)! }
+        : binding,
+    ),
+  }
   logDb.info(
     `[importDatabaseSnapshot] Migrated the snapshot's styles: ${migrated.bindings.length} network(s), ${migrated.styles.length} style(s)`,
   )
@@ -622,6 +649,24 @@ export const importDatabaseSnapshot = async (
           }
         : undefined
 
+    // Converted before anything is cleared: a snapshot whose legacy styles
+    // cannot be converted must leave the current data alone. Without
+    // clearing, migrated styles must not take an id the destination uses.
+    let takenStyleIds = new Set<string>()
+    if (!clearExisting) {
+      try {
+        takenStyleIds = new Set(
+          (await db.cyStyles.toCollection().primaryKeys()).map(String),
+        )
+      } catch (e) {
+        logDb.warn('[importDatabaseSnapshot] Could not read style ids', e)
+      }
+    }
+    const snapshotData = withLegacyStylesMigrated(
+      snapshot.data as Record<string, any>,
+      takenStyleIds,
+    )
+
     // Only clear existing data once the snapshot is known to be valid —
     // never before (a corrupt file must not destroy user data). All app
     // stores are cleared, not just workspace, so "replace" really replaces
@@ -690,9 +735,6 @@ export const importDatabaseSnapshot = async (
     // and putting another profile's change-log into the local tables
     // corrupts cross-tab sync (REVIEW.md R2-7).
     const knownStoreNames = new Set<string>(Object.values(ObjectStoreNames))
-    const snapshotData = withLegacyStylesMigrated(
-      snapshot.data as Record<string, any>,
-    )
     const requestedStores =
       objectStores ||
       Object.keys(snapshotData).filter((key) => snapshotData[key] !== undefined)

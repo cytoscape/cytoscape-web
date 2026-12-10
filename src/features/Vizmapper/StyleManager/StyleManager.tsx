@@ -79,8 +79,10 @@ export const StyleManager = (props: {
   // the picker, which must still be there when that dialog closes. Sharing one
   // state closed the picker whenever a tile action opened anything.
   const [pickerOpen, setPickerOpen] = useState(false)
-  // Which style the tile menu acted on; the dialogs below are shared with the
-  // MoreVert menu, which always targets this network's style.
+  // Which style the open Rename / Delete dialog acts on, captured when it
+  // opened (a tile's style, or this network's for the MoreVert menu). Never
+  // re-derived: another tab can delete it meanwhile, and falling back to this
+  // network's style would make the same button act on a different style.
   const [targetStyleId, setTargetStyleId] = useState<IdType | undefined>()
 
   const ownStyle = (styleId: IdType | undefined): SharedStyle | undefined =>
@@ -105,11 +107,11 @@ export const StyleManager = (props: {
 
   const closeMenu = (): void => setMenuAnchor(null)
 
-  // The style the shared rename/delete dialogs act on: whatever a tile menu
-  // picked, else this network's style (the MoreVert menu's target).
-  const effectiveTargetEntry = ownStyle(targetStyleId) ?? activeEntry
+  // Undefined once the dialog's style is gone (deleted in another tab):
+  // the dialog then confirms nothing.
+  const targetEntry = ownStyle(targetStyleId)
 
-  const openDialogFor = (kind: DialogKind, styleId?: IdType): void => {
+  const openDialogFor = (kind: DialogKind, styleId: IdType): void => {
     setTargetStyleId(styleId)
     setDialog(kind)
   }
@@ -126,25 +128,35 @@ export const StyleManager = (props: {
   }
 
   const handleSwitch = (styleId: IdType): void => {
-    if (styleId === activeStyleId) {
-      return
-    }
-    const previousStyleId = activeStyleId
-    if (!assignStyle(networkId, styleId)) {
+    // Read fresh: New Style assigns a style created in the same callback,
+    // which this render's `styles` does not have yet
+    const current = useVisualStyleStore.getState()
+    const previousStyleId = current.bindings[networkId]?.styleId
+    const target = Object.prototype.hasOwnProperty.call(current.styles, styleId)
+      ? current.styles[styleId]
+      : undefined
+    if (
+      previousStyleId === undefined ||
+      target === undefined ||
+      styleId === previousStyleId
+    ) {
       return
     }
     // Undoable: undoing it restores the previous style BEFORE any older edit
     // replays, so those edits land on the style they were recorded under. Only
-    // the ids travel on the stack, never style content.
+    // the ids travel on the stack, never style content. Recorded BEFORE the
+    // assignment: it notifies listeners (style:switched), and an assignment
+    // one makes in response must land on the stack after this one.
     postEdit(
       UndoCommandType.SWITCH_STYLE,
-      `Use style "${ownStyle(styleId)?.name ?? styleId}"`,
+      `Use style "${target.name}"`,
       [networkId, previousStyleId],
       [networkId, styleId],
       // Explicit: this is the network the assignment changed, which is not
       // necessarily the one postEdit would infer on this render.
       networkId,
     )
+    assignStyle(networkId, styleId)
     logUi.info(`[StyleManager]: Assigned style ${styleId}`, { networkId })
   }
 
@@ -163,7 +175,10 @@ export const StyleManager = (props: {
   }
 
   const handleRename = (name: string): void => {
-    const renamed = renameStyle(effectiveTargetEntry.id, name)
+    if (targetEntry === undefined) {
+      return
+    }
+    const renamed = renameStyle(targetEntry.id, name)
     if (renamed === undefined) {
       return
     }
@@ -171,23 +186,27 @@ export const StyleManager = (props: {
     // undo entry is recorded for a rename, so mark them here (#680).
     for (const usingNetworkId of getNetworksUsingStyle(
       useVisualStyleStore.getState(),
-      effectiveTargetEntry.id,
+      targetEntry.id,
     )) {
       setNetworkModified(usingNetworkId, true)
     }
   }
 
   const handleDelete = (): void => {
-    // Clears the undo history of, and marks modified, every network it moves.
-    deleteSharedStyle(effectiveTargetEntry.id)
+    if (targetEntry !== undefined) {
+      // Clears the undo history of, and marks modified, every network it
+      // moves.
+      deleteSharedStyle(targetEntry.id)
+    }
     closeDialog()
   }
 
   const isBuiltin = activeEntry.kind === 'builtin'
-  const usingCount = getNetworksUsingStyle(
-    useVisualStyleStore.getState(),
-    effectiveTargetEntry.id,
-  ).length
+  const usingCount =
+    targetEntry === undefined
+      ? 0
+      : getNetworksUsingStyle(useVisualStyleStore.getState(), targetEntry.id)
+          .length
 
   return (
     <Box
@@ -296,7 +315,7 @@ export const StyleManager = (props: {
           disabled={isBuiltin}
           onClick={() => {
             closeMenu()
-            setDialog('rename')
+            openDialogFor('rename', activeStyleId)
           }}
           data-testid="style-manager-rename-menu-item"
         >
@@ -308,7 +327,7 @@ export const StyleManager = (props: {
           disabled={isBuiltin}
           onClick={() => {
             closeMenu()
-            setDialog('delete')
+            openDialogFor('delete', activeStyleId)
           }}
           data-testid="style-manager-delete-menu-item"
         >
@@ -341,7 +360,7 @@ export const StyleManager = (props: {
         open={dialog === 'rename'}
         title="Rename Style"
         confirmLabel="Rename"
-        initialName={effectiveTargetEntry.name}
+        initialName={targetEntry?.name ?? ''}
         onConfirm={handleRename}
         onClose={closeDialog}
       />
@@ -352,11 +371,17 @@ export const StyleManager = (props: {
         <DialogTitle>Delete Style</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Delete the style &ldquo;{effectiveTargetEntry.name}&rdquo;?{' '}
-            {usingCount === 0
-              ? 'No network uses it.'
-              : `${usingCount} network${usingCount === 1 ? ' uses' : 's use'} it and will use “Minimal” instead.`}{' '}
-            This cannot be undone.
+            {targetEntry === undefined ? (
+              'This style no longer exists.'
+            ) : (
+              <>
+                Delete the style &ldquo;{targetEntry.name}&rdquo;?{' '}
+                {usingCount === 0
+                  ? 'No network uses it.'
+                  : `${usingCount} network${usingCount === 1 ? ' uses' : 's use'} it and will use “Minimal” instead.`}{' '}
+                This cannot be undone.
+              </>
+            )}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -369,6 +394,7 @@ export const StyleManager = (props: {
           <Button
             color="error"
             variant="contained"
+            disabled={targetEntry === undefined}
             onClick={handleDelete}
             data-testid="style-manager-delete-confirm-button"
           >

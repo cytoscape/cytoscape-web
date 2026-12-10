@@ -483,10 +483,16 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
     // while its layout waits. The fetched style is added before the wait,
     // and finishing the run must not write it again over the replacement.
     it('adds the fetched style before its layout waits, and not again after', async () => {
-      const addStyle = useVisualStyleStore.getState()
+      // The subnetwork shares the root's style by identity (#1060), so its
+      // style is written through bindNetworkLike
+      const bindLike = useVisualStyleStore.getState()
+        .bindNetworkLike as unknown as Mock
+      const bindStyle = useVisualStyleStore.getState()
         .bindNetworkStyle as unknown as Mock
       const stylesFor = (id: IdType): number =>
-        addStyle.mock.calls.filter(([networkId]) => networkId === id).length
+        [...bindLike.mock.calls, ...bindStyle.mock.calls].filter(
+          ([networkId]) => networkId === id,
+        ).length
       act(() => {
         useLayoutStore.getState().startLayout('another-network')
       })
@@ -496,6 +502,13 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
         expect(useLayoutStore.getState().layoutQueued).toBe(true),
       )
       expect(stylesFor(SUB_A)).toBe(1)
+      // The root's style, with the subnetwork's own bypasses
+      expect(bindLike).toHaveBeenCalledWith(
+        SUB_A,
+        'root',
+        undefined,
+        expect.any(Object),
+      )
 
       await act(async () => {
         useLayoutStore.getState().setIsRunning(false)

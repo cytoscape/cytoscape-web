@@ -81,6 +81,7 @@ import {
   getDb,
   getNetworkStyleFromDb,
   getStyleBindingFromDb,
+  keepAppTablesThisSession,
   putSharedStyleToDb,
   putStyleBindingToDb,
   getAllFilterConfigsFromDb,
@@ -1629,6 +1630,62 @@ describe('schema upgrade from v13', () => {
       expect(names.sort()).toEqual(['Default', 'Saved'])
     },
   )
+
+  // Review on #1063: before v10 there was no style library. Reading the
+  // missing table failed the migration, and v17 then dropped the styles.
+  it('migrates a v9 database, which has no style library', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME, { addons: [] })
+    old.version(9).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a'],
+    })
+    await old.table('cyVisualStyles').put({
+      id: 'net-a',
+      visualStyle: legacyStyle('#444444'),
+    })
+    old.close()
+
+    await initializeDb()
+
+    expect(await storeNamesOnDisk()).not.toContain('cyVisualStyles')
+    const binding = await getStyleBindingFromDb('net-a')
+    expect(binding?.styleId).toBeDefined()
+    expect(binding?.styleId).not.toBe(FALLBACK_STYLE_ID)
+    const { visualStyle } = await getNetworkStyleFromDb('net-a')
+    expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#444444')
+  })
+
+  // Review on #1063: a session held at v14 (the installed-app copy failed)
+  // has no binding table; it reads a network's style from its legacy row
+  it('reads the legacy style row in a session held at v14', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      const db = await getDb()
+      expect(db.verno).toBe(14)
+      await db.table('cyVisualStyles').put({
+        id: 'net-a',
+        visualStyle: legacyStyle('#555555'),
+      })
+      const { visualStyle } = await getNetworkStyleFromDb('net-a')
+      expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#555555')
+      const missing = await getNetworkStyleFromDb('no-row')
+      expect(missing.visualStyleSet?.activeStyleId).toBe(FALLBACK_STYLE_ID)
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  })
 
   it('creates no old style tables in a new database', async () => {
     ensureDebugNamespace()

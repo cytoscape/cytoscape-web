@@ -16,7 +16,18 @@
  */
 import { CyNetwork } from '@/models/CyNetworkModel'
 import { IdType } from '@/models/IdType'
+import { FALLBACK_STYLE_ID, VisualStyle } from '@/models/VisualStyleModel'
+import {
+  projectEffectiveStyle,
+  splitBypasses,
+} from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { useSharedStyleStore } from './SharedStyleStore'
+
+/** The parts of a `CyNetwork` its style is read from. */
+type NetworkStyleSource = Pick<
+  CyNetwork,
+  'visualStyle' | 'visualStyleSet' | 'sourceHasStyle'
+>
 
 /**
  * Bind a network to the style(s) of a `CyNetwork` built from CX2 (or any
@@ -25,14 +36,30 @@ import { useSharedStyleStore } from './SharedStyleStore'
  * its id and name; then the network is bound to the active one, with the
  * bypasses its `visualStyle` carries. Returns the bound style id.
  *
- * `fromCx2: true` merges each into an identical registry style.
+ * `fromCx2: true` merges each into an identical registry style. A source
+ * that carried no style (`sourceHasStyle: false`) binds to Minimal, keeping
+ * any bypasses it had.
  */
 export const bindStylesOfCyNetwork = (
   networkId: IdType,
-  cyNetwork: Pick<CyNetwork, 'visualStyle' | 'visualStyleSet'>,
+  cyNetwork: NetworkStyleSource,
   options: { fromCx2: boolean },
 ): IdType | undefined => {
   const store = useSharedStyleStore.getState()
+  if (cyNetwork.sourceHasStyle === false) {
+    const { bypasses } = splitBypasses(cyNetwork.visualStyle)
+    if (Object.keys(bypasses).length === 0) {
+      return bindFallbackStyle(networkId)
+    }
+    // Minimal's own content with the file's bypasses: identical to Minimal,
+    // so it merges into it, and the bypasses stay with the network
+    const minimal = store.styles[FALLBACK_STYLE_ID]
+    return store.bindNetworkStyle(networkId, {
+      visualStyle: projectEffectiveStyle(minimal.visualStyle, bypasses),
+      styleId: FALLBACK_STYLE_ID,
+      fromCx2: true,
+    })
+  }
   const set = cyNetwork.visualStyleSet
   const active = set === undefined ? undefined : set.styles[set.activeStyleId]
   if (set !== undefined) {
@@ -79,13 +106,38 @@ export const bindStyleLike = (
 }
 
 /**
- * Resolves once the stored styles and bindings are in memory. A network loader
- * awaits this before {@link bindLoadedNetworkStyle}: a deep link can load a
- * network before the boot read finishes (`hydrate()` shares that read), and
- * binding before it would overwrite the stored binding.
+ * Bind a network to the style `sourceNetworkId` uses, by identity, with the
+ * bypasses `visualStyle` carries (a Hierarchy Viewer subnetwork and its
+ * fetched style). Comparing content would stop sharing once the source's
+ * style is edited. A source with no binding binds the fetched style as CX2.
  */
-export const waitForStoredStyles = (): Promise<void> =>
-  useSharedStyleStore.getState().hydrate()
+export const bindToStyleOf = (
+  networkId: IdType,
+  sourceNetworkId: IdType,
+  visualStyle: VisualStyle,
+): void => {
+  const { bypasses } = splitBypasses(visualStyle)
+  const shared = useSharedStyleStore
+    .getState()
+    .bindNetworkLike(networkId, sourceNetworkId, undefined, bypasses)
+  if (!shared) {
+    bindStylesOfCyNetwork(networkId, { visualStyle }, { fromCx2: true })
+  }
+}
+
+/**
+ * Resolves once the stored styles and bindings are in memory, to true, or to
+ * false when the read failed. A network loader awaits this before
+ * {@link bindLoadedNetworkStyle}: a deep link can load a network before the
+ * boot read finishes (`hydrate()` shares that read), and binding before it
+ * would overwrite the stored binding. After a failed read the loader must not
+ * bind at all (it would replace a binding it never saw): it fails, and a
+ * retry reads again.
+ */
+export const waitForStoredStyles = async (): Promise<boolean> => {
+  await useSharedStyleStore.getState().hydrate()
+  return useSharedStyleStore.getState().initialized
+}
 
 /**
  * Give a network that is being loaded (made current) its style, after
@@ -100,7 +152,7 @@ export const waitForStoredStyles = (): Promise<void> =>
  */
 export const bindLoadedNetworkStyle = (
   networkId: IdType,
-  cyNetwork: Pick<CyNetwork, 'visualStyle' | 'visualStyleSet'>,
+  cyNetwork: NetworkStyleSource,
 ): void => {
   const { bindings } = useSharedStyleStore.getState()
   if (Object.prototype.hasOwnProperty.call(bindings, networkId)) {

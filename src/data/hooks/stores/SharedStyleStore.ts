@@ -66,6 +66,7 @@ import {
   clearSharedStylesFromDb,
   deleteSharedStyleFromDb,
   deleteStyleBindingFromDb,
+  clearStyleBindingsFromDb,
   deleteStyleBindingsFromDb,
   getSharedStyleTablesFromDb,
   putSharedStyleToDb,
@@ -113,13 +114,19 @@ let pendingHydration: Promise<void> | undefined
  * and its stored row would come back (review on #1062).
  */
 let deletedDuringRead:
-  | { styles: Set<IdType>; bindings: Set<IdType> }
+  | { styles: Set<IdType>; bindings: Set<IdType>; allBindings: boolean }
   | undefined
 const noteStyleDeleted = (styleId: IdType): void => {
   deletedDuringRead?.styles.add(styleId)
 }
 const noteBindingDeleted = (networkId: IdType): void => {
   deletedDuringRead?.bindings.add(networkId)
+}
+/** unbindAll() ran during the read: no binding row read may come back. */
+const noteAllBindingsDeleted = (): void => {
+  if (deletedDuringRead !== undefined) {
+    deletedDuringRead.allBindings = true
+  }
 }
 const nextCreatedAt = (): number => {
   lastCreatedAt = Math.max(Date.now(), lastCreatedAt + 1)
@@ -375,6 +382,7 @@ export const useSharedStyleStore = create(
       const deleted = {
         styles: new Set<IdType>(),
         bindings: new Set<IdType>(),
+        allBindings: false,
       }
       deletedDuringRead = deleted
       let stored: Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>
@@ -407,6 +415,7 @@ export const useSharedStyleStore = create(
         deleted.styles.has(id) ||
         own(current.styles, id) !== own(before.styles, id)
       const bindingTouched = (id: IdType): boolean =>
+        deleted.allBindings ||
         deleted.bindings.has(id) ||
         own(current.bindings, id) !== own(before.bindings, id)
 
@@ -627,7 +636,12 @@ export const useSharedStyleStore = create(
         return style.id
       },
 
-      bindNetworkLike: (networkId, sourceNetworkId, keepElementIds) => {
+      bindNetworkLike: (
+        networkId,
+        sourceNetworkId,
+        keepElementIds,
+        ownBypasses,
+      ) => {
         if (!isUsableRecordKey(networkId)) {
           logStore.warn(
             `[${STORE_LABEL}]: Refused to bind a style to network id ${describeValue(networkId)}`,
@@ -645,9 +659,12 @@ export const useSharedStyleStore = create(
           return false
         }
         const bypasses: NetworkBypasses = {}
-        for (const [vpName, map] of Object.entries(source.bypasses)) {
+        // The network's own bypasses, when given, instead of the source's
+        for (const [vpName, map] of Object.entries(
+          ownBypasses ?? source.bypasses,
+        )) {
           const kept =
-            keepElementIds === undefined
+            keepElementIds === undefined || ownBypasses !== undefined
               ? new Map(map)
               : new Map(
                   Array.from(map ?? []).filter(([id]) =>
@@ -666,40 +683,51 @@ export const useSharedStyleStore = create(
         return true
       },
 
+      // The stored rows are deleted whether or not memory holds the binding:
+      // after a failed hydrate() it holds none, and a later successful one
+      // would bring a removed network's binding back (review on #1063).
       unbindNetwork: (networkId) => {
-        if (own(get().bindings, networkId) === undefined) {
-          return
+        noteBindingDeleted(networkId)
+        if (own(get().bindings, networkId) !== undefined) {
+          set((state) => {
+            delete state.bindings[networkId]
+            delete state.visualStyles[networkId]
+          })
         }
-        set((state) => {
-          delete state.bindings[networkId]
-          noteBindingDeleted(networkId)
-          delete state.visualStyles[networkId]
-        })
         persistBindingDeletion(networkId)
       },
 
       unbindNetworks: (networkIds) => {
-        const { bindings } = get()
-        const bound = [...new Set(networkIds)].filter(
-          (networkId) => own(bindings, networkId) !== undefined,
-        )
-        if (bound.length === 0) {
+        const ids = [...new Set(networkIds)].filter(isUsableRecordKey)
+        if (ids.length === 0) {
           return
         }
-        set((state) => {
-          for (const networkId of bound) {
-            delete state.bindings[networkId]
-            noteBindingDeleted(networkId)
-            delete state.visualStyles[networkId]
-          }
-        })
-        persist(`bindings of ${bound.length} network(s)`, () =>
-          deleteStyleBindingsFromDb(bound),
+        const { bindings } = get()
+        for (const networkId of ids) {
+          noteBindingDeleted(networkId)
+        }
+        if (ids.some((networkId) => own(bindings, networkId) !== undefined)) {
+          set((state) => {
+            for (const networkId of ids) {
+              delete state.bindings[networkId]
+              delete state.visualStyles[networkId]
+            }
+          })
+        }
+        persist(`bindings of ${ids.length} network(s)`, () =>
+          deleteStyleBindingsFromDb(ids),
         )
       },
 
       unbindAll: () => {
-        get().unbindNetworks(Object.keys(get().bindings))
+        noteAllBindingsDeleted()
+        if (Object.keys(get().bindings).length > 0) {
+          set((state) => {
+            state.bindings = {}
+            state.visualStyles = {}
+          })
+        }
+        persist('every binding', clearStyleBindingsFromDb)
       },
 
       assignStyle: (networkId, styleId) => {

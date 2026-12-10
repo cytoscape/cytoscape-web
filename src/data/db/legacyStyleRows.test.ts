@@ -52,6 +52,31 @@ describe('withMissingPropertiesFilled', () => {
   })
 })
 
+// Review on #1063: an inherited active id used to pass the set check and
+// make the migration throw, losing every other network's style
+describe('a style row whose active id is not an own entry', () => {
+  const row = {
+    id: 'bad',
+    activeStyleId: 'toString',
+    styles: {
+      a: { id: 'a', name: 'A', visualStyle: styleWithoutCharts() },
+    },
+  }
+
+  it('is skipped', () => {
+    expect(readLegacyStyleRow(row)).toBeUndefined()
+  })
+
+  it('does not stop the other rows from migrating', () => {
+    const { bindings } = migrateLegacyStyleRows(
+      [row, { id: 'good', visualStyle: styleWithoutCharts() }],
+      [],
+      new Set(['bad', 'good']),
+    )
+    expect(bindings.map((binding) => binding.id)).toEqual(['good'])
+  })
+})
+
 describe('reading a style row written before the node charts', () => {
   it('keeps its styling and gives the newer properties their defaults', () => {
     const read = readLegacyStyleRow({

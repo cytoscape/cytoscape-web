@@ -1,6 +1,7 @@
 import { IdType } from '../IdType'
 import {
   IncomingStyle,
+  NetworkBypasses,
   NetworkStyleBinding,
   SharedStyle,
   VisualStyle,
@@ -92,16 +93,23 @@ export interface SharedStyleAction {
   /**
    * Bind `networkId` to the style `sourceNetworkId` uses (a network copy, a
    * new network from a selection), with the source's bypasses for the
-   * elements in `keepElementIds` (all of them when omitted). Returns false
-   * when the source has no binding or `networkId` cannot key a record.
+   * elements in `keepElementIds` (all of them when omitted). With
+   * `ownBypasses` the network keeps those instead (a Hierarchy Viewer
+   * subnetwork, whose fetched style carries its own). Returns false when the
+   * source has no binding or `networkId` cannot key a record.
    */
   bindNetworkLike: (
     networkId: IdType,
     sourceNetworkId: IdType,
     keepElementIds?: ReadonlySet<IdType>,
+    ownBypasses?: NetworkBypasses,
   ) => boolean
 
-  /** Forget a network's binding (the network was removed). Styles stay. */
+  /**
+   * Forget a network's binding (the network was removed). Styles stay. The
+   * stored row is deleted even when memory has no binding (a failed
+   * hydrate), so a later read cannot bring it back.
+   */
   unbindNetwork: (networkId: IdType) => void
 
   /**

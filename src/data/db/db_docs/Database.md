@@ -167,6 +167,8 @@ one keeps it at v14 too. While the tables are kept:
 - A reset whose delete fails reopens at v14; only a successful delete (nothing
   left to keep) lets the next open use v15.
 - Clear Local Cache deletes them with everything else, as asked.
+- The shared-style tables may not exist yet (#1060): `getNetworkStyleFromDb`
+  reads a network's style from its legacy `cyVisualStyles` row instead.
 
 ### Database Versioning
 
@@ -257,6 +259,10 @@ so an unreadable row is logged and skipped, never repaired.
 - `putStyleBindingToDb(binding)` / `deleteStyleBindingFromDb(networkId)`
 - `clearSharedStylesFromDb()`: empty both tables in one transaction
 - `deleteStyleBindingsFromDb(networkIds)`: unbind several networks at once
+- `clearStyleBindingsFromDb()`: delete every binding row (every network removed)
+- `clearMatchingUndoStacksInDb(matches)`: empty the stored undo stacks a
+  predicate matches and return their network ids (deleting a style clears the
+  history of networks not loaded in this tab)
 - `getNetworkStyleFromDb(networkId)`: the network's effective style (its
   binding projected onto the stored style, a built-in, or Minimal when
   unbound) and a one-entry style set; `getCyNetworkFromDb` uses it

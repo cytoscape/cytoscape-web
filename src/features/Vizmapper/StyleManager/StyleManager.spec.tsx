@@ -125,6 +125,44 @@ describe('StyleManager', () => {
     expect(assigned.name).toBe('Publication')
     const stack = useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack
     expect(stack[stack.length - 1].undoParams).toEqual([NETWORK_ID, defaultId])
+    // Review on #1063: the stored name, not the new style's id
+    expect(stack[stack.length - 1].description).toBe('Use style "Publication"')
+  })
+
+  // Review on #1063: assigning notifies listeners (style:switched); an
+  // assignment one makes in response must be undone first
+  it('records an assignment before listeners can respond to it', () => {
+    const otherId = addStyle('Other')
+    const thenId = addStyle('Then')
+    const unsubscribe = useVisualStyleStore.subscribe((state, prev) => {
+      if (
+        state.bindings[NETWORK_ID]?.styleId === otherId &&
+        prev.bindings[NETWORK_ID]?.styleId !== otherId
+      ) {
+        useUndoStore.getState().setUndoStack(NETWORK_ID, [
+          ...(useUndoStore.getState().undoRedoStacks[NETWORK_ID]?.undoStack ??
+            []),
+          {
+            undoCommand: UndoCommandType.SWITCH_STYLE,
+            description: 'listener',
+            undoParams: [NETWORK_ID, otherId],
+            redoParams: [NETWORK_ID, thenId],
+          },
+        ])
+        store().assignStyle(NETWORK_ID, thenId)
+      }
+    })
+    try {
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-picker-button'))
+      fireEvent.click(screen.getByTestId(`style-picker-workspace-${otherId}`))
+    } finally {
+      unsubscribe()
+    }
+
+    const stack = useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack
+    expect(stack.map((edit) => edit.redoParams[1])).toEqual([otherId, thenId])
+    expect(assignedOf(NETWORK_ID)).toBe(thenId)
   })
 
   it('renames the style and marks every network using it modified', () => {
@@ -175,6 +213,32 @@ describe('StyleManager', () => {
     expect(
       useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack,
     ).toEqual([])
+  })
+
+  // Review on #1063: a style deleted in another tab while its Delete dialog is
+  // open must not turn the dialog onto this network's style
+  it('confirms nothing once the dialog style is deleted elsewhere', () => {
+    const otherId = addStyle('Other')
+    render(<StyleManager networkId={NETWORK_ID} />)
+    fireEvent.click(screen.getByTestId('style-manager-picker-button'))
+    fireEvent.click(
+      screen.getByTestId(`style-picker-workspace-${otherId}-menu-button`),
+    )
+    fireEvent.click(
+      screen.getByTestId(`style-picker-workspace-${otherId}-action-Delete`),
+    )
+    act(() => {
+      store().deleteStyle(otherId)
+    })
+
+    expect(
+      screen.getByTestId('style-manager-delete-dialog').textContent,
+    ).toContain('This style no longer exists.')
+    const confirm = screen.getByTestId('style-manager-delete-confirm-button')
+    expect(confirm.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(confirm)
+    expect(store().styles[defaultId]).toBeDefined()
+    expect(assignedOf(NETWORK_ID)).toBe(defaultId)
   })
 
   it('has no Save to Workspace or Apply from Workspace items', () => {

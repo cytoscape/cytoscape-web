@@ -441,6 +441,23 @@ describe('getStyles', () => {
     ])
   })
 
+  // Review on #1063: a binding whose style has not arrived from another tab
+  // yet must not report a list with no style active
+  it('fails with APP15 while the network style has not arrived', () => {
+    registerNetwork('net1')
+    const binding = useVisualStyleStore.getState().bindings.net1
+    useVisualStyleStore.setState((state) => {
+      state.bindings.net1 = { ...binding, styleId: 'still-in-transit' }
+    })
+
+    const result = visualStyleApi.getStyles('net1')
+
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.code).toBe(AppCodes.STYLE_NOT_FOUND.code)
+    }
+  })
+
   it('marks exactly one style active after an apply', () => {
     registerNetwork('net1')
     const applied = visualStyleApi.applyVisualStyle('net1', sourceStyle(), {
@@ -481,6 +498,21 @@ describe('switchStyle', () => {
     if (!result.success) {
       expect(result.error.code).toBe(AppCodes.NETWORK_NOT_FOUND.code)
     }
+  })
+
+  // Review on #1063: assigning notifies listeners (style:switched), so the
+  // undo entry has to be on the stack first
+  it('records the undo entry before the assignment takes effect', () => {
+    const { originalId, blueId } = withTwoStyles()
+    const assignedWhenRecorded: IdType[] = []
+    mockSetUndoStack.mockImplementationOnce(() => {
+      assignedWhenRecorded.push(assignedOf('net1'))
+    })
+
+    expect(visualStyleApi.switchStyle('net1', blueId).success).toBe(true)
+
+    expect(assignedWhenRecorded).toEqual([originalId])
+    expect(assignedOf('net1')).toBe(blueId)
   })
 
   it('fails with APP15 for an unknown style', () => {

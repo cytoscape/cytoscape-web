@@ -201,11 +201,21 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   HierarchyViewer subnetworks are dropped and rebound from their root when
   viewed. A style written before a visual property existed (the node charts,
   for example) gets that property's default rather than being rejected. A
-  failed migration is logged, and the networks then use Minimal. Importing a
-  database snapshot made before v17 runs the same conversion on its rows.
+  row whose active id is not an own entry is skipped; the others still
+  migrate. A legacy table the database never had (the library before v10)
+  reads as empty. A failed migration is logged, and the networks then use
+  Minimal.
+- **Snapshot import.** A snapshot made before v17 gets the same conversion,
+  before anything is cleared: a legacy table that is present but not an array
+  rejects the import and leaves the current data alone. Importing without
+  clearing, a migrated style whose id the destination already has gets a free
+  id, and its bindings follow.
 - **A tab that cannot upgrade** (an older app holding the database at v16)
   keeps reading: `hydrate()` survives missing tables, and the networks use
-  Minimal for that session.
+  Minimal for that session. **A session held at v14** (boot could not copy
+  the installed apps, `keepAppTablesThisSession`) has no binding table:
+  `getNetworkStyleFromDb` reads the network's legacy `cyVisualStyles` row
+  instead, and the next start migrates it.
 
 ### 3.2 Where a network's style comes from
 
@@ -216,13 +226,24 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
 | NDEx, CX2 file, URL import, Service App result, App API `createNetworkFromCx2`, HierarchyViewer root network | `bindStylesOfCyNetwork(…, { fromCx2: true })`: inactive entries of a multi-style set are registered, the active one is bound; all merge with identical registry styles                        |
 | Network read back from IndexedDB                                                                             | `bindLoadedNetworkStyle`: keeps the stored binding (after `waitForStoredStyles()`, since a deep link can load before boot's `hydrate()` finishes), else binds the network's style as from CX2 |
 | SIF, edge list, table import, empty network, App API `createNetworkFromEdgeList`                             | `bindFallbackStyle`: Minimal                                                                                                                                                                  |
-| Duplicate, New Network From Selection, App API `createNetworkFromNodeList`, HierarchyViewer subnetworks      | `bindStyleLike`: the source's style, with the bypasses of the kept elements                                                                                                                   |
+| Duplicate, New Network From Selection, App API `createNetworkFromNodeList`                                   | `bindStyleLike`: the source's style, with the bypasses of the kept elements                                                                                                                   |
+| HierarchyViewer subnetworks                                                                                  | `bindToStyleOf`: the root network's style by identity (content stops matching once it is edited), with the subnetwork's own bypasses                                                          |
+| CX2 with no `visualProperties` or usable `cyWebVisualStyles` aspect (`sourceHasStyle: false`)                | Minimal, with the file's bypasses                                                                                                                                                             |
 | Merge                                                                                                        | the first source network's style, without bypasses                                                                                                                                            |
 
+If the boot read failed, `waitForStoredStyles()` resolves false and the loader
+fails rather than bind over a binding it never read; a retry reads again.
+
 Removing a network unbinds it (`unbindNetwork`, `unbindAll`, `unbindNetworks`
-for a hierarchy's subnetworks); its style stays. Deleting a style
-(`deleteSharedStyle`) moves its networks to Minimal, marks them modified and
-clears their undo history, whose edits may name the deleted style.
+for a hierarchy's subnetworks); its style stays. The stored rows are deleted
+even when memory holds no binding (a failed boot read), so a later read cannot
+restore them. Deleting a style (`deleteSharedStyle`) moves its networks to
+Minimal and marks them modified. It clears the undo history, in memory and in
+IndexedDB, of those networks and of every network whose history assigns the
+style: edits recorded under it would otherwise land on another style. The
+history is cleared before the deletion notifies listeners, so an assignment a
+listener makes in response stays undoable. For the same reason an assignment
+records its undo entry before it takes effect.
 
 ## 4. CX2
 

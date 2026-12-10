@@ -159,7 +159,9 @@ export interface VisualStyleApi {
 
   /**
    * List the named styles the network owns, in the order the style set
-   * holds them. Exactly one is `active`.
+   * holds them. Exactly one is `active`. While the network's style has not
+   * arrived from another tab yet, reports `STYLE_NOT_FOUND` rather than a
+   * list with none active.
    *
    * Pair with `switchStyle` to move between styles the network already
    * has, and with `applyVisualStyle` to add one it does not.
@@ -461,6 +463,10 @@ export const visualStyleApi: VisualStyleApi = {
       // every network, and `active` marks the one this network uses. Metadata
       // only. (Phase 7 replaces this with listStyles / getAssignedStyle.)
       const assignedId = bindings[networkId].styleId
+      if (!Object.prototype.hasOwnProperty.call(styles, assignedId)) {
+        // Bound to a style whose row has not arrived from another tab yet
+        return fail(AppCodes.STYLE_NOT_FOUND, assignedId, networkId)
+      }
       return ok({
         styles: Object.values(styles).map((style) => ({
           id: style.id,
@@ -881,23 +887,21 @@ export const visualStyleApi: VisualStyleApi = {
         options?.name ?? DEFAULT_IMPORTED_STYLE_NAME,
         cloneVisualStyle(visualStyle),
       )
-      if (useVisualStyleStore.getState().assignStyle(networkId, styleId)) {
-        // The STORED name, read fresh: createStyle makes names unique, so a
-        // second style with the same name is "X 2", and the undo description
-        // has to match what the user sees in the style list.
-        const storedName = useVisualStyleStore.getState().styles[styleId]?.name
-        corePostEdit(
-          networkId,
-          UndoCommandType.SWITCH_STYLE,
-          `Use style "${storedName ?? DEFAULT_IMPORTED_STYLE_NAME}"`,
-          [networkId, previousStyleId],
-          [networkId, styleId],
-        )
-      } else {
-        // corePostEdit marks the network itself, so this only covers the case
-        // where the assignment failed: the style was still created.
-        markNetworkModified(networkId)
-      }
+      // The STORED name, read fresh: createStyle makes names unique, so a
+      // second style with the same name is "X 2", and the undo description
+      // has to match what the user sees in the style list.
+      const storedName = useVisualStyleStore.getState().styles[styleId]?.name
+      // Recorded BEFORE the assignment, which notifies listeners
+      // (style:switched): an assignment one makes in response must land on
+      // the stack after this one. corePostEdit marks the network modified.
+      corePostEdit(
+        networkId,
+        UndoCommandType.SWITCH_STYLE,
+        `Use style "${storedName ?? DEFAULT_IMPORTED_STYLE_NAME}"`,
+        [networkId, previousStyleId],
+        [networkId, styleId],
+      )
+      useVisualStyleStore.getState().assignStyle(networkId, styleId)
       return ok({ styleId })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
@@ -920,12 +924,10 @@ export const visualStyleApi: VisualStyleApi = {
       if (styleId === previousStyleId) {
         return ok()
       }
-      if (!useVisualStyleStore.getState().assignStyle(networkId, styleId)) {
-        return fail(
-          AppCodes.OPERATION_FAILED,
-          `Could not assign style ${styleId} to network ${networkId}`,
-        )
-      }
+      // Recorded BEFORE the assignment, which notifies listeners
+      // (style:switched): an assignment one makes in response must land on
+      // the stack after this one. Both preconditions are checked above, so
+      // the assignment below cannot be refused.
       corePostEdit(
         networkId,
         UndoCommandType.SWITCH_STYLE,
@@ -933,6 +935,7 @@ export const visualStyleApi: VisualStyleApi = {
         [networkId, previousStyleId],
         [networkId, styleId],
       )
+      useVisualStyleStore.getState().assignStyle(networkId, styleId)
       return ok()
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))

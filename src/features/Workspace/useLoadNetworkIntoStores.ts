@@ -76,8 +76,12 @@ export const useLoadNetworkIntoStores = (): ((
     const summary = summaryMap[networkId]
     const cyNetworkData: CyNetwork = await loadCyNetwork(networkId)
     // The stored bindings must be in memory before binding this network: a
-    // deep link can get here before the boot read finishes.
-    await waitForStoredStyles()
+    // deep link can get here before the boot read finishes. If that read
+    // failed, binding now could replace a stored binding never seen: fail
+    // the load instead, and a retry reads again.
+    if (!(await waitForStoredStyles())) {
+      throw new Error(`Could not read the stored styles to load ${networkId}`)
+    }
     // Deleted while it loaded: adding it now would bring it back
     if (isRemoved()) {
       return false

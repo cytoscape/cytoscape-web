@@ -45,7 +45,7 @@ import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOpt
 import { Workspace } from '../../models/WorkspaceModel'
 import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
 import { getNetworkViewId } from '../hooks/stores/ViewModelStore'
-import { migrateLegacyStyleRows } from './legacyStyleRows'
+import { migrateLegacyStyleRows, readLegacyStyleRow } from './legacyStyleRows'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
 import { decodeRichValues, encodeRichValues } from './serialization/richValues'
@@ -291,9 +291,16 @@ const migrateStylesInUpgrade = async (tx: Transaction): Promise<void> => {
           : [],
       ),
     )
+    // A table the database never had (cyStyleLibrary before v10) reads as
+    // empty; a failed read of one it has still fails the migration
+    // (Dexie 3 types omit the native transaction, which it always has)
+    const onDisk = (tx as unknown as { idbtrans: IDBTransaction }).idbtrans.db
+      .objectStoreNames
+    const legacyRows = async (name: string): Promise<unknown[]> =>
+      onDisk.contains(name) ? await tx.table(name).toArray() : []
     const { styles, bindings } = migrateLegacyStyleRows(
-      await tx.table('cyVisualStyles').toArray(),
-      await tx.table('cyStyleLibrary').toArray(),
+      await legacyRows('cyVisualStyles'),
+      await legacyRows('cyStyleLibrary'),
       networkIds,
     )
     await tx.table(ObjectStoreNames.SharedStyles).bulkPut(styles)
@@ -1150,6 +1157,11 @@ export const deleteStyleBindingsFromDb = async (
   await db.cyStyleBindings.bulkDelete([...networkIds])
 }
 
+/** Delete every binding row (every network removed). Styles stay. */
+export const clearStyleBindingsFromDb = async (): Promise<void> => {
+  await db.cyStyleBindings.clear()
+}
+
 /**
  * A network's effective style as stored: its binding's style (an edited
  * built-in's row, or the built-in itself) with its bypasses, plus a one-entry
@@ -1161,6 +1173,34 @@ export const deleteStyleBindingsFromDb = async (
 export const getNetworkStyleFromDb = async (
   networkId: IdType,
 ): Promise<Pick<CyNetwork, 'visualStyle' | 'visualStyleSet'>> => {
+  if (keepAppTables) {
+    // A session held at v14 (startupOpen) has no binding table yet, and its
+    // styles are still in their legacy rows: read them there
+    const legacy = readLegacyStyleRow(
+      await db.table('cyVisualStyles').get(networkId),
+    )
+    const active = legacy?.styleSet.styles[legacy.styleSet.activeStyleId]
+    if (legacy !== undefined && active?.visualStyle !== undefined) {
+      return {
+        visualStyle: active.visualStyle,
+        visualStyleSet: legacy.styleSet,
+      }
+    }
+    const minimal = getBuiltinStyle(FALLBACK_STYLE_ID)!
+    return {
+      visualStyle: minimal.visualStyle,
+      visualStyleSet: {
+        activeStyleId: minimal.id,
+        styles: {
+          [minimal.id]: {
+            id: minimal.id,
+            name: minimal.name,
+            visualStyle: minimal.visualStyle,
+          },
+        },
+      },
+    }
+  }
   const binding = await getStyleBindingFromDb(networkId)
   const styleFor = async (styleId: IdType) => {
     const builtin = getBuiltinStyle(styleId)
@@ -1888,6 +1928,27 @@ export interface CachedNetworkData {
   visualStyleOptions?: VisualStyleOptions
   otherAspects?: OpaqueAspects[]
   undoRedoStack?: UndoRedoStack
+}
+
+/**
+ * Empty the stored undo history of every network whose stack `matches`, and
+ * return their ids. Covers networks not loaded in this tab, whose stacks are
+ * only in IndexedDB. `matches` sees the stored (encoded) stack; plain string
+ * params are stored as they are.
+ */
+export const clearMatchingUndoStacksInDb = async (
+  matches: (stack: UndoRedoStack) => boolean,
+): Promise<IdType[]> => {
+  const cleared: IdType[] = []
+  await db.transaction('rw', db.undoStacks, async () => {
+    await db.undoStacks.toCollection().modify((row: UndoRedoStackDB) => {
+      if (row.undoRedoStack !== undefined && matches(row.undoRedoStack)) {
+        row.undoRedoStack = { undoStack: [], redoStack: [] }
+        cleared.push(row.id)
+      }
+    })
+  })
+  return cleared
 }
 
 export const putUndoRedoStackToDb = async (

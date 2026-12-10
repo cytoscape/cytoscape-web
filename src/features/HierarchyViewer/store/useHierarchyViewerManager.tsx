@@ -74,24 +74,29 @@ export const useHierarchyViewerManager = (): void => {
   useEffect(() => {
     const deleteChildren = async (parentId: IdType): Promise<void> => {
       const keys = await getAllNetworkKeys()
-      const children: IdType[] = []
+      // Children whose network row is gone. Unbound even when a later child
+      // fails: a later scan cannot find them again (#1060)
+      const deleted: IdType[] = []
 
-      for (let i = 0; i < keys.length; i++) {
-        const key: IdType = keys[i]
+      try {
+        for (let i = 0; i < keys.length; i++) {
+          const key: IdType = keys[i]
 
-        if (key === activeNetworkView) {
-          setActiveNetworkView('')
+          if (key === activeNetworkView) {
+            setActiveNetworkView('')
+          }
+
+          if (key.startsWith(parentId)) {
+            await deleteNetworkFromDb(key)
+            deleted.push(key)
+            await deleteNetworkViewsFromDb(key)
+            await deleteTablesFromDb(key)
+          }
         }
-
-        if (key.startsWith(parentId)) {
-          await deleteNetworkFromDb(key)
-          await deleteNetworkViewsFromDb(key)
-          await deleteTablesFromDb(key)
-          children.push(key)
-        }
+      } finally {
+        // Their style bindings, in memory and in the database. Styles stay.
+        useVisualStyleStore.getState().unbindNetworks(deleted)
       }
-      // Their style bindings, in memory and in the database (#1060)
-      useVisualStyleStore.getState().unbindNetworks(children)
     }
 
     if (lastIds.length === 0 && networkIds.length === 0) {
