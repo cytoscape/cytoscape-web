@@ -12,7 +12,7 @@
  * (`cyweb/VisualStyleApi`) instead.
  */
 import { IdType } from '@/models/IdType'
-import { VisualStyleSet } from '@/models/VisualStyleModel'
+import { VisualStyle, VisualStyleSet } from '@/models/VisualStyleModel'
 import { useSharedStyleStore } from './SharedStyleStore'
 
 export const useVisualStyleStore = useSharedStyleStore
@@ -52,5 +52,31 @@ export const getVisualStyleSetSnapshot = (
     styles: {
       [binding.styleId]: { id: binding.styleId, name, visualStyle },
     },
+  }
+}
+
+/**
+ * A network's style as every save, export and download path writes it (#1060):
+ * the effective style in memory (its registry style with the network's
+ * bypasses) and the one-entry set naming that style.
+ *
+ * Memory is authoritative for a bound network, loaded or not: boot projects
+ * every stored binding, and a style edited from another network reaches it
+ * here before its IndexedDB copy is rewritten (or NDEx's ever is). A save
+ * that reads the network's data elsewhere must still take its style from
+ * here. Undefined for a network with no binding (never opened in this
+ * browser), whose NDEx copy is the current one.
+ */
+export const resolveEffectiveStyle = (
+  networkId: IdType,
+): { visualStyle: VisualStyle; visualStyleSet: VisualStyleSet } | undefined => {
+  const visualStyleSet = getVisualStyleSetSnapshot(networkId)
+  if (visualStyleSet === undefined) {
+    return undefined
+  }
+  return {
+    visualStyle:
+      visualStyleSet.styles[visualStyleSet.activeStyleId].visualStyle!,
+    visualStyleSet,
   }
 }

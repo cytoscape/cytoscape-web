@@ -5,6 +5,8 @@
  *
  * Model layer: no React, no Zustand.
  */
+import isEqualWith from 'lodash/isEqualWith'
+
 import { IdType } from '../../IdType'
 import { NetworkBypasses, SharedStyle, StyleKind } from '../SharedStyle'
 import { VisualPropertyName } from '../VisualPropertyName'
@@ -96,6 +98,39 @@ export const createBuiltinStyles = (): SharedStyle[] =>
     visualStyle: cloneVisualStyle(preset.visualStyle),
     createdAt: 0,
   }))
+
+/**
+ * Lodash's isEqual compares a Map's entries as an unordered set of
+ * [key, value] pairs and compares each pair unordered too, so it finds
+ * `Map { A => B }` equal to `Map { B => A }` (lodash 4.18.1; review on #1064).
+ * Compare Maps by key instead: same size, and each key's value equal.
+ */
+const compareMapsByKey = (a: unknown, b: unknown): boolean | undefined => {
+  if (a instanceof Map && b instanceof Map) {
+    if (a.size !== b.size) {
+      return false
+    }
+    for (const [key, value] of a) {
+      if (!b.has(key) || !isSameValue(value, b.get(key))) {
+        return false
+      }
+    }
+    return true
+  }
+  // Anything else: lodash's own comparison, with this one for nested Maps
+  return undefined
+}
+
+const isSameValue = (a: unknown, b: unknown): boolean =>
+  isEqualWith(a, b, compareMapsByKey)
+
+/**
+ * Whether two visual styles hold the same values: defaults, mappings
+ * (discrete value maps compared key by key) and bypass maps. Use this, not
+ * lodash's isEqual, to tell an edit from a no-op.
+ */
+export const isSameVisualStyle = (a: VisualStyle, b: VisualStyle): boolean =>
+  isSameValue(a, b)
 
 /**
  * Separate a style from the bypass values it carries.

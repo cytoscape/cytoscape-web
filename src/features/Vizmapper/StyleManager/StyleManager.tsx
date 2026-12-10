@@ -21,7 +21,6 @@ import { CyDialog } from '@/components/CyDialog'
 import { deleteSharedStyle } from '@/data/hooks/stores/deleteSharedStyle'
 import { getNetworksUsingStyle } from '@/data/hooks/stores/SharedStyleStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
-import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useUndoStack } from '@/data/hooks/useUndoStack'
 import { logUi } from '@/debug'
 import { IdType } from '@/models/IdType'
@@ -64,10 +63,6 @@ export const StyleManager = (props: {
   const renameStyle = useVisualStyleStore((state) => state.renameStyle)
   const activeVisualStyle = useVisualStyleStore(
     (state) => state.visualStyles[networkId],
-  )
-
-  const setNetworkModified = useWorkspaceStore(
-    (state) => state.setNetworkModified,
   )
 
   const { postEdit } = useUndoStack()
@@ -178,18 +173,9 @@ export const StyleManager = (props: {
     if (targetEntry === undefined) {
       return
     }
-    const renamed = renameStyle(targetEntry.id, name)
-    if (renamed === undefined) {
-      return
-    }
-    // The name is written into the CX2 of every network using the style; no
-    // undo entry is recorded for a rename, so mark them here (#680).
-    for (const usingNetworkId of getNetworksUsingStyle(
-      useVisualStyleStore.getState(),
-      targetEntry.id,
-    )) {
-      setNetworkModified(usingNetworkId, true)
-    }
+    // The store marks every network using the style modified: the name is
+    // in each one's CX2, and a rename records no undo entry (#680, #1060)
+    renameStyle(targetEntry.id, name)
   }
 
   const handleDelete = (): void => {

@@ -583,7 +583,31 @@ Decided (2026-12-09):
   though old rows do not record their origin; entries of one network's set stay
   apart (§5).
 
-No open questions remain for this plan.
+### Follow-up, to decide after every phase has merged
+
+**Styles of networks opened after an edit (origin fingerprint).** Styles enter
+the registry lazily, when a network is first opened (§4.5), and a CX2 import
+merges only into a registry style with the same content _now_. So when two
+networks of a workspace arrive with identical styles, they share one only if
+both are opened before that style is edited. If network A is opened and its
+style edited first, network B opens with its CX2 style unchanged, matches
+nothing, and gets a separate style ("Default 2"); A's edit does not reach B.
+
+This is not a regression: B's CX2 records the old look, and the result is
+what the file says. But it depends on the order the user happens to open
+networks in, which is hard to predict.
+
+The candidate fix: a style created or merged from CX2 keeps the fingerprint(s)
+of the content it arrived with (a `SharedStyle` field, persisted in its
+`cyStyles` row). An incoming style then matches on its current content _or_
+that origin content, so B binds to A's edited style whatever the order. The
+cost: any network saved with the old content also joins the edited style.
+
+Decide once phases 3–8 are merged. Note that no CX2-based rule can guarantee
+the intended sharing. CX2 carries one network's look, not which style it
+shares with which network. That is guaranteed only once the shared styles,
+and each network's binding, are saved with the NDEx workspace (deferred, see
+§11).
 
 ## 11. Out of scope
 

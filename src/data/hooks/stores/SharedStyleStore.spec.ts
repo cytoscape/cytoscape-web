@@ -14,6 +14,7 @@ import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualSt
 import { MappingFunctionType } from '../../../models/VisualStyleModel/VisualMappingFunction'
 import { VisualPropertyValueTypeName } from '../../../models/VisualStyleModel/VisualPropertyValueTypeName'
 import { getNetworksUsingStyle, useSharedStyleStore } from './SharedStyleStore'
+import { useWorkspaceStore } from './WorkspaceStore'
 
 const BG = VisualPropertyName.NodeBackgroundColor
 
@@ -675,5 +676,151 @@ describe('SharedStyleStore', () => {
     expect(
       result.current.styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
     ).not.toBe('#123456')
+  })
+
+  // #1060, plan §4.6: a style change changes the CX2 of every network using
+  // it, so Save Workspace has to upload them all
+  describe('marking the networks that use a changed style modified', () => {
+    const modified = (networkId: string) =>
+      useWorkspaceStore.getState().workspace.networkModified[networkId]
+    let shared: string
+    let other: string
+
+    beforeEach(() => {
+      act(() => {
+        useWorkspaceStore.setState({
+          workspace: {
+            ...useWorkspaceStore.getState().workspace,
+            networkIds: ['a', 'b', 'c', 'd'],
+            networkModified: {},
+          },
+        })
+        const store = useSharedStyleStore.getState()
+        shared = store.bindNetworkStyle('a', {
+          visualStyle: red(),
+          fromCx2: false,
+        })!
+        store.bindNetworkLike('b', 'a')
+        store.bindNetworkLike('c', 'a')
+        // Not a workspace network: a Hierarchy Viewer subnetwork
+        store.bindNetworkLike('sub', 'a')
+        other = store.bindNetworkStyle('d', {
+          visualStyle: createVisualStyle(),
+          fromCx2: false,
+        })!
+      })
+    })
+
+    it('marks the other workspace networks on the style after an edit', () => {
+      // Review on #1064: one workspace write however many networks it marks
+      let writes = 0
+      const unsubscribe = useWorkspaceStore.subscribe(
+        (state) => state.workspace,
+        () => {
+          writes += 1
+        },
+      )
+      act(() => {
+        useSharedStyleStore.getState().setDefault('a', BG, '#00FF00')
+      })
+      unsubscribe()
+      expect(writes).toBe(1)
+      expect(modified('b')).toBe(true)
+      expect(modified('c')).toBe(true)
+      // The network the edit came through is marked by its caller (postEdit)
+      expect(modified('a')).toBeUndefined()
+      expect(modified('d')).toBeUndefined()
+      expect(modified('sub')).toBeUndefined()
+    })
+
+    // Review on #1064: lodash's isEqual took Map { A => B } for Map { B => A },
+    // so this real edit was dropped as a no-op
+    it('applies an edit that swaps a mapping key and value', () => {
+      const discrete = (entries: Array<[string, string]>) => ({
+        type: MappingFunctionType.Discrete,
+        attribute: 'name',
+        visualPropertyType: VisualPropertyValueTypeName.String,
+        defaultValue: '',
+        vpValueMap: new Map(entries),
+      })
+      act(() => {
+        useSharedStyleStore
+          .getState()
+          .setMapping(
+            'a',
+            VisualPropertyName.NodeLabel,
+            discrete([['A', 'B']]) as any,
+          )
+      })
+      act(() => {
+        useSharedStyleStore
+          .getState()
+          .setMapping(
+            'a',
+            VisualPropertyName.NodeLabel,
+            discrete([['B', 'A']]) as any,
+          )
+      })
+      const mapping = useSharedStyleStore.getState().visualStyles.a[
+        VisualPropertyName.NodeLabel
+      ].mapping as unknown as { vpValueMap: Map<string, string> }
+      expect([...mapping.vpValueMap]).toEqual([['B', 'A']])
+    })
+
+    it('marks nothing for an edit that changes nothing', () => {
+      act(() => {
+        useSharedStyleStore.getState().setDefault('a', BG, '#FF0000')
+      })
+      expect(useWorkspaceStore.getState().workspace.networkModified).toEqual({})
+    })
+
+    it('marks every user on a rename, and nothing when the name stays', () => {
+      act(() => {
+        useSharedStyleStore.getState().renameStyle(shared, 'Renamed')
+      })
+      expect([modified('a'), modified('b'), modified('c')]).toEqual([
+        true,
+        true,
+        true,
+      ])
+      expect(modified('d')).toBeUndefined()
+
+      act(() => {
+        useWorkspaceStore.setState({
+          workspace: {
+            ...useWorkspaceStore.getState().workspace,
+            networkModified: {},
+          },
+        })
+        useSharedStyleStore.getState().renameStyle(shared, 'Renamed')
+      })
+      expect(useWorkspaceStore.getState().workspace.networkModified).toEqual({})
+    })
+
+    it('marks the users of a built-in on a reset only when it was edited', () => {
+      const dark = 'preset-dark'
+      act(() => {
+        useSharedStyleStore.getState().assignStyle('d', dark)
+        useSharedStyleStore.getState().resetBuiltinStyle(dark)
+      })
+      expect(modified('d')).toBeUndefined()
+
+      act(() => {
+        useSharedStyleStore.getState().setDefault('d', BG, '#123456')
+        useSharedStyleStore.getState().resetBuiltinStyle(dark)
+      })
+      expect(modified('d')).toBe(true)
+    })
+
+    it("marks nothing for another tab's change", () => {
+      const stored = {
+        ...useSharedStyleStore.getState().styles[other],
+        visualStyle: red(),
+      }
+      act(() => {
+        useSharedStyleStore.getState().applyStoredStyle(other, stored)
+      })
+      expect(useWorkspaceStore.getState().workspace.networkModified).toEqual({})
+    })
   })
 })

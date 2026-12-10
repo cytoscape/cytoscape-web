@@ -15,10 +15,7 @@ import { useOpaqueAspectStore } from './stores/OpaqueAspectStore'
 import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useViewModelStore } from './stores/ViewModelStore'
-import {
-  getVisualStyleSetSnapshot,
-  useVisualStyleStore,
-} from './stores/VisualStyleStore'
+import { resolveEffectiveStyle } from './stores/VisualStyleStore'
 import { useWorkspaceStore } from './stores/WorkspaceStore'
 import { useRegisterNetwork } from './useRegisterNetwork'
 
@@ -37,7 +34,9 @@ export const getNetworkSnapshot = (
 ): NetworkSnapshot | undefined => {
   const network = useNetworkStore.getState().networks.get(networkId)
   const tables = useTableStore.getState().tables[networkId]
-  const visualStyle = useVisualStyleStore.getState().visualStyles[networkId]
+  // The effective style, as every save and export writes it (#1060)
+  const effectiveStyle = resolveEffectiveStyle(networkId)
+  const visualStyle = effectiveStyle?.visualStyle
   const summary = useNetworkSummaryStore.getState().summaries[networkId]
   const visualStyleOptions =
     useUiStateStore.getState().ui.visualStyleOptions[networkId]
@@ -64,7 +63,7 @@ export const getNetworkSnapshot = (
       // Without this the copy is round-tripped through a CX2 that has no
       // cyWebVisualStyles aspect, so it arrives with only the active style
       // and every other named style is lost.
-      visualStyleSet: getVisualStyleSetSnapshot(networkId),
+      visualStyleSet: effectiveStyle?.visualStyleSet,
       networkViews: [viewModel],
       visualStyleOptions,
       otherAspects: opaqueAspects ? [opaqueAspects as any] : undefined,

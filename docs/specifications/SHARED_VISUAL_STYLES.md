@@ -130,10 +130,18 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
   `deleteAll`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
   `applyStoredStyle` and `applyStoredBinding` for persistence and sync.
 - Assigning a style posts the `SWITCH_STYLE` undo command (`Use style "…"`),
-  replayed through `assignStyle`. Renaming a style marks every network that
-  uses it modified.
-- _(planned)_ Marking every network bound to an edited style as modified;
-  renaming the undo command to `ASSIGN_STYLE`.
+  replayed through `assignStyle`.
+- **Modified flags.** A change to a style changes the CX2 of every network
+  using it, so the store marks the workspace networks bound to it modified
+  (`markStyleUsersModified`): after an edit (`editStyleOf`: defaults,
+  mappings, column cascades; from the editor, undo/redo or the App API) the
+  other networks on the style, since the one the edit came through is marked
+  by its caller (`postEdit`, `markNetworkModified`); after a rename, or a
+  reset of an edited built-in, every one. An edit that changes nothing marks
+  nothing. Boot reads and another tab's rows never mark: that tab marked its
+  own networks, and the workspace row carries the flags. Hierarchy Viewer
+  subnetworks, which are not workspace networks, get no flag.
+- _(planned)_ Renaming the undo command to `ASSIGN_STYLE`.
 
 ### 3.1 Persistence (DB v16, old tables dropped in v17)
 
@@ -255,7 +263,15 @@ was bound to (`withBoundStyle`), not the one read from the file.
 
 ## 4. CX2
 
-The CX2 a network is saved as does not change. Export writes the effective
+The CX2 a network is saved as does not change. Every save, export and
+download path reads a network's style with `resolveEffectiveStyle(networkId)`
+(`VisualStyleStore.ts`): the effective style in memory and the one-entry set
+naming it. Memory is authoritative for a bound network, loaded or not, so a
+save that reads the network's data from IndexedDB or NDEx (Save Workspace, for
+a network not in memory) still writes the current style; a network with no
+binding (never opened here) is written as its NDEx copy has it.
+`sharedStyleExport.test.ts` checks every valid CX2 fixture exports through the
+registry exactly as the converter's own output does. Export writes the effective
 style into the standard aspects (`visualProperties`, `nodeBypasses`,
 `edgeBypasses`, `visualEditorProperties`) and, under the existing rules of
 MULTIPLE_VISUAL_STYLES.md §4, a one-entry `cyWebVisualStyles` aspect carrying
@@ -275,3 +291,13 @@ registry when the network is first opened (lazy, as today).
 them as style dependencies) but are still stored per network; moving them is a
 follow-up. User presets ("Save Style as Preset…") and storing edited built-ins
 in `cyweb-profile-db` are out of scope for #1060.
+
+**Networks opened after their shared style was edited.** Styles enter the
+registry when a network is first opened, and a CX2 import merges only into a
+style with the same content now. Two networks that arrive with identical styles
+therefore share one only if both are opened before it is edited. Otherwise the
+later one gets a style of its own, as its CX2 says. Whether a registry style
+should also match the content it arrived with (an "origin fingerprint") is to
+be decided after #1060's phases merge; see the implementation plan's §10. CX2
+cannot carry which networks share a style; only saving the shared styles with
+the NDEx workspace can guarantee it.

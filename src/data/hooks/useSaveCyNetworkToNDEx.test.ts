@@ -14,7 +14,10 @@ import {
   getNetworkValidationStatus,
   updateNdexNetwork,
 } from '../external-api/ndex'
+import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
+import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
+import { useVisualStyleStore } from './stores/VisualStyleStore'
 import { useSaveCyNetworkToNDEx } from './useSaveCyNetworkToNDEx'
 
 // Store persistence must not hit IndexedDB
@@ -103,6 +106,39 @@ describe('useSaveCyNetworkToNDEx', () => {
       summary,
     )
     expect(updateNdexNetwork).toHaveBeenCalledWith(NET_ID, exportedCx, TOKEN)
+  })
+
+  // #1060: the caller may pass a style read from IndexedDB or NDEx, which can
+  // predate an edit of the network's shared style
+  it("exports a bound network's effective style, not the one passed in", async () => {
+    const edited = VisualStyleImpl.setDefault(
+      createVisualStyle(),
+      'nodeBackgroundColor',
+      '#ABCDEF',
+    )
+    act(() => {
+      useVisualStyleStore.getState().deleteAll()
+      useVisualStyleStore.getState().bindNetworkStyle(NET_ID, {
+        visualStyle: edited,
+        name: 'Shared',
+        fromCx2: false,
+      })
+    })
+    try {
+      await save(viewModel)
+
+      const exported = vi.mocked(exportCyNetworkToCx2).mock.calls[0][0]
+      expect(exported.visualStyle).not.toBe(visualStyle)
+      expect(exported.visualStyle.nodeBackgroundColor.defaultValue).toBe(
+        '#ABCDEF',
+      )
+      const set = exported.visualStyleSet!
+      expect(set.styles[set.activeStyleId].name).toBe('Shared')
+    } finally {
+      act(() => {
+        useVisualStyleStore.getState().deleteAll()
+      })
+    }
   })
 
   it('rejects when NDEx marks the uploaded network invalid', async () => {

@@ -22,6 +22,7 @@ import {
   VisualPropertyValueTypeName,
   VisualStyle,
 } from '../../models/VisualStyleModel'
+import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import {
   cloneVisualStyle,
   visualStyleProblem,
@@ -314,6 +315,19 @@ function checkMappingPreconditions(
   )
 }
 
+/**
+ * Run a store setter that edits the network's shared style, and say whether
+ * it changed anything. The store skips an edit that leaves the style as it
+ * was (#1060), so the network's effective style keeps its identity; such a
+ * call must not mark a clean network modified (Save Workspace would upload
+ * it for nothing).
+ */
+function changedStyleOf(networkId: IdType, apply: () => void): boolean {
+  const before = useVisualStyleStore.getState().visualStyles[networkId]
+  apply()
+  return useVisualStyleStore.getState().visualStyles[networkId] !== before
+}
+
 /** Name given to a style copied in by `applyVisualStyle` with no `name`. */
 const DEFAULT_IMPORTED_STYLE_NAME = 'Imported style'
 
@@ -496,8 +510,13 @@ export const visualStyleApi: VisualStyleApi = {
       )
       if (invalidValue) return invalidValue
 
-      useVisualStyleStore.getState().setDefault(networkId, vpName, vpValue)
-      markNetworkModified(networkId)
+      if (
+        changedStyleOf(networkId, () =>
+          useVisualStyleStore.getState().setDefault(networkId, vpName, vpValue),
+        )
+      ) {
+        markNetworkModified(networkId)
+      }
       return ok()
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
@@ -530,11 +549,13 @@ export const visualStyleApi: VisualStyleApi = {
         if (invalidValue) return invalidValue
       }
       const setDefault = useVisualStyleStore.getState().setDefault
-      for (const [vpName, vpValue] of entries) {
-        setDefault(networkId, vpName, vpValue)
-      }
-      // An empty map runs the loop zero times, so nothing changed.
-      if (entries.length > 0) {
+      // An empty map, or values the style already has, change nothing
+      const changed = changedStyleOf(networkId, () => {
+        for (const [vpName, vpValue] of entries) {
+          setDefault(networkId, vpName, vpValue)
+        }
+      })
+      if (changed) {
         markNetworkModified(networkId)
       }
       return ok()
@@ -716,14 +737,18 @@ export const visualStyleApi: VisualStyleApi = {
         }
       }
       const visualProperty = visualStyles[networkId][vpName]
-      store.setMapping(networkId, vpName, {
-        attribute,
-        type: MappingFunctionType.Discrete,
-        vpValueMap,
-        visualPropertyType: visualProperty.type,
-        defaultValue: visualProperty.defaultValue,
-      })
-      markNetworkModified(networkId)
+      const changed = changedStyleOf(networkId, () =>
+        store.setMapping(networkId, vpName, {
+          attribute,
+          type: MappingFunctionType.Discrete,
+          vpValueMap,
+          visualPropertyType: visualProperty.type,
+          defaultValue: visualProperty.defaultValue,
+        }),
+      )
+      if (changed) {
+        markNetworkModified(networkId)
+      }
       return ok()
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
@@ -760,42 +785,50 @@ export const visualStyleApi: VisualStyleApi = {
       )
       if (invalidBounds) return invalidBounds
 
-      store.createContinuousMapping(
-        networkId,
+      // Build the whole mapping first and commit it once (review on #1064).
+      // Two commits (generated defaults, then the caller's values) changed
+      // the style in between even when the result matched what it had, and
+      // each commit marks the other networks on the style modified.
+      // createContinuousMapping computes default min/max/controlPoints/lt/gt
+      // values; the caller's overrides fall back to them.
+      const generated = VisualStyleImpl.createContinuousMapping(
+        store.visualStyles[networkId],
         vpName,
         vpType,
         attribute,
         attributeValues,
-        attributeType,
       )
-
-      // createContinuousMapping computes default min/max/controlPoints/lt/gt values;
-      // read them back so any caller-supplied overrides can fall back to those defaults.
-      const currentMapping = useVisualStyleStore.getState().visualStyles[
-        networkId
-      ][vpName].mapping as ContinuousMappingFunction | undefined
-      if (currentMapping) {
-        const effectiveControlPoints =
-          controlPoints ?? currentMapping.controlPoints
-        const min: ContinuousFunctionControlPoint = controlPoints
-          ? controlPoints[0]
-          : currentMapping.min
-        const max: ContinuousFunctionControlPoint = controlPoints
-          ? controlPoints[controlPoints.length - 1]
-          : currentMapping.max
-        useVisualStyleStore
-          .getState()
-          .setContinuousMappingValues(
-            networkId,
-            vpName,
-            min,
-            max,
-            effectiveControlPoints,
-            ltMinVpValue ?? currentMapping.ltMinVpValue,
-            gtMaxVpValue ?? currentMapping.gtMaxVpValue,
-          )
+      const defaults = generated[vpName].mapping as
+        | ContinuousMappingFunction
+        | undefined
+      const finalStyle =
+        defaults === undefined
+          ? generated
+          : VisualStyleImpl.setContinuousMappingValues(
+              generated,
+              vpName,
+              controlPoints ? controlPoints[0] : defaults.min,
+              controlPoints
+                ? controlPoints[controlPoints.length - 1]
+                : defaults.max,
+              controlPoints ?? defaults.controlPoints,
+              ltMinVpValue ?? defaults.ltMinVpValue,
+              gtMaxVpValue ?? defaults.gtMaxVpValue,
+            )
+      const mapping = finalStyle[vpName].mapping
+      if (mapping === undefined) {
+        return fail(
+          AppCodes.OPERATION_FAILED,
+          `Could not create a continuous mapping for ${vpName}`,
+        )
       }
-      markNetworkModified(networkId)
+      if (
+        changedStyleOf(networkId, () =>
+          useVisualStyleStore.getState().setMapping(networkId, vpName, mapping),
+        )
+      ) {
+        markNetworkModified(networkId)
+      }
       return ok()
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
@@ -822,10 +855,19 @@ export const visualStyleApi: VisualStyleApi = {
       )
       if (invalid) return invalid
 
-      useVisualStyleStore
-        .getState()
-        .createPassthroughMapping(networkId, vpName, attribute, attributeType)
-      markNetworkModified(networkId)
+      const changed = changedStyleOf(networkId, () =>
+        useVisualStyleStore
+          .getState()
+          .createPassthroughMapping(
+            networkId,
+            vpName,
+            attribute,
+            attributeType,
+          ),
+      )
+      if (changed) {
+        markNetworkModified(networkId)
+      }
       return ok()
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
@@ -839,10 +881,10 @@ export const visualStyleApi: VisualStyleApi = {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       // Removing an absent mapping changes nothing, so it must not mark.
-      const hadMapping = visualStyles[networkId][vpName]?.mapping !== undefined
-
-      useVisualStyleStore.getState().removeMapping(networkId, vpName)
-      if (hadMapping) {
+      const changed = changedStyleOf(networkId, () =>
+        useVisualStyleStore.getState().removeMapping(networkId, vpName),
+      )
+      if (changed) {
         markNetworkModified(networkId)
       }
       return ok()

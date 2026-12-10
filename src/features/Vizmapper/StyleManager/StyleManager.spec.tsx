@@ -167,6 +167,12 @@ describe('StyleManager', () => {
 
   it('renames the style and marks every network using it modified', () => {
     act(() => {
+      useWorkspaceStore.setState({
+        workspace: {
+          ...useWorkspaceStore.getState().workspace,
+          networkIds: [NETWORK_ID, OTHER_NETWORK_ID],
+        },
+      })
       store().bindNetworkLike(OTHER_NETWORK_ID, NETWORK_ID)
     })
     render(<StyleManager networkId={NETWORK_ID} />)
