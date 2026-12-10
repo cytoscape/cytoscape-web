@@ -128,7 +128,7 @@ Published apps:
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Multiscale Pathway Viewer (`CecileBeust/mspv-cw-app`, checked at `a7deb06`) | `apis.visualStyle.setBypass(networkId, 'nodeVisibility', ids, 'none' \| 'element')` only (`src/contextMenus.ts`, 3 calls). Also `useNetworkApi().createNetworkFromEdgeList`. | **No code change.** Bypasses stay per network, so its collapse / expand behaves as today. **Visible change:** networks it creates from an edge list would get **Minimal** instead of today's CW default look (§4.10). |
 | MCODE (team-owned)                                                          | `getStyles` (per the team).                                                                                                                                                  | Must move to `listStyles` / `getAssignedStyle` (§7).                                                                                                                                                                  |
-| NetworkAnalyzer (team-owned)                                                | Not checked in this pass.                                                                                                                                                    | Check before phase 7.                                                                                                                                                                                                 |
+| NetworkAnalyzer (team-owned)                                                | None: `network-analyzer-cw/src` makes no style calls (checked in phase 7).                                                                                                   | **No change.**                                                                                                                                                                                                        |
 
 ## 3. Target model
 
@@ -517,7 +517,15 @@ Tracked in issue #1060.
    each tile (decided then; preset tiles keep their description), and Reset to
    Original with a confirmation.
 7. **App API + api-types + events**, then MCODE (and NetworkAnalyzer if
-   needed) updated against it.
+   needed) updated against it. Done (CW side): `getAssignedStyle`,
+   `listStyles`, `assignStyle` (was `switchStyle`), `createStyle`,
+   `renameStyle`, `duplicateStyle`, `deleteStyle`; `style:assigned` (was
+   `style:switched`), `style:updated`, `style:created`, `style:deleted`; `APP14`
+   retired, `APP17 BUILTIN_STYLE_READONLY` added. Registry methods stay on
+   `visualStyle`, left out of `forNetwork()` (decided then); no `resetStyle`
+   in the API (decided then). NetworkAnalyzer needs no change. MCODE: drop its
+   style copy onto the cluster network (`createNetworkFromNodeList` shares the
+   source's style since phase 3), in its own repo.
 8. **Docs wrap-up.** Retire `MULTIPLE_VISUAL_STYLES.md` (AGENTS.md §6,
    `docs/README.md`), drop the spec's "in progress" markers, and sweep for
    anything the earlier phases missed.

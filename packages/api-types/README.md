@@ -61,7 +61,20 @@ That's it. No imports needed — global augmentations for `window.CyWebApi` and 
 Ambient module declarations for all `cyweb/*` Module Federation remotes are also bundled, so imports
 like `import { useElementApi } from 'cyweb/ElementApi'` resolve correctly in TypeScript.
 
-## `1.0.0-beta.5` migration notes
+## `1.0.0-beta.6` migration notes (unpublished)
+
+Styles are shared since #1060: a network uses one style of the workspace,
+and editing it restyles every network that uses it. See the
+[CHANGELOG](./CHANGELOG.md) for the details.
+
+| Before                                  | Now                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------- |
+| `visualStyle.getStyles(networkId)`      | `getAssignedStyle(networkId)` and `listStyles()`                    |
+| `visualStyle.switchStyle(id, styleId)`  | `assignStyle(id, styleId)`                                          |
+| `style:switched` event                  | `style:assigned` (same detail)                                      |
+| `APP14 STYLE_SET_FULL`                  | removed                                                             |
+| `setDefault` etc. change one network    | they change the shared style: duplicate and assign to isolate one   |
+
 
 > **Host compatibility.** `1.0.0-beta.5` documents the App API as implemented
 > by the Cytoscape Web build tagged `api-types-v1.0.0-beta.5` on `development`.

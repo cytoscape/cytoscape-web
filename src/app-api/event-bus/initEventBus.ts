@@ -12,6 +12,7 @@ import { Network } from '../../models/NetworkModel'
 import { Table } from '../../models/TableModel'
 import { detectChangedRowIds } from '../../models/TableModel/impl/tableDiff'
 import { NetworkView } from '../../models/ViewModel'
+import { isSameValue } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
 import { CyWebEvents } from './CyWebEvents'
 import { dispatchCyWebEvent } from './dispatchCyWebEvent'
@@ -165,30 +166,73 @@ export function initEventBus(): void {
     { equalityFn: selectionEqual },
   )
 
-  // --- style:switched + style:changed ---
+  // --- style:created / style:updated / style:assigned / style:changed /
+  //     style:deleted ---
   // VisualStyleStore does not use subscribeWithSelector, so we use the
-  // basic two-argument subscribe form (state, prevState). Both events come
-  // from one callback so their order is fixed: the coarse signal that the
-  // whole style was replaced arrives before the per-property burst it causes.
-  useVisualStyleStore.subscribe((curr, prev) => {
-    // A style switch replaces the active style wholesale, so the loop below
-    // reports it as one style:changed per differing property — up to ~60 of
-    // them, with nothing saying they are one operation. This is that signal.
-    // Styles are shared since #1060: a network "switches" when its binding
-    // names another style.
+  // basic two-argument subscribe form (state, prevState). All five come from
+  // one callback so their order within one store update is fixed: a style
+  // exists (created) and has its content (updated) before a network is
+  // assigned to it; the coarse assignment signal arrives before the
+  // per-property burst it causes; and deleted comes last, after its networks
+  // were reassigned (#1060).
+  //
+  // Listeners run synchronously, so one can change the store while an
+  // update's events are still being dispatched (a style:created listener that
+  // deletes the style). The store notifies this subscription again at once,
+  // with the newer state; reporting it there would put its events before the
+  // rest of the first update's, and the last style:assigned a consumer saw
+  // could name the deleted style. Such updates are queued and reported after
+  // the one in progress, in the order they happened (review on #1067).
+  type StyleState = ReturnType<typeof useVisualStyleStore.getState>
+  const emitStyleEvents = (curr: StyleState, prev: StyleState): void => {
+    const own = <T>(record: Record<IdType, T>, key: IdType): T | undefined =>
+      Object.prototype.hasOwnProperty.call(record, key)
+        ? record[key]
+        : undefined
+
+    // A style added to the registry. The built-ins exist from the start.
+    for (const styleId of Object.keys(curr.styles) as IdType[]) {
+      if (own(prev.styles, styleId) === undefined) {
+        dispatchCyWebEvent('style:created', { styleId })
+      }
+    }
+
+    // A style whose content changed: once per property, whichever network
+    // (or tab) the edit came through. Compared by value: a workspace reset
+    // rebuilds the built-ins as new objects with the same content. A rename
+    // changes no property and is not reported.
+    for (const styleId of Object.keys(curr.styles) as IdType[]) {
+      const style = curr.styles[styleId]
+      const prevStyle = own(prev.styles, styleId)
+      if (
+        prevStyle === undefined ||
+        prevStyle === style ||
+        prevStyle.visualStyle === style.visualStyle
+      ) {
+        continue
+      }
+      for (const property of Object.keys(
+        style.visualStyle,
+      ) as VisualPropertyName[]) {
+        const now = style.visualStyle[property]
+        const before = prevStyle.visualStyle[property]
+        if (now !== before && !isSameValue(now, before)) {
+          dispatchCyWebEvent('style:updated', { styleId, property })
+        }
+      }
+    }
+
+    // A style assignment replaces what a network draws with wholesale, so
+    // the loop after it reports one style:changed per differing property,
+    // with nothing saying they are one operation. This is that signal.
     for (const networkId of Object.keys(curr.bindings) as IdType[]) {
       const styleId = curr.bindings[networkId]?.styleId
-      const previousStyleId = Object.prototype.hasOwnProperty.call(
-        prev.bindings,
-        networkId,
-      )
-        ? prev.bindings[networkId].styleId
-        : undefined
+      const previousStyleId = own(prev.bindings, networkId)?.styleId
       // A network's first binding (network just registered) is covered by
       // network:created
       if (previousStyleId === undefined || styleId === undefined) continue
       if (styleId === previousStyleId) continue
-      dispatchCyWebEvent('style:switched', {
+      dispatchCyWebEvent('style:assigned', {
         networkId,
         styleId,
         previousStyleId,
@@ -205,6 +249,43 @@ export function initEventBus(): void {
           dispatchCyWebEvent('style:changed', { networkId, property })
         }
       }
+    }
+
+    // A style removed from the registry, with the workspace networks that
+    // used it and now use another style (Minimal)
+    const workspaceIds = new Set(
+      useWorkspaceStore.getState().workspace.networkIds,
+    )
+    for (const styleId of Object.keys(prev.styles) as IdType[]) {
+      if (own(curr.styles, styleId) !== undefined) continue
+      const reassignedNetworkIds = Object.values(prev.bindings)
+        .filter(
+          (binding) =>
+            binding.styleId === styleId &&
+            workspaceIds.has(binding.networkId) &&
+            own(curr.bindings, binding.networkId) !== undefined,
+        )
+        .map((binding) => binding.networkId)
+      dispatchCyWebEvent('style:deleted', { styleId, reassignedNetworkIds })
+    }
+  }
+  let emittingStyleEvents = false
+  const queuedStyleUpdates: Array<[StyleState, StyleState]> = []
+  useVisualStyleStore.subscribe((curr, prev) => {
+    queuedStyleUpdates.push([curr, prev])
+    if (emittingStyleEvents) return
+    emittingStyleEvents = true
+    try {
+      for (
+        let update = queuedStyleUpdates.shift();
+        update !== undefined;
+        update = queuedStyleUpdates.shift()
+      ) {
+        emitStyleEvents(update[0], update[1])
+      }
+    } finally {
+      emittingStyleEvents = false
+      queuedStyleUpdates.length = 0
     }
   })
 

@@ -179,7 +179,22 @@ const persist = (what: string, write: () => Promise<void>): void => {
 }
 
 /** A built-in is stored only while it differs from its original. */
+/**
+ * Write a style the store just set, unless it is no longer the registry's
+ * entry: the update notifies subscribers synchronously, and one that renames
+ * or deletes the style in response (a `style:created` listener) has already
+ * written the newer row, or deleted it. Writing the older one after it would
+ * put it back for reloads and other tabs (review on #1067), as for bindings
+ * (persistBinding).
+ */
 const persistStyle = (style: SharedStyle): void => {
+  const current = useSharedStyleStore.getState().styles
+  if (
+    !Object.prototype.hasOwnProperty.call(current, style.id) ||
+    current[style.id] !== style
+  ) {
+    return
+  }
   if (style.kind === 'builtin' && isBuiltinUnchanged(style)) {
     persist(`style ${style.id}`, () => deleteSharedStyleFromDb(style.id))
   } else {
@@ -193,7 +208,7 @@ const persistStyleDeletion = (styleId: IdType): void =>
 /**
  * Write a binding the store just set, unless it is no longer the network's
  * binding: the update notifies subscribers synchronously, and one that
- * assigns another style in response (a `style:switched` listener) has
+ * assigns another style in response (a `style:assigned` listener) has
  * already written the newer binding. Writing the older one after it would
  * put it back for reloads and other tabs (review on #1063).
  */

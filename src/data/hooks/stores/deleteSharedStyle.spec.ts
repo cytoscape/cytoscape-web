@@ -113,7 +113,7 @@ describe('deleteSharedStyle', () => {
     ).toHaveLength(1)
   })
 
-  // Review on #1063: the deletion notifies listeners (style:switched); an
+  // Review on #1063: the deletion notifies listeners (style:assigned); an
   // assignment one makes in response must stay undoable
   it('clears history before the deletion notifies listeners', async () => {
     act(() => {

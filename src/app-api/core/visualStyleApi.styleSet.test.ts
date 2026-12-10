@@ -1,6 +1,6 @@
 // src/app-api/core/visualStyleApi.styleSet.test.ts
 //
-// applyVisualStyle / getVisualStyle / getStyles / switchStyle against the REAL
+// applyVisualStyle / getVisualStyle / getAssignedStyle / assignStyle and the registry against the REAL
 // shared-style store (#1060).
 //
 // Separate from visualStyleApi.test.ts, which replaces the whole store with
@@ -33,15 +33,21 @@ vi.mock('../../data/db', async (importOriginal) => {
 
 const mockSetNetworkModified = vi.fn()
 const mockNetworkModified: Record<string, boolean> = {}
+const mockWorkspaceNetworkIds: string[] = []
 
 vi.mock('../../data/hooks/stores/WorkspaceStore', () => ({
   useWorkspaceStore: {
     getState: vi.fn(() => ({
       workspace: {
         currentNetworkId: 'net1',
+        networkIds: mockWorkspaceNetworkIds,
         networkModified: mockNetworkModified,
       },
       setNetworkModified: mockSetNetworkModified,
+      // The style store marks every network on a changed style in one write
+      set: (workspace: { networkModified: Record<string, boolean> }) => {
+        Object.assign(mockNetworkModified, workspace.networkModified)
+      },
     })),
   },
 }))
@@ -119,6 +125,7 @@ const sourceStyle = (): VisualStyle => {
 beforeEach(() => {
   vi.clearAllMocks()
   Object.keys(mockNetworkModified).forEach((k) => delete mockNetworkModified[k])
+  mockWorkspaceNetworkIds.splice(0, mockWorkspaceNetworkIds.length)
   useVisualStyleStore.getState().deleteAll()
 })
 
@@ -416,6 +423,60 @@ describe('applyVisualStyle', () => {
     // net1 keeps its own style: an app's style is a new one, never merged
     expect(assignedOf('net1')).not.toBe(assignedOf('net2'))
   })
+
+  // Review on #1067: a style:created listener runs before createStyle returns
+  describe('when a listener acts on the new style first', () => {
+    const onCreated = (act: (styleId: IdType) => void) =>
+      useVisualStyleStore.subscribe((now, before) => {
+        for (const id of Object.keys(now.styles)) {
+          if (!(id in before.styles)) act(id)
+        }
+      })
+
+    it('fails with APP15 and records nothing if it deleted the style', () => {
+      registerNetwork('net1')
+      const assignedBefore = assignedOf('net1')
+      mockSetUndoStack.mockClear()
+      mockSetNetworkModified.mockClear()
+      const unsubscribe = onCreated((id) =>
+        useVisualStyleStore.getState().deleteStyle(id),
+      )
+      let result
+      try {
+        result = visualStyleApi.applyVisualStyle('net1', sourceStyle())
+      } finally {
+        unsubscribe()
+      }
+
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.code).toBe(AppCodes.STYLE_NOT_FOUND.code)
+      }
+      expect(assignedOf('net1')).toBe(assignedBefore)
+      expect(mockSetUndoStack).not.toHaveBeenCalled()
+      expect(mockSetNetworkModified).not.toHaveBeenCalled()
+    })
+
+    it('records no second assignment if it already assigned the style', () => {
+      registerNetwork('net1')
+      const unsubscribe = onCreated((id) =>
+        useVisualStyleStore.getState().assignStyle('net1', id),
+      )
+      mockSetUndoStack.mockClear()
+      let result
+      try {
+        result = visualStyleApi.applyVisualStyle('net1', sourceStyle())
+      } finally {
+        unsubscribe()
+      }
+
+      expect(result.success).toBe(true)
+      if (result.success) {
+        expect(assignedOf('net1')).toBe(result.data.styleId)
+      }
+      expect(mockSetUndoStack).not.toHaveBeenCalled()
+    })
+  })
 })
 
 // Review on #1064: a call that leaves the style as it was must not mark a
@@ -501,9 +562,9 @@ describe('style edits that change nothing', () => {
   })
 })
 
-describe('getStyles', () => {
+describe('getAssignedStyle', () => {
   it('fails with APP1 for a network with no style in memory', () => {
-    const result = visualStyleApi.getStyles('nope')
+    const result = visualStyleApi.getAssignedStyle('nope')
 
     expect(result.success).toBe(false)
     if (!result.success) {
@@ -511,22 +572,22 @@ describe('getStyles', () => {
     }
   })
 
-  it('lists every registry style and marks the one the network uses', () => {
+  it('names the style the network uses', () => {
     registerNetwork('net1')
 
-    const result = visualStyleApi.getStyles('net1')
+    const result = visualStyleApi.getAssignedStyle('net1')
 
     expect(result.success).toBe(true)
     if (!result.success) return
-    // The built-ins plus the network's own style
-    expect(result.data.styles).toHaveLength(styleCount())
-    expect(result.data.styles.filter((s) => s.active)).toEqual([
-      { id: assignedOf('net1'), name: 'New Style', active: true },
-    ])
+    expect(result.data).toEqual({
+      styleId: assignedOf('net1'),
+      name: 'New Style',
+      kind: 'workspace',
+    })
   })
 
   // Review on #1063: a binding whose style has not arrived from another tab
-  // yet must not report a list with no style active
+  // yet reports the style as not found
   it('fails with APP15 while the network style has not arrived', () => {
     registerNetwork('net1')
     const binding = useVisualStyleStore.getState().bindings.net1
@@ -534,7 +595,7 @@ describe('getStyles', () => {
       state.bindings.net1 = { ...binding, styleId: 'still-in-transit' }
     })
 
-    const result = visualStyleApi.getStyles('net1')
+    const result = visualStyleApi.getAssignedStyle('net1')
 
     expect(result.success).toBe(false)
     if (!result.success) {
@@ -542,25 +603,21 @@ describe('getStyles', () => {
     }
   })
 
-  it('marks exactly one style active after an apply', () => {
+  it('names the style applyVisualStyle created', () => {
     registerNetwork('net1')
     const applied = visualStyleApi.applyVisualStyle('net1', sourceStyle(), {
       name: 'Blue',
     })
-    expect(applied.success).toBe(true)
-    if (!applied.success) return
+    if (!applied.success) throw new Error('fixture failed')
 
-    const result = visualStyleApi.getStyles('net1')
+    const result = visualStyleApi.getAssignedStyle('net1')
 
-    expect(result.success).toBe(true)
-    if (!result.success) return
-    expect(result.data.styles.filter((s) => s.active)).toEqual([
-      { id: applied.data.styleId, name: 'Blue', active: true },
-    ])
+    expect(result.success && result.data.styleId).toBe(applied.data.styleId)
+    expect(result.success && result.data.name).toBe('Blue')
   })
 })
 
-describe('switchStyle', () => {
+describe('assignStyle', () => {
   /** A network with a second, non-active style named "Blue". */
   const withTwoStyles = (): { originalId: IdType; blueId: IdType } => {
     registerNetwork('net1')
@@ -570,13 +627,13 @@ describe('switchStyle', () => {
     })
     if (!applied.success) throw new Error('fixture failed')
     // Back to the original, so "Blue" is present but not active
-    visualStyleApi.switchStyle('net1', originalId)
+    visualStyleApi.assignStyle('net1', originalId)
     vi.clearAllMocks()
     return { originalId, blueId: applied.data.styleId }
   }
 
   it('fails with APP1 for a network with no style in memory', () => {
-    const result = visualStyleApi.switchStyle('nope', 'whatever')
+    const result = visualStyleApi.assignStyle('nope', 'whatever')
 
     expect(result.success).toBe(false)
     if (!result.success) {
@@ -584,7 +641,7 @@ describe('switchStyle', () => {
     }
   })
 
-  // Review on #1063: assigning notifies listeners (style:switched), so the
+  // Review on #1063: assigning notifies listeners (style:assigned), so the
   // undo entry has to be on the stack first
   it('records the undo entry before the assignment takes effect', () => {
     const { originalId, blueId } = withTwoStyles()
@@ -593,7 +650,7 @@ describe('switchStyle', () => {
       assignedWhenRecorded.push(assignedOf('net1'))
     })
 
-    expect(visualStyleApi.switchStyle('net1', blueId).success).toBe(true)
+    expect(visualStyleApi.assignStyle('net1', blueId).success).toBe(true)
 
     expect(assignedWhenRecorded).toEqual([originalId])
     expect(assignedOf('net1')).toBe(blueId)
@@ -603,7 +660,7 @@ describe('switchStyle', () => {
     registerNetwork('net1')
     const assignedBefore = assignedOf('net1')
 
-    const result = visualStyleApi.switchStyle('net1', 'not-a-style')
+    const result = visualStyleApi.assignStyle('net1', 'not-a-style')
 
     expect(result.success).toBe(false)
     if (!result.success) {
@@ -617,7 +674,7 @@ describe('switchStyle', () => {
     registerNetwork('net1')
     registerNetwork('net2')
 
-    const result = visualStyleApi.switchStyle('net2', assignedOf('net1'))
+    const result = visualStyleApi.assignStyle('net2', assignedOf('net1'))
 
     expect(result.success).toBe(true)
     expect(assignedOf('net2')).toBe(assignedOf('net1'))
@@ -630,7 +687,7 @@ describe('switchStyle', () => {
   it('makes the target style active and restores its content', () => {
     const { blueId } = withTwoStyles()
 
-    const result = visualStyleApi.switchStyle('net1', blueId)
+    const result = visualStyleApi.assignStyle('net1', blueId)
 
     expect(result.success).toBe(true)
     expect(assignedOf('net1')).toBe(blueId)
@@ -642,7 +699,7 @@ describe('switchStyle', () => {
   it('records one ASSIGN_STYLE undo entry and marks the network modified', () => {
     const { originalId, blueId } = withTwoStyles()
 
-    visualStyleApi.switchStyle('net1', blueId)
+    visualStyleApi.assignStyle('net1', blueId)
 
     expect(mockSetUndoStack).toHaveBeenCalledTimes(1)
     const [networkId, stack] = mockSetUndoStack.mock.calls[0]
@@ -657,7 +714,7 @@ describe('switchStyle', () => {
   it('succeeds and does nothing when the style is already active', () => {
     const { originalId } = withTwoStyles()
 
-    const result = visualStyleApi.switchStyle('net1', originalId)
+    const result = visualStyleApi.assignStyle('net1', originalId)
 
     expect(result.success).toBe(true)
     // No undo entry and no modified mark: an app re-asserting a style must
@@ -671,17 +728,149 @@ describe('switchStyle', () => {
     const originalColor =
       activeStyleOf('net1')[VPN.NodeBackgroundColor].defaultValue
 
-    visualStyleApi.switchStyle('net1', blueId)
+    visualStyleApi.assignStyle('net1', blueId)
     visualStyleApi.setDefault('net1', VPN.NodeBackgroundColor, '#0000ff')
-    visualStyleApi.switchStyle('net1', originalId)
+    visualStyleApi.assignStyle('net1', originalId)
 
     expect(activeStyleOf('net1')[VPN.NodeBackgroundColor].defaultValue).toBe(
       originalColor,
     )
 
-    visualStyleApi.switchStyle('net1', blueId)
+    visualStyleApi.assignStyle('net1', blueId)
     expect(activeStyleOf('net1')[VPN.NodeBackgroundColor].defaultValue).toBe(
       '#0000ff',
     )
+  })
+})
+
+// #1060 phase 7: the style registry, which takes no network id
+describe('the style registry', () => {
+  const ok = <T>(result: { success: boolean; data?: T }): T => {
+    if (!result.success) throw new Error('expected success')
+    return result.data as T
+  }
+
+  describe('listStyles', () => {
+    it('lists every style with the workspace networks using it', () => {
+      mockWorkspaceNetworkIds.push('net1', 'net2')
+      registerNetwork('net1')
+      visualStyleApi.assignStyle('net1', 'preset-dark')
+      registerNetwork('net2')
+      useVisualStyleStore.getState().bindNetworkLike('net2', 'net1')
+      // A Hierarchy Viewer subnetwork: not a workspace network
+      useVisualStyleStore.getState().bindNetworkLike('net1_7', 'net1')
+
+      const { styles } = ok(visualStyleApi.listStyles())
+
+      const dark = styles.find((style) => style.id === 'preset-dark')
+      expect(dark).toEqual({
+        id: 'preset-dark',
+        name: 'Dark',
+        kind: 'builtin',
+        networkIds: ['net1', 'net2'],
+      })
+      expect(styles.filter((style) => style.kind === 'builtin').length).toBe(8)
+      // net1's first style is no longer used
+      expect(
+        styles.find((style) => style.name === 'New Style')?.networkIds,
+      ).toEqual([])
+    })
+  })
+
+  describe('createStyle', () => {
+    it('adds a workspace style no network uses, with a unique name', () => {
+      const first = ok(visualStyleApi.createStyle('Paper', sourceStyle()))
+      const second = ok(visualStyleApi.createStyle('Paper', sourceStyle()))
+
+      expect(styleNamed(first.styleId)).toBe('Paper')
+      expect(styleNamed(second.styleId)).toBe('Paper 2')
+      // Never merged, and bypasses dropped
+      expect(second.styleId).not.toBe(first.styleId)
+      expect(
+        useVisualStyleStore.getState().styles[first.styleId].visualStyle[
+          VPN.NodeBackgroundColor
+        ].bypassMap.size,
+      ).toBe(0)
+    })
+
+    it('rejects an invalid style or name with APP9', () => {
+      for (const result of [
+        visualStyleApi.createStyle('X', { nodeShape: {} } as any),
+        visualStyleApi.createStyle('', sourceStyle()),
+        visualStyleApi.createStyle(42 as any, sourceStyle()),
+      ]) {
+        expect(result.success).toBe(false)
+        if (!result.success) {
+          expect(result.error.code).toBe(AppCodes.INVALID_INPUT.code)
+        }
+      }
+    })
+  })
+
+  describe('renameStyle', () => {
+    it('returns the stored name and marks the users modified', () => {
+      mockWorkspaceNetworkIds.push('net1')
+      registerNetwork('net1')
+      const taken = ok(visualStyleApi.createStyle('Taken', sourceStyle()))
+      expect(taken.styleId).toBeDefined()
+      mockSetNetworkModified.mockClear()
+
+      const renamed = ok(
+        visualStyleApi.renameStyle(assignedOf('net1'), 'Taken'),
+      )
+
+      expect(renamed.name).toBe('Taken 2')
+      expect(styleNamed(assignedOf('net1'))).toBe('Taken 2')
+      // The name is in every user's CX2
+      expect(mockNetworkModified.net1).toBe(true)
+    })
+
+    it('refuses a built-in with APP17, and an unknown id with APP15', () => {
+      const builtin = visualStyleApi.renameStyle('preset-dark', 'Mine')
+      const unknown = visualStyleApi.renameStyle('toString', 'Mine')
+
+      expect(!builtin.success && builtin.error.code).toBe(
+        AppCodes.BUILTIN_STYLE_READONLY.code,
+      )
+      expect(!unknown.success && unknown.error.code).toBe(
+        AppCodes.STYLE_NOT_FOUND.code,
+      )
+      expect(styleNamed('preset-dark')).toBe('Dark')
+    })
+  })
+
+  describe('duplicateStyle', () => {
+    it('copies a style, built-ins too, as an unused workspace style', () => {
+      const copy = ok(visualStyleApi.duplicateStyle('preset-dark'))
+
+      const style = useVisualStyleStore.getState().styles[copy.styleId]
+      expect(style.kind).toBe('workspace')
+      expect(style.name).toBe('Copy of Dark')
+    })
+  })
+
+  describe('deleteStyle', () => {
+    it('moves the networks using it to Minimal and returns them', () => {
+      mockWorkspaceNetworkIds.push('net1', 'net2')
+      registerNetwork('net1')
+      registerNetwork('net2')
+      useVisualStyleStore.getState().bindNetworkLike('net2', 'net1')
+      const styleId = assignedOf('net1')
+
+      const { reassignedNetworkIds } = ok(visualStyleApi.deleteStyle(styleId))
+
+      expect(reassignedNetworkIds.sort()).toEqual(['net1', 'net2'])
+      expect(useVisualStyleStore.getState().styles[styleId]).toBeUndefined()
+      expect(assignedOf('net1')).toBe('preset-minimal')
+    })
+
+    it('refuses a built-in with APP17', () => {
+      const result = visualStyleApi.deleteStyle('preset-dark')
+
+      expect(!result.success && result.error.code).toBe(
+        AppCodes.BUILTIN_STYLE_READONLY.code,
+      )
+      expect(useVisualStyleStore.getState().styles['preset-dark']).toBeDefined()
+    })
   })
 })

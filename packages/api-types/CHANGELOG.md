@@ -4,7 +4,53 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ## 1.0.0-beta.6 (unpublished)
 
+### Changed — BREAKING: shared visual styles (#1060)
+
+Styles are now shared, as in Cytoscape Desktop: the workspace holds one
+registry of styles, and each network uses exactly one of them. Assigning a
+style no longer copies it, and editing a style restyles every network that
+uses it. Bypasses stay per network.
+
+- **`visualStyle.getStyles(networkId)` is removed.** Use
+  `getAssignedStyle(networkId)` → `{ styleId, name, kind }` for the style a
+  network uses, and `listStyles()` → `StyleInfo { id, name, kind, networkIds }[]`
+  for every style in the workspace. `NamedStyleInfo` is gone.
+- **`visualStyle.switchStyle` is renamed `assignStyle(networkId, styleId)`.**
+  Any style of the workspace can be assigned, including one another network
+  uses; nothing is copied.
+- **`applyVisualStyle` creates a workspace style** (never merged with an
+  existing one) and assigns it. Its name is unique across the workspace,
+  not just the network.
+- **The property setters edit a shared style.** `setDefault`, `setDefaults`,
+  the mapping creators and `deleteMapping` change the style of the network,
+  so every network using that style changes too, and is marked modified.
+  Duplicate the style and assign the copy to change one network only.
+  Bypass setters are unchanged.
+- **The `style:switched` event is renamed `style:assigned`**, with the same
+  detail. `style:changed` is now dispatched for every network whose
+  effective style changes, including networks that share an edited style.
+- **`APP14 STYLE_SET_FULL` is removed**: a network no longer owns a set of
+  styles. `APP15 STYLE_NOT_FOUND` now also reports an id unknown to the
+  workspace registry.
+- **`network.createNetworkFromEdgeList`** networks (and SIF and table
+  imports) use the built-in **Minimal** style instead of the old default
+  look. `createNetworkFromNodeList` networks share their source's style.
+- `forNetwork(...).visualStyle` binds only the network-scoped methods; the
+  registry methods below take no network id and are not on it.
+
 ### Added
+
+- **The style registry on `visualStyle`** (#1060): `listStyles()`,
+  `getAssignedStyle(networkId)`, `assignStyle(networkId, styleId)`,
+  `createStyle(name, visualStyle)` → `{ styleId }`,
+  `renameStyle(styleId, name)` → `{ name }` (the stored, unique name),
+  `duplicateStyle(styleId)` → `{ styleId }` and
+  `deleteStyle(styleId)` → `{ reassignedNetworkIds }` (its networks move to
+  Minimal). Built-ins cannot be renamed or deleted: new error code
+  **`APP17 BUILTIN_STYLE_READONLY`**.
+- **Events** (#1060): `style:updated { styleId, property }` once per changed
+  property of a style, `style:created { styleId }` and
+  `style:deleted { styleId, reassignedNetworkIds }`.
 
 - **`table.scrollToColumn(networkId, tableType, columnName)`** (#1042)
   scrolls the Table Browser horizontally so the column is visible; a column

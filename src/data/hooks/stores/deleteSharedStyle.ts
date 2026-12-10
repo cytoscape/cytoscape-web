@@ -11,7 +11,7 @@
  * that entry would leave older edits, recorded under the deleted style,
  * landing on whichever style the network uses now (SHARED_VISUAL_STYLES.md).
  * The history is cleared BEFORE the deletion notifies listeners
- * (`style:switched`), so an assignment a listener makes in response stays
+ * (`style:assigned`), so an assignment a listener makes in response stays
  * undoable.
  *
  * Returns the ids of the networks that moved, or undefined when the style is

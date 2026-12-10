@@ -129,7 +129,7 @@ describe('StyleManager', () => {
     expect(stack[stack.length - 1].description).toBe('Use style "Publication"')
   })
 
-  // Review on #1063: assigning notifies listeners (style:switched); an
+  // Review on #1063: assigning notifies listeners (style:assigned); an
   // assignment one makes in response must be undone first
   it('records an assignment before listeners can respond to it', () => {
     const otherId = addStyle('Other')

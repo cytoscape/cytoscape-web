@@ -2,14 +2,12 @@
 // Framework-agnostic Visual Style API core — zero React imports.
 // All store access via .getState(); no React hook subscriptions.
 
-import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
-import { IdType } from '../../models/IdType'
-import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
-import {
-  AttributeName,
-  ValueType,
-  ValueTypeName,
-} from '../../models/TableModel'
+import { deleteSharedStyle } from '@/data/hooks/stores/deleteSharedStyle'
+import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
+import { IdType } from '@/models/IdType'
+import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
+import { AttributeName, ValueType, ValueTypeName } from '@/models/TableModel'
 import {
   ContinuousFunctionControlPoint,
   ContinuousMappingFunction,
@@ -21,12 +19,13 @@ import {
   VisualPropertyValueType,
   VisualPropertyValueTypeName,
   VisualStyle,
-} from '../../models/VisualStyleModel'
-import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
+} from '@/models/VisualStyleModel'
+import { normalizeStyleName } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import * as VisualStyleImpl from '@/models/VisualStyleModel/impl/visualStyleImpl'
 import {
   cloneVisualStyle,
   visualStyleProblem,
-} from '../../models/VisualStyleModel/impl/visualStyleSetImpl'
+} from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   AppCodes,
   ApiFailure,
@@ -71,22 +70,42 @@ export interface CreateContinuousMappingOptions {
 /** Options for applyVisualStyle. */
 export interface ApplyVisualStyleOptions {
   /**
-   * Name of the new named-style entry in the target network's style set.
-   * De-duplicated against its siblings ("X" → "X 2").
+   * Name of the new workspace style. Style names are unique across the
+   * workspace: a name already taken gets a suffix ("X" → "X 2").
    *
    * @default "Imported style"
    */
   name?: string
 }
 
-/** One named style a network owns, from getStyles(). */
-export interface NamedStyleInfo {
-  /** Unique within this network's style set, and meaningless outside it. */
+/**
+ * One style in the workspace, from listStyles(). Styles are shared (#1060):
+ * any number of networks use one, and an edit to it restyles all of them.
+ */
+export interface StyleInfo {
+  /** Unique in the workspace; pass it to assignStyle, renameStyle, … */
   id: IdType
-  /** Display name. Unique within the set, but not across networks. */
+  /** Display name, unique in the workspace. */
   name: string
-  /** True for the one style that is rendered and edited. */
-  active: boolean
+  /**
+   * `builtin`: a preset that comes with Cytoscape Web. It can be edited and
+   * duplicated, but not renamed or deleted. `workspace`: created in the
+   * app, by an app, or arriving with a network.
+   */
+  kind: 'builtin' | 'workspace'
+  /**
+   * The workspace networks that use the style, including networks not loaded
+   * yet. Hierarchy Viewer subnetworks, which are not workspace networks, are
+   * not listed. Empty for a style no network uses.
+   */
+  networkIds: IdType[]
+}
+
+/** The style a network uses, from getAssignedStyle(). */
+export interface AssignedStyleInfo {
+  styleId: IdType
+  name: string
+  kind: 'builtin' | 'workspace'
 }
 
 /** One visual property's identity and scope, from getVisualProperties(). */
@@ -159,17 +178,20 @@ export interface VisualStyleApi {
   getVisualStyle(networkId: IdType): ApiResult<{ visualStyle: VisualStyle }>
 
   /**
-   * List the named styles the network owns, in the order the style set
-   * holds them. Exactly one is `active`. While the network's style has not
-   * arrived from another tab yet, reports `STYLE_NOT_FOUND` rather than a
-   * list with none active.
-   *
-   * Pair with `switchStyle` to move between styles the network already
-   * has, and with `applyVisualStyle` to add one it does not.
+   * The style the network uses. Only a network that has been opened (or
+   * created) in this workspace has one: otherwise `APP1 NETWORK_NOT_FOUND`.
+   * While the style has not arrived from another tab yet, reports
+   * `APP15 STYLE_NOT_FOUND`.
    */
-  getStyles(networkId: IdType): ApiResult<{ styles: NamedStyleInfo[] }>
+  getAssignedStyle(networkId: IdType): ApiResult<AssignedStyleInfo>
 
   // --- Write ---
+  //
+  // **The property setters below (setDefault, setDefaults, the mapping
+  // creators, deleteMapping) edit the network's style, which is shared:
+  // every network using it changes too, and is marked modified.** To change
+  // one network only, give it a style of its own first (duplicateStyle, then
+  // assignStyle). Bypass setters stay per network.
 
   setDefault(
     networkId: IdType,
@@ -238,29 +260,21 @@ export interface VisualStyleApi {
   deleteMapping(networkId: IdType, vpName: VisualPropertyName): ApiResult
 
   /**
-   * Give the network a whole visual style — the equivalent of Cytoscape
-   * Desktop's `VisualMappingManager.setVisualStyle(style, view)`, and of
-   * the in-app "Apply Style" paths.
+   * Give the network a whole visual style, the equivalent of Cytoscape
+   * Desktop's `VisualMappingManager.setVisualStyle(style, view)`.
    *
-   * **Copy, not a shared reference.** Desktop attaches one `VisualStyle`
-   * object to a view, so several views can follow it and a later edit to
-   * it changes all of them. In Cytoscape Web a style has no existence
-   * outside a network, so this takes a snapshot: the network gets its own
-   * deep copy of `visualStyle` as it is at this moment, and afterwards
-   * edits to the passed object and to the network's copy are independent.
+   * Creates a new workspace style from `visualStyle` and assigns it to the
+   * network. The style is always new: it is never merged with an identical
+   * existing one (only styles arriving from CX2 merge). It is a copy, so
+   * later edits to the passed object do not reach it. Bypasses are dropped:
+   * they are keyed by element ids of the network they came from. The
+   * assignment is one undo entry; the style stays in the workspace after an
+   * undo.
    *
-   * The copy is added to the network's named-style set (as if by the
-   * Vizmapper's "Apply Style") and made active. Bypasses are dropped —
-   * they are keyed by the source network's node and edge ids, which name
-   * nothing in the target. The switch is recorded as one undo entry, so
-   * the user can undo it like any other style switch; the copy stays in
-   * the style set after an undo, inert until selected.
+   * Fires `style:created`, `style:assigned`, then one `style:changed` per
+   * property that differs from the style the network used.
    *
-   * Fires `style:switched`, plus one `style:changed` per property that
-   * differs from the previously active style.
-   *
-   * @returns the id of the new named-style entry within the target
-   *   network's style set.
+   * @returns the id of the new workspace style.
    */
   applyVisualStyle(
     networkId: IdType,
@@ -269,19 +283,70 @@ export interface VisualStyleApi {
   ): ApiResult<{ styleId: IdType }>
 
   /**
-   * Make one of the network's own named styles the active one. Ids come
-   * from `getStyles` or from `applyVisualStyle`, and mean nothing outside
-   * this network's style set.
+   * Make the network use a style of the workspace (an id from listStyles,
+   * createStyle or applyVisualStyle). Nothing is copied: the network shares
+   * the style with every other network using it, and keeps its own
+   * bypasses.
    *
-   * Recorded as one undo entry, like the Vizmapper's style picker.
-   * Switching to the style that is already active succeeds and does
-   * nothing — no undo entry, and the network is not marked modified.
+   * Recorded as one undo entry, like the Styles dialog. Assigning the style
+   * the network already uses succeeds and does nothing: no undo entry, and
+   * the network is not marked modified.
    *
-   * Fires `style:switched`, plus one `style:changed` per property that
+   * Fires `style:assigned`, plus one `style:changed` per property that
    * differs between the two styles.
    */
-  switchStyle(networkId: IdType, styleId: IdType): ApiResult
+  assignStyle(networkId: IdType, styleId: IdType): ApiResult
+
+  // --- The style registry: no network id, so not part of forNetwork() ---
+
+  /**
+   * Every style of the workspace: the built-in presets and the workspace
+   * styles, with the workspace networks that use each.
+   */
+  listStyles(): ApiResult<{ styles: StyleInfo[] }>
+
+  /**
+   * Add a workspace style no network uses yet. Validated like
+   * applyVisualStyle's input; bypasses are dropped, and it is never merged
+   * with an identical style. A name already taken gets a suffix.
+   *
+   * Fires `style:created`.
+   */
+  createStyle(
+    name: string,
+    visualStyle: VisualStyle,
+  ): ApiResult<{ styleId: IdType }>
+
+  /**
+   * Rename a workspace style. Returns the name stored, which gets a suffix
+   * when the name is taken. Built-ins cannot be renamed (`APP17`). Every
+   * network using the style is marked modified: the name is in its CX2.
+   */
+  renameStyle(styleId: IdType, name: string): ApiResult<{ name: string }>
+
+  /** Copy a style (built-ins too) as a new workspace style no network uses. */
+  duplicateStyle(styleId: IdType): ApiResult<{ styleId: IdType }>
+
+  /**
+   * Delete a workspace style. The networks using it move to Minimal and are
+   * marked modified; their undo history, and any history that assigns the
+   * style, is cleared. Built-ins cannot be deleted (`APP17`). Not undoable.
+   *
+   * Fires `style:assigned` for each network moved, then `style:deleted`.
+   */
+  deleteStyle(styleId: IdType): ApiResult<{ reassignedNetworkIds: IdType[] }>
 }
+
+/** The registry methods: they take no network id, so forNetwork() omits them. */
+export const STYLE_REGISTRY_METHODS = [
+  'listStyles',
+  'createStyle',
+  'renameStyle',
+  'duplicateStyle',
+  'deleteStyle',
+] as const satisfies ReadonlyArray<keyof VisualStyleApi>
+
+export type StyleRegistryMethod = (typeof STYLE_REGISTRY_METHODS)[number]
 
 // ── Private helpers ──────────────────────────────────────────────────────────
 
@@ -326,6 +391,28 @@ function changedStyleOf(networkId: IdType, apply: () => void): boolean {
   const before = useVisualStyleStore.getState().visualStyles[networkId]
   apply()
   return useVisualStyleStore.getState().visualStyles[networkId] !== before
+}
+
+/** An id that names no style of the registry, as `APP15`; else undefined. */
+function registryStyleProblem(styleId: unknown): ApiFailure | undefined {
+  if (typeof styleId !== 'string') {
+    return fail(AppCodes.INVALID_INPUT, 'styleId must be a string')
+  }
+  const { styles } = useVisualStyleStore.getState()
+  // Own properties only: an id like "toString" names no style
+  return Object.prototype.hasOwnProperty.call(styles, styleId)
+    ? undefined
+    : fail(AppCodes.STYLE_NOT_FOUND, styleId)
+}
+
+/** A style name the registry cannot take, as `INVALID_INPUT`; else undefined. */
+function styleNameProblem(name: unknown): ApiFailure | undefined {
+  if (typeof name !== 'string') {
+    return fail(AppCodes.INVALID_INPUT, 'name must be a string')
+  }
+  return normalizeStyleName(name) === ''
+    ? fail(AppCodes.INVALID_INPUT, 'name must not be empty')
+    : undefined
 }
 
 /** Name given to a style copied in by `applyVisualStyle` with no `name`. */
@@ -467,27 +554,19 @@ export const visualStyleApi: VisualStyleApi = {
     }
   },
 
-  getStyles(networkId): ApiResult<{ styles: NamedStyleInfo[] }> {
+  getAssignedStyle(networkId): ApiResult<AssignedStyleInfo> {
     try {
       const { bindings, styles } = useVisualStyleStore.getState()
       if (!Object.prototype.hasOwnProperty.call(bindings, networkId)) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
-      // Styles are shared since #1060: every workspace style is available to
-      // every network, and `active` marks the one this network uses. Metadata
-      // only. (Phase 7 replaces this with listStyles / getAssignedStyle.)
-      const assignedId = bindings[networkId].styleId
-      if (!Object.prototype.hasOwnProperty.call(styles, assignedId)) {
+      const styleId = bindings[networkId].styleId
+      if (!Object.prototype.hasOwnProperty.call(styles, styleId)) {
         // Bound to a style whose row has not arrived from another tab yet
-        return fail(AppCodes.STYLE_NOT_FOUND, assignedId, networkId)
+        return fail(AppCodes.STYLE_NOT_FOUND, styleId, networkId)
       }
-      return ok({
-        styles: Object.values(styles).map((style) => ({
-          id: style.id,
-          name: style.name,
-          active: style.id === assignedId,
-        })),
-      })
+      const style = styles[styleId]
+      return ok({ styleId, name: style.name, kind: style.kind })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
@@ -923,23 +1002,37 @@ export const visualStyleApi: VisualStyleApi = {
 
       // A new workspace style (an app's style is never merged into an existing
       // one), assigned to this network, as the Vizmapper's New Style does.
-      const previousStyleId = binding.styleId
       // A copy: the store freezes what it holds, and the app keeps its object.
       const styleId = store.createStyle(
         options?.name ?? DEFAULT_IMPORTED_STYLE_NAME,
         cloneVisualStyle(visualStyle),
       )
-      // The STORED name, read fresh: createStyle makes names unique, so a
-      // second style with the same name is "X 2", and the undo description
-      // has to match what the user sees in the style list.
-      const storedName = useVisualStyleStore.getState().styles[styleId]?.name
+      // Read again: a style:created listener runs before createStyle returns,
+      // and can delete the new style or change this network's binding
+      // (review on #1067).
+      const after = useVisualStyleStore.getState()
+      if (!Object.prototype.hasOwnProperty.call(after.styles, styleId)) {
+        return fail(AppCodes.STYLE_NOT_FOUND, styleId, networkId)
+      }
+      if (!Object.prototype.hasOwnProperty.call(after.bindings, networkId)) {
+        return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
+      }
+      const previousStyleId = after.bindings[networkId].styleId
+      // A listener already assigned it: that assignment recorded its own undo
+      if (previousStyleId === styleId) {
+        return ok({ styleId })
+      }
+      // The STORED name: createStyle makes names unique, so a second style
+      // with the same name is "X 2", and the undo description has to match
+      // what the user sees in the style list.
+      const storedName = after.styles[styleId].name
       // Recorded BEFORE the assignment, which notifies listeners
-      // (style:switched): an assignment one makes in response must land on
+      // (style:assigned): an assignment one makes in response must land on
       // the stack after this one. corePostEdit marks the network modified.
       corePostEdit(
         networkId,
         UndoCommandType.ASSIGN_STYLE,
-        `Use style "${storedName ?? DEFAULT_IMPORTED_STYLE_NAME}"`,
+        `Use style "${storedName}"`,
         [networkId, previousStyleId],
         [networkId, styleId],
       )
@@ -950,7 +1043,7 @@ export const visualStyleApi: VisualStyleApi = {
     }
   },
 
-  switchStyle(networkId, styleId): ApiResult {
+  assignStyle(networkId, styleId): ApiResult {
     try {
       const { bindings, styles } = useVisualStyleStore.getState()
       if (!Object.prototype.hasOwnProperty.call(bindings, networkId)) {
@@ -967,7 +1060,7 @@ export const visualStyleApi: VisualStyleApi = {
         return ok()
       }
       // Recorded BEFORE the assignment, which notifies listeners
-      // (style:switched): an assignment one makes in response must land on
+      // (style:assigned): an assignment one makes in response must land on
       // the stack after this one. Both preconditions are checked above, so
       // the assignment below cannot be refused.
       corePostEdit(
@@ -979,6 +1072,117 @@ export const visualStyleApi: VisualStyleApi = {
       )
       useVisualStyleStore.getState().assignStyle(networkId, styleId)
       return ok()
+    } catch (e) {
+      return fail(AppCodes.OPERATION_FAILED, String(e))
+    }
+  },
+
+  // --- The style registry ---
+
+  listStyles(): ApiResult<{ styles: StyleInfo[] }> {
+    try {
+      const { bindings, styles } = useVisualStyleStore.getState()
+      const workspaceIds = new Set(
+        useWorkspaceStore.getState().workspace.networkIds,
+      )
+      const users = new Map<IdType, IdType[]>()
+      for (const binding of Object.values(bindings)) {
+        // Workspace networks only: Hierarchy Viewer subnetworks are not
+        // networks an app (or the user) sees
+        if (workspaceIds.has(binding.networkId)) {
+          const list = users.get(binding.styleId) ?? []
+          list.push(binding.networkId)
+          users.set(binding.styleId, list)
+        }
+      }
+      return ok({
+        styles: Object.values(styles).map((style) => ({
+          id: style.id,
+          name: style.name,
+          kind: style.kind,
+          networkIds: users.get(style.id) ?? [],
+        })),
+      })
+    } catch (e) {
+      return fail(AppCodes.OPERATION_FAILED, String(e))
+    }
+  },
+
+  createStyle(name, visualStyle): ApiResult<{ styleId: IdType }> {
+    try {
+      const invalidName = styleNameProblem(name)
+      if (invalidName !== undefined) return invalidName
+      // An arbitrary object from an app, about to become a style networks
+      // can be given: checked like applyVisualStyle's input
+      const problem = visualStyleProblem(visualStyle)
+      if (problem !== undefined) {
+        return fail(AppCodes.INVALID_INPUT, `visualStyle ${problem}`)
+      }
+      // A copy: the store freezes what it holds, and the app keeps its
+      // object. Never merged (not CX2); bypasses are dropped.
+      const styleId = useVisualStyleStore
+        .getState()
+        .createStyle(name, cloneVisualStyle(visualStyle))
+      return ok({ styleId })
+    } catch (e) {
+      return fail(AppCodes.OPERATION_FAILED, String(e))
+    }
+  },
+
+  renameStyle(styleId, name): ApiResult<{ name: string }> {
+    try {
+      const unknown = registryStyleProblem(styleId)
+      if (unknown !== undefined) return unknown
+      const invalidName = styleNameProblem(name)
+      if (invalidName !== undefined) return invalidName
+      const store = useVisualStyleStore.getState()
+      if (store.styles[styleId].kind === 'builtin') {
+        return fail(AppCodes.BUILTIN_STYLE_READONLY, styleId, 'renamed')
+      }
+      // The store marks every network using the style modified
+      const stored = store.renameStyle(styleId, name)
+      if (stored === undefined) {
+        return fail(AppCodes.OPERATION_FAILED, `Could not rename ${styleId}`)
+      }
+      return ok({ name: stored })
+    } catch (e) {
+      return fail(AppCodes.OPERATION_FAILED, String(e))
+    }
+  },
+
+  duplicateStyle(styleId): ApiResult<{ styleId: IdType }> {
+    try {
+      const unknown = registryStyleProblem(styleId)
+      if (unknown !== undefined) return unknown
+      const copyId = useVisualStyleStore.getState().duplicateStyle(styleId)
+      if (copyId === undefined) {
+        return fail(AppCodes.OPERATION_FAILED, `Could not duplicate ${styleId}`)
+      }
+      return ok({ styleId: copyId })
+    } catch (e) {
+      return fail(AppCodes.OPERATION_FAILED, String(e))
+    }
+  },
+
+  deleteStyle(styleId): ApiResult<{ reassignedNetworkIds: IdType[] }> {
+    try {
+      const unknown = registryStyleProblem(styleId)
+      if (unknown !== undefined) return unknown
+      if (useVisualStyleStore.getState().styles[styleId].kind === 'builtin') {
+        return fail(AppCodes.BUILTIN_STYLE_READONLY, styleId, 'deleted')
+      }
+      // Moves its networks to Minimal, marks them modified, and clears the
+      // undo history that depends on the style
+      const reassigned = deleteSharedStyle(styleId)
+      if (reassigned === undefined) {
+        return fail(AppCodes.OPERATION_FAILED, `Could not delete ${styleId}`)
+      }
+      const workspaceIds = new Set(
+        useWorkspaceStore.getState().workspace.networkIds,
+      )
+      return ok({
+        reassignedNetworkIds: reassigned.filter((id) => workspaceIds.has(id)),
+      })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
