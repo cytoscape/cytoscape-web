@@ -209,7 +209,8 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   before anything is cleared: a legacy table that is present but not an array
   rejects the import and leaves the current data alone. Importing without
   clearing, a migrated style whose id the destination already has gets a free
-  id, and its bindings follow.
+  id, and its bindings follow. If the destination's style ids cannot be read,
+  the import stops before writing anything.
 - **A tab that cannot upgrade** (an older app holding the database at v16)
   keeps reading: `hydrate()` survives missing tables, and the networks use
   Minimal for that session. **A session held at v14** (boot could not copy

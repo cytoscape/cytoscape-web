@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Network } from '../../../models/NetworkModel'
 import { Table } from '../../../models/TableModel'
@@ -10,6 +10,9 @@ import {
   getDb,
   getNetworkFromDb,
   getNetworkSummaryFromDb,
+  getSharedStyleFromDb,
+  getStyleBindingFromDb,
+  putSharedStyleToDb,
   getUndoRedoStackFromDb,
   getWorkspaceFromDb,
   initializeDb,
@@ -35,7 +38,9 @@ import {
   InstalledClientApp,
   InstalledServiceApp,
 } from '../../../models/AppModel/InstalledApp'
+import { VisualPropertyName } from '../../../models/VisualStyleModel'
 import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
+import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { serializeVisualStyle } from '../serialization/mapSerialization'
 import {
   exportDatabaseSnapshot,
@@ -298,13 +303,93 @@ describe('Database Snapshot Import/Export', () => {
       },
     )
 
+    // A v10 row: its style keeps its own id when that id is free
+    const v10Row = (networkId: string, styleId: string, color: string) => ({
+      id: networkId,
+      activeStyleId: styleId,
+      styles: {
+        [styleId]: {
+          id: styleId,
+          name: 'Incoming',
+          visualStyle: legacyStyle(color),
+        },
+      },
+    })
+
+    it('keeps the destination style and binds the incoming network to its own', async () => {
+      const styleId = 'shared-style-id'
+      await putSharedStyleToDb({
+        id: styleId,
+        name: 'Destination',
+        kind: 'workspace',
+        createdAt: 1,
+        visualStyle: VisualStyleImpl.setDefault(
+          createVisualStyle(),
+          VisualPropertyName.NodeBackgroundColor,
+          '#000001',
+        ),
+      })
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+      snapshot.data = {
+        ...snapshot.data,
+        workspace: [
+          { ...createWorkspace(), id: 'ws-in', networkIds: ['net-in'] },
+        ],
+        cyVisualStyles: [v10Row('net-in', styleId, '#ABCDEF')],
+        cyStyles: [],
+        cyStyleBindings: [],
+      }
+
+      const result = await importDatabaseSnapshot(JSON.stringify(snapshot), {
+        merge: true,
+        skipConflicts: true,
+      })
+
+      expect(result.success).toBe(true)
+      const destination = await getSharedStyleFromDb(styleId)
+      expect(destination?.name).toBe('Destination')
+      expect(destination?.visualStyle.nodeBackgroundColor.defaultValue).toBe(
+        '#000001',
+      )
+      const binding = await getStyleBindingFromDb('net-in')
+      expect(binding?.styleId).toBeDefined()
+      expect(binding?.styleId).not.toBe(styleId)
+      const incoming = await getSharedStyleFromDb(binding!.styleId)
+      expect(incoming?.visualStyle.nodeBackgroundColor.defaultValue).toBe(
+        '#ABCDEF',
+      )
+    })
+
+    it('stops when it cannot check the destination style ids', async () => {
+      await putNetworkToDb({ id: 'keep-me', nodes: [], edges: [] })
+      const snapshotJson = await snapshotWith({
+        cyVisualStyles: [v10Row('net-in', 'some-id', '#ABCDEF')],
+      })
+      const db = await getDb()
+      const read = vi
+        .spyOn(db.cyStyles, 'toCollection')
+        .mockImplementation(() => {
+          throw new Error('read failed')
+        })
+      try {
+        await expect(
+          importDatabaseSnapshot(snapshotJson, { merge: true }),
+        ).rejects.toThrow('Could not check the snapshot styles')
+      } finally {
+        read.mockRestore()
+      }
+      expect(await getStyleBindingFromDb('net-in')).toBeUndefined()
+    })
+
     it('gives a migrated style a free id when the destination has its id', () => {
+      // A v10 row, so the style keeps the same id on every conversion
       const data = {
         workspace: [{ id: 'ws', networkIds: ['net-a'] }],
-        cyVisualStyles: [{ id: 'net-a', visualStyle: legacyStyle('#123123') }],
+        cyVisualStyles: [v10Row('net-a', 'fixed-style-id', '#123123')],
       }
       const free = withLegacyStylesMigrated(data)
       const styleId: string = free.cyStyles[0].id
+      expect(styleId).toBe('fixed-style-id')
       expect(free.cyStyleBindings[0].styleId).toBe(styleId)
 
       const taken = withLegacyStylesMigrated(data, new Set([styleId]))

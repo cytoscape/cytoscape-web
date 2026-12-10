@@ -652,14 +652,25 @@ export const importDatabaseSnapshot = async (
     // Converted before anything is cleared: a snapshot whose legacy styles
     // cannot be converted must leave the current data alone. Without
     // clearing, migrated styles must not take an id the destination uses.
+    const legacyData = snapshot.data as Record<string, unknown>
+    const hasLegacyStyles = ['cyVisualStyles', 'cyStyleLibrary'].some(
+      (key) =>
+        Array.isArray(legacyData[key]) &&
+        (legacyData[key] as unknown[]).length > 0,
+    )
     let takenStyleIds = new Set<string>()
-    if (!clearExisting) {
+    if (!clearExisting && hasLegacyStyles) {
       try {
         takenStyleIds = new Set(
           (await db.cyStyles.toCollection().primaryKeys()).map(String),
         )
       } catch (e) {
-        logDb.warn('[importDatabaseSnapshot] Could not read style ids', e)
+        // Unchecked, a migrated style could take a destination style's id:
+        // stop before anything is written
+        logDb.error('[importDatabaseSnapshot] Could not read style ids', e)
+        throw new Error(
+          'Could not check the snapshot styles against the current ones',
+        )
       }
     }
     const snapshotData = withLegacyStylesMigrated(
