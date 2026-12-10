@@ -30,6 +30,7 @@ import { useNetworkStore } from '../hooks/stores/NetworkStore'
 import { useTableStore } from '../hooks/stores/TableStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../hooks/stores/VisualStyleStore'
+import { seedNetworkStyles } from '../hooks/stores/seedNetworkStyles.testing'
 import {
   ApplyFilterError,
   applyWorkspaceFilter,
@@ -110,9 +111,7 @@ describe('applyWorkspaceFilter', () => {
   beforeEach(() => {
     useNetworkStore.setState({ networks: new Map([[NET, network]]) })
     useTableStore.setState({ tables: { [NET]: { nodeTable, edgeTable } } })
-    useVisualStyleStore.setState({
-      visualStyles: { [NET]: createVisualStyle() },
-    })
+    seedNetworkStyles({ [NET]: createVisualStyle() })
     useViewModelStore.setState({
       viewModels: {
         [NET]: [
@@ -289,7 +288,7 @@ describe('applyWorkspaceFilter', () => {
       success: false,
       error: ApplyFilterError.NETWORK_NOT_FOUND,
     })
-    useVisualStyleStore.setState({ visualStyles: {} })
+    seedNetworkStyles({})
     expect(applyWorkspaceFilter(NET, 'show')).toEqual({
       success: false,
       error: ApplyFilterError.STYLE_NOT_FOUND,
@@ -327,9 +326,7 @@ describe('applyWorkspaceFilter', () => {
 
 describe('releaseWorkspaceFilter', () => {
   beforeEach(() => {
-    useVisualStyleStore.setState({
-      visualStyles: { [NET]: createVisualStyle() },
-    })
+    seedNetworkStyles({ [NET]: createVisualStyle() })
     useVisualStyleStore
       .getState()
       .setBypassMap(

@@ -87,7 +87,10 @@ const seed = (): void => {
   useTableStore.getState().add(NETWORK_ID, nodeTable, edgeTable)
 
   const store = useVisualStyleStore.getState()
-  store.add(NETWORK_ID, createVisualStyle())
+  store.bindNetworkStyle(NETWORK_ID, {
+    visualStyle: createVisualStyle(),
+    fromCx2: false,
+  })
   store.createDiscreteMapping(
     NETWORK_ID,
     'nodeBackgroundColor',
@@ -181,7 +184,7 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
     act(() => {
       useUndoStore.getState().deleteAllStacks()
       useTableStore.getState().deleteAll()
-      useVisualStyleStore.getState().delete(NETWORK_ID)
+      useVisualStyleStore.getState().unbindNetwork(NETWORK_ID)
       useUiStateStore.getState().deleteNetworkUiState(NETWORK_ID)
       useWorkspaceStore.getState().setCurrentNetworkId(NETWORK_ID)
       seed()
