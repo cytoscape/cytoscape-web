@@ -25,6 +25,8 @@ import { Table } from '../../models/TableModel'
 import { Ui } from '../../models/UiModel'
 import { NetworkView } from '../../models/ViewModel'
 import {
+  NetworkStyleBinding,
+  SharedStyle,
   StyleTemplate,
   VisualStyle,
   VisualStyleSet,
@@ -33,6 +35,7 @@ import {
   createStyleSet,
   isValidStyleSet,
 } from '../../models/VisualStyleModel/impl/visualStyleSetImpl'
+import { describeValue } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { DEFAULT_STYLE_NAME } from '../../models/VisualStyleModel/VisualStyleSet'
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
 import { Workspace } from '../../models/WorkspaceModel'
@@ -41,6 +44,14 @@ import { getNetworkViewId } from '../hooks/stores/ViewModelStore'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
 import { decodeRichValues, encodeRichValues } from './serialization/richValues'
+import {
+  bindingToRow,
+  rowToBinding,
+  rowToSharedStyle,
+  SharedStyleRow,
+  sharedStyleToRow,
+  StyleBindingRow,
+} from './serialization/sharedStyleRows'
 import {
   validateAppDataRow,
   validateAppliedWorkspaceFilterRow,
@@ -102,7 +113,10 @@ const IN_MEMORY: boolean = isInMemoryScope(currentDbScope())
 // rows' `installedApps` field (#1026). Installed apps live in the profile
 // database (`profileDb.ts`); `openDatabaseForStartup` moves them there from an
 // older database before opening it at v15 (`moveAppsToProfileDb.ts`).
-export const currentVersion: number = 15
+// v16 adds `cyStyles` and `cyStyleBindings` (shared visual styles, #1060). The
+// old `cyVisualStyles` and `cyStyleLibrary` stay as they are: the running
+// VisualStyleStore still reads and writes them until the switch-over.
+export const currentVersion: number = 16
 
 /**
  * Predefined object store names.
@@ -140,6 +154,10 @@ export const ObjectStoreNames = {
 
   // From v14
   AppliedWorkspaceFilters: 'appliedWorkspaceFilters',
+
+  // From v16: shared visual styles (#1060)
+  SharedStyles: 'cyStyles',
+  StyleBindings: 'cyStyleBindings',
 } as const
 
 // The type derived from the names of object stores
@@ -186,6 +204,12 @@ const Keys = {
 
   // Rows are keyed by network id (subnetworks: `<networkId>_<nodeId>`)
   [ObjectStoreNames.AppliedWorkspaceFilters]: 'id',
+
+  // Rows are keyed by style id
+  [ObjectStoreNames.SharedStyles]: 'id',
+
+  // Rows are keyed by network id
+  [ObjectStoreNames.StyleBindings]: 'id',
 } as const
 
 /**
@@ -277,7 +301,11 @@ class CyDB extends Dexie {
   [ObjectStoreNames.WorkspaceFilters]!: DxTable<WorkspaceFilterRow>;
   [ObjectStoreNames.AppliedWorkspaceFilters]!: DxTable<
     AppliedWorkspaceFilter & { id: IdType }
-  >
+  >;
+
+  // From v16
+  [ObjectStoreNames.SharedStyles]!: DxTable<SharedStyleRow>;
+  [ObjectStoreNames.StyleBindings]!: DxTable<StyleBindingRow>
 
   /**
    * @param keepAppTables open at {@link APP_TABLES_LAST_VERSION}, keeping
@@ -1253,6 +1281,163 @@ export const deleteStyleTemplateFromDb = async (id: IdType): Promise<void> => {
 export const clearStyleLibraryFromDb = async (): Promise<void> => {
   await db.transaction('rw', db.cyStyleLibrary, async () => {
     await db.cyStyleLibrary.clear()
+  })
+}
+
+//
+// Shared visual styles (#1060, from DB v16)
+//
+// Write-through from useSharedStyleStore. Reads check every row (see
+// serialization/sharedStyleRows.ts): a snapshot import can put anything here,
+// so a row that fails is logged and skipped, never repaired.
+//
+
+/** The readable rows of a list of `cyStyles` rows; the rest are logged. */
+const readableStyles = (rows: unknown[]): SharedStyle[] => {
+  const styles: SharedStyle[] = []
+  for (const row of rows) {
+    const result = rowToSharedStyle(row)
+    if (result.ok) {
+      styles.push(result.value)
+    } else {
+      logDb.warn(
+        `[sharedStyles] Skipped style row ${describeValue((row as any)?.id)}: ${result.reason}`,
+      )
+    }
+  }
+  return styles
+}
+
+/** The readable rows of a list of `cyStyleBindings` rows; the rest are logged. */
+const readableBindings = (rows: unknown[]): NetworkStyleBinding[] => {
+  const bindings: NetworkStyleBinding[] = []
+  for (const row of rows) {
+    const result = rowToBinding(row)
+    if (result.ok) {
+      bindings.push(result.value)
+    } else {
+      logDb.warn(
+        `[sharedStyles] Skipped binding row ${describeValue((row as any)?.id)}: ${result.reason}`,
+      )
+    }
+  }
+  return bindings
+}
+
+/** Every readable `cyStyles` row. */
+export const getAllSharedStylesFromDb = async (): Promise<SharedStyle[]> =>
+  readableStyles(await db.cyStyles.toArray())
+
+/**
+ * Both shared-style tables, read in ONE transaction. Two separate reads can
+ * straddle another tab's write of a style and the binding that names it, and
+ * a binding read without its style looks orphaned (review on #1062).
+ */
+export const getSharedStyleTablesFromDb = async (): Promise<{
+  styles: SharedStyle[]
+  bindings: NetworkStyleBinding[]
+}> =>
+  db.transaction('r', db.cyStyles, db.cyStyleBindings, async () => {
+    const [styleRows, bindingRows] = await Promise.all([
+      db.cyStyles.toArray(),
+      db.cyStyleBindings.toArray(),
+    ])
+    return {
+      styles: readableStyles(styleRows),
+      bindings: readableBindings(bindingRows),
+    }
+  })
+
+/**
+ * Point a network's binding at `fallbackStyleId` only if, inside one
+ * transaction, it still names `missingStyleId` and that style still has no
+ * row. Another tab may have written the style, or rebound the network, since
+ * the binding was found orphaned; then nothing is written. Returns whether it
+ * wrote.
+ */
+export const repairStyleBindingInDb = async (
+  networkId: IdType,
+  missingStyleId: IdType,
+  fallbackStyleId: IdType,
+): Promise<boolean> =>
+  db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
+    const row = await db.cyStyleBindings.get(networkId)
+    if (row === undefined || row.styleId !== missingStyleId) {
+      return false
+    }
+    if ((await db.cyStyles.get(missingStyleId)) !== undefined) {
+      return false
+    }
+    await db.cyStyleBindings.put({ ...row, styleId: fallbackStyleId })
+    return true
+  })
+
+/** One `cyStyles` row, or undefined when absent or unreadable. */
+export const getSharedStyleFromDb = async (
+  id: IdType,
+): Promise<SharedStyle | undefined> => {
+  const row = await db.cyStyles.get(id)
+  if (row === undefined) {
+    return undefined
+  }
+  const result = rowToSharedStyle(row)
+  if (!result.ok) {
+    logDb.warn(
+      `[getSharedStyleFromDb] Skipped style row ${id}: ${result.reason}`,
+    )
+    return undefined
+  }
+  return result.value
+}
+
+export const putSharedStyleToDb = async (style: SharedStyle): Promise<void> => {
+  await db.cyStyles.put(sharedStyleToRow(style))
+}
+
+export const deleteSharedStyleFromDb = async (id: IdType): Promise<void> => {
+  await db.cyStyles.delete(id)
+}
+
+/** Every readable `cyStyleBindings` row. */
+export const getAllStyleBindingsFromDb = async (): Promise<
+  NetworkStyleBinding[]
+> => readableBindings(await db.cyStyleBindings.toArray())
+
+/** One network's binding, or undefined when absent or unreadable. */
+export const getStyleBindingFromDb = async (
+  networkId: IdType,
+): Promise<NetworkStyleBinding | undefined> => {
+  const row = await db.cyStyleBindings.get(networkId)
+  if (row === undefined) {
+    return undefined
+  }
+  const result = rowToBinding(row)
+  if (!result.ok) {
+    logDb.warn(
+      `[getStyleBindingFromDb] Skipped binding row ${networkId}: ${result.reason}`,
+    )
+    return undefined
+  }
+  return result.value
+}
+
+export const putStyleBindingToDb = async (
+  binding: NetworkStyleBinding,
+): Promise<void> => {
+  await db.cyStyleBindings.put(bindingToRow(binding))
+}
+
+export const deleteStyleBindingFromDb = async (
+  networkId: IdType,
+): Promise<void> => {
+  await db.cyStyleBindings.delete(networkId)
+}
+
+/** Empty both shared-style tables in one transaction. */
+export const clearSharedStylesFromDb = async (): Promise<void> => {
+  await db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
+    await db.cyStyles.clear()
+    await db.cyStyleBindings.clear()
   })
 }
 

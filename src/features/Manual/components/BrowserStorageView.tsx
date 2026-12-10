@@ -30,6 +30,8 @@ const STORE_LABELS: Record<ObjectStoreNames, string> = {
   appData: 'Data saved by apps',
   workspaceFilters: 'FILTER tab filters',
   appliedWorkspaceFilters: 'Applied filters',
+  cyStyles: 'Shared styles (not used yet)',
+  cyStyleBindings: 'Which shared style each network uses (not used yet)',
 }
 
 /**

@@ -532,8 +532,8 @@ in `v` order wins, and visual style mappings, named styles, table display
 configuration and hierarchy filter widgets follow the kept column. An attribute
 named `id` still imports as a column.
 
-| Error Code | Condition                        |
-| ---------- | -------------------------------- |
+| Error Code | Condition                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------- |
 | `APP8`     | CX2 structural validation failed, or a value would be written to a merged column of another declared type |
 
 #### `deleteNetwork(networkId, options?): ApiResult`
@@ -750,14 +750,14 @@ call does not change the order of the other columns (#1039).
 Column names are compared ignoring case, as in Cytoscape Desktop: `NAME`
 duplicates `name`.
 
-| Error Code  | Condition                                                                 |
-| ----------- | ------------------------------------------------------------------------- |
-| `APP1`      | `networkId` does not exist                                                |
+| Error Code  | Condition                                                                      |
+| ----------- | ------------------------------------------------------------------------------ |
+| `APP1`      | `networkId` does not exist                                                     |
 | `FK1`/`FK2` | `columnName` is `"id"` in any letter case (`FK1` node table, `FK2` edge table) |
-| `A8`        | `columnName` is `"s"`/`"t"` on an edge table                              |
-| `AC6`       | A column of this name, ignoring case, already exists on this table       |
-| `A6`        | `defaultValue` is `null` or `undefined`                     |
-| `A1`        | `defaultValue` does not match the declared `dataType`       |
+| `A8`        | `columnName` is `"s"`/`"t"` on an edge table                                   |
+| `AC6`       | A column of this name, ignoring case, already exists on this table             |
+| `A6`        | `defaultValue` is `null` or `undefined`                                        |
+| `A1`        | `defaultValue` does not match the declared `dataType`                          |
 
 #### `deleteColumn(networkId, tableType, columnName): ApiResult`
 
@@ -788,13 +788,13 @@ old name; Edit ▸ Redo retargets them to the new name again.
 Names are compared ignoring case. Changing only the case of a column's own name
 (`foo` to `Foo`) is allowed, except to a variant of `id`, which is rejected.
 
-| Error Code  | Condition                                                                 |
-| ----------- | ------------------------------------------------------------------------- |
-| `APP1`      | `networkId` does not exist                                                |
+| Error Code  | Condition                                                                   |
+| ----------- | --------------------------------------------------------------------------- |
+| `APP1`      | `networkId` does not exist                                                  |
 | `FK1`/`FK2` | `newName` is `"id"` in any letter case (`FK1` node table, `FK2` edge table) |
-| `A8`        | `newName` is `"s"`/`"t"` on an edge table                                 |
-| `APP10`     | `currentName` does not exist in the table                                 |
-| `AC6`       | Another column of this name, ignoring case, already exists                |
+| `A8`        | `newName` is `"s"`/`"t"` on an edge table                                   |
+| `APP10`     | `currentName` does not exist in the table                                   |
+| `AC6`       | Another column of this name, ignoring case, already exists                  |
 
 #### `setValue(networkId, tableType, elementId, column, value): ApiResult`
 
@@ -959,13 +959,13 @@ if (result.success) {
 }
 ```
 
-| Error Code  | Condition                                             |
-| ----------- | ----------------------------------------------------- |
-| `APP1`      | Table record for `networkId` not found                |
-| `APP9`      | TSV has < 2 lines or key column missing               |
+| Error Code  | Condition                                                                |
+| ----------- | ------------------------------------------------------------------------ |
+| `APP1`      | Table record for `networkId` not found                                   |
+| `APP9`      | TSV has < 2 lines or key column missing                                  |
 | `FK1`/`FK2` | A new column is named `"id"` in any letter case (`FK1` node, `FK2` edge) |
-| `A8`        | A new column is named `"s"`/`"t"` on an edge table    |
-| `A1`        | A value would be written to a merged column of another declared type |
+| `A8`        | A new column is named `"s"`/`"t"` on an edge table                       |
+| `A1`        | A value would be written to a merged column of another declared type     |
 
 #### `scrollToColumn(networkId, tableType, columnName): ApiResult`
 
@@ -1332,14 +1332,20 @@ touched.
 style: every `VisualPropertyName` present, each one an object carrying a valid
 `group` (`'node'`/`'edge'`/`'network'`), a `type`, a `defaultValue`, and — when
 present — a `mapping` with a known `type`
-(`'passthrough'`/`'discrete'`/`'continuous'`) and an `attribute`. The message
-names what is wrong (`"visualStyle missing 65 of 66 visual properties (…)"`,
-`"visualStyle edgeWidth has no defaultValue"`).
+(`'passthrough'`/`'discrete'`/`'continuous'`), an `attribute`, and what its type
+needs: a discrete mapping a `vpValueMap` that is a `Map`, a continuous one `min`
+and `max` points with a numeric `value` (their `vpValue` may be missing, as in
+a CX2 file that omits an interval's inner value) and a `controlPoints` array,
+each point with a numeric `value` and a `vpValue`. The message names what is
+wrong (`"visualStyle missing 65 of 66 visual properties (…)"`, `"visualStyle
+edgeWidth has no defaultValue"`, `"visualStyle nodeSize has a continuous mapping with no usable controlPoints
+list"`).
 
 A partial style is rejected rather than merged over the defaults. This method
 is "make B look like A", and quietly substituting Cytoscape Web defaults for
 the properties A did not mention would not do that. Every style the host
-produces is complete, so `getVisualStyle` output always passes; build a style
+produces is complete, so `getVisualStyle` output passes for styles the host
+built or imported from CX2 with numeric mapping bounds; build a style
 from scratch with `setDefault` and `create*Mapping` instead of hand-assembling
 one to pass here.
 
@@ -1471,13 +1477,13 @@ Never throws across the API boundary: if the layout engine throws synchronously
 `LayoutStore.isRunning` is reset to `false` rather than leaving the rejection to
 escape.
 
-| Error Code | Condition                                |
-| ---------- | ---------------------------------------- |
-| `APP1`     | `networkId` does not exist               |
-| `APP4`     | No engine registered for `algorithmName` |
+| Error Code | Condition                                        |
+| ---------- | ------------------------------------------------ |
+| `APP1`     | `networkId` does not exist                       |
+| `APP4`     | No engine registered for `algorithmName`         |
 | `APP16`    | Another layout is running (without `waitIfBusy`) |
-| `APP9`     | `waitIfBusy` is not a boolean            |
-| `APP3`     | The layout engine or its callback threw  |
+| `APP9`     | `waitIfBusy` is not a boolean                    |
+| `APP3`     | The layout engine or its callback threw          |
 
 #### `getAvailableLayouts(): ApiResult<{ layouts: LayoutAlgorithmInfo[] }>`
 
@@ -2314,7 +2320,8 @@ apis.resource.registerMenuItem({
   id: 'my-panel',
   label: 'My Panel', // a noun; it never changes
   isChecked: () => panelShown,
-  tooltip: () => (panelShown ? 'Hide the My Panel panel' : 'Show the My Panel panel'),
+  tooltip: () =>
+    panelShown ? 'Hide the My Panel panel' : 'Show the My Panel panel',
   onClick: (apis) => {
     panelShown = !panelShown
     // ...show or hide the panel...
@@ -2325,8 +2332,8 @@ apis.resource.registerMenuItem({
 A one-shot action keeps a verb label and no `isChecked`, even when it shows
 something.
 
-| Error Code | Condition                                                                                                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Error Code | Condition                                                                                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP9`     | `id` or `label` empty, `onClick`/`isEnabled`/`isChecked` not a function, `isChecked` combined with `icon`, `tooltip` neither a string nor a function, `icon` not a valid URI, or a `component` |
 
 **Migrating a component-based menu item.** Replace `component` (and

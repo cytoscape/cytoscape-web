@@ -36,6 +36,12 @@ const WORKSPACE_WIDE_TABLES = new Set([
   // Keyed by network id, but subnetwork ids (`<networkId>_<nodeId>`) never
   // match the per-network check, so they are treated as workspace-wide
   'appliedWorkspaceFilters',
+  // Shared styles (#1060): one style can be used by every network, so a peer's
+  // edit restyles networks this tab is not showing too
+  'cyStyles',
+  // Keyed by network id, but every network's binding is kept in memory (style
+  // usage counts, and an edit marks every network using the style modified)
+  'cyStyleBindings',
 ])
 
 /**

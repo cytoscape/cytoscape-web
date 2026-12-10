@@ -12,6 +12,55 @@ import { VisualStyle } from '../VisualStyle'
 import { PRESET_VISUAL_STYLES } from './presetVisualStyles'
 import { cloneVisualStyle } from './visualStyleSetImpl'
 
+/**
+ * Keys that must never key a plain-object record: assigning `__proto__`
+ * replaces the record's prototype, and `constructor` / `prototype` read as
+ * inherited members.
+ */
+const RESERVED_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+])
+
+/**
+ * A string that can key `styles` or `bindings`: non-empty and not reserved.
+ * Network ids reach the store from apps and from stored rows, so they are
+ * checked before they become keys.
+ */
+export const isUsableRecordKey = (id: unknown): id is IdType =>
+  typeof id === 'string' && id !== '' && !RESERVED_KEYS.has(id)
+
+const SAFE_STYLE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
+
+/**
+ * A style id from a file or a stored row that can be kept as is: an ordinary
+ * identifier (letters, digits, `.`, `_`, `:`, `-`, at most 128 characters)
+ * that is not a reserved key. Anything else gets a fresh uuid.
+ */
+export const isReusableStyleId = (id: unknown): id is IdType =>
+  typeof id === 'string' && SAFE_STYLE_ID.test(id) && !RESERVED_KEYS.has(id)
+
+/**
+ * A value from a file, a stored row or an app, for a log or rejection message.
+ * Never calls the value's own `toString`: a row like `{ kind: { toString: null }
+ * }` makes `String(kind)` throw, which would abort reading every other row too.
+ * Strings are quoted and cut; anything else is named by its type.
+ */
+export const describeValue = (value: unknown): string => {
+  if (typeof value === 'string') {
+    return JSON.stringify(value.length > 80 ? `${value.slice(0, 80)}…` : value)
+  }
+  if (value === null) {
+    return 'null'
+  }
+  return Array.isArray(value) ? 'array' : typeof value
+}
+
+/** An error caught while reading untrusted data, for a log message. */
+export const describeError = (error: unknown): string =>
+  error instanceof Error ? error.message : describeValue(error)
+
 /** Longest style name kept; longer names (from files) are cut. */
 export const MAX_STYLE_NAME_LENGTH = 200
 

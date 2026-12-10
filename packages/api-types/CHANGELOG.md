@@ -53,6 +53,17 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ### Changed
 
+- **`visualStyle.applyVisualStyle` checks mapping structure** (#1060). A
+  mapping must now carry what its type needs: a discrete one a `vpValueMap`
+  that is a `Map`; a continuous one `min` and `max` points with a numeric
+  `value` (their `vpValue` may be missing) and a `controlPoints` array, each
+  point with a numeric `value` and a `vpValue`. Such a style used to be
+  accepted and fail later, in the renderer or the CX2 export. Fails with
+  `APP9`, naming the property. Styles the host builds pass (the presets,
+  mappings made with `create*Mapping`), and so do styles imported from CX2
+  files with numeric mapping bounds, including a file that omits an interval's
+  inner value.
+
 - **`layout.applyLayout` fails while another layout runs** (#982). A call
   made while a layout runs (started by the user, by an automatic default
   layout, or by another `applyLayout` call) starts nothing and resolves to the

@@ -138,6 +138,7 @@ init's read would otherwise leave the tab stale until the next unrelated edit.
 | Networks, tables, visual styles, node positions, opaque aspects | **Shared**  | `cyNetworks`, `cyTables`, `cyVisualStyles`, `cyNetworkViews`, `opaqueAspects` |
 | Network summaries, workspace `networkIds`                       | **Shared**  | `summaries`, `workspace`                                                      |
 | Node/edge selection                                             | **Shared**  | `viewSelections` (own row since v11)                                          |
+| Shared styles and each network's style binding (#1060)          | **Shared**  | `cyStyles`, `cyStyleBindings` (since v16; workspace-wide in `SyncTabs.tsx`)   |
 | Filters                                                         | **Shared**  | `filters`                                                                     |
 | Undo/redo stacks                                                | **Shared**  | `undoStacks`                                                                  |
 | Column widths, visual style options, custom tab names           | **Shared**  | `uiState`                                                                     |

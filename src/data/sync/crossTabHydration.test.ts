@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hydrateFromCrossTabChange } from '@/data/sync/crossTabHydration'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
@@ -24,9 +24,22 @@ vi.mock('@/data/db', () => ({
   putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
   putVisualStyleSetToDb: vi.fn().mockResolvedValue(undefined),
   putUndoRedoStackToDb: vi.fn().mockResolvedValue(undefined),
+  getSharedStyleFromDb: vi.fn(),
+  getStyleBindingFromDb: vi.fn(),
+  putSharedStyleToDb: vi.fn().mockResolvedValue(undefined),
+  deleteSharedStyleFromDb: vi.fn().mockResolvedValue(undefined),
+  putStyleBindingToDb: vi.fn().mockResolvedValue(undefined),
+  deleteStyleBindingFromDb: vi.fn().mockResolvedValue(undefined),
+  clearSharedStylesFromDb: vi.fn().mockResolvedValue(undefined),
+  getAllSharedStylesFromDb: vi.fn().mockResolvedValue([]),
+  getAllStyleBindingsFromDb: vi.fn().mockResolvedValue([]),
 }))
 
 import {
+  getSharedStyleFromDb,
+  getStyleBindingFromDb,
+  putSharedStyleToDb,
+  putStyleBindingToDb,
   deleteWorkspaceFilterFromDb,
   getAppliedWorkspaceFilterFromDb,
   putAppliedWorkspaceFilterToDb,
@@ -37,10 +50,16 @@ import {
   putWorkspaceFilterToDb,
 } from '@/data/db'
 import { useFilterStore } from '@/data/hooks/stores/FilterStore'
+import { useSharedStyleStore } from '@/data/hooks/stores/SharedStyleStore'
 import { flushPendingWrites } from '@/data/hooks/stores/persistenceScheduler'
 import { createWorkspaceFilter } from '@/models/FilterModel/impl/filterTreeImpl'
 import { Panel } from '@/models/UiModel/Panel'
-import VisualStyleFn from '@/models/VisualStyleModel'
+import VisualStyleFn, {
+  FALLBACK_STYLE_ID,
+  SharedStyle,
+  VisualPropertyName,
+} from '@/models/VisualStyleModel'
+import * as VisualStyleImpl from '@/models/VisualStyleModel/impl/visualStyleImpl'
 
 describe('@/data/sync/crossTabHydration', () => {
   it('preserves local currentNetworkId if still valid', async () => {
@@ -325,5 +344,103 @@ describe('@/data/sync/crossTabHydration', () => {
       net1_7: applied,
     })
     expect(putAppliedWorkspaceFilterToDb).not.toHaveBeenCalled()
+  })
+
+  // Shared styles (#1060)
+  describe('shared styles', () => {
+    const peerStyle = (color: string): SharedStyle => ({
+      id: 'peer-style',
+      name: 'From peer',
+      kind: 'workspace',
+      createdAt: 1,
+      visualStyle: VisualStyleImpl.setDefault(
+        VisualStyleFn.createVisualStyle(),
+        VisualPropertyName.NodeBackgroundColor,
+        color,
+      ),
+    })
+
+    beforeEach(() => {
+      useSharedStyleStore.getState().deleteAll()
+      vi.mocked(putSharedStyleToDb).mockClear()
+      vi.mocked(putStyleBindingToDb).mockClear()
+    })
+
+    it('applies a peer’s new style before the binding that names it, without writing', async () => {
+      vi.mocked(getSharedStyleFromDb).mockResolvedValueOnce(
+        peerStyle('#123456'),
+      )
+      vi.mocked(getStyleBindingFromDb).mockResolvedValueOnce({
+        networkId: 'net-1',
+        styleId: 'peer-style',
+        bypasses: {},
+      })
+
+      // The binding arrives first in revision order; TABLE_ORDER puts the
+      // style ahead of it.
+      await hydrateFromCrossTabChange([
+        { type: 1, table: 'cyStyleBindings', key: 'net-1' },
+        { type: 1, table: 'cyStyles', key: 'peer-style' },
+      ])
+      await flushPendingWrites()
+
+      const state = useSharedStyleStore.getState()
+      expect(state.bindings['net-1'].styleId).toBe('peer-style')
+      expect(state.visualStyles['net-1'].nodeBackgroundColor.defaultValue).toBe(
+        '#123456',
+      )
+      expect(putSharedStyleToDb).not.toHaveBeenCalled()
+      expect(putStyleBindingToDb).not.toHaveBeenCalled()
+    })
+
+    // Review on #1062: a binding that arrives a batch ahead of its style keeps
+    // the style's id, so the style finds it when it lands.
+    it('resolves a binding once its style arrives in a later batch', async () => {
+      vi.mocked(getStyleBindingFromDb).mockResolvedValueOnce({
+        networkId: 'net-4',
+        styleId: 'peer-style',
+        bypasses: {},
+      })
+      await hydrateFromCrossTabChange([
+        { type: 1, table: 'cyStyleBindings', key: 'net-4' },
+      ])
+      expect(useSharedStyleStore.getState().bindings['net-4'].styleId).toBe(
+        'peer-style',
+      )
+
+      vi.mocked(getSharedStyleFromDb).mockResolvedValueOnce(
+        peerStyle('#654321'),
+      )
+      await hydrateFromCrossTabChange([
+        { type: 1, table: 'cyStyles', key: 'peer-style' },
+      ])
+      expect(
+        useSharedStyleStore.getState().visualStyles['net-4'].nodeBackgroundColor
+          .defaultValue,
+      ).toBe('#654321')
+    })
+
+    it('applies a deleted binding row as an unbind', async () => {
+      useSharedStyleStore.getState().bindNetworkStyle('net-2')
+
+      await hydrateFromCrossTabChange([
+        { type: 3, table: 'cyStyleBindings', key: 'net-2' },
+      ])
+
+      expect(useSharedStyleStore.getState().bindings['net-2']).toBeUndefined()
+    })
+
+    it('ignores an updated style row that cannot be read', async () => {
+      useSharedStyleStore.getState().bindNetworkStyle('net-3')
+      vi.mocked(getSharedStyleFromDb).mockResolvedValueOnce(undefined)
+
+      await hydrateFromCrossTabChange([
+        { type: 2, table: 'cyStyles', key: FALLBACK_STYLE_ID },
+      ])
+
+      expect(useSharedStyleStore.getState().bindings['net-3'].styleId).toBe(
+        FALLBACK_STYLE_ID,
+      )
+    })
   })
 })

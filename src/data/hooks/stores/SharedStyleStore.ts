@@ -7,8 +7,13 @@
  * shape of `VisualStyleStore.visualStyles`, so the app can switch over to this
  * store without touching its readers.
  *
- * Not wired into the app yet: `VisualStyleStore` still runs it. Persistence
- * (IndexedDB) arrives in the next phase of #1060.
+ * Not wired into the app yet: `VisualStyleStore` still runs it.
+ *
+ * Persistence is write-through: every action writes the rows it changed to
+ * `cyStyles` / `cyStyleBindings` after updating the store, except while another
+ * tab's change is being applied (`isHydrating`). A built-in style has a row only
+ * while its content differs from the original. `hydrate()` loads the tables
+ * once; `applyStoredStyle` / `applyStoredBinding` apply a peer tab's rows.
  *
  * Every action computes its result from the current, frozen state OUTSIDE the
  * Immer producer and writes plain objects into it. The setters in
@@ -16,6 +21,7 @@
  * style and every network's projection share their unchanged objects, and no
  * draft proxy ever escapes into another part of the tree.
  */
+import isEqual from 'lodash/isEqual'
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 
@@ -43,7 +49,10 @@ import {
 } from '../../../models/VisualStyleModel'
 import {
   createBuiltinStyles,
+  describeValue,
   getBuiltinOriginal,
+  isReusableStyleId,
+  isUsableRecordKey,
   pickMergeCandidate,
   projectEffectiveStyle,
   splitBypasses,
@@ -53,6 +62,16 @@ import {
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import { MappingFunctionType } from '../../../models/VisualStyleModel/VisualMappingFunction'
+import {
+  clearSharedStylesFromDb,
+  deleteSharedStyleFromDb,
+  deleteStyleBindingFromDb,
+  getSharedStyleTablesFromDb,
+  putSharedStyleToDb,
+  putStyleBindingToDb,
+  repairStyleBindingInDb,
+} from '../../db'
+import { isHydrating } from './hydrationContext'
 
 /**
  * Log prefix. A literal: `useSharedStyleStore.name` is empty under
@@ -64,19 +83,6 @@ const STORE_LABEL = 'SharedStyleStore'
 export const NEW_STYLE_NAME = 'New Style'
 
 /**
- * Style ids from files key a plain object, so only ordinary identifiers are
- * reused, never `__proto__` and friends; anything else gets a fresh uuid.
- */
-const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
-const RESERVED_KEYS: ReadonlySet<string> = new Set([
-  '__proto__',
-  'constructor',
-  'prototype',
-])
-const isReusableId = (id: unknown): id is IdType =>
-  typeof id === 'string' && SAFE_ID.test(id) && !RESERVED_KEYS.has(id)
-
-/**
  * A record's OWN entry for a key. `styles` and `bindings` are plain objects, so
  * a plain `record[key]` finds inherited members for keys like `constructor` or
  * `toString`, and an "unknown id" check would pass with a function in hand.
@@ -85,18 +91,32 @@ const own = <T>(record: Record<IdType, T>, key: IdType): T | undefined =>
   Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined
 
 /**
- * A network id that can key `bindings`. Network ids reach the store from apps,
- * so `__proto__` (whose assignment would replace the record's prototype) and
- * the other reserved keys are refused.
- */
-const isUsableNetworkId = (id: unknown): id is IdType =>
-  typeof id === 'string' && id !== '' && !RESERVED_KEYS.has(id)
-
-/**
  * Strictly increasing creation times, so two styles created in the same
  * millisecond still have an order for {@link pickMergeCandidate}.
  */
 let lastCreatedAt = 0
+
+/**
+ * Bumped by deleteAll(). hydrate() compares it across its read: rows read
+ * before a deleteAll() must not bring back what it removed.
+ */
+let clearCount = 0
+
+/**
+ * Ids deleted while hydrate() is reading the tables. Object identity catches
+ * every other change made during the read, but not one that ends where it
+ * started: a network bound and unbound again has no binding before or after,
+ * and its stored row would come back (review on #1062).
+ */
+let deletedDuringRead:
+  | { styles: Set<IdType>; bindings: Set<IdType> }
+  | undefined
+const noteStyleDeleted = (styleId: IdType): void => {
+  deletedDuringRead?.styles.add(styleId)
+}
+const noteBindingDeleted = (networkId: IdType): void => {
+  deletedDuringRead?.bindings.add(networkId)
+}
 const nextCreatedAt = (): number => {
   lastCreatedAt = Math.max(Date.now(), lastCreatedAt + 1)
   return lastCreatedAt
@@ -104,6 +124,51 @@ const nextCreatedAt = (): number => {
 
 const builtinRecord = (): Record<IdType, SharedStyle> =>
   Object.fromEntries(createBuiltinStyles().map((style) => [style.id, style]))
+
+/** Original content of each built-in, copied once, for "is it edited?". */
+const builtinOriginals = new Map<IdType, VisualStyle>()
+const isBuiltinUnchanged = (style: SharedStyle): boolean => {
+  let original = builtinOriginals.get(style.id)
+  if (original === undefined) {
+    original = getBuiltinOriginal(style.id)
+    if (original === undefined) {
+      return false
+    }
+    builtinOriginals.set(style.id, original)
+  }
+  return isEqual(style.visualStyle, original)
+}
+
+/**
+ * Run one IndexedDB write, unless the change being made came from another tab:
+ * that tab already wrote it, and writing it again would echo it back.
+ */
+const persist = (what: string, write: () => Promise<void>): void => {
+  if (isHydrating()) {
+    return
+  }
+  void write().catch((e) => {
+    logStore.error(`[${STORE_LABEL}]: Failed to persist ${what}`, e)
+  })
+}
+
+/** A built-in is stored only while it differs from its original. */
+const persistStyle = (style: SharedStyle): void => {
+  if (style.kind === 'builtin' && isBuiltinUnchanged(style)) {
+    persist(`style ${style.id}`, () => deleteSharedStyleFromDb(style.id))
+  } else {
+    persist(`style ${style.id}`, () => putSharedStyleToDb(style))
+  }
+}
+
+const persistStyleDeletion = (styleId: IdType): void =>
+  persist(`style ${styleId}`, () => deleteSharedStyleFromDb(styleId))
+
+const persistBinding = (binding: NetworkStyleBinding): void =>
+  persist(`binding of ${binding.networkId}`, () => putStyleBindingToDb(binding))
+
+const persistBindingDeletion = (networkId: IdType): void =>
+  persist(`binding of ${networkId}`, () => deleteStyleBindingFromDb(networkId))
 
 /** Ids of the networks bound to a style. */
 export const getNetworksUsingStyle = (
@@ -145,7 +210,7 @@ const resolveIncoming = (
     }
   }
   const id =
-    isReusableId(incoming.styleId) &&
+    isReusableStyleId(incoming.styleId) &&
     own(styles, incoming.styleId) === undefined
       ? incoming.styleId
       : createStyleId()
@@ -178,8 +243,15 @@ export const useSharedStyleStore = create(
       bindings: Record<IdType, NetworkStyleBinding>,
     ): void => {
       state.styles[style.id] = style
+      const isFallback = style.id === FALLBACK_STYLE_ID
       for (const binding of Object.values(bindings)) {
-        if (binding.styleId === style.id) {
+        // A binding whose style has not arrived yet is drawn with the
+        // fallback, so it follows the fallback's changes too (review on
+        // #1062), and keeps its own style id for when that style lands.
+        const drawnWithThis =
+          binding.styleId === style.id ||
+          (isFallback && own(state.styles, binding.styleId) === undefined)
+        if (drawnWithThis) {
           state.visualStyles[binding.networkId] = projectEffectiveStyle(
             style.visualStyle,
             binding.bypasses,
@@ -204,10 +276,11 @@ export const useSharedStyleStore = create(
         )
         return
       }
-      const next = edit(style.visualStyle)
+      const nextStyle = { ...style, visualStyle: edit(style.visualStyle) }
       set((state) => {
-        writeStyle(state, { ...style, visualStyle: next }, bindings)
+        writeStyle(state, nextStyle, bindings)
       })
+      persistStyle(nextStyle)
     }
 
     /** Edit one network's bypasses for one visual property. */
@@ -221,14 +294,15 @@ export const useSharedStyleStore = create(
     ): void => {
       const { bindings, styles } = get()
       const binding = own(bindings, networkId)
-      const style =
-        binding === undefined ? undefined : own(styles, binding.styleId)
-      if (binding === undefined || style === undefined) {
+      if (binding === undefined) {
         logStore.warn(
           `[${STORE_LABEL}]: ${action}: network ${networkId} has no style`,
         )
         return
       }
+      // A binding whose style has not arrived from a peer yet is drawn with
+      // the fallback; its own bypasses still apply.
+      const style = styleForBinding(styles, binding)
       if (style.visualStyle[vpName] === undefined) {
         logStore.warn(
           `[${STORE_LABEL}]: ${action}: unknown visual property ${vpName}`,
@@ -242,50 +316,252 @@ export const useSharedStyleStore = create(
       } else {
         bypasses[vpName] = nextMap
       }
+      const nextBinding = { ...binding, bypasses }
       set((state) => {
-        state.bindings[networkId] = { ...binding, bypasses }
+        state.bindings[networkId] = nextBinding
         state.visualStyles[networkId] = projectEffectiveStyle(
           style.visualStyle,
           bypasses,
         )
       })
+      persistBinding(nextBinding)
     }
 
-    /** Bind a network to an existing style with the given bypasses. */
+    /**
+     * Bind a network to an existing style with the given bypasses. Returns the
+     * binding written, for the caller to persist once the update is done.
+     */
     const writeBinding = (
       state: SharedStyleState,
       networkId: IdType,
       style: SharedStyle,
       bypasses: NetworkBypasses,
-    ): void => {
-      state.bindings[networkId] = {
-        networkId,
-        styleId: style.id,
-        bypasses,
-      }
+    ): NetworkStyleBinding => {
+      const binding = { networkId, styleId: style.id, bypasses }
+      state.bindings[networkId] = binding
       state.visualStyles[networkId] = projectEffectiveStyle(
         style.visualStyle,
         bypasses,
       )
+      return binding
     }
+
+    /** The style a binding should use: its own, or the fallback if gone. */
+    const styleForBinding = (
+      styles: Record<IdType, SharedStyle>,
+      binding: NetworkStyleBinding,
+    ): SharedStyle => own(styles, binding.styleId) ?? styles[FALLBACK_STYLE_ID]
 
     return {
       styles: builtinRecord(),
       bindings: {},
       visualStyles: {},
+      initialized: false,
+
+      hydrate: async () => {
+        if (get().initialized) {
+          return
+        }
+        // What memory held when the read started. Store state is immutable, so
+        // an id whose entry is a different object afterwards (or was added or
+        // removed) was changed during the read and is newer than its row.
+        const before = get()
+        const clearsBefore = clearCount
+        const deleted = {
+          styles: new Set<IdType>(),
+          bindings: new Set<IdType>(),
+        }
+        deletedDuringRead = deleted
+        let stored: Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>
+        try {
+          stored = await getSharedStyleTablesFromDb()
+        } catch (e) {
+          // Never fails the boot step that calls it. The store keeps what it
+          // has, and initialized stays false so a later call can retry.
+          logStore.error(`[${STORE_LABEL}]: Failed to read stored styles`, e)
+          return
+        } finally {
+          if (deletedDuringRead === deleted) {
+            deletedDuringRead = undefined
+          }
+        }
+        // Computed from the frozen state, outside the update, like every
+        // other action; no await lies between this read and the set() below.
+        const current = get()
+        if (current.initialized) {
+          return
+        }
+        if (clearCount !== clearsBefore) {
+          // deleteAll() ran during the read: every row read is stale.
+          set((state) => {
+            state.initialized = true
+          })
+          return
+        }
+        const styleTouched = (id: IdType): boolean =>
+          deleted.styles.has(id) ||
+          own(current.styles, id) !== own(before.styles, id)
+        const bindingTouched = (id: IdType): boolean =>
+          deleted.bindings.has(id) ||
+          own(current.bindings, id) !== own(before.bindings, id)
+
+        const styles: Record<IdType, SharedStyle> = { ...current.styles }
+        for (const row of stored.styles) {
+          if (styleTouched(row.id)) {
+            continue
+          }
+          const local = own(styles, row.id)
+          if (row.kind === 'builtin') {
+            if (local !== undefined && isBuiltinUnchanged(local)) {
+              // A built-in's name never changes, whatever the row says.
+              styles[row.id] = { ...row, name: local.name }
+            }
+          } else if (local === undefined) {
+            styles[row.id] = row
+          }
+        }
+
+        // Bindings whose style has no readable row are orphans: they move to
+        // the fallback, written back only if the database still agrees.
+        const bindings: Record<IdType, NetworkStyleBinding> = {
+          ...current.bindings,
+        }
+        const orphans: NetworkStyleBinding[] = []
+        for (const row of stored.bindings) {
+          if (
+            bindingTouched(row.networkId) ||
+            own(bindings, row.networkId) !== undefined
+          ) {
+            continue
+          }
+          if (own(styles, row.styleId) !== undefined) {
+            bindings[row.networkId] = row
+          } else {
+            logStore.warn(
+              `[${STORE_LABEL}]: Style ${row.styleId} of network ${row.networkId} is missing; using the fallback`,
+            )
+            bindings[row.networkId] = { ...row, styleId: FALLBACK_STYLE_ID }
+            orphans.push(row)
+          }
+        }
+
+        set((state) => {
+          state.styles = styles
+          state.bindings = bindings
+          // Every binding, not only the loaded ones: a stored edited built-in
+          // replaces the in-memory one that existing bindings were drawn with.
+          for (const binding of Object.values(bindings)) {
+            state.visualStyles[binding.networkId] = projectEffectiveStyle(
+              styleForBinding(styles, binding).visualStyle,
+              binding.bypasses,
+            )
+          }
+          state.initialized = true
+        })
+        if (!isHydrating()) {
+          for (const orphan of orphans) {
+            void repairStyleBindingInDb(
+              orphan.networkId,
+              orphan.styleId,
+              FALLBACK_STYLE_ID,
+            ).catch((e) => {
+              logStore.error(
+                `[${STORE_LABEL}]: Failed to repair the binding of ${orphan.networkId}`,
+                e,
+              )
+            })
+          }
+        }
+        logStore.info(
+          `[${STORE_LABEL}]: Hydrated ${stored.styles.length} style(s) and ${stored.bindings.length} binding(s)`,
+        )
+      },
+
+      applyStoredStyle: (styleId, stored) => {
+        const { styles, bindings } = get()
+        if (stored !== undefined) {
+          // A built-in's name never changes, whatever the row says; same rule
+          // as hydrate() (review on #1062).
+          const local = own(styles, styleId)
+          const applied =
+            stored.kind === 'builtin' && local !== undefined
+              ? { ...stored, name: local.name }
+              : stored
+          set((state) => {
+            writeStyle(state, applied, bindings)
+          })
+          return
+        }
+        const local = own(styles, styleId)
+        if (local === undefined) {
+          return
+        }
+        if (local.kind === 'builtin') {
+          // A built-in's row is removed when it is reset to the original.
+          const original = getBuiltinOriginal(styleId)
+          if (original !== undefined) {
+            set((state) => {
+              writeStyle(state, { ...local, visualStyle: original }, bindings)
+            })
+          }
+          return
+        }
+        // The peer deleted the style and rebinds its networks itself; until
+        // those binding rows arrive, draw them with the fallback here.
+        const fallback = styles[FALLBACK_STYLE_ID]
+        set((state) => {
+          for (const networkId of getNetworksUsingStyle(
+            { bindings },
+            styleId,
+          )) {
+            writeBinding(
+              state,
+              networkId,
+              fallback,
+              bindings[networkId].bypasses,
+            )
+          }
+          delete state.styles[styleId]
+          noteStyleDeleted(styleId)
+        })
+      },
+
+      applyStoredBinding: (networkId, stored) => {
+        if (stored === undefined) {
+          set((state) => {
+            delete state.bindings[networkId]
+            noteBindingDeleted(networkId)
+            delete state.visualStyles[networkId]
+          })
+          return
+        }
+        // Kept as the peer wrote it, even when that style has not arrived
+        // yet (a later batch): drawn with the fallback until applyStoredStyle
+        // brings it, which re-projects every binding that names it.
+        const projected = styleForBinding(get().styles, stored)
+        set((state) => {
+          state.bindings[networkId] = stored
+          state.visualStyles[networkId] = projectEffectiveStyle(
+            projected.visualStyle,
+            stored.bypasses,
+          )
+        })
+      },
 
       bindNetworkStyle: (networkId, incoming) => {
-        if (!isUsableNetworkId(networkId)) {
+        if (!isUsableRecordKey(networkId)) {
           logStore.warn(
-            `[${STORE_LABEL}]: Refused to bind a style to network id ${String(networkId)}`,
+            `[${STORE_LABEL}]: Refused to bind a style to network id ${describeValue(networkId)}`,
           )
           return undefined
         }
         if (incoming === undefined) {
           const fallback = get().styles[FALLBACK_STYLE_ID]
+          let binding: NetworkStyleBinding | undefined
           set((state) => {
-            writeBinding(state, networkId, fallback, {})
+            binding = writeBinding(state, networkId, fallback, {})
           })
+          persistBinding(binding!)
           return FALLBACK_STYLE_ID
         }
         const { style, created, bypasses } = resolveIncoming(
@@ -293,12 +569,17 @@ export const useSharedStyleStore = create(
           incoming,
           true,
         )
+        let binding: NetworkStyleBinding | undefined
         set((state) => {
           if (created) {
             state.styles[style.id] = style
           }
-          writeBinding(state, networkId, style, bypasses)
+          binding = writeBinding(state, networkId, style, bypasses)
         })
+        if (created) {
+          persistStyle(style)
+        }
+        persistBinding(binding!)
         logStore.info(
           `[${STORE_LABEL}]: Network ${networkId} uses style ${style.id}` +
             (created ? ' (new)' : ' (merged)'),
@@ -316,14 +597,15 @@ export const useSharedStyleStore = create(
           set((state) => {
             state.styles[style.id] = style
           })
+          persistStyle(style)
         }
         return style.id
       },
 
       bindNetworkLike: (networkId, sourceNetworkId, keepElementIds) => {
-        if (!isUsableNetworkId(networkId)) {
+        if (!isUsableRecordKey(networkId)) {
           logStore.warn(
-            `[${STORE_LABEL}]: Refused to bind a style to network id ${String(networkId)}`,
+            `[${STORE_LABEL}]: Refused to bind a style to network id ${describeValue(networkId)}`,
           )
           return false
         }
@@ -351,17 +633,24 @@ export const useSharedStyleStore = create(
             bypasses[vpName as VisualPropertyName] = kept
           }
         }
+        let binding: NetworkStyleBinding | undefined
         set((state) => {
-          writeBinding(state, networkId, style, bypasses)
+          binding = writeBinding(state, networkId, style, bypasses)
         })
+        persistBinding(binding!)
         return true
       },
 
       unbindNetwork: (networkId) => {
+        if (own(get().bindings, networkId) === undefined) {
+          return
+        }
         set((state) => {
           delete state.bindings[networkId]
+          noteBindingDeleted(networkId)
           delete state.visualStyles[networkId]
         })
+        persistBindingDeletion(networkId)
       },
 
       assignStyle: (networkId, styleId) => {
@@ -377,9 +666,11 @@ export const useSharedStyleStore = create(
         if (binding.styleId === styleId) {
           return false
         }
+        let next: NetworkStyleBinding | undefined
         set((state) => {
-          writeBinding(state, networkId, style, binding.bypasses)
+          next = writeBinding(state, networkId, style, binding.bypasses)
         })
+        persistBinding(next!)
         return true
       },
 
@@ -396,6 +687,7 @@ export const useSharedStyleStore = create(
         set((state) => {
           state.styles[style.id] = style
         })
+        persistStyle(style)
         return style.id
       },
 
@@ -433,9 +725,11 @@ export const useSharedStyleStore = create(
           style.name,
           styleId,
         )
+        const renamed = { ...style, name: unique }
         set((state) => {
-          state.styles[styleId] = { ...style, name: unique }
+          state.styles[styleId] = renamed
         })
+        persistStyle(renamed)
         return unique
       },
 
@@ -451,17 +745,23 @@ export const useSharedStyleStore = create(
         }
         const fallback = styles[FALLBACK_STYLE_ID]
         const rebound = getNetworksUsingStyle({ bindings }, styleId)
+        const written: NetworkStyleBinding[] = []
         set((state) => {
           for (const networkId of rebound) {
-            writeBinding(
-              state,
-              networkId,
-              fallback,
-              bindings[networkId].bypasses,
+            written.push(
+              writeBinding(
+                state,
+                networkId,
+                fallback,
+                bindings[networkId].bypasses,
+              ),
             )
           }
           delete state.styles[styleId]
+          noteStyleDeleted(styleId)
         })
+        persistStyleDeletion(styleId)
+        written.forEach(persistBinding)
         return rebound
       },
 
@@ -479,8 +779,10 @@ export const useSharedStyleStore = create(
           set((state) => {
             for (const id of deletable) {
               delete state.styles[id]
+              noteStyleDeleted(id)
             }
           })
+          deletable.forEach(persistStyleDeletion)
         }
         return deletable
       },
@@ -496,18 +798,22 @@ export const useSharedStyleStore = create(
         ) {
           return false
         }
+        const reset = { ...style, visualStyle: original }
         set((state) => {
-          writeStyle(state, { ...style, visualStyle: original }, bindings)
+          writeStyle(state, reset, bindings)
         })
+        persistStyle(reset)
         return true
       },
 
       deleteAll: () => {
+        clearCount += 1
         set((state) => {
           state.styles = builtinRecord()
           state.bindings = {}
           state.visualStyles = {}
         })
+        persist('all styles', clearSharedStylesFromDb)
       },
 
       // ---- property setters: shared style --------------------------------

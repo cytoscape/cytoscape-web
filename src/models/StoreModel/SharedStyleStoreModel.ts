@@ -24,9 +24,45 @@ export interface SharedStyleState {
    * changes a style or a binding re-projects the networks it affects.
    */
   visualStyles: Record<IdType, VisualStyle>
+  /** True once `hydrate()` has loaded the stored rows. */
+  readonly initialized: boolean
 }
 
 export interface SharedStyleAction {
+  /**
+   * Load the stored styles and bindings, once, read in one transaction.
+   * Merged into memory, not swapped in: an entry changed in memory while the
+   * tables were read (edited, reset, deleted, unbound; compared by identity)
+   * is newer and keeps its in-memory state, and rows read before a
+   * `deleteAll()` are dropped. Every bound network is re-projected. A stored edited built-in replaces the built-in only while
+   * the in-memory one is unchanged. A binding whose style is missing is moved
+   * to the fallback; the repair is written back only if the database still
+   * has that binding and still lacks that style (`repairStyleBindingInDb`). Never rejects: a failed
+   * read is logged and leaves `initialized` false, so it can be retried.
+   */
+  hydrate: () => Promise<void>
+
+  /**
+   * Apply another tab's `cyStyles` row (undefined: the row was deleted). Never
+   * writes to the database: the peer already did. A deleted built-in row means
+   * the built-in was reset; a deleted workspace style moves the networks bound
+   * to it to the fallback until the peer's binding rows arrive.
+   */
+  applyStoredStyle: (styleId: IdType, stored: SharedStyle | undefined) => void
+
+  /**
+   * Apply another tab's `cyStyleBindings` row (undefined: the network was
+   * unbound). Never writes to the database. The binding keeps the style id the
+   * peer wrote even when that style has not arrived yet (it can come in a
+   * later batch): the network is drawn with the fallback until
+   * `applyStoredStyle` brings the style. Style edits on such a network are
+   * ignored until then; its bypass edits apply.
+   */
+  applyStoredBinding: (
+    networkId: IdType,
+    stored: NetworkStyleBinding | undefined,
+  ) => void
+
   /**
    * Bind a network to the style it arrives with, or to the fallback (Minimal)
    * when `incoming` is undefined. A style from CX2 is merged into an identical

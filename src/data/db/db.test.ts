@@ -83,6 +83,8 @@ import {
   getCyNetworkFromDb,
   getDatabaseVersion,
   getDb,
+  getStyleBindingFromDb,
+  putStyleBindingToDb,
   getAllFilterConfigsFromDb,
   getFilterFromDb,
   getNetworkFromDb,
@@ -1802,6 +1804,45 @@ describe('schema upgrade from v13', () => {
       id: 'net-1',
       kept: true,
     })
+  })
+
+  // #1060 phase 2: v16 only adds the shared-style tables. The old style
+  // tables stay as they are, because the running VisualStyleStore still reads
+  // and writes them until the switch-over.
+  it('adds the shared-style tables when upgrading v15 to v16, leaving the old ones', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const v15 = new Dexie(DB_NAME, { addons: [] })
+    v15.version(15).stores({
+      workspace: 'id',
+      cyVisualStyles: 'id',
+      cyStyleLibrary: 'id',
+    })
+    await v15.open()
+    const legacyRow = { id: 'net-1', activeStyleId: 's1', styles: {} }
+    const templateRow = { id: 't1', name: 'Template', visualStyle: {} }
+    await v15.table('cyVisualStyles').put(legacyRow)
+    await v15.table('cyStyleLibrary').put(templateRow)
+    v15.close()
+
+    await initializeDb()
+
+    const stores = await storeNamesOnDisk()
+    expect(stores).toContain('cyStyles')
+    expect(stores).toContain('cyStyleBindings')
+    const db = await getDb()
+    expect(await db.table('cyVisualStyles').get('net-1')).toEqual(legacyRow)
+    expect(await db.table('cyStyleLibrary').get('t1')).toEqual(templateRow)
+    await putStyleBindingToDb({
+      networkId: 'net-1',
+      styleId: 'preset-minimal',
+      bypasses: {},
+    })
+    expect((await getStyleBindingFromDb('net-1'))?.styleId).toBe(
+      'preset-minimal',
+    )
   })
 
   it('creates no app tables in a new database', async () => {
