@@ -25,6 +25,7 @@ const noopHandlers = {
   onRename: vi.fn(),
   onDuplicate: vi.fn(),
   onDelete: vi.fn(),
+  onReset: vi.fn(),
 }
 
 const renderDialog = (
@@ -71,15 +72,15 @@ describe('StylePickerDialog', () => {
   it("shows the network's style and marks it selected", async () => {
     renderDialog()
 
-    const tile = screen.getByTestId(`style-picker-local-${ownId}`)
+    const tile = screen.getByTestId(`style-picker-workspace-${ownId}`)
     expect(tile.getAttribute('aria-selected')).toBe('true')
     expect(
-      screen.getByTestId(`style-picker-local-${ownId}-selected-badge`),
+      screen.getByTestId(`style-picker-workspace-${ownId}-selected-badge`),
     ).toBeDefined()
     // Rendered through the (stubbed) preview pipeline rather than left blank.
     await waitFor(() =>
       expect(
-        screen.getByTestId(`style-picker-local-${ownId}-thumbnail`),
+        screen.getByTestId(`style-picker-workspace-${ownId}-thumbnail`),
       ).toBeDefined(),
     )
   })
@@ -140,7 +141,51 @@ describe('StylePickerDialog', () => {
     })
 
     expect(screen.getByTestId('style-picker-no-matches')).toBeDefined()
+    expect(screen.queryByTestId('style-picker-section-workspace')).toBeNull()
+  })
+
+  // #1060 phase 6: the workspace styles with no header, then Presets; the
+  // network's style is marked by its badge wherever it sits
+  it('shows two groups and no This Network section', () => {
+    addStyle('Other')
+    renderDialog()
+
     expect(screen.queryByTestId('style-picker-section-local')).toBeNull()
+    const workspace = screen.getByTestId('style-picker-section-workspace')
+    expect(workspace.textContent).not.toContain('This Network')
+    expect(
+      workspace.querySelector(
+        `[data-testid="style-picker-workspace-${ownId}-selected-badge"]`,
+      ),
+    ).not.toBeNull()
+    expect(
+      screen.getByTestId('style-picker-section-presets').textContent,
+    ).toContain('Presets')
+  })
+
+  it('badges each style with how many workspace networks use it', () => {
+    act(() => {
+      useWorkspaceStore.setState({
+        workspace: {
+          ...useWorkspaceStore.getState().workspace,
+          networkIds: [NETWORK_ID, 'second'],
+        },
+      })
+      store().bindNetworkLike('second', NETWORK_ID)
+      // A Hierarchy Viewer subnetwork: not a workspace network, not counted
+      store().bindNetworkLike(`${NETWORK_ID}_42`, NETWORK_ID)
+    })
+    const unused = addStyle('Unused')
+    renderDialog()
+
+    const badge = screen.getByTestId(
+      `style-picker-workspace-${ownId}-usage-badge`,
+    )
+    expect(badge.textContent).toBe('2')
+    expect(badge.getAttribute('aria-label')).toBe('Used by 2 networks')
+    expect(
+      screen.queryByTestId(`style-picker-workspace-${unused}-usage-badge`),
+    ).toBeNull()
   })
 
   it('has no library or per-network copy sections', () => {
@@ -224,6 +269,37 @@ describe('StylePickerDialog', () => {
         ),
       )
       expect(handlers.onDuplicate).toHaveBeenCalledWith(FALLBACK_STYLE_ID)
+    })
+
+    it('offers Reset to Original only once the built-in is edited', () => {
+      const resetItem = () =>
+        screen.getByTestId(
+          `style-picker-preset-${FALLBACK_STYLE_ID}-action-Reset to Original`,
+        )
+      const openMenu = () =>
+        fireEvent.click(
+          screen.getByTestId(
+            `style-picker-preset-${FALLBACK_STYLE_ID}-menu-button`,
+          ),
+        )
+      act(() => {
+        store().assignStyle(NETWORK_ID, FALLBACK_STYLE_ID)
+      })
+      const { unmount } = render(
+        <StylePickerDialog open networkId={NETWORK_ID} {...noopHandlers} />,
+      )
+      openMenu()
+      expect(resetItem().getAttribute('aria-disabled')).toBe('true')
+      unmount()
+
+      act(() => {
+        store().setDefault(NETWORK_ID, 'nodeShape' as any, 'diamond')
+      })
+      const handlers = renderDialog()
+      openMenu()
+      expect(resetItem().getAttribute('aria-disabled')).toBeNull()
+      fireEvent.click(resetItem())
+      expect(handlers.onReset).toHaveBeenCalledWith(FALLBACK_STYLE_ID)
     })
   })
 

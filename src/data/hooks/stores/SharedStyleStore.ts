@@ -152,6 +152,13 @@ const isBuiltinUnchanged = (style: SharedStyle): boolean => {
 }
 
 /**
+ * Whether a built-in's content differs from what it ships with, so Reset to
+ * Original has something to do. False for any other style.
+ */
+export const isBuiltinEdited = (style: SharedStyle): boolean =>
+  style.kind === 'builtin' && !isBuiltinUnchanged(style)
+
+/**
  * Run one IndexedDB write, unless the change being made came from another tab:
  * that tab already wrote it, and writing it again would echo it back.
  */
@@ -212,6 +219,55 @@ export const getNetworksUsingStyle = (
   Object.values(state.bindings)
     .filter((binding) => binding.styleId === styleId)
     .map((binding) => binding.networkId)
+
+/**
+ * How many workspace networks use each style, keyed by style id (styles no
+ * workspace network uses are absent). A binding whose network is not in the
+ * workspace, a Hierarchy Viewer subnetwork (`<networkId>_<nodeId>`), does not
+ * count: the user never sees those as networks.
+ */
+export const getStyleUsage = (
+  state: Pick<SharedStyleState, 'bindings'>,
+  workspaceNetworkIds: readonly IdType[],
+): Record<IdType, number> => {
+  const inWorkspace = new Set(workspaceNetworkIds)
+  const usage: Record<IdType, number> = {}
+  for (const binding of Object.values(state.bindings)) {
+    if (inWorkspace.has(binding.networkId)) {
+      usage[binding.styleId] = (own(usage, binding.styleId) ?? 0) + 1
+    }
+  }
+  return usage
+}
+
+/**
+ * The workspace styles that only the given networks use: every workspace
+ * network bound to the style is among them, and at least one is. Removing
+ * those networks leaves these styles unused. Never a built-in, and never a
+ * style no network used to begin with.
+ */
+export const getStylesOnlyUsedBy = (
+  state: Pick<SharedStyleState, 'bindings' | 'styles'>,
+  networkIds: readonly IdType[],
+  workspaceNetworkIds: readonly IdType[],
+): IdType[] => {
+  const removing = new Set(networkIds)
+  const inWorkspace = new Set(workspaceNetworkIds)
+  const usedByRemoved = new Set<IdType>()
+  const usedByOthers = new Set<IdType>()
+  for (const binding of Object.values(state.bindings)) {
+    if (removing.has(binding.networkId)) {
+      usedByRemoved.add(binding.styleId)
+    } else if (inWorkspace.has(binding.networkId)) {
+      usedByOthers.add(binding.styleId)
+    }
+  }
+  return [...usedByRemoved].filter(
+    (styleId) =>
+      !usedByOthers.has(styleId) &&
+      own(state.styles, styleId)?.kind === 'workspace',
+  )
+}
 
 /**
  * Mark the workspace networks bound to a style modified: a change to the
