@@ -8,19 +8,15 @@
  * - a network from a source with no style binds to Minimal
  *   ({@link bindFallbackStyle});
  * - a copy shares its source's style ({@link bindStyleLike});
- * - a network read back from IndexedDB already has a binding, loaded at boot
- *   ({@link ensureNetworkStyleBound}).
+ * - a network being loaded keeps the binding it has, loaded at boot
+ *   ({@link waitForStoredStyles}, then {@link bindLoadedNetworkStyle}).
  *
  * Plain functions over `useSharedStyleStore.getState()`, so hooks, app-api
  * core code and boot steps can all call them.
  */
-import { logStore } from '@/debug'
 import { CyNetwork } from '@/models/CyNetworkModel'
 import { IdType } from '@/models/IdType'
-import { FALLBACK_STYLE_ID } from '@/models/VisualStyleModel'
 import { useSharedStyleStore } from './SharedStyleStore'
-
-const LABEL = 'registerNetworkStyle'
 
 /**
  * Bind a network to the style(s) of a `CyNetwork` built from CX2 (or any
@@ -83,21 +79,32 @@ export const bindStyleLike = (
 }
 
 /**
- * Make sure a network read back from IndexedDB has a binding. Its binding was
- * loaded at boot, but a deep link can load the network before the boot read
- * finishes, so this waits for that read first (`hydrate()` shares it). Only a
- * network with no stored binding at all is bound to Minimal.
+ * Resolves once the stored styles and bindings are in memory. A network loader
+ * awaits this before {@link bindLoadedNetworkStyle}: a deep link can load a
+ * network before the boot read finishes (`hydrate()` shares that read), and
+ * binding before it would overwrite the stored binding.
  */
-export const ensureNetworkStyleBound = async (
+export const waitForStoredStyles = (): Promise<void> =>
+  useSharedStyleStore.getState().hydrate()
+
+/**
+ * Give a network that is being loaded (made current) its style, after
+ * {@link waitForStoredStyles}. A network the registry already binds keeps that
+ * binding: it is newer than any copy of the network (IndexedDB, NDEx).
+ * Otherwise the network is bound to the style its `CyNetwork` carries, merged
+ * into an identical registry style: the CX2 style of a network fetched from
+ * NDEx, or Minimal for a stored network with no binding.
+ *
+ * Synchronous, so a loader can bind in the same step as its other store writes,
+ * after checking the network was not removed meanwhile.
+ */
+export const bindLoadedNetworkStyle = (
   networkId: IdType,
-): Promise<void> => {
-  await useSharedStyleStore.getState().hydrate()
+  cyNetwork: Pick<CyNetwork, 'visualStyle' | 'visualStyleSet'>,
+): void => {
   const { bindings } = useSharedStyleStore.getState()
   if (Object.prototype.hasOwnProperty.call(bindings, networkId)) {
     return
   }
-  logStore.warn(
-    `[${LABEL}]: Network ${networkId} has no stored style; using ${FALLBACK_STYLE_ID}`,
-  )
-  bindFallbackStyle(networkId)
+  bindStylesOfCyNetwork(networkId, cyNetwork, { fromCx2: true })
 }

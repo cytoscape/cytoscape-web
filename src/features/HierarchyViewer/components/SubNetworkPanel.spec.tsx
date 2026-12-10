@@ -188,7 +188,12 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
         networks.map((n) => [n.network.id, n.networkViews]),
       ),
     } as any)
-    useVisualStyleStore.setState({ add: vi.fn(), visualStyles: {} } as any)
+    useVisualStyleStore.setState({
+      bindNetworkStyle: vi.fn(),
+      bindNetworkLike: vi.fn(() => true),
+      bindings: {},
+      visualStyles: {},
+    } as any)
     useCredentialStore.setState({ getToken: async () => 'token' } as any)
     useSubNetworkStore.setState({
       selectedNodes: [],
@@ -478,7 +483,8 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
     // while its layout waits. The fetched style is added before the wait,
     // and finishing the run must not write it again over the replacement.
     it('adds the fetched style before its layout waits, and not again after', async () => {
-      const addStyle = useVisualStyleStore.getState().add as unknown as Mock
+      const addStyle = useVisualStyleStore.getState()
+        .bindNetworkStyle as unknown as Mock
       const stylesFor = (id: IdType): number =>
         addStyle.mock.calls.filter(([networkId]) => networkId === id).length
       act(() => {

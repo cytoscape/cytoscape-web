@@ -21,7 +21,8 @@ import {
   bindFallbackStyle,
   bindStyleLike,
   bindStylesOfCyNetwork,
-  ensureNetworkStyleBound,
+  bindLoadedNetworkStyle,
+  waitForStoredStyles,
 } from './registerNetworkStyle'
 import { useSharedStyleStore } from './SharedStyleStore'
 
@@ -142,17 +143,19 @@ describe('registerNetworkStyle', () => {
     })
   })
 
-  describe('ensureNetworkStyleBound', () => {
-    it('waits for the boot read instead of binding Minimal over a stored binding', async () => {
+  describe('bindLoadedNetworkStyle', () => {
+    it('waits for the boot read and keeps a stored binding', async () => {
       await putStyleBindingToDb({
         networkId: 'stored',
         styleId: 'preset-dark',
         bypasses: {},
       })
-      // A deep link loads the network before the boot read has finished.
+      // A deep link loads the network before the boot read has finished; the
+      // network's CX2 says something else, but the stored binding is newer.
       const boot = store().hydrate()
       await act(async () => {
-        await ensureNetworkStyleBound('stored')
+        await waitForStoredStyles()
+        bindLoadedNetworkStyle('stored', { visualStyle: colored('#123456') })
         await boot
       })
       expect(store().bindings.stored.styleId).toBe('preset-dark')
@@ -161,18 +164,29 @@ describe('registerNetworkStyle', () => {
       )
     })
 
-    it('binds Minimal only when nothing is stored', async () => {
-      await act(async () => {
-        await ensureNetworkStyleBound('fresh')
+    it('binds an unbound network to the style it carries, merged', async () => {
+      let first: string | undefined
+      act(() => {
+        first = bindStylesOfCyNetwork(
+          'other',
+          { visualStyle: colored('#123456') },
+          { fromCx2: true },
+        )
       })
-      expect(store().bindings.fresh.styleId).toBe(FALLBACK_STYLE_ID)
+      await act(async () => {
+        await waitForStoredStyles()
+        bindLoadedNetworkStyle('fetched', { visualStyle: colored('#123456') })
+      })
+      expect(store().bindings.fetched.styleId).toBe(first)
     })
 
-    it('treats an inherited key as unbound', async () => {
+    it('refuses an id that cannot key a record', async () => {
       await act(async () => {
-        await ensureNetworkStyleBound('constructor')
+        await waitForStoredStyles()
+        bindLoadedNetworkStyle('constructor', {
+          visualStyle: colored('#123456'),
+        })
       })
-      // Refused as a record key, so still unbound rather than "found".
       expect(Object.keys(store().bindings)).toEqual([])
     })
   })

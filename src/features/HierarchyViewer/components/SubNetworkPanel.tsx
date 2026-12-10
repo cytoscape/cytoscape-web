@@ -13,6 +13,10 @@ import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useUndoStore } from '../../../data/hooks/stores/UndoStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import {
+  bindStyleLike,
+  bindStylesOfCyNetwork,
+} from '../../../data/hooks/stores/registerNetworkStyle'
 import { logApi, logUi } from '../../../debug'
 import { FilterConfig } from '../../../models/FilterModel'
 import { DisplayMode } from '../../../models/FilterModel/DisplayMode'
@@ -121,7 +125,6 @@ export const SubNetworkPanel = ({
   const [networkLabel, setNetworkLabel] = useState<string>('')
 
   const addNewNetwork = useNetworkStore((state) => state.add)
-  const addVisualStyle = useVisualStyleStore((state) => state.add)
   const addTable = useTableStore((state) => state.add)
   const addViewModel = useViewModelStore((state) => state.add)
   const setActiveNetworkView: (id: IdType) => void = useUiStateStore(
@@ -284,10 +287,6 @@ export const SubNetworkPanel = ({
   const ui = useUiStateStore((state) => state.ui)
   const { activeNetworkView } = ui
 
-  const vs: Record<string, VisualStyle> = useVisualStyleStore(
-    (state) => state.visualStyles,
-  )
-
   const prevQueryNetworkIdRef = useRef<string>()
 
   // Which run of the data pipeline below is current. A run can outlive its
@@ -449,24 +448,28 @@ export const SubNetworkPanel = ({
   }, [setCurrentSubNetworkId])
 
   /**
-   * Give a subnetwork the fetched style, falling back to the root network's
-   * style, and register that root style the first time.
+   * Give a subnetwork the fetched style, binding the root (interaction)
+   * network to it the first time; with no fetched style, the subnetwork shares
+   * the root network's. A fetched style identical to the root's merges into it,
+   * so a hierarchy's subnetworks share one style (#1060).
    */
   const addFetchedStyle = (
     newUuid: IdType,
     visualStyle: VisualStyle | undefined,
   ): void => {
-    // Add parent network's style to the shared style store
-    if (vs[rootNetworkId] === undefined && visualStyle !== undefined) {
-      // Register the original style to DB
-      addVisualStyle(rootNetworkId, visualStyle)
-      addVisualStyle(newUuid, visualStyle)
-    } else if (visualStyle === undefined) {
-      addVisualStyle(newUuid, vs[rootNetworkId])
-    } else {
-      // Just use the given style as-is
-      addVisualStyle(newUuid, visualStyle)
+    if (visualStyle === undefined) {
+      bindStyleLike(newUuid, rootNetworkId)
+      return
     }
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        useVisualStyleStore.getState().bindings,
+        rootNetworkId,
+      )
+    ) {
+      bindStylesOfCyNetwork(rootNetworkId, { visualStyle }, { fromCx2: true })
+    }
+    bindStylesOfCyNetwork(newUuid, { visualStyle }, { fromCx2: true })
   }
 
   /**

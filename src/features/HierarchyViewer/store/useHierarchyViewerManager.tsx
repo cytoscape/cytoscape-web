@@ -5,7 +5,6 @@ import {
   deleteNetworkFromDb,
   deleteNetworkViewsFromDb,
   deleteTablesFromDb,
-  deleteVisualStyleFromDb,
   getAllNetworkKeys,
 } from '../../../data/db'
 import { useNetworkSummaryStore } from '../../../data/hooks/stores/NetworkSummaryStore'
@@ -13,6 +12,7 @@ import { useRendererStore } from '../../../data/hooks/stores/RendererStore'
 import { useSidePanelStore } from '../../../data/hooks/stores/SidePanelStore'
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
+import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { logDb, logUi } from '../../../debug'
 import { IdType } from '../../../models/IdType'
@@ -74,6 +74,7 @@ export const useHierarchyViewerManager = (): void => {
   useEffect(() => {
     const deleteChildren = async (parentId: IdType): Promise<void> => {
       const keys = await getAllNetworkKeys()
+      const children: IdType[] = []
 
       for (let i = 0; i < keys.length; i++) {
         const key: IdType = keys[i]
@@ -85,10 +86,12 @@ export const useHierarchyViewerManager = (): void => {
         if (key.startsWith(parentId)) {
           await deleteNetworkFromDb(key)
           await deleteNetworkViewsFromDb(key)
-          await deleteVisualStyleFromDb(key)
           await deleteTablesFromDb(key)
+          children.push(key)
         }
       }
+      // Their style bindings, in memory and in the database (#1060)
+      useVisualStyleStore.getState().unbindNetworks(children)
     }
 
     if (lastIds.length === 0 && networkIds.length === 0) {

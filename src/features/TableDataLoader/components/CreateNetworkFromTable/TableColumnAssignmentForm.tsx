@@ -9,7 +9,7 @@ import { useNetworkSummaryStore } from '../../../../data/hooks/stores/NetworkSum
 import { useTableStore } from '../../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../../../data/hooks/stores/VisualStyleStore'
+import { bindFallbackStyle } from '../../../../data/hooks/stores/registerNetworkStyle'
 import { useMessageStore } from '../../../../data/hooks/stores/MessageStore'
 import { useWorkspaceStore } from '../../../../data/hooks/stores/WorkspaceStore'
 import { MessageSeverity } from '../../../../models/MessageModel'
@@ -139,8 +139,6 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
   )
 
   const addNewNetwork = useNetworkStore((state) => state.add)
-
-  const setVisualStyle = useVisualStyleStore((state) => state.add)
 
   const setViewModel = useViewModelStore((state) => state.add)
 
@@ -320,14 +318,8 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
     }
 
     const { cyNetwork, summary } = res
-    const {
-      network,
-      nodeTable,
-      edgeTable,
-      visualStyle,
-      networkViews,
-      visualStyleOptions,
-    } = cyNetwork
+    const { network, nodeTable, edgeTable, networkViews, visualStyleOptions } =
+      cyNetwork
     const networkView = networkViews[0]
     const newNetworkId = network.id
 
@@ -338,7 +330,9 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
     addSummary(newNetworkId, summary)
     setVisualStyleOptions(newNetworkId, visualStyleOptions)
     addNewNetwork(network)
-    setVisualStyle(newNetworkId, visualStyle)
+    // A table has no style: Minimal, which labels nodes by `name`, the column
+    // the import maps the node column to (#1060)
+    bindFallbackStyle(newNetworkId)
     setTables(newNetworkId, nodeTable, edgeTable)
     setViewModel(newNetworkId, networkView)
     addNetworkToWorkspace(newNetworkId)
@@ -364,7 +358,6 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
     addSummary,
     setVisualStyleOptions,
     addNewNetwork,
-    setVisualStyle,
     setTables,
     setViewModel,
     addNetworkToWorkspace,

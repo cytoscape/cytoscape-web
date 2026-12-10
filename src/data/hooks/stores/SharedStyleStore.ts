@@ -151,9 +151,16 @@ const persist = (what: string, write: () => Promise<void>): void => {
   if (isHydrating()) {
     return
   }
-  void write().catch((e) => {
+  const fail = (e: unknown): void => {
     logStore.error(`[${STORE_LABEL}]: Failed to persist ${what}`, e)
-  })
+  }
+  // A write can also throw before it returns its promise (no database yet):
+  // that must not fail the store action, which has already updated memory.
+  try {
+    void write().catch(fail)
+  } catch (e) {
+    fail(e)
+  }
 }
 
 /** A built-in is stored only while it differs from its original. */

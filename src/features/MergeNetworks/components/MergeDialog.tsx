@@ -50,6 +50,11 @@ import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import {
+  bindStyleLike,
+  bindStylesOfCyNetwork,
+} from '../../../data/hooks/stores/registerNetworkStyle'
+import { stripBypasses } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useLoadCyNetwork } from '../../../data/hooks/useLoadCyNetwork'
 import { logUi } from '../../../debug'
@@ -271,7 +276,6 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
   )
   const addNewNetwork = useNetworkStore((state) => state.add)
   const addAllOpaqueAspects = useOpaqueAspectStore((state) => state.addAll)
-  const setVisualStyle = useVisualStyleStore((state) => state.add)
   const setViewModel = useViewModelStore((state) => state.add)
   const setTables = useTableStore((state) => state.add)
   const addNetworkToWorkspace = useWorkspaceStore(
@@ -616,7 +620,26 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
       setVisualStyleOptions(newNetworkId, newCyNetwork.visualStyleOptions)
       addNetworkToWorkspace(newNetworkId)
       addNewNetwork(newCyNetwork.network)
-      setVisualStyle(newNetworkId, newCyNetwork.visualStyle)
+      // The merged network shares the first network's style (#1060), without
+      // bypasses: a merge gives elements new ids. A first network that is not
+      // loaded has no binding to share; its style is merged in from the copy
+      // the merge was built with.
+      const styleSource = sourceNetworkIds[0]
+      if (
+        styleSource !== undefined &&
+        Object.prototype.hasOwnProperty.call(
+          useVisualStyleStore.getState().bindings,
+          styleSource,
+        )
+      ) {
+        bindStyleLike(newNetworkId, styleSource, new Set())
+      } else {
+        bindStylesOfCyNetwork(
+          newNetworkId,
+          { visualStyle: stripBypasses(newCyNetwork.visualStyle) },
+          { fromCx2: true },
+        )
+      }
       setTables(newNetworkId, newCyNetwork.nodeTable, newCyNetwork.edgeTable)
       setViewModel(newNetworkId, newCyNetwork.networkViews[0])
       // Persist merged opaque aspects so they survive and are re-exported to CX2

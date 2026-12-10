@@ -19,7 +19,7 @@ import { useNetworkStore } from '../hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../hooks/stores/NetworkSummaryStore'
 import { useTableStore } from '../hooks/stores/TableStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../hooks/stores/VisualStyleStore'
+import { bindStylesOfCyNetwork } from '../hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../hooks/stores/WorkspaceStore'
 
 /**
@@ -54,7 +54,6 @@ export const useCreateNetworkFromCx2 = (): ((
   const addNetwork = useNetworkStore((state) => state.add)
   const addTable = useTableStore((state) => state.add)
   const addViewModel = useViewModelStore((state) => state.add)
-  const addVisualStyle = useVisualStyleStore((state) => state.add)
   const addSummary = useNetworkSummaryStore((state) => state.add)
 
   const addNetworkIds: (networkId: string) => void = useWorkspaceStore(
@@ -85,15 +84,8 @@ export const useCreateNetworkFromCx2 = (): ((
 
       // Convert CX2 to a fully populated CyNetwork
       const cyNetwork: CyNetwork = createCyNetworkFromCx2(uuidv4(), cxData)
-      const {
-        network,
-        networkAttributes,
-        nodeTable,
-        edgeTable,
-        visualStyle,
-        visualStyleSet,
-        networkViews,
-      } = cyNetwork
+      const { network, networkAttributes, nodeTable, edgeTable, networkViews } =
+        cyNetwork
 
       let summary: NetworkSummary
 
@@ -125,7 +117,7 @@ export const useCreateNetworkFromCx2 = (): ((
 
       // Store network data in Zustand
       addNetwork(network)
-      addVisualStyle(network.id, visualStyle, visualStyleSet)
+      bindStylesOfCyNetwork(network.id, cyNetwork, { fromCx2: true })
       addTable(network.id, nodeTable, edgeTable)
       addViewModel(network.id, networkViews[0]) // For now, just store the first view
       addSummary(network.id, summary)
@@ -151,7 +143,6 @@ export const useCreateNetworkFromCx2 = (): ((
     },
     [
       addNetwork,
-      addVisualStyle,
       addTable,
       addViewModel,
       addSummary,

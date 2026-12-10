@@ -109,7 +109,9 @@ export const useAddLocalNetworkCopy = () => {
 
     // Register the copy first, then add it to the workspace and navigate to it.
     addNetworkToWorkspace(newNetworkId)
-    registerNetwork(newNetworkId, copy, newSummary)
+    // The copy shares its source's style (#1060), with the source's bypasses
+    // for the elements it kept: element ids survive the CX2 round trip.
+    registerNetwork(newNetworkId, copy, newSummary, sourceSummary.externalId)
     void putNetworkSummaryToDb(newSummary)
     setCurrentNetworkId(newNetworkId)
     navigateToNetwork({
