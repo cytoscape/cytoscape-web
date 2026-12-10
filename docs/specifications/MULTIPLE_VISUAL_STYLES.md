@@ -3,10 +3,14 @@
 > How a network owns several named visual styles, how they are persisted in
 > IndexedDB and NDEx (CX2), and how the workspace-level style library works.
 >
-> **Being replaced (#1060).** Shared styles — one registry, each network bound
-> to one style, no copy on apply — are specified in
-> [SHARED_VISUAL_STYLES.md](SHARED_VISUAL_STYLES.md). This document describes
-> what the app runs today, until that switch-over lands.
+> **Superseded (#1060, DB v17).** The app now runs on shared styles — one
+> registry, each network bound to one style, no copy on apply — specified in
+> [SHARED_VISUAL_STYLES.md](SHARED_VISUAL_STYLES.md). The per-network style
+> sets, the style library, their stores and the `cyVisualStyles` /
+> `cyStyleLibrary` tables described here are gone; v17 migrates them. Only
+> §4's `cyWebVisualStyles` CX2 aspect still applies: export writes it with the
+> network's one style, and import reads every entry of an older multi-style
+> aspect. The rest is kept as the record of what the migration reads.
 
 ## 1. Concepts
 

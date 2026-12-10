@@ -19,6 +19,7 @@ import { useNetworkStore } from '../hooks/stores/NetworkStore'
 import { useTableStore } from '../hooks/stores/TableStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../hooks/stores/VisualStyleStore'
+import { seedNetworkStyles } from '../hooks/stores/seedNetworkStyles.testing'
 import { useWorkspaceStore } from '../hooks/stores/WorkspaceStore'
 import {
   deselectAll,
@@ -111,9 +112,7 @@ describe('selectCommands', () => {
   beforeEach(() => {
     useNetworkStore.setState({ networks: new Map([[NET, network]]) })
     useTableStore.setState({ tables: { [NET]: { nodeTable, edgeTable } } })
-    useVisualStyleStore.setState({
-      visualStyles: { [NET]: createVisualStyle() },
-    })
+    seedNetworkStyles({ [NET]: createVisualStyle() })
     seedSelection(['n1'], ['e2'])
     useFilterStore.setState({ filterConfigs: {}, appliedWorkspaceFilters: {} })
     useWorkspaceStore.setState((state) => ({
@@ -239,7 +238,7 @@ describe('selectCommands', () => {
     })
 
     it('changes nothing without the network style', () => {
-      useVisualStyleStore.setState({ visualStyles: {} })
+      seedNetworkStyles({})
       expect(hideSelected(NET)).toBe(false)
       expect(selection()).toEqual({ nodes: ['n1'], edges: ['e2'] })
     })
@@ -327,7 +326,7 @@ describe('selectCommands', () => {
     })
 
     it('changes nothing without the network style', () => {
-      useVisualStyleStore.setState({ visualStyles: {} })
+      seedNetworkStyles({})
       expect(showAll(NET)).toBe(false)
       expect(hasHiddenElementsInNetwork(NET)).toBe(false)
     })

@@ -101,7 +101,15 @@ export const isValidStyleSet = (styleSet: VisualStyleSet): boolean => {
   if (entries.length === 0) {
     return false
   }
-  if (styleSet.styles[styleSet.activeStyleId] === undefined) {
+  // Own entries only: an id like `toString` must not resolve through the
+  // prototype (review on #1063)
+  if (
+    !Object.prototype.hasOwnProperty.call(
+      styleSet.styles,
+      styleSet.activeStyleId,
+    ) ||
+    styleSet.styles[styleSet.activeStyleId] === undefined
+  ) {
     return false
   }
   return entries.every(

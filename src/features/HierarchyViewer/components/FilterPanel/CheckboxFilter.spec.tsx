@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useFilterStore } from '@/data/hooks/stores/FilterStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { seedNetworkStyles } from '@/data/hooks/stores/seedNetworkStyles.testing'
 import { FilterConfig } from '@/models/FilterModel'
 import { DisplayMode } from '@/models/FilterModel/DisplayMode'
 import { GraphObjectType } from '@/models/NetworkModel'
@@ -75,9 +76,7 @@ const renderFilterWith = (
 
 describe('CheckboxFilter', () => {
   beforeEach(() => {
-    useVisualStyleStore.setState({
-      visualStyles: { [networkId]: createVisualStyle() },
-    })
+    seedNetworkStyles({ [networkId]: createVisualStyle() })
     useFilterStore.setState({ appliedWorkspaceFilters: {} })
   })
 

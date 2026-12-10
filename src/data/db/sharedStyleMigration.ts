@@ -60,6 +60,12 @@ export interface MigratedStyles {
   /** Workspace styles, in creation order. Built-ins are never returned. */
   readonly styles: SharedStyle[]
   readonly bindings: NetworkStyleBinding[]
+  /**
+   * Where each legacy style-set entry went: its old id to the id of the
+   * style it merged into or became. Undo history recorded before the
+   * migration names the old ids.
+   */
+  readonly styleIdMap: ReadonlyMap<IdType, IdType>
 }
 
 export const migrateLegacyStyles = (
@@ -68,6 +74,7 @@ export const migrateLegacyStyles = (
 ): MigratedStyles => {
   const registry: SharedStyle[] = createBuiltinStyles()
   const bindings: NetworkStyleBinding[] = []
+  const styleIdMap = new Map<IdType, IdType>()
   // Row order is creation order; every migrated style predates anything
   // created after the migration (those use Date.now()).
   let createdAt = 0
@@ -125,6 +132,7 @@ export const migrateLegacyStyles = (
       )
       const style = match ?? addStyle(entry.id, entry.name, visualStyle)
       claimed.add(style.id)
+      styleIdMap.set(entry.id, style.id)
       if (isActive) {
         bindings.push({ networkId, styleId: style.id, bypasses })
       }
@@ -142,5 +150,6 @@ export const migrateLegacyStyles = (
   return {
     styles: registry.filter((style) => style.kind === 'workspace'),
     bindings,
+    styleIdMap,
   }
 }

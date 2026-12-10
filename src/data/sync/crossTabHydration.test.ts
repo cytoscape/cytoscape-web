@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hydrateFromCrossTabChange } from '@/data/sync/crossTabHydration'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
-import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 
 // Writes resolve rather than returning undefined: production code chains
 // `.catch()` onto them, and a bare `vi.fn()` makes that a TypeError — a mock
@@ -13,7 +12,6 @@ import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 vi.mock('@/data/db', () => ({
   getWorkspaceFromDb: vi.fn(),
   getUiStateFromDb: vi.fn(),
-  getVisualStyleSetFromDb: vi.fn(),
   getWorkspaceFilterFromDb: vi.fn(),
   getAppliedWorkspaceFilterFromDb: vi.fn(),
   putAppliedWorkspaceFilterToDb: vi.fn().mockResolvedValue(undefined),
@@ -22,7 +20,6 @@ vi.mock('@/data/db', () => ({
   deleteWorkspaceFilterFromDb: vi.fn().mockResolvedValue(undefined),
   putUiStateToDb: vi.fn().mockResolvedValue(undefined),
   putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
-  putVisualStyleSetToDb: vi.fn().mockResolvedValue(undefined),
   putUndoRedoStackToDb: vi.fn().mockResolvedValue(undefined),
   getSharedStyleFromDb: vi.fn(),
   getStyleBindingFromDb: vi.fn(),
@@ -46,7 +43,6 @@ import {
   getWorkspaceFilterFromDb,
   getWorkspaceFromDb,
   getUiStateFromDb,
-  getVisualStyleSetFromDb,
   putWorkspaceFilterToDb,
 } from '@/data/db'
 import { useFilterStore } from '@/data/hooks/stores/FilterStore'
@@ -240,68 +236,6 @@ describe('@/data/sync/crossTabHydration', () => {
     expect(updatedUi.tableUi.activeTabIndex).toBe(1)
     expect(updatedUi.networkBrowserPanelUi.activeTabIndex).toBe(2)
     expect(updatedUi.networkViewUi.activeTabIndex).toBe(3)
-  })
-
-  it('hydrates the whole named-style set, not just the active style', async () => {
-    // A peer renamed the active style and added a second one. Neither touches
-    // the active style's CONTENT, so hydrating only the active style would
-    // leave this tab's style picker showing the stale set.
-    const active = VisualStyleFn.createVisualStyle()
-    const other = VisualStyleFn.createVisualStyle()
-
-    useVisualStyleStore.setState({
-      visualStyles: { 'net-1': active },
-      styleSets: {
-        'net-1': {
-          activeStyleId: 's1',
-          styles: {
-            s1: { id: 's1', name: 'Default', visualStyle: undefined },
-          },
-        },
-      },
-    } as any)
-
-    vi.mocked(getVisualStyleSetFromDb).mockResolvedValueOnce({
-      activeStyleId: 's1',
-      styles: {
-        s1: { id: 's1', name: 'Renamed by peer', visualStyle: active },
-        s2: { id: 's2', name: 'Added by peer', visualStyle: other },
-      },
-    } as any)
-
-    await hydrateFromCrossTabChange([
-      { type: 2, table: 'cyVisualStyles', key: 'net-1' },
-    ])
-
-    const set = useVisualStyleStore.getState().styleSets['net-1']
-    expect(set.activeStyleId).toBe('s1')
-    expect(set.styles.s1.name).toBe('Renamed by peer')
-    expect(set.styles.s2?.name).toBe('Added by peer')
-  })
-
-  it('ignores a visual style change whose row is gone', async () => {
-    useVisualStyleStore.setState({
-      visualStyles: { 'net-2': VisualStyleFn.createVisualStyle() },
-      styleSets: {
-        'net-2': {
-          activeStyleId: 's1',
-          styles: {
-            s1: { id: 's1', name: 'Local', visualStyle: undefined },
-          },
-        },
-      },
-    } as any)
-
-    vi.mocked(getVisualStyleSetFromDb).mockResolvedValueOnce(undefined as any)
-
-    await hydrateFromCrossTabChange([
-      { type: 2, table: 'cyVisualStyles', key: 'net-2' },
-    ])
-
-    // Nothing to apply — local state must survive untouched.
-    expect(
-      useVisualStyleStore.getState().styleSets['net-2'].styles.s1.name,
-    ).toBe('Local')
   })
 
   it('applies a workspace filter another tab changed, without writing it back', async () => {

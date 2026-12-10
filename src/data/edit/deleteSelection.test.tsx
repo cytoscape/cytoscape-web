@@ -74,7 +74,10 @@ const seed = (): void => {
       .getState()
       .add(NET, ViewModelFn.createViewModel(network, NET))
     useViewModelStore.getState().updateNodePositions(NET, POSITIONS)
-    useVisualStyleStore.getState().add(NET, createVisualStyle())
+    useVisualStyleStore.getState().bindNetworkStyle(NET, {
+      visualStyle: createVisualStyle(),
+      fromCx2: false,
+    })
   })
 }
 

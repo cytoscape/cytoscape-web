@@ -1138,7 +1138,9 @@ if (read.success) {
 
 Lists the named styles the network owns, in the order the style set holds
 them. Exactly one entry is `active`. Metadata only — read the active style's
-content with `getVisualStyle`.
+content with `getVisualStyle`. While the network's style has not arrived from
+another tab yet, fails with `APP15 STYLE_NOT_FOUND` instead of listing none as
+active.
 
 ```typescript
 const listed = visualStyleApi.getStyles(networkId)

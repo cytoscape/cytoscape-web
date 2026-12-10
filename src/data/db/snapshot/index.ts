@@ -12,6 +12,7 @@ import { logDb, registerDebugTool } from '../../../debug'
 import { InstalledApp } from '../../../models/AppModel/InstalledApp'
 import { parseInstalledApps } from '../../../models/AppModel/impl/installedAppRecord'
 import { Network } from '../../../models/NetworkModel'
+import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   getDatabaseVersion,
   getDb,
@@ -24,6 +25,10 @@ import {
   validateSnapshotFile,
   validateSnapshotStructure,
 } from './snapshotValidator'
+import {
+  migrateLegacyStyleRows,
+  remapUndoStackStyleIds,
+} from '../legacyStyleRows'
 import { recordsFromLegacyAppData } from '../moveAppsToProfileDb'
 import {
   getProfileSetting,
@@ -114,14 +119,16 @@ export interface DatabaseSnapshot {
     [ObjectStoreNames.Summaries]?: any[]
     [ObjectStoreNames.CyNetworks]?: Network[]
     [ObjectStoreNames.CyTables]?: any[]
-    [ObjectStoreNames.CyVisualStyles]?: any[]
+    /** Before DB v17 (#1060): per-network style sets, migrated on import. */
+    cyVisualStyles?: any[]
     [ObjectStoreNames.CyNetworkViews]?: any[]
     [ObjectStoreNames.UiState]?: any[]
     [ObjectStoreNames.ViewSelections]?: any[]
     [ObjectStoreNames.Filters]?: any[]
     [ObjectStoreNames.OpaqueAspects]?: any[]
     [ObjectStoreNames.UndoStacks]?: any[]
-    [ObjectStoreNames.StyleLibrary]?: any[]
+    /** Before DB v17 (#1060): the style library, migrated on import. */
+    cyStyleLibrary?: any[]
     [ObjectStoreNames.WorkspaceFilters]?: any[]
     [ObjectStoreNames.AppliedWorkspaceFilters]?: any[]
     [ObjectStoreNames.SharedStyles]?: any[]
@@ -492,6 +499,105 @@ export const exportDatabaseSnapshotToFile = async (
 }
 
 /**
+ * A snapshot made before DB v17 (#1060) holds per-network style sets
+ * (`cyVisualStyles`) and a style library (`cyStyleLibrary`) instead of shared
+ * styles. They are migrated as the v17 upgrade does, for the snapshot's own
+ * workspace networks, into `cyStyles` / `cyStyleBindings` rows added to what
+ * the snapshot already has; the old tables are not imported.
+ *
+ * Runs before anything is cleared: it throws on a legacy table that is present
+ * but not an array, which must leave the current data alone. A migrated style
+ * whose id is in `takenStyleIds` (a style the destination already has, when
+ * importing without clearing) gets a fresh id, and its bindings follow: style
+ * rows are keyed by style id now, not by network id, so they can collide.
+ */
+export const withLegacyStylesMigrated = (
+  data: Record<string, any>,
+  takenStyleIds: ReadonlySet<string> = new Set(),
+): Record<string, any> => {
+  for (const key of ['cyVisualStyles', 'cyStyleLibrary']) {
+    if (data[key] !== undefined && !Array.isArray(data[key])) {
+      throw new Error(`Snapshot validation failed: ${key} must be an array`)
+    }
+  }
+  const legacyStyles: unknown[] = data.cyVisualStyles ?? []
+  const legacyTemplates: unknown[] = data.cyStyleLibrary ?? []
+  const { cyVisualStyles: _styles, cyStyleLibrary: _library, ...rest } = data
+  if (legacyStyles.length === 0 && legacyTemplates.length === 0) {
+    return rest
+  }
+  const workspaces: unknown[] = Array.isArray(data[ObjectStoreNames.Workspace])
+    ? data[ObjectStoreNames.Workspace]
+    : []
+  const networkIds = new Set<string>(
+    workspaces.flatMap((row) =>
+      typeof row === 'object' &&
+      row !== null &&
+      Array.isArray((row as { networkIds?: unknown }).networkIds)
+        ? (row as { networkIds: unknown[] }).networkIds.filter(
+            (id): id is string => typeof id === 'string',
+          )
+        : [],
+    ),
+  )
+  const converted = migrateLegacyStyleRows(
+    legacyStyles,
+    legacyTemplates,
+    networkIds,
+  )
+  const renamedIds = new Map<string, string>()
+  for (const style of converted.styles) {
+    if (takenStyleIds.has(style.id)) {
+      renamedIds.set(style.id, createStyleId())
+    }
+  }
+  const migrated = {
+    styles: converted.styles.map((style) =>
+      renamedIds.has(style.id)
+        ? { ...style, id: renamedIds.get(style.id)! }
+        : style,
+    ),
+    bindings: converted.bindings.map((binding) =>
+      renamedIds.has(binding.styleId)
+        ? { ...binding, styleId: renamedIds.get(binding.styleId)! }
+        : binding,
+    ),
+  }
+  logDb.info(
+    `[importDatabaseSnapshot] Migrated the snapshot's styles: ${migrated.bindings.length} network(s), ${migrated.styles.length} style(s)`,
+  )
+  const existing = (key: string): unknown[] =>
+    Array.isArray(rest[key]) ? rest[key] : []
+  // The snapshot's undo history names the legacy style ids: point it at the
+  // ids the styles have now, renamed ones included
+  const styleIdMap = new Map(
+    [...converted.styleIdMap].map(([legacyId, styleId]) => [
+      legacyId,
+      renamedIds.get(styleId) ?? styleId,
+    ]),
+  )
+  const undoStacks = Array.isArray(rest[ObjectStoreNames.UndoStacks])
+    ? {
+        [ObjectStoreNames.UndoStacks]: (
+          rest[ObjectStoreNames.UndoStacks] as unknown[]
+        ).map((row) => remapUndoStackStyleIds(row, styleIdMap)),
+      }
+    : {}
+  return {
+    ...rest,
+    ...undoStacks,
+    [ObjectStoreNames.SharedStyles]: [
+      ...existing(ObjectStoreNames.SharedStyles),
+      ...migrated.styles,
+    ],
+    [ObjectStoreNames.StyleBindings]: [
+      ...existing(ObjectStoreNames.StyleBindings),
+      ...migrated.bindings,
+    ],
+  }
+}
+
+/**
  * Imports a database snapshot from a JSON string.
  *
  * @param snapshotJson - JSON string containing the database snapshot
@@ -562,6 +668,35 @@ export const importDatabaseSnapshot = async (
           }
         : undefined
 
+    // Converted before anything is cleared: a snapshot whose legacy styles
+    // cannot be converted must leave the current data alone. Without
+    // clearing, migrated styles must not take an id the destination uses.
+    const legacyData = snapshot.data as Record<string, unknown>
+    const hasLegacyStyles = ['cyVisualStyles', 'cyStyleLibrary'].some(
+      (key) =>
+        Array.isArray(legacyData[key]) &&
+        (legacyData[key] as unknown[]).length > 0,
+    )
+    let takenStyleIds = new Set<string>()
+    if (!clearExisting && hasLegacyStyles) {
+      try {
+        takenStyleIds = new Set(
+          (await db.cyStyles.toCollection().primaryKeys()).map(String),
+        )
+      } catch (e) {
+        // Unchecked, a migrated style could take a destination style's id:
+        // stop before anything is written
+        logDb.error('[importDatabaseSnapshot] Could not read style ids', e)
+        throw new Error(
+          'Could not check the snapshot styles against the current ones',
+        )
+      }
+    }
+    const snapshotData = withLegacyStylesMigrated(
+      snapshot.data as Record<string, any>,
+      takenStyleIds,
+    )
+
     // Only clear existing data once the snapshot is known to be valid —
     // never before (a corrupt file must not destroy user data). All app
     // stores are cleared, not just workspace, so "replace" really replaces
@@ -591,14 +726,12 @@ export const importDatabaseSnapshot = async (
       [ObjectStoreNames.Summaries]: 'externalId',
       [ObjectStoreNames.CyNetworks]: 'id',
       [ObjectStoreNames.CyTables]: 'id',
-      [ObjectStoreNames.CyVisualStyles]: 'id',
       [ObjectStoreNames.CyNetworkViews]: 'id',
       [ObjectStoreNames.UiState]: 'id',
       [ObjectStoreNames.ViewSelections]: 'id',
       [ObjectStoreNames.Filters]: 'id',
       [ObjectStoreNames.OpaqueAspects]: 'id',
       [ObjectStoreNames.UndoStacks]: 'id',
-      [ObjectStoreNames.StyleLibrary]: 'id',
       [ObjectStoreNames.WorkspaceFilters]: 'id',
       [ObjectStoreNames.AppliedWorkspaceFilters]: 'id',
       [ObjectStoreNames.SharedStyles]: 'id',
@@ -634,9 +767,7 @@ export const importDatabaseSnapshot = async (
     const knownStoreNames = new Set<string>(Object.values(ObjectStoreNames))
     const requestedStores =
       objectStores ||
-      Object.keys(snapshot.data).filter(
-        (key) => (snapshot.data as Record<string, any>)[key] !== undefined,
-      )
+      Object.keys(snapshotData).filter((key) => snapshotData[key] !== undefined)
     const storesToImport = requestedStores.filter((storeName) => {
       if (knownStoreNames.has(storeName)) {
         return true
@@ -649,7 +780,6 @@ export const importDatabaseSnapshot = async (
 
     // Import each object store
     for (const storeName of storesToImport) {
-      const snapshotData = snapshot.data as Record<string, any>
       if (!snapshotData[storeName]) {
         logDb.info(
           `[importDatabaseSnapshot] Store ${storeName} not found in snapshot, skipping`,

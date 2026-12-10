@@ -24,6 +24,13 @@ export interface CyNetwork {
    * single-style set built from `visualStyle`.
    */
   visualStyleSet?: VisualStyleSet
+  /**
+   * False when the source carried no style (a CX2 with neither a
+   * `visualProperties` nor a usable `cyWebVisualStyles` aspect): `visualStyle`
+   * is then only the converter's default, and the network uses Minimal
+   * (#1060). Undefined means the source did carry one.
+   */
+  sourceHasStyle?: boolean
   networkViews: NetworkView[]
   visualStyleOptions?: VisualStyleOptions
   otherAspects?: OpaqueAspects[] // All other optional aspects found in the CX2 stream

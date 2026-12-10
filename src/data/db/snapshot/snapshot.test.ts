@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Network } from '../../../models/NetworkModel'
 import { Table } from '../../../models/TableModel'
@@ -10,6 +10,9 @@ import {
   getDb,
   getNetworkFromDb,
   getNetworkSummaryFromDb,
+  getSharedStyleFromDb,
+  getStyleBindingFromDb,
+  putSharedStyleToDb,
   getUndoRedoStackFromDb,
   getWorkspaceFromDb,
   initializeDb,
@@ -35,11 +38,16 @@ import {
   InstalledClientApp,
   InstalledServiceApp,
 } from '../../../models/AppModel/InstalledApp'
+import { VisualPropertyName } from '../../../models/VisualStyleModel'
+import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
+import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
+import { serializeVisualStyle } from '../serialization/mapSerialization'
 import {
   exportDatabaseSnapshot,
   importDatabaseSnapshot,
   importDatabaseSnapshotFromFile,
   SnapshotProfileSetting,
+  withLegacyStylesMigrated,
 } from './index'
 import {
   MAX_SNAPSHOT_SIZE_BYTES,
@@ -259,6 +267,172 @@ describe('Database Snapshot Import/Export', () => {
           result.skippedCounts[ObjectStoreNames.CyNetworks] || 0,
         ).toBeGreaterThan(0)
       }
+    })
+  })
+
+  // #1060: a snapshot made before DB v17 carries per-network style rows
+  describe('legacy style rows (review on #1063)', () => {
+    const legacyStyle = (color: string) =>
+      serializeVisualStyle({
+        ...createVisualStyle(),
+        nodeBackgroundColor: {
+          ...createVisualStyle().nodeBackgroundColor,
+          defaultValue: color,
+        },
+      })
+
+    /** This database's own export, with the given legacy tables added. */
+    const snapshotWith = async (
+      legacy: Record<string, unknown>,
+    ): Promise<string> => {
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+      snapshot.data = { ...snapshot.data, ...legacy }
+      return JSON.stringify(snapshot)
+    }
+
+    it.each(['cyVisualStyles', 'cyStyleLibrary'])(
+      'rejects %s that is not an array before clearing anything',
+      async (table) => {
+        await putNetworkToDb({ id: 'keep-me', nodes: [], edges: [] })
+        const snapshotJson = await snapshotWith({ [table]: { not: 'array' } })
+
+        await expect(
+          importDatabaseSnapshot(snapshotJson, { clearExisting: true }),
+        ).rejects.toThrow(`${table} must be an array`)
+        expect(await getNetworkFromDb('keep-me')).toBeDefined()
+      },
+    )
+
+    // A v10 row: its style keeps its own id when that id is free
+    const v10Row = (networkId: string, styleId: string, color: string) => ({
+      id: networkId,
+      activeStyleId: styleId,
+      styles: {
+        [styleId]: {
+          id: styleId,
+          name: 'Incoming',
+          visualStyle: legacyStyle(color),
+        },
+      },
+    })
+
+    it('keeps the destination style and binds the incoming network to its own', async () => {
+      const styleId = 'shared-style-id'
+      await putSharedStyleToDb({
+        id: styleId,
+        name: 'Destination',
+        kind: 'workspace',
+        createdAt: 1,
+        visualStyle: VisualStyleImpl.setDefault(
+          createVisualStyle(),
+          VisualPropertyName.NodeBackgroundColor,
+          '#000001',
+        ),
+      })
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+      snapshot.data = {
+        ...snapshot.data,
+        workspace: [
+          { ...createWorkspace(), id: 'ws-in', networkIds: ['net-in'] },
+        ],
+        cyVisualStyles: [v10Row('net-in', styleId, '#ABCDEF')],
+        cyStyles: [],
+        cyStyleBindings: [],
+      }
+
+      const result = await importDatabaseSnapshot(JSON.stringify(snapshot), {
+        merge: true,
+        skipConflicts: true,
+      })
+
+      expect(result.success).toBe(true)
+      const destination = await getSharedStyleFromDb(styleId)
+      expect(destination?.name).toBe('Destination')
+      expect(destination?.visualStyle.nodeBackgroundColor.defaultValue).toBe(
+        '#000001',
+      )
+      const binding = await getStyleBindingFromDb('net-in')
+      expect(binding?.styleId).toBeDefined()
+      expect(binding?.styleId).not.toBe(styleId)
+      const incoming = await getSharedStyleFromDb(binding!.styleId)
+      expect(incoming?.visualStyle.nodeBackgroundColor.defaultValue).toBe(
+        '#ABCDEF',
+      )
+    })
+
+    // Review on #1063: the snapshot's undo history names the legacy ids,
+    // including one renamed to avoid a clash with the destination
+    it('points the snapshot undo history at the migrated style ids', () => {
+      const data = {
+        workspace: [{ id: 'ws', networkIds: ['net-a'] }],
+        cyVisualStyles: [v10Row('net-a', 'fixed-style-id', '#123123')],
+        undoStacks: [
+          {
+            id: 'net-a',
+            undoRedoStack: {
+              undoStack: [
+                {
+                  undoCommand: 'SWITCH_STYLE',
+                  description: 'switch',
+                  undoParams: ['net-a', 'fixed-style-id'],
+                  redoParams: ['net-a', 'fixed-style-id'],
+                },
+              ],
+              redoStack: [],
+            },
+          },
+        ],
+      }
+      const migrated = withLegacyStylesMigrated(
+        data,
+        new Set(['fixed-style-id']),
+      )
+      const newId = migrated.cyStyles[0].id
+      expect(newId).not.toBe('fixed-style-id')
+      const edit = migrated.undoStacks[0].undoRedoStack.undoStack[0]
+      expect(edit.undoParams).toEqual(['net-a', newId])
+      expect(edit.redoParams).toEqual(['net-a', newId])
+    })
+
+    it('stops when it cannot check the destination style ids', async () => {
+      await putNetworkToDb({ id: 'keep-me', nodes: [], edges: [] })
+      const snapshotJson = await snapshotWith({
+        cyVisualStyles: [v10Row('net-in', 'some-id', '#ABCDEF')],
+      })
+      const db = await getDb()
+      const read = vi
+        .spyOn(db.cyStyles, 'toCollection')
+        .mockImplementation(() => {
+          throw new Error('read failed')
+        })
+      try {
+        await expect(
+          importDatabaseSnapshot(snapshotJson, { merge: true }),
+        ).rejects.toThrow('Could not check the snapshot styles')
+      } finally {
+        read.mockRestore()
+      }
+      expect(await getStyleBindingFromDb('net-in')).toBeUndefined()
+    })
+
+    it('gives a migrated style a free id when the destination has its id', () => {
+      // A v10 row, so the style keeps the same id on every conversion
+      const data = {
+        workspace: [{ id: 'ws', networkIds: ['net-a'] }],
+        cyVisualStyles: [v10Row('net-a', 'fixed-style-id', '#123123')],
+      }
+      const free = withLegacyStylesMigrated(data)
+      const styleId: string = free.cyStyles[0].id
+      expect(styleId).toBe('fixed-style-id')
+      expect(free.cyStyleBindings[0].styleId).toBe(styleId)
+
+      const taken = withLegacyStylesMigrated(data, new Set([styleId]))
+      expect(taken.cyStyles[0].id).not.toBe(styleId)
+      // The binding follows the style to its new id
+      expect(taken.cyStyleBindings[0].styleId).toBe(taken.cyStyles[0].id)
+      expect(taken.cyStyles[0].visualStyle).toEqual(
+        free.cyStyles[0].visualStyle,
+      )
     })
   })
 

@@ -11,7 +11,7 @@ Stores are organized by domain responsibility:
 - App-level: `AppStore`, `UiStateStore`, `WorkspaceStore`, `MessageStore`
 - Network domain: `NetworkStore`, `NetworkSummaryStore`, `ViewModelStore`, `UndoStore`
 - Tables and filters: `TableStore`, `FilterStore`
-- Rendering and layout: `RendererStore`, `RendererFunctionStore`, `LayoutStore`, `VisualStyleStore`, `OpaqueAspectStore`
+- Rendering and layout: `RendererStore`, `RendererFunctionStore`, `LayoutStore`, `SharedStyleStore` (alias `VisualStyleStore`), `OpaqueAspectStore`
 - Credentials: `CredentialStore`
 
 Key characteristics:
@@ -61,7 +61,7 @@ All stores use Zustand with Immer middleware, which wraps state in Immer proxies
 - `FilterStore` - Subnetwork filter configurations and the FILTER tab's workspace filters (`workspaceFilters` table, see `docs/specifications/FILTER_SPECIFICATION.md`)
 - `TableStore` - Table data (uses serialization)
 - `ViewModelStore` - Network views (uses serialization)
-- `VisualStyleStore` - Visual styles (uses serialization)
+- `SharedStyleStore` - Visual styles: the workspace style registry and each network's binding (`cyStyles`, `cyStyleBindings`; `VisualStyleStore` is an alias, see `docs/specifications/SHARED_VISUAL_STYLES.md`)
 
 ## Integration Points
 
@@ -99,7 +99,7 @@ All stores use Zustand with Immer middleware, which wraps state in Immer proxies
 - `RendererStore`: Renderer settings and runtime parameters
 - `RendererFunctionStore`: Custom renderer function registry
 - `LayoutStore`: Layout algorithm parameters and results
-- `VisualStyleStore`: Visual mapping definitions and style application
+- `SharedStyleStore` (also imported as `VisualStyleStore`): the style registry, which style each network uses, its bypasses, and each network's effective style in `visualStyles`
 - `OpaqueAspectStore`: Non-core aspects attached to networks
 - `UndoStore`: Undo/redo stacks and commands
 - `CredentialStore`: Auth tokens and credentials

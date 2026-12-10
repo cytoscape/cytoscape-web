@@ -295,16 +295,22 @@ export const exportPartialSnapshotForNetwork = async (
       data[ObjectStoreNames.CyTables] = []
     }
 
-    // Export visual style
+    // Export the network's style binding and the style it names (#1060)
     try {
-      const visualStyle = await db.cyVisualStyles.get({ id: networkId })
-      data[ObjectStoreNames.CyVisualStyles] = visualStyle ? [visualStyle] : []
+      const binding = await db.cyStyleBindings.get(networkId)
+      data[ObjectStoreNames.StyleBindings] = binding ? [binding] : []
+      const style =
+        binding === undefined
+          ? undefined
+          : await db.cyStyles.get(binding.styleId)
+      data[ObjectStoreNames.SharedStyles] = style ? [style] : []
     } catch (error) {
       logDb.warn(
-        `[exportPartialSnapshotForNetwork] Failed to export visual style:`,
+        `[exportPartialSnapshotForNetwork] Failed to export the style:`,
         error,
       )
-      data[ObjectStoreNames.CyVisualStyles] = []
+      data[ObjectStoreNames.StyleBindings] = []
+      data[ObjectStoreNames.SharedStyles] = []
     }
 
     // Export network views

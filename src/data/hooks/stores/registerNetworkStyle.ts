@@ -1,0 +1,242 @@
+/**
+ * How a network gets its style in the shared-style registry (#1060). Every
+ * load, create and copy path goes through one of these, so the rules live in
+ * one place (docs/specifications/SHARED_VISUAL_STYLES.md §2):
+ *
+ * - a network read from CX2 binds to the style the file carries, merged into an
+ *   identical registry style ({@link bindStylesOfCyNetwork});
+ * - a network from a source with no style binds to Minimal
+ *   ({@link bindFallbackStyle});
+ * - a copy shares its source's style ({@link bindStyleLike});
+ * - a network being loaded keeps the binding it has, loaded at boot
+ *   ({@link waitForStoredStyles}, then {@link bindLoadedNetworkStyle}).
+ *
+ * Plain functions over `useSharedStyleStore.getState()`, so hooks, app-api
+ * core code and boot steps can all call them.
+ */
+import { CyNetwork } from '@/models/CyNetworkModel'
+import { IdType } from '@/models/IdType'
+import { FALLBACK_STYLE_ID, VisualStyle } from '@/models/VisualStyleModel'
+import {
+  projectEffectiveStyle,
+  splitBypasses,
+} from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import {
+  cloneVisualStyle,
+  stripBypasses,
+} from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
+import { useSharedStyleStore } from './SharedStyleStore'
+
+/** The parts of a `CyNetwork` its style is read from. */
+type NetworkStyleSource = Pick<
+  CyNetwork,
+  'visualStyle' | 'visualStyleSet' | 'sourceHasStyle'
+>
+
+/**
+ * Bind a network to the style(s) of a `CyNetwork` built from CX2 (or any
+ * source carrying a style). Every inactive entry of its `visualStyleSet` (a
+ * legacy multi-style `cyWebVisualStyles` aspect) is registered first, keeping
+ * its id and name; then the network is bound to the active one, with the
+ * bypasses its `visualStyle` carries. Returns the bound style id.
+ *
+ * `fromCx2: true` merges each into an identical registry style. A source
+ * that carried no style (`sourceHasStyle: false`) binds to Minimal, keeping
+ * any bypasses it had.
+ */
+export const bindStylesOfCyNetwork = (
+  networkId: IdType,
+  cyNetwork: NetworkStyleSource,
+  options: { fromCx2: boolean },
+): IdType | undefined => {
+  const store = useSharedStyleStore.getState()
+  if (cyNetwork.sourceHasStyle === false) {
+    const { bypasses } = splitBypasses(cyNetwork.visualStyle)
+    if (Object.keys(bypasses).length === 0) {
+      return bindFallbackStyle(networkId)
+    }
+    // Minimal's own content with the file's bypasses: identical to Minimal,
+    // so it merges into it, and the bypasses stay with the network
+    const minimal = store.styles[FALLBACK_STYLE_ID]
+    return store.bindNetworkStyle(networkId, {
+      visualStyle: projectEffectiveStyle(minimal.visualStyle, bypasses),
+      styleId: FALLBACK_STYLE_ID,
+      fromCx2: true,
+    })
+  }
+  const set = cyNetwork.visualStyleSet
+  const active = set === undefined ? undefined : set.styles[set.activeStyleId]
+  if (set !== undefined) {
+    for (const entry of Object.values(set.styles)) {
+      if (entry === active) {
+        continue
+      }
+      store.registerStyle({
+        visualStyle: entry.visualStyle,
+        name: entry.name,
+        styleId: entry.id,
+        fromCx2: options.fromCx2,
+      })
+    }
+  }
+  return store.bindNetworkStyle(networkId, {
+    visualStyle: cyNetwork.visualStyle,
+    name: active?.name,
+    styleId: active?.id,
+    fromCx2: options.fromCx2,
+  })
+}
+
+/** Bind a network from a source with no style (SIF, an edge list) to Minimal. */
+export const bindFallbackStyle = (networkId: IdType): IdType | undefined =>
+  useSharedStyleStore.getState().bindNetworkStyle(networkId)
+
+/**
+ * Bind a copy to its source's style, with the source's bypasses for the
+ * elements it kept (all when `keepElementIds` is omitted). A source with no
+ * binding (not loaded) leaves the copy on Minimal.
+ */
+export const bindStyleLike = (
+  networkId: IdType,
+  sourceNetworkId: IdType,
+  keepElementIds?: ReadonlySet<IdType>,
+): void => {
+  const shared = useSharedStyleStore
+    .getState()
+    .bindNetworkLike(networkId, sourceNetworkId, keepElementIds)
+  if (!shared) {
+    bindFallbackStyle(networkId)
+  }
+}
+
+/**
+ * Bind a network to the style `sourceNetworkId` uses, by identity, with the
+ * bypasses `visualStyle` carries (a Hierarchy Viewer subnetwork and its
+ * fetched style). Comparing content would stop sharing once the source's
+ * style is edited. A source with no binding binds the fetched style as CX2.
+ */
+export const bindToStyleOf = (
+  networkId: IdType,
+  sourceNetworkId: IdType,
+  visualStyle: VisualStyle,
+): void => {
+  const { bypasses } = splitBypasses(visualStyle)
+  const shared = useSharedStyleStore
+    .getState()
+    .bindNetworkLike(networkId, sourceNetworkId, undefined, bypasses)
+  if (!shared) {
+    bindStylesOfCyNetwork(networkId, { visualStyle }, { fromCx2: true })
+  }
+}
+
+/**
+ * Resolves once the stored styles and bindings are in memory, to true, or to
+ * false when the read failed. A network loader awaits this before
+ * {@link bindLoadedNetworkStyle}: a deep link can load a network before the
+ * boot read finishes (`hydrate()` shares that read), and binding before it
+ * would overwrite the stored binding. After a failed read the loader must not
+ * bind at all (it would replace a binding it never saw): it fails, and a
+ * retry reads again.
+ */
+export const waitForStoredStyles = async (): Promise<boolean> => {
+  await useSharedStyleStore.getState().hydrate()
+  return useSharedStyleStore.getState().initialized
+}
+
+/**
+ * Give a network that is being loaded (made current) its style, after
+ * {@link waitForStoredStyles}. A network the registry already binds keeps that
+ * binding: it is newer than any copy of the network (IndexedDB, NDEx).
+ * Otherwise the network is bound to the style its `CyNetwork` carries, merged
+ * into an identical registry style: the CX2 style of a network fetched from
+ * NDEx, or Minimal for a stored network with no binding.
+ *
+ * Synchronous, so a loader can bind in the same step as its other store writes,
+ * after checking the network was not removed meanwhile.
+ */
+export const bindLoadedNetworkStyle = (
+  networkId: IdType,
+  cyNetwork: NetworkStyleSource,
+): void => {
+  const { bindings } = useSharedStyleStore.getState()
+  if (Object.prototype.hasOwnProperty.call(bindings, networkId)) {
+    return
+  }
+  bindStylesOfCyNetwork(networkId, cyNetwork, { fromCx2: true })
+}
+
+/**
+ * A `CyNetwork` just bound, with the style it was bound to in place of the
+ * one it was read with: the registry may have merged that into another
+ * style, or (`sourceHasStyle: false`) replaced the converter's default with
+ * Minimal. Its style set is the one-entry set naming that style. Detached
+ * copies: the store's objects are frozen. An unbound network is returned as
+ * it is.
+ */
+export const withBoundStyle = <T extends NetworkStyleSource>(
+  networkId: IdType,
+  cyNetwork: T,
+): T & Pick<CyNetwork, 'visualStyleSet'> => {
+  const { bindings, styles, visualStyles } = useSharedStyleStore.getState()
+  if (!Object.prototype.hasOwnProperty.call(bindings, networkId)) {
+    return cyNetwork
+  }
+  const effective = visualStyles[networkId]
+  const styleId = bindings[networkId].styleId
+  const style = Object.prototype.hasOwnProperty.call(styles, styleId)
+    ? styles[styleId]
+    : undefined
+  if (effective === undefined || style === undefined) {
+    return cyNetwork
+  }
+  const visualStyle = cloneVisualStyle(effective)
+  const { sourceHasStyle: _source, ...rest } = cyNetwork
+  return {
+    ...rest,
+    visualStyle,
+    visualStyleSet: {
+      activeStyleId: style.id,
+      styles: { [style.id]: { id: style.id, name: style.name, visualStyle } },
+    },
+  } as unknown as T & Pick<CyNetwork, 'visualStyleSet'>
+}
+
+/**
+ * Bind a merged network to the style of its first source network, without
+ * bypasses: a merge gives elements new ids. A first source never opened has no
+ * binding yet: it first gets the one opening it would give, from the copy the
+ * merge was built with (`source`), so both share one style even after it is
+ * edited. With no source style at all, the merged style is bound as CX2.
+ */
+export const bindMergedNetworkStyle = (
+  networkId: IdType,
+  sourceNetworkId: IdType | undefined,
+  source: Partial<NetworkStyleSource> | undefined,
+  mergedVisualStyle: VisualStyle,
+): void => {
+  const isBound = (id: IdType): boolean =>
+    Object.prototype.hasOwnProperty.call(
+      useSharedStyleStore.getState().bindings,
+      id,
+    )
+  if (
+    sourceNetworkId !== undefined &&
+    source?.visualStyle !== undefined &&
+    !isBound(sourceNetworkId)
+  ) {
+    bindLoadedNetworkStyle(sourceNetworkId, {
+      visualStyle: source.visualStyle,
+      visualStyleSet: source.visualStyleSet,
+      sourceHasStyle: source.sourceHasStyle,
+    })
+  }
+  if (sourceNetworkId !== undefined && isBound(sourceNetworkId)) {
+    bindStyleLike(networkId, sourceNetworkId, new Set())
+    return
+  }
+  bindStylesOfCyNetwork(
+    networkId,
+    { visualStyle: stripBypasses(mergedVisualStyle) },
+    { fromCx2: true },
+  )
+}
