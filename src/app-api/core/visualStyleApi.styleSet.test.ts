@@ -423,6 +423,60 @@ describe('applyVisualStyle', () => {
     // net1 keeps its own style: an app's style is a new one, never merged
     expect(assignedOf('net1')).not.toBe(assignedOf('net2'))
   })
+
+  // Review on #1067: a style:created listener runs before createStyle returns
+  describe('when a listener acts on the new style first', () => {
+    const onCreated = (act: (styleId: IdType) => void) =>
+      useVisualStyleStore.subscribe((now, before) => {
+        for (const id of Object.keys(now.styles)) {
+          if (!(id in before.styles)) act(id)
+        }
+      })
+
+    it('fails with APP15 and records nothing if it deleted the style', () => {
+      registerNetwork('net1')
+      const assignedBefore = assignedOf('net1')
+      mockSetUndoStack.mockClear()
+      mockSetNetworkModified.mockClear()
+      const unsubscribe = onCreated((id) =>
+        useVisualStyleStore.getState().deleteStyle(id),
+      )
+      let result
+      try {
+        result = visualStyleApi.applyVisualStyle('net1', sourceStyle())
+      } finally {
+        unsubscribe()
+      }
+
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.code).toBe(AppCodes.STYLE_NOT_FOUND.code)
+      }
+      expect(assignedOf('net1')).toBe(assignedBefore)
+      expect(mockSetUndoStack).not.toHaveBeenCalled()
+      expect(mockSetNetworkModified).not.toHaveBeenCalled()
+    })
+
+    it('records no second assignment if it already assigned the style', () => {
+      registerNetwork('net1')
+      const unsubscribe = onCreated((id) =>
+        useVisualStyleStore.getState().assignStyle('net1', id),
+      )
+      mockSetUndoStack.mockClear()
+      let result
+      try {
+        result = visualStyleApi.applyVisualStyle('net1', sourceStyle())
+      } finally {
+        unsubscribe()
+      }
+
+      expect(result.success).toBe(true)
+      if (result.success) {
+        expect(assignedOf('net1')).toBe(result.data.styleId)
+      }
+      expect(mockSetUndoStack).not.toHaveBeenCalled()
+    })
+  })
 })
 
 // Review on #1064: a call that leaves the style as it was must not mark a

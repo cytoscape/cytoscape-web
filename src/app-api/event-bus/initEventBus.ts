@@ -175,7 +175,16 @@ export function initEventBus(): void {
   // assigned to it; the coarse assignment signal arrives before the
   // per-property burst it causes; and deleted comes last, after its networks
   // were reassigned (#1060).
-  useVisualStyleStore.subscribe((curr, prev) => {
+  //
+  // Listeners run synchronously, so one can change the store while an
+  // update's events are still being dispatched (a style:created listener that
+  // deletes the style). The store notifies this subscription again at once,
+  // with the newer state; reporting it there would put its events before the
+  // rest of the first update's, and the last style:assigned a consumer saw
+  // could name the deleted style. Such updates are queued and reported after
+  // the one in progress, in the order they happened (review on #1067).
+  type StyleState = ReturnType<typeof useVisualStyleStore.getState>
+  const emitStyleEvents = (curr: StyleState, prev: StyleState): void => {
     const own = <T>(record: Record<IdType, T>, key: IdType): T | undefined =>
       Object.prototype.hasOwnProperty.call(record, key)
         ? record[key]
@@ -258,6 +267,25 @@ export function initEventBus(): void {
         )
         .map((binding) => binding.networkId)
       dispatchCyWebEvent('style:deleted', { styleId, reassignedNetworkIds })
+    }
+  }
+  let emittingStyleEvents = false
+  const queuedStyleUpdates: Array<[StyleState, StyleState]> = []
+  useVisualStyleStore.subscribe((curr, prev) => {
+    queuedStyleUpdates.push([curr, prev])
+    if (emittingStyleEvents) return
+    emittingStyleEvents = true
+    try {
+      for (
+        let update = queuedStyleUpdates.shift();
+        update !== undefined;
+        update = queuedStyleUpdates.shift()
+      ) {
+        emitStyleEvents(update[0], update[1])
+      }
+    } finally {
+      emittingStyleEvents = false
+      queuedStyleUpdates.length = 0
     }
   })
 

@@ -2,16 +2,12 @@
 // Framework-agnostic Visual Style API core — zero React imports.
 // All store access via .getState(); no React hook subscriptions.
 
-import { deleteSharedStyle } from '../../data/hooks/stores/deleteSharedStyle'
-import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
-import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
-import { IdType } from '../../models/IdType'
-import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
-import {
-  AttributeName,
-  ValueType,
-  ValueTypeName,
-} from '../../models/TableModel'
+import { deleteSharedStyle } from '@/data/hooks/stores/deleteSharedStyle'
+import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
+import { IdType } from '@/models/IdType'
+import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
+import { AttributeName, ValueType, ValueTypeName } from '@/models/TableModel'
 import {
   ContinuousFunctionControlPoint,
   ContinuousMappingFunction,
@@ -23,13 +19,13 @@ import {
   VisualPropertyValueType,
   VisualPropertyValueTypeName,
   VisualStyle,
-} from '../../models/VisualStyleModel'
-import { normalizeStyleName } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
-import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
+} from '@/models/VisualStyleModel'
+import { normalizeStyleName } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import * as VisualStyleImpl from '@/models/VisualStyleModel/impl/visualStyleImpl'
 import {
   cloneVisualStyle,
   visualStyleProblem,
-} from '../../models/VisualStyleModel/impl/visualStyleSetImpl'
+} from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   AppCodes,
   ApiFailure,
@@ -1006,23 +1002,37 @@ export const visualStyleApi: VisualStyleApi = {
 
       // A new workspace style (an app's style is never merged into an existing
       // one), assigned to this network, as the Vizmapper's New Style does.
-      const previousStyleId = binding.styleId
       // A copy: the store freezes what it holds, and the app keeps its object.
       const styleId = store.createStyle(
         options?.name ?? DEFAULT_IMPORTED_STYLE_NAME,
         cloneVisualStyle(visualStyle),
       )
-      // The STORED name, read fresh: createStyle makes names unique, so a
-      // second style with the same name is "X 2", and the undo description
-      // has to match what the user sees in the style list.
-      const storedName = useVisualStyleStore.getState().styles[styleId]?.name
+      // Read again: a style:created listener runs before createStyle returns,
+      // and can delete the new style or change this network's binding
+      // (review on #1067).
+      const after = useVisualStyleStore.getState()
+      if (!Object.prototype.hasOwnProperty.call(after.styles, styleId)) {
+        return fail(AppCodes.STYLE_NOT_FOUND, styleId, networkId)
+      }
+      if (!Object.prototype.hasOwnProperty.call(after.bindings, networkId)) {
+        return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
+      }
+      const previousStyleId = after.bindings[networkId].styleId
+      // A listener already assigned it: that assignment recorded its own undo
+      if (previousStyleId === styleId) {
+        return ok({ styleId })
+      }
+      // The STORED name: createStyle makes names unique, so a second style
+      // with the same name is "X 2", and the undo description has to match
+      // what the user sees in the style list.
+      const storedName = after.styles[styleId].name
       // Recorded BEFORE the assignment, which notifies listeners
       // (style:assigned): an assignment one makes in response must land on
       // the stack after this one. corePostEdit marks the network modified.
       corePostEdit(
         networkId,
         UndoCommandType.ASSIGN_STYLE,
-        `Use style "${storedName ?? DEFAULT_IMPORTED_STYLE_NAME}"`,
+        `Use style "${storedName}"`,
         [networkId, previousStyleId],
         [networkId, styleId],
       )

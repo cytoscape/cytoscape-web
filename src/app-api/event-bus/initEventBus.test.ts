@@ -588,6 +588,46 @@ describe('style registry events', () => {
     expect(dispatchSpy).not.toHaveBeenCalled()
   })
 
+  // Review on #1067: a listener that changes the store mid-dispatch
+  it('reports a change a listener makes after the update in progress', () => {
+    const binding = (styleId: string) => ({
+      networkId: 'net1',
+      styleId,
+      bypasses: {},
+    })
+    const before = {
+      styles: { min: style('min', red) },
+      bindings: { net1: binding('min') },
+    }
+    const created = {
+      styles: { min: style('min', red), s1: style('s1', blue) },
+      bindings: { net1: binding('s1') },
+    }
+    const deleted = {
+      styles: { min: style('min', red) },
+      bindings: { net1: binding('min') },
+    }
+    const onCreated = () => triggerVisualStyleSub(deleted, created)
+    window.addEventListener('style:created', onCreated, { once: true })
+    try {
+      triggerVisualStyleSub(created, before)
+    } finally {
+      window.removeEventListener('style:created', onCreated)
+    }
+
+    expect(dispatchedTypes()).toEqual([
+      'style:created',
+      'style:assigned',
+      'style:assigned',
+      'style:deleted',
+    ])
+    expect(dispatchedDetails()[1]).toMatchObject({ styleId: 's1' })
+    expect(dispatchedDetails()[2]).toMatchObject({
+      styleId: 'min',
+      previousStyleId: 's1',
+    })
+  })
+
   it('dispatches style:deleted with the workspace networks moved off it, last', () => {
     mockWorkspaceState.workspace.networkIds = ['net1', 'net2']
     const binding = (networkId: string, styleId: string) => ({
