@@ -2,6 +2,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  DESKTOP_PERMISSION_NOTICE_STORAGE_KEY,
   markDesktopPermissionNoticeSeen,
   useCytoscapeDesktopPermissionNotice,
 } from '../../data/hooks/useCytoscapeDesktopPermissionNotice'
@@ -56,7 +57,59 @@ describe('useFeatureAvailabilityPolling', () => {
     cleanup()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     restoreUserAgent()
+  })
+
+  it('starts polling when another tab accepts the notice', async () => {
+    renderHook(() => useFeatureAvailabilityPolling())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: DESKTOP_PERMISSION_NOTICE_STORAGE_KEY,
+          newValue: 'true',
+        }),
+      )
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for Continue when localStorage is unavailable', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    // Fresh modules so the in-memory fallback starts unset.
+    vi.resetModules()
+    const notice = await import(
+      '../../data/hooks/useCytoscapeDesktopPermissionNotice'
+    )
+    const polling = await import('./useFeatureAvailabilityPolling')
+    const { result } = renderHook(() => ({
+      availability: polling.useFeatureAvailabilityPolling(),
+      notice: notice.useCytoscapeDesktopPermissionNotice(),
+    }))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    act(() => result.current.notice.run(vi.fn()))
+    expect(result.current.notice.open).toBe(true)
+    await act(async () => {
+      result.current.notice.onConfirm()
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('waits for Continue, then probes immediately and polls every 5s', async () => {

@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  DESKTOP_PERMISSION_NOTICE_STORAGE_KEY,
   hasSeenDesktopPermissionNotice,
   markDesktopPermissionNoticeSeen,
   subscribeDesktopPermissionNoticeSeen,
@@ -11,6 +12,7 @@ import {
 describe('useCytoscapeDesktopPermissionNotice (CW-Localhost)', () => {
   beforeEach(() => {
     localStorage.clear()
+    vi.restoreAllMocks()
   })
 
   it('persists that the notice has been seen', () => {
@@ -80,6 +82,67 @@ describe('useCytoscapeDesktopPermissionNotice (CW-Localhost)', () => {
       markDesktopPermissionNoticeSeen()
 
       expect(listener).not.toHaveBeenCalled()
+    })
+
+    it('fires when another tab marks the notice seen', () => {
+      const listener = vi.fn()
+      const unsubscribe = subscribeDesktopPermissionNoticeSeen(listener)
+
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: DESKTOP_PERMISSION_NOTICE_STORAGE_KEY,
+          newValue: 'true',
+        }),
+      )
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'otherKey', newValue: 'true' }),
+      )
+
+      expect(listener).toHaveBeenCalledTimes(1)
+
+      unsubscribe()
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: DESKTOP_PERMISSION_NOTICE_STORAGE_KEY,
+          newValue: 'true',
+        }),
+      )
+      expect(listener).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('when localStorage throws', () => {
+    it('shows the notice once and notifies listeners on confirm', async () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('denied')
+      })
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('denied')
+      })
+      // Fresh module so the in-memory fallback starts unset.
+      vi.resetModules()
+      const notice = await import('./useCytoscapeDesktopPermissionNotice')
+      const listener = vi.fn()
+      const unsubscribe = notice.subscribeDesktopPermissionNoticeSeen(listener)
+      const action = vi.fn()
+      const { result } = renderHook(() =>
+        notice.useCytoscapeDesktopPermissionNotice(),
+      )
+
+      expect(notice.hasSeenDesktopPermissionNotice()).toBe(false)
+      act(() => result.current.run(action))
+      expect(result.current.open).toBe(true)
+
+      act(() => result.current.onConfirm())
+
+      expect(action).toHaveBeenCalledTimes(1)
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(notice.hasSeenDesktopPermissionNotice()).toBe(true)
+
+      act(() => result.current.run(action))
+      expect(action).toHaveBeenCalledTimes(2)
+      expect(result.current.open).toBe(false)
+      unsubscribe()
     })
   })
 })

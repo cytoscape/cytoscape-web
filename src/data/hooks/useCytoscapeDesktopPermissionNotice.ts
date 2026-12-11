@@ -5,12 +5,37 @@ export const DESKTOP_PERMISSION_NOTICE_STORAGE_KEY =
 
 const noticeSeenListeners = new Set<() => void>()
 
+/**
+ * Fallback for when localStorage cannot be written or read: the notice counts
+ * as seen for the rest of this page load once the user confirms it here.
+ */
+let seenWithoutStorage = false
+
+/**
+ * Calls `listener` when the notice becomes seen, in this tab (via
+ * `markDesktopPermissionNoticeSeen`) or in another tab (via the window
+ * `storage` event on the notice key).
+ */
 export const subscribeDesktopPermissionNoticeSeen = (
   listener: () => void,
 ): (() => void) => {
   noticeSeenListeners.add(listener)
+  const onStorage = (event: StorageEvent): void => {
+    if (
+      event.key === DESKTOP_PERMISSION_NOTICE_STORAGE_KEY &&
+      event.newValue === 'true'
+    ) {
+      listener()
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', onStorage)
+  }
   return () => {
     noticeSeenListeners.delete(listener)
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStorage)
+    }
   }
 }
 
@@ -24,11 +49,13 @@ export const hasSeenDesktopPermissionNotice = (): boolean => {
   }
   try {
     return (
-      localStorage.getItem(DESKTOP_PERMISSION_NOTICE_STORAGE_KEY) === 'true'
+      localStorage.getItem(DESKTOP_PERMISSION_NOTICE_STORAGE_KEY) === 'true' ||
+      seenWithoutStorage
     )
   } catch {
-    // If localStorage is unavailable, don't nag on every click.
-    return true
+    // localStorage is unavailable: show the notice once per page load, so
+    // Desktop polling still waits for the user to confirm it.
+    return seenWithoutStorage
   }
 }
 
@@ -40,7 +67,8 @@ export const markDesktopPermissionNoticeSeen = (): void => {
   try {
     localStorage.setItem(DESKTOP_PERMISSION_NOTICE_STORAGE_KEY, 'true')
   } catch {
-    // Ignore quota / access errors.
+    // Quota / access error: remember the confirmation for this page load.
+    seenWithoutStorage = true
   }
   if (!wasSeen) {
     for (const listener of Array.from(noticeSeenListeners)) {
