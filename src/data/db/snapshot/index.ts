@@ -34,6 +34,7 @@ import {
 import { recordsFromLegacyAppData } from '../moveAppsToProfileDb'
 import {
   getProfileSetting,
+  isProfileStyle,
   putInstalledApps,
   putProfileSetting,
   putProfileStyles,
@@ -162,9 +163,9 @@ export interface DatabaseSnapshot {
      */
     settings?: Record<string, unknown>
     /**
-     * Edited built-in styles (presets), as `cyStyles`-shaped rows (#1071).
-     * They moved out of `cyweb-db` with this release, and a backup of the
-     * workspace should still bring back the look of its networks.
+     * Edited built-in styles (presets, #1071) and favorite styles (#1070),
+     * as `cyStyles`-shaped rows. They live outside `cyweb-db`, and a backup
+     * of the workspace should still bring back the look of its networks.
      */
     styles?: SharedStyleRow[]
   }
@@ -435,10 +436,10 @@ export const profileSettingsOfSnapshot = (
 }
 
 /**
- * The edited built-in styles (presets) a snapshot carries in
+ * The edited built-in styles (presets) and favorites a snapshot carries in
  * `profile.styles`, checked like stored rows (`rowToSharedStyle`) after
- * sanitizing. An unreadable row, or one that is not a preset, is skipped
- * and logged.
+ * sanitizing. An unreadable row, or one that is neither a preset nor a
+ * favorite, is skipped and logged.
  */
 export const profileStylesOfSnapshot = (
   snapshot: DatabaseSnapshot,
@@ -458,9 +459,9 @@ export const profileStylesOfSnapshot = (
       logDb.warn(
         `[importDatabaseSnapshot] Skipping an unreadable style: ${result.reason}`,
       )
-    } else if (result.value.kind !== 'builtin') {
+    } else if (!isProfileStyle(result.value)) {
       logDb.warn(
-        `[importDatabaseSnapshot] Skipping style ${result.value.id}: only presets go to the profile database`,
+        `[importDatabaseSnapshot] Skipping style ${result.value.id}: only presets and favorites go to the profile database`,
       )
     } else {
       styles.push(result.value)
@@ -954,9 +955,9 @@ export const importDatabaseSnapshot = async (
       }
     }
 
-    // Edited built-in styles belong to the profile database too (#1071). They
-    // are merged: the snapshot's version of a preset replaces this browser's,
-    // and a preset the snapshot does not carry keeps its edits.
+    // Edited built-in styles and favorites belong to the profile database too
+    // (#1071, #1070). They are merged: the snapshot's version of a style
+    // replaces this browser's, and one the snapshot does not carry is kept.
     let importedProfileStyles: number | undefined
     if (profileImport !== undefined && profileImport.styles.length > 0) {
       const { styles } = profileImport

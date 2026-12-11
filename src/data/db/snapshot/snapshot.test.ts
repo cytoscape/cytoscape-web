@@ -1115,7 +1115,31 @@ describe('Database Snapshot Import/Export', () => {
       ).toEqual([FALLBACK_STYLE_ID, 'preset-dark'])
     })
 
-    it('skips unreadable rows and styles that are not presets', async () => {
+    // #1070: favorites live beside the edited presets
+    it('round-trips a favorite', async () => {
+      await putProfileStyle({
+        ...edited(FALLBACK_STYLE_ID, '#123456'),
+        id: 'my-favorite',
+        name: 'Mine',
+        kind: 'workspace',
+        favorite: true,
+        createdAt: 9,
+      })
+
+      const snapshotJson = await exportDatabaseSnapshot()
+      await deleteProfileDb()
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+      })
+
+      expect(result.importedProfileStyles).toBe(1)
+      expect(await readProfileStyle('my-favorite')).toEqual(
+        expect.objectContaining({ name: 'Mine', favorite: true }),
+      )
+      expect(announceProfileStyleChange).toHaveBeenCalledWith('my-favorite')
+    })
+
+    it('skips unreadable rows and styles that are neither presets nor favorites', async () => {
       const snapshotJson = JSON.stringify({
         metadata,
         data: {},

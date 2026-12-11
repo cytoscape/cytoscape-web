@@ -6,6 +6,7 @@ import {
   getNetworkViewsFromDb,
   getOpaqueAspectsFromDb,
   getSharedStyleFromDb,
+  getStoredStyle,
   getStyleBindingFromDb,
   getTablesFromDb,
   getUiStateFromDb,
@@ -256,8 +257,11 @@ const prepareChange = async (
         return null
       }
       if (type === ChangeType.DELETED) {
-        return () =>
-          useSharedStyleStore.getState().applyStoredStyle(key, undefined)
+        // A style that became a favorite moved to cyweb-profile-db, which
+        // deleted this row (#1070): read it where it is kept now. Stored
+        // nowhere means deleted.
+        const now = await getStoredStyle(key)
+        return () => useSharedStyleStore.getState().applyStoredStyle(key, now)
       }
       const style = await getSharedStyleFromDb(key)
       if (!style) {
