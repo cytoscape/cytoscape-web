@@ -8,7 +8,8 @@
  * 4. Removing table rows for nodes and edges
  * 5. Cleaning up visual style bypasses for deleted elements
  * 6. Updating network summary counts
- * 7. Recording the action for undo/redo
+ * 7. Turning arrow annotations that end on a deleted node into point arrows
+ * 8. Recording the action for undo/redo
  *
  * @example
  * ```typescript
@@ -31,6 +32,7 @@ import {
 import { IdType } from '../../models/IdType'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
+import { detachNodeArrows, findNodeArrows } from '../edit/nodeArrowTargets'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useTableStore } from './stores/TableStore'
@@ -134,8 +136,10 @@ export const useDeleteNodes = () => {
       }
 
       // Check if any of the requested nodes actually exist
+      // Set lookups: Array.includes here is O(nodes × ids)
+      const requestedIds = new Set(nodeIds)
       const nodesToDelete = network.nodes.filter((node) =>
-        nodeIds.includes(node.id),
+        requestedIds.has(node.id),
       )
 
       if (nodesToDelete.length === 0) {
@@ -172,10 +176,9 @@ export const useDeleteNodes = () => {
       if (visualStyle) {
         // Get all IDs that will be deleted (nodes + their connected edges)
         // We need to get edges before deletion, so check which edges connect to these nodes
+        const existingIdSet = new Set(existingNodeIds)
         const edgesToBeDeleted = network.edges.filter(
-          (edge) =>
-            existingNodeIds.includes(edge.s) ||
-            existingNodeIds.includes(edge.t),
+          (edge) => existingIdSet.has(edge.s) || existingIdSet.has(edge.t),
         )
         const allDeletedIds = [
           ...existingNodeIds,
@@ -201,6 +204,11 @@ export const useDeleteNodes = () => {
         })
       }
 
+      // Arrow annotations ending on these nodes become point arrows. Found
+      // before the deletion (an arrow's node is found by its position),
+      // written after it succeeds, so a failed delete changes no arrow.
+      const arrows = findNodeArrows(networkId, existingNodeIds)
+
       // Call the pure function to delete nodes (only existing ones)
       // Pass the network we validated to avoid stale snapshot issues
       const result = deleteNodesCore(
@@ -209,6 +217,7 @@ export const useDeleteNodes = () => {
         network,
         storeActions,
       )
+      const detachedArrows = detachNodeArrows(networkId, arrows)
 
       // Clean up visual style bypasses for deleted nodes and edges
       if (visualStyle) {
@@ -250,6 +259,7 @@ export const useDeleteNodes = () => {
             result.deletedNodeRows,
             result.deletedEdgeRows,
             deletedBypasses,
+            detachedArrows,
           ],
           // Redo: delete the nodes again
           [networkId, result.deletedNodeIds],

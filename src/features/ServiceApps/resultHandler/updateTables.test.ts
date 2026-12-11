@@ -7,7 +7,7 @@ import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { TableType } from '../../../models/StoreModel/TableStoreModel'
 import { ValueTypeName } from '../../../models/TableModel'
 import { ColumnTypeConflictError } from '../../../models/TableModel/impl/columnNames'
-import { resolveTableDisplayConfiguration } from '../../../models/VisualStyleModel/impl/tableDisplayConfiguration'
+import { resolveTableDisplayConfiguration } from '../../../models/TableModel/impl/tableDisplayConfiguration'
 
 describe('useUpdateTables', () => {
   beforeEach(() => {

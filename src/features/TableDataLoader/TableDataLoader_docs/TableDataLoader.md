@@ -57,6 +57,7 @@ The TableDataLoader feature consists of two main workflows:
 #### Model
 - **JoinTableToNetwork.ts**: Core logic
   - `joinRowsToTable`: Joins table data to network table
+  - `firstAddedColumn`: The first column a join added, which the Table Browser scrolls to
   - Key column matching
   - Row validation
   - Column appending logic
@@ -134,6 +135,9 @@ The TableDataLoader feature consists of two main workflows:
      an empty cell writes no value
    - Handles multiple matches (appends to all)
    - Updates network table
+   - New columns come after the existing ones. When the Table Browser shows
+     the table joined into, it scrolls to the first new column
+     (`TableScrollStore`, #1042); a collapsed Table Browser stays collapsed
 
 ## Integration Points
 

@@ -15,10 +15,8 @@ import * as UiImpl from '../../../models/UiModel/impl/uiImpl'
 import { Panel } from '../../../models/UiModel/Panel'
 import { PanelState } from '../../../models/UiModel/PanelState'
 import { TableUIState } from '../../../models/UiModel/TableUi'
-import {
-  TableDisplayConfiguration,
-  VisualStyleOptions,
-} from '../../../models/VisualStyleModel/VisualStyleOptions'
+import { TableDisplayConfiguration } from '../../../models/TableModel/TableDisplayConfiguration'
+import { VisualStyleOptions } from '../../../models/VisualStyleModel/VisualStyleOptions'
 import {
   saveTabViewState,
   withoutTabViewState,
@@ -204,6 +202,21 @@ export const useUiStateStore = create(
           state.ui,
           networkId,
           nodeSizeLocked,
+        )
+
+        // Convert Immer proxy to plain object before saving
+        persistUiState(nextUi)
+
+        state.ui = nextUi
+        return state
+      })
+    },
+    setNodeCustomGraphicsSizeSync(networkId, nodeCustomGraphicsSizeSync) {
+      set((state) => {
+        const nextUi = UiImpl.setNodeCustomGraphicsSizeSync(
+          state.ui,
+          networkId,
+          nodeCustomGraphicsSizeSync,
         )
 
         // Convert Immer proxy to plain object before saving

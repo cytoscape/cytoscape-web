@@ -1,0 +1,236 @@
+[
+  { "CXVersion": "2.0", "hasFragments": false },
+  {
+    "metaData": [
+      { "name": "attributeDeclarations", "elementCount": 1 },
+      { "name": "networkAttributes", "elementCount": 1 },
+      { "name": "nodes", "elementCount": 9 },
+      { "name": "edges", "elementCount": 9 },
+      { "name": "visualProperties", "elementCount": 1 }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": { "d": "string" },
+          "description": { "d": "string" }
+        },
+        "nodes": {
+          "name": { "d": "string" },
+          "COMMON": { "d": "string" },
+          "gal1RGexp": { "d": "double" },
+          "gal4RGexp": { "d": "double" },
+          "gal80Rexp": { "d": "double" },
+          "BetweennessCentrality": { "d": "double" }
+        },
+        "edges": {
+          "name": { "d": "string" },
+          "interaction": { "d": "string" }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "Galactose expression",
+        "description": "Nine nodes of the galFiltered network with three expression columns and no custom graphics, for the manual's Charts and Images on Nodes images."
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0,
+        "v": {
+          "name": "YLL028W",
+          "COMMON": "TPO1",
+          "gal1RGexp": -0.189,
+          "gal4RGexp": -0.101,
+          "gal80Rexp": -0.24,
+          "BetweennessCentrality": 0
+        }
+      },
+      {
+        "id": 2,
+        "x": 150,
+        "y": 0,
+        "v": {
+          "name": "YGL166W",
+          "COMMON": "CUP2",
+          "gal1RGexp": -0.073,
+          "gal4RGexp": 0.243,
+          "gal80Rexp": 0.147,
+          "BetweennessCentrality": 0.00808084
+        }
+      },
+      {
+        "id": 3,
+        "x": 300,
+        "y": -75,
+        "v": {
+          "name": "YHR053C",
+          "COMMON": "CUP1A",
+          "gal1RGexp": -0.656,
+          "gal4RGexp": -0.75,
+          "gal80Rexp": 0.795,
+          "BetweennessCentrality": 0.00799922
+        }
+      },
+      {
+        "id": 4,
+        "x": 300,
+        "y": 75,
+        "v": {
+          "name": "YHR055C",
+          "COMMON": "CUP1B",
+          "gal1RGexp": -0.867,
+          "gal4RGexp": -0.416,
+          "gal80Rexp": 0.802,
+          "BetweennessCentrality": 0.00799922
+        }
+      },
+      {
+        "id": 5,
+        "x": 450,
+        "y": 0,
+        "v": {
+          "name": "YGL073W",
+          "COMMON": "HSF1",
+          "gal1RGexp": 0.104,
+          "gal4RGexp": -0.084,
+          "gal80Rexp": 0.543,
+          "BetweennessCentrality": 0.06332441
+        }
+      },
+      {
+        "id": 6,
+        "x": 450,
+        "y": -150,
+        "v": {
+          "name": "YBR072W",
+          "COMMON": "HSP26",
+          "gal1RGexp": -1.232,
+          "gal4RGexp": 0.895,
+          "gal80Rexp": -0.447,
+          "BetweennessCentrality": 0
+        }
+      },
+      {
+        "id": 7,
+        "x": 600,
+        "y": 0,
+        "v": {
+          "name": "YER103W",
+          "COMMON": "SSA4",
+          "gal1RGexp": -0.405,
+          "gal4RGexp": 0.176,
+          "gal80Rexp": -0.826,
+          "BetweennessCentrality": 0.01606373
+        }
+      },
+      {
+        "id": 8,
+        "x": 750,
+        "y": 0,
+        "v": {
+          "name": "YLR310C",
+          "COMMON": "CDC25",
+          "gal1RGexp": 0.015,
+          "gal4RGexp": -0.037,
+          "gal80Rexp": -0.071,
+          "BetweennessCentrality": 0.00806452
+        }
+      },
+      {
+        "id": 9,
+        "x": 900,
+        "y": 0,
+        "v": {
+          "name": "YNL098C",
+          "COMMON": "RAS2",
+          "gal1RGexp": 0.05,
+          "gal4RGexp": 0.062,
+          "gal80Rexp": 0.293,
+          "BetweennessCentrality": 0
+        }
+      }
+    ]
+  },
+  {
+    "edges": [
+      { "id": 10, "s": 1, "t": 2, "v": { "name": "YLL028W (pp) YGL166W", "interaction": "pp" } },
+      { "id": 11, "s": 2, "t": 3, "v": { "name": "YGL166W (pd) YHR053C", "interaction": "pd" } },
+      { "id": 12, "s": 2, "t": 4, "v": { "name": "YGL166W (pd) YHR055C", "interaction": "pd" } },
+      { "id": 13, "s": 5, "t": 3, "v": { "name": "YGL073W (pd) YHR053C", "interaction": "pd" } },
+      { "id": 14, "s": 5, "t": 4, "v": { "name": "YGL073W (pd) YHR055C", "interaction": "pd" } },
+      { "id": 15, "s": 6, "t": 5, "v": { "name": "YBR072W (pd) YGL073W", "interaction": "pd" } },
+      { "id": 16, "s": 5, "t": 7, "v": { "name": "YGL073W (pd) YER103W", "interaction": "pd" } },
+      { "id": 17, "s": 8, "t": 7, "v": { "name": "YLR310C (pp) YER103W", "interaction": "pp" } },
+      { "id": 18, "s": 9, "t": 8, "v": { "name": "YNL098C (pp) YLR310C", "interaction": "pp" } }
+    ]
+  },
+  {
+    "visualProperties": [
+      {
+        "default": {
+          "network": { "NETWORK_BACKGROUND_COLOR": "#FFFFFF" },
+          "node": {
+            "NODE_BACKGROUND_COLOR": "#E8EEF4",
+            "NODE_BACKGROUND_OPACITY": 1,
+            "NODE_BORDER_COLOR": "#5B7A99",
+            "NODE_BORDER_STYLE": "solid",
+            "NODE_BORDER_OPACITY": 1,
+            "NODE_BORDER_WIDTH": 1,
+            "NODE_HEIGHT": 80,
+            "NODE_WIDTH": 80,
+            "NODE_SHAPE": "round-rectangle",
+            "NODE_LABEL": "",
+            "NODE_LABEL_COLOR": "#333333",
+            "NODE_LABEL_FONT_FACE": {
+              "FONT_FAMILY": "sans-serif",
+              "FONT_STYLE": "normal",
+              "FONT_WEIGHT": "normal"
+            },
+            "NODE_LABEL_FONT_SIZE": 14,
+            "NODE_LABEL_OPACITY": 1,
+            "NODE_LABEL_POSITION": {
+              "HORIZONTAL_ALIGN": "center",
+              "VERTICAL_ALIGN": "top",
+              "HORIZONTAL_ANCHOR": "center",
+              "VERTICAL_ANCHOR": "bottom",
+              "MARGIN_X": 0,
+              "MARGIN_Y": 0,
+              "JUSTIFICATION": "center"
+            },
+            "NODE_SELECTED_PAINT": "#FFFF00",
+            "NODE_VISIBILITY": "element",
+            "NODE_Z_LOCATION": 0
+          },
+          "edge": {
+            "EDGE_LINE_COLOR": "#999999",
+            "EDGE_LINE_STYLE": "solid",
+            "EDGE_OPACITY": 1,
+            "EDGE_SELECTED_PAINT": "#FF0000",
+            "EDGE_SOURCE_ARROW_SHAPE": "none",
+            "EDGE_TARGET_ARROW_SHAPE": "none",
+            "EDGE_VISIBILITY": "element",
+            "EDGE_WIDTH": 2,
+            "EDGE_Z_LOCATION": 0
+          }
+        },
+        "nodeMapping": {
+          "NODE_LABEL": {
+            "type": "PASSTHROUGH",
+            "definition": { "attribute": "COMMON" }
+          }
+        },
+        "edgeMapping": {}
+      }
+    ]
+  },
+  { "status": [{ "error": "", "success": true }] }
+]

@@ -33,6 +33,8 @@ interface Size {
 /** The part of Cytoscape.js's (untyped) renderer this hook draws through. */
 interface SyncRenderer {
   render?: () => void
+  /** Forgets the container's cached page position, used for pointer events. */
+  invalidateContainerClientCoordsCache?: () => void
 }
 
 /**
@@ -46,10 +48,30 @@ interface SyncRenderer {
  * it only schedules the next frame too.
  */
 const renderNow = (cy: Core): void => {
-  const renderer = (
-    cy as Core & { renderer?: () => SyncRenderer | undefined }
-  ).renderer?.()
-  renderer?.render?.()
+  rendererOf(cy)?.render?.()
+}
+
+const rendererOf = (cy: Core): SyncRenderer | undefined =>
+  (cy as Core & { renderer?: () => SyncRenderer | undefined }).renderer?.()
+
+/**
+ * True when the container still has `before`, the size cy had cached. Re-reads
+ * the size through Cytoscape.js's own (internal) invalidateSize, so cy caches
+ * the current size afterwards; false when the instance has no invalidateSize.
+ */
+const isSizeUnchanged = (cy: Core, before: Size | null): boolean => {
+  const invalidateSize = (cy as Core & { invalidateSize?: () => void })
+    .invalidateSize
+  if (before === null || typeof invalidateSize !== 'function') {
+    return false
+  }
+  invalidateSize.call(cy)
+  const after = cachedSize(cy)
+  return (
+    after !== null &&
+    before.width === after.width &&
+    before.height === after.height
+  )
 }
 
 /** The size cy has cached — the one its pan is relative to — or null if 0. */
@@ -74,12 +96,37 @@ const isLaidOut = (size: Size | null): size is Size =>
 
 /** A fit made on a canvas that was not laid out, and the camera it left. */
 interface PendingFit {
-  readonly args: Parameters<Fit>
+  /** Makes the fit again, and records it again through recordFit. */
+  readonly redo: () => void
   readonly zoom: number
   readonly pan: { x: number; y: number }
 }
 
 const pendingFits = new WeakMap<Core, PendingFit>()
+
+/**
+ * Records a fit just made on `cy`. A fit made while the canvas is below
+ * MIN_FIT_SIZE is redone with `redo` on the first resize to a laid-out size,
+ * as long as the camera is still the one it left. A fit on a laid-out canvas
+ * replaces any fit waiting to be redone.
+ *
+ * The cy.fit() wrapper calls this. A fit that sets the viewport itself (the
+ * node-position fits in framedLoad.ts) calls it too, even when the canvas was
+ * too small for it to change the camera. Returns true when the fit is waiting
+ * to be redone.
+ */
+export const recordFit = (cy: Core, redo: () => void): boolean => {
+  if (isLaidOut(cachedSize(cy))) {
+    pendingFits.delete(cy)
+    return false
+  }
+  const pan = cy.pan()
+  pendingFits.set(cy, { redo, zoom: cy.zoom(), pan: { x: pan.x, y: pan.y } })
+  return true
+}
+
+/** True while a fit made on a canvas not laid out waits to be redone. */
+export const hasPendingFit = (cy: Core): boolean => pendingFits.has(cy)
 
 /**
  * Forget a fit waiting to be redone. renderNetwork calls this when it puts
@@ -153,7 +200,8 @@ export const setPanReferenceSize = (cy: Core, size: Size): void => {
  *
  * It also wraps `cy.fit()`: a fit made while the canvas is below MIN_FIT_SIZE
  * (not laid out yet) is redone, with the same arguments, on each resize until
- * the canvas is laid out, as long as nothing has moved the camera since.
+ * the canvas is laid out, as long as nothing has moved the camera since. A
+ * position fit records its own redo through recordFit.
  */
 const installCenterAnchoredResize = (cy: Core): (() => void) => {
   const target = cy as Core & { resize: Resize; fit: Fit }
@@ -172,7 +220,16 @@ const installCenterAnchoredResize = (cy: Core): (() => void) => {
       return nativeResize.call(cy)
     }
 
+    // Cytoscape.js resizes itself 100 ms after the last size change it saw,
+    // after this hook's observer already did. Its 'resize' notification
+    // redraws every element, about a second at 117k elements, so each step
+    // of a divider drag drew the graph twice. With no size change only the
+    // container's page position is refreshed.
     const before = panReferenceSize(cy)
+    if (!pendingFits.has(cy) && isSizeUnchanged(cy, cachedSize(cy))) {
+      rendererOf(cy)?.invalidateContainerClientCoordsCache?.()
+      return cy
+    }
     nativeResize.call(cy)
     const after = cachedSize(cy)
     if (after === null) {
@@ -183,9 +240,9 @@ const installCenterAnchoredResize = (cy: Core): (() => void) => {
     const pending = pendingFits.get(cy)
     if (pending !== undefined) {
       if (isCameraUnchanged(cy, pending)) {
-        // Through target.fit, so this fit is recorded again if the canvas is
-        // still not laid out, and cleared once it is.
-        target.fit(...pending.args)
+        // The redo records the fit again if the canvas is still not laid out,
+        // and clears it once it is.
+        pending.redo()
         renderNow(cy)
         return cy
       }
@@ -212,16 +269,8 @@ const installCenterAnchoredResize = (cy: Core): (() => void) => {
     if (!installed || cy.destroyed()) {
       return result
     }
-    if (isLaidOut(cachedSize(cy))) {
-      pendingFits.delete(cy)
-    } else {
-      const pan = cy.pan()
-      pendingFits.set(cy, {
-        args,
-        zoom: cy.zoom(),
-        pan: { x: pan.x, y: pan.y },
-      })
-    }
+    // Through target.fit, so another wrapper on top (viewportTrace) sees it
+    recordFit(cy, () => target.fit(...args))
     return result
   }
   target.fit = centerAnchoredFit

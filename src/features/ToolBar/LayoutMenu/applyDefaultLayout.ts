@@ -14,6 +14,8 @@ export interface ApplyDefaultLayoutParams {
   /** The layout store's `startLayout`, which refuses while a layout runs. */
   startLayout: (networkId: IdType) => boolean
   setIsRunning: (isRunning: boolean) => void
+  /** Whether the network still exists when the positions arrive */
+  hasNetwork?: (networkId: IdType) => boolean
 }
 
 /**
@@ -33,6 +35,7 @@ export const applyDefaultLayout = ({
   afterLayout,
   startLayout,
   setIsRunning,
+  hasNetwork,
 }: ApplyDefaultLayoutParams): boolean => {
   if (network === undefined || network.nodes === undefined) {
     return false
@@ -54,5 +57,6 @@ export const applyDefaultLayout = ({
     afterLayout,
     startLayout,
     setIsRunning,
+    hasNetwork,
   })
 }

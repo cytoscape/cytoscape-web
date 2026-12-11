@@ -1,0 +1,56 @@
+name: PR triage
+
+# pull_request_target runs with a write token on pull requests from forks.
+# This workflow never checks out or runs pull request code. Keep it that way.
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+  PR: ${{ github.event.pull_request.number }}
+
+jobs:
+  # CodeRabbit reviews only pull requests labelled cr-review
+  # (.coderabbit.yaml). Team pull requests get the label on open.
+  team-review-label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Add cr-review
+        run: gh pr edit "$PR" --repo "$REPO" --add-label cr-review
+
+  # A fork pull request must close an issue labelled help wanted or
+  # good first issue. Otherwise, point the author to the contribution policy.
+  fork-policy-notice:
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the linked issues
+        id: check
+        run: |
+          open_for_contribution=false
+          issues=$(gh pr view "$PR" --repo "$REPO" \
+            --json closingIssuesReferences \
+            --jq '.closingIssuesReferences[].number')
+          for issue in $issues; do
+            if gh issue view "$issue" --repo "$REPO" --json labels \
+              --jq '.labels[].name' |
+              grep -qxE 'help wanted|good first issue'; then
+              open_for_contribution=true
+            fi
+          done
+          echo "open=$open_for_contribution" >> "$GITHUB_OUTPUT"
+      - name: Label and comment
+        if: steps.check.outputs.open == 'false'
+        run: |
+          gh pr edit "$PR" --repo "$REPO" --add-label needs-triage
+          gh pr comment "$PR" --repo "$REPO" --body "Thank you for the pull request. It does not link an issue labelled \`help wanted\` or \`good first issue\`, so a maintainer needs to confirm the work is open for contribution before it is reviewed. Please read [Which issues are open for contribution](https://github.com/$REPO/blob/development/CONTRIBUTING.md#which-issues-are-open-for-contribution). If the pull request fixes a bug you found, file an issue for it and link it here."

@@ -214,6 +214,62 @@ describe('applyCpLayout', () => {
     expect(positions.get('n2')).toEqual([120, 160])
   })
 
+  it('matches protein rings to nodes by member id when no name matches', () => {
+    // MuSIC: HCX::members are numbers, and the interconnect query returns
+    // nodes whose ids are those numbers and whose names are gene symbols
+    const ring = (id: string, member: number | string) =>
+      ({
+        data: { id, originalId: member, isMember: true },
+      }) as unknown as HierarchyNode<D3TreeNode>
+    const musicView = {
+      hierarchy: treeNode('72', [
+        treeNode('72-3d', [ring('72-3d-257', 257), ring('72-3d-0189', '0189')]),
+        ring('72-31', 31),
+      ]),
+      nodeViews: {
+        '72-3d-257': { x: 1, y: 2 },
+        '72-3d-0189': { x: 3, y: 4 },
+        '72-31': { x: 5, y: 6 },
+      },
+    } as unknown as CirclePackingView
+    const table = {
+      rows: new Map([
+        ['257', { name: 'TP53' }],
+        ['189', { name: 'BRCA1' }],
+        ['31', { name: 'EGFR' }],
+      ]),
+    } as unknown as Table
+
+    const positions = applyCpLayout(musicView, '72', 'net', table, {
+      '257': {},
+      '189': {},
+      '31': {},
+    } as any)
+
+    expect(positions.get('257')).toEqual([40, 80])
+    expect(positions.get('189')).toEqual([120, 160])
+    expect(positions.get('31')).toEqual([200, 240])
+  })
+
+  it('keeps a name match over a member-id match for the same node', () => {
+    const view = {
+      hierarchy: treeNode('s', [
+        treeNode('s-geneA'),
+        {
+          data: { id: 's-n1', originalId: 'n1', isMember: true },
+        } as unknown as HierarchyNode<D3TreeNode>,
+      ]),
+      nodeViews: { 's-geneA': { x: 1, y: 1 }, 's-n1': { x: 9, y: 9 } },
+    } as unknown as CirclePackingView
+    const table = {
+      rows: new Map([['n1', { name: 'geneA' }]]),
+    } as unknown as Table
+
+    const positions = applyCpLayout(view, 's', 'net', table, { n1: {} } as any)
+
+    expect(positions.get('n1')).toEqual([40, 40])
+  })
+
   it('returns an empty map when the view or its hierarchy is missing', () => {
     expect(
       applyCpLayout(

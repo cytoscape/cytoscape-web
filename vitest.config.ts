@@ -17,10 +17,14 @@ export default defineConfig(async () => {
       // Worker threads spawn faster than the default child-process forks.
       pool: 'threads',
       // The remote-app fixture's runtime plugin is real federation logic the
-      // e2e suite depends on, so its unit tests run with the app's.
+      // e2e suite depends on, so its unit tests run with the app's. So do
+      // the render-parity scripts, which CI evaluation builds on, and the
+      // full-app benchmark's helpers.
       include: [
         'src/**/*.{test,spec}.{ts,tsx}',
         'test/fixtures/remote-app/**/*.test.ts',
+        'scripts/render-parity/**/*.test.ts',
+        'scripts/bench-full-app/**/*.test.ts',
       ],
       setupFiles: ['./vitest-setup.ts'],
       coverage: {

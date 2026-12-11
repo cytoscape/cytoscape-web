@@ -1,5 +1,12 @@
 import { OpaqueAspects } from '../../OpaqueAspectModel/OpaqueAspects'
 import {
+  ColumnConfiguration,
+  TableConfig,
+  TableDisplayConfiguration,
+} from '../../TableModel/TableDisplayConfiguration'
+import {
+  customGraphicsSizeSync,
+  DEFAULT_CUSTOM_GRAPHICS_SIZE_SYNC,
   VisualEditorProperties,
   VisualStyleOptions,
 } from '../../VisualStyleModel/VisualStyleOptions'
@@ -196,6 +203,7 @@ const getVisualEditorProperties = (cx2: Cx2): VisualStyleOptions => {
       visualEditorProperties: {
         nodeSizeLocked: false,
         arrowColorMatchesEdge: false,
+        nodeCustomGraphicsSizeSync: DEFAULT_CUSTOM_GRAPHICS_SIZE_SYNC,
         tableDisplayConfiguration: {
           nodeTable: {
             columnConfiguration: nodeColumnConfiguration,
@@ -211,50 +219,49 @@ const getVisualEditorProperties = (cx2: Cx2): VisualStyleOptions => {
     Object.values(filtered[0])[0][0],
   )[0] as VisualEditorProperties
 
-  // Use the tableDisplayConfiguration from properties if it exists, otherwise use the generated one
-  const tableDisplayConfiguration = properties?.tableDisplayConfiguration ?? {
-    nodeTable: {
-      columnConfiguration: nodeColumnConfiguration,
-    },
-    edgeTable: {
-      columnConfiguration: edgeColumnConfiguration,
-    },
-  }
-
-  // when a cx network is imported into cytoscape web, ensure that all the node attributes and column attributes
-  // are populated in the tabledisplayconfiguration
-  nodeAttributeNames.forEach((a) => {
-    const attributeFound =
-      tableDisplayConfiguration.nodeTable.columnConfiguration.find(
-        (c) => c.attributeName === a,
-      )
-
-    if (!attributeFound) {
-      tableDisplayConfiguration.nodeTable.columnConfiguration.push({
-        attributeName: a,
-        visible: true,
-      })
-    }
+  // When a CX2 network is imported, every node and edge column must have an
+  // entry: the stored ones first, then the columns they do not name. The input
+  // is not changed, as it can hold frozen store objects (Duplicate Network).
+  const withMissingColumns = (
+    table: TableConfig,
+    generated: ColumnConfiguration[],
+  ): TableConfig => ({
+    ...table,
+    columnConfiguration: [
+      ...table.columnConfiguration,
+      ...generated.filter(
+        ({ attributeName }) =>
+          !table.columnConfiguration.some(
+            (c) => c.attributeName === attributeName,
+          ),
+      ),
+    ],
   })
 
-  edgeAttributeNames.forEach((a) => {
-    const attributeFound =
-      tableDisplayConfiguration.edgeTable.columnConfiguration.find(
-        (c) => c.attributeName === a,
-      )
-
-    if (!attributeFound) {
-      tableDisplayConfiguration.edgeTable.columnConfiguration.push({
-        attributeName: a,
-        visible: true,
-      })
-    }
-  })
+  const stored = properties?.tableDisplayConfiguration
+  const tableDisplayConfiguration: TableDisplayConfiguration =
+    stored === undefined || stored === null
+      ? {
+          nodeTable: { columnConfiguration: nodeColumnConfiguration },
+          edgeTable: { columnConfiguration: edgeColumnConfiguration },
+        }
+      : {
+          ...stored,
+          nodeTable: withMissingColumns(
+            stored.nodeTable,
+            nodeColumnConfiguration,
+          ),
+          edgeTable: withMissingColumns(
+            stored.edgeTable,
+            edgeColumnConfiguration,
+          ),
+        }
 
   return {
     visualEditorProperties: {
       nodeSizeLocked: properties?.nodeSizeLocked ?? false,
       arrowColorMatchesEdge: properties.arrowColorMatchesEdge ?? false,
+      nodeCustomGraphicsSizeSync: customGraphicsSizeSync(properties),
       tableDisplayConfiguration,
     },
   }

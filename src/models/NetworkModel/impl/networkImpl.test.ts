@@ -147,7 +147,7 @@ describe('Network Implementation', () => {
 
       expect(network.nodes).toHaveLength(2)
       expect(network.nodes.map((n) => n.id)).toEqual(['n1', 'n3'])
-      expect(result).toBeDefined()
+      expect(result).toEqual({ deletedNodeIds: ['n2'], deletedEdges: [] })
     })
 
     it('should delete multiple nodes from a network', () => {
@@ -173,23 +173,48 @@ describe('Network Implementation', () => {
       const result = NetworkFn.deleteNodes(network, ['n999'])
 
       expect(network.nodes).toHaveLength(1)
-      expect(result).toBeDefined()
+      expect(result).toEqual({ deletedNodeIds: [], deletedEdges: [] })
     })
 
-    it('should delete edges connected to deleted nodes', () => {
+    it('should delete edges connected to deleted nodes and return them', () => {
       const network = NetworkFn.createNetworkFromLists(
         'test-network-14',
         [{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }],
         [
           { id: 'e1', s: 'n1', t: 'n2' },
           { id: 'e2', s: 'n2', t: 'n3' },
+          { id: 'e3', s: 'n1', t: 'n3' },
         ],
       )
-      NetworkFn.deleteNodes(network, ['n2'])
+      const result = NetworkFn.deleteNodes(network, ['n2'])
 
       // n2 is deleted, so edges e1 and e2 should be deleted
       expect(network.nodes).toHaveLength(2)
-      expect(network.edges).toHaveLength(0)
+      expect(network.edges.map((e) => e.id)).toEqual(['e3'])
+      expect(result.deletedNodeIds).toEqual(['n2'])
+      expect(
+        [...result.deletedEdges].sort((a, b) => a.id.localeCompare(b.id)),
+      ).toEqual([
+        { id: 'e1', s: 'n1', t: 'n2' },
+        { id: 'e2', s: 'n2', t: 'n3' },
+      ])
+    })
+
+    it('should report an edge between two deleted nodes once', () => {
+      const network = NetworkFn.createNetworkFromLists(
+        'test-network-14b',
+        [{ id: 'n1' }, { id: 'n2' }],
+        [
+          { id: 'e1', s: 'n1', t: 'n2' },
+          { id: 'e2', s: 'n1', t: 'n1' },
+        ],
+      )
+      const result = NetworkFn.deleteNodes(network, ['n1', 'n2', 'n1'])
+
+      expect(result.deletedNodeIds).toEqual(['n1', 'n2'])
+      expect(result.deletedEdges.map((e) => e.id).sort()).toEqual(['e1', 'e2'])
+      expect(network.nodes).toEqual([])
+      expect(network.edges).toEqual([])
     })
   })
 
@@ -286,7 +311,11 @@ describe('Network Implementation', () => {
 
       expect(network.edges).toHaveLength(1)
       expect(network.edges[0].id).toBe('e2')
-      expect(result).toBeDefined()
+      expect(network.nodes).toHaveLength(3)
+      expect(result).toEqual({
+        deletedNodeIds: [],
+        deletedEdges: [{ id: 'e1', s: 'n1', t: 'n2' }],
+      })
     })
 
     it('should delete multiple edges from a network', () => {
@@ -314,7 +343,7 @@ describe('Network Implementation', () => {
       const result = NetworkFn.deleteEdges(network, ['e999'])
 
       expect(network.edges).toHaveLength(1)
-      expect(result).toBeDefined()
+      expect(result).toEqual({ deletedNodeIds: [], deletedEdges: [] })
     })
   })
 
@@ -369,56 +398,342 @@ describe('Network Implementation', () => {
     })
   })
 
-  describe('createFromCyJson', () => {
-    it('should create a network from CyJSON format', () => {
-      const networkId = 'test-network-27'
-      const cyJson = {
-        elements: {
-          nodes: [{ data: { id: 'n1' } }, { data: { id: 'n2' } }],
-          edges: [{ data: { id: 'e1', source: 'n1', target: 'n2' } }],
-        },
-      }
-
-      const network = NetworkFn.createFromCyJson(networkId, cyJson)
-
-      expect(network.id).toBe(networkId)
-      expect(network.nodes).toHaveLength(2)
-      expect(network.edges).toHaveLength(1)
-      expect(network.edges[0].s).toBe('n1')
-      expect(network.edges[0].t).toBe('n2')
-    })
-
-    it('should handle empty CyJSON', () => {
-      const networkId = 'test-network-28'
-      const cyJson = {
-        elements: {
-          nodes: [],
-          edges: [],
-        },
-      }
-
-      const network = NetworkFn.createFromCyJson(networkId, cyJson)
-
-      expect(network.id).toBe(networkId)
-      expect(network.nodes).toEqual([])
-      expect(network.edges).toEqual([])
-    })
-  })
-
-  describe('createCyJSON', () => {
-    it('should convert a network to CyJSON format', () => {
+  describe('element lists', () => {
+    it('returns the same nodes and edges arrays between mutations', () => {
       const network = NetworkFn.createNetworkFromLists(
-        'test-network-29',
+        'test-network-27',
         [{ id: 'n1' }, { id: 'n2' }],
         [{ id: 'e1', s: 'n1', t: 'n2' }],
       )
+      const nodes = network.nodes
+      const edges = network.edges
 
-      const cyJson = NetworkFn.createCyJSON(network)
+      expect(network.nodes).toBe(nodes)
+      expect(network.edges).toBe(edges)
 
-      expect(cyJson).toBeDefined()
-      expect(typeof cyJson).toBe('object')
-      // The exact format may vary by implementation, but should be serializable
-      expect(JSON.stringify(cyJson)).toBeDefined()
+      NetworkFn.addNode(network, 'n3')
+      expect(network.nodes).not.toBe(nodes)
+      expect(network.nodes.map((n) => n.id)).toEqual(['n1', 'n2', 'n3'])
+      expect(network.nodes).toBe(network.nodes)
+      // The edge list did not change, so it is not rebuilt.
+      expect(network.edges).toBe(edges)
+
+      NetworkFn.addEdge(network, { id: 'e2', s: 'n2', t: 'n3' })
+      expect(network.edges).not.toBe(edges)
+      expect(network.edges.map((e) => e.id)).toEqual(['e1', 'e2'])
+    })
+
+    it('does not change a list a caller already holds', () => {
+      const network = NetworkFn.createNetworkFromLists(
+        'test-network-28',
+        [{ id: 'n1' }, { id: 'n2' }],
+        [{ id: 'e1', s: 'n1', t: 'n2' }],
+      )
+      const nodes = network.nodes
+      const edges = network.edges
+
+      NetworkFn.deleteNodes(network, ['n1'])
+
+      expect(nodes.map((n) => n.id)).toEqual(['n1', 'n2'])
+      expect(edges.map((e) => e.id)).toEqual(['e1'])
+    })
+
+    it('copies input elements, so a caller mutating them changes nothing', () => {
+      const edge: Edge = { id: 'e1', s: 'n1', t: 'n2' }
+      const network = NetworkFn.createNetworkFromLists(
+        'test-network-29',
+        [{ id: 'n1' }, { id: 'n2' }],
+        [edge],
+      )
+      ;(edge as any).s = 'n2'
+
+      expect(network.edges[0]).toEqual({ id: 'e1', s: 'n1', t: 'n2' })
+    })
+  })
+
+  describe('topology edge cases', () => {
+    it('keeps self-loops and parallel edges', () => {
+      const network = NetworkFn.createNetworkFromLists(
+        'test-network-29b',
+        [{ id: 'n1' }, { id: 'n2' }],
+        [
+          { id: 'e1', s: 'n1', t: 'n2' },
+          { id: 'e2', s: 'n1', t: 'n2' },
+          { id: 'e3', s: 'n2', t: 'n1' },
+          { id: 'e4', s: 'n1', t: 'n1' },
+        ],
+      )
+
+      expect(network.edges.map((e) => e.id)).toEqual(['e1', 'e2', 'e3', 'e4'])
+      expect(
+        NetworkFn.getConnectedEdges(network, 'n1')
+          .map((e) => e.id)
+          .sort(),
+      ).toEqual(['e1', 'e2', 'e3', 'e4'])
+      expect(
+        NetworkFn.getConnectedEdges(network, 'n2')
+          .map((e) => e.id)
+          .sort(),
+      ).toEqual(['e1', 'e2', 'e3'])
+
+      NetworkFn.deleteEdges(network, ['e2', 'e4'])
+      expect(network.edges.map((e) => e.id)).toEqual(['e1', 'e3'])
+      expect(
+        NetworkFn.getConnectedEdges(network, 'n1')
+          .map((e) => e.id)
+          .sort(),
+      ).toEqual(['e1', 'e3'])
+    })
+
+    it('ignores a duplicate node or edge id', () => {
+      const network = NetworkFn.createNetworkFromLists(
+        'test-network-29c',
+        [{ id: 'n1' }, { id: 'n2' }, { id: 'n1' }],
+        [
+          { id: 'e1', s: 'n1', t: 'n2' },
+          { id: 'e1', s: 'n2', t: 'n1' },
+        ],
+      )
+
+      expect(network.nodes.map((n) => n.id)).toEqual(['n1', 'n2'])
+      expect(network.edges).toEqual([{ id: 'e1', s: 'n1', t: 'n2' }])
+    })
+
+    it('rejects an edge batch with a missing source or target, adding none', () => {
+      const network = NetworkFn.createNetworkFromLists(
+        'test-network-29d',
+        [{ id: 'n1' }],
+        [],
+      )
+
+      expect(() =>
+        NetworkFn.addEdges(network, [
+          { id: 'e3', s: 'n1', t: 'n1' },
+          { id: 'e1', s: 'n1', t: 'ghost' },
+        ]),
+      ).toThrow(/nonexistent target `ghost`/)
+      expect(() =>
+        NetworkFn.addEdge(network, { id: 'e2', s: 'ghost', t: 'n1' }),
+      ).toThrow(/nonexistent source `ghost`/)
+      expect(network.edges).toEqual([])
+      expect(NetworkFn.getConnectedEdges(network, 'n1')).toEqual([])
+    })
+  })
+
+  describe('graph queries', () => {
+    // A → B → C → A (cycle), A → D, D → D (self-loop), A ⇉ B (two edges),
+    // E isolated
+    const build = () =>
+      NetworkFn.createNetworkFromLists(
+        'test-network-graph',
+        [{ id: 'A' }, { id: 'B' }, { id: 'C' }, { id: 'D' }, { id: 'E' }],
+        [
+          { id: 'e1', s: 'A', t: 'B' },
+          { id: 'e2', s: 'B', t: 'C' },
+          { id: 'e3', s: 'C', t: 'A' },
+          { id: 'e4', s: 'A', t: 'D' },
+          { id: 'e5', s: 'D', t: 'D' },
+          { id: 'e6', s: 'A', t: 'B' },
+        ],
+      )
+    const sorted = (ids: string[]): string[] => [...ids].sort()
+
+    it('hasNode and getEdge', () => {
+      const network = build()
+      expect(NetworkFn.hasNode(network, 'A')).toBe(true)
+      expect(NetworkFn.hasNode(network, 'Z')).toBe(false)
+      expect(NetworkFn.hasNode(network, 'e1')).toBe(false)
+      expect(NetworkFn.getEdge(network, 'e2')).toEqual({
+        id: 'e2',
+        s: 'B',
+        t: 'C',
+      })
+      expect(NetworkFn.getEdge(network, 'ghost')).toBeUndefined()
+    })
+
+    it('getConnectedEdges lists every incident edge once', () => {
+      const network = build()
+      expect(
+        sorted(NetworkFn.getConnectedEdges(network, 'A').map((e) => e.id)),
+      ).toEqual(['e1', 'e3', 'e4', 'e6'])
+      expect(NetworkFn.getConnectedEdges(network, 'D')).toEqual(
+        expect.arrayContaining([
+          { id: 'e4', s: 'A', t: 'D' },
+          { id: 'e5', s: 'D', t: 'D' },
+        ]),
+      )
+      expect(NetworkFn.getConnectedEdges(network, 'D')).toHaveLength(2)
+      expect(NetworkFn.getConnectedEdges(network, 'E')).toEqual([])
+      expect(NetworkFn.getConnectedEdges(network, 'Z')).toEqual([])
+    })
+
+    it('getConnectedNodes lists each neighbor once, a self-loop node itself', () => {
+      const network = build()
+      expect(sorted(NetworkFn.getConnectedNodes(network, 'A'))).toEqual([
+        'B',
+        'C',
+        'D',
+      ])
+      expect(sorted(NetworkFn.getConnectedNodes(network, 'D'))).toEqual([
+        'A',
+        'D',
+      ])
+      expect(NetworkFn.getConnectedNodes(network, 'E')).toEqual([])
+      expect(NetworkFn.getConnectedNodes(network, 'Z')).toEqual([])
+    })
+
+    it('getOutgoers and getIncomers follow edge direction', () => {
+      const network = build()
+      const out = NetworkFn.getOutgoers(network, 'A')
+      expect(sorted(out.nodeIds)).toEqual(['B', 'D'])
+      expect(sorted(out.edgeIds)).toEqual(['e1', 'e4', 'e6'])
+
+      const loop = NetworkFn.getOutgoers(network, 'D')
+      expect(loop).toEqual({ nodeIds: ['D'], edgeIds: ['e5'] })
+
+      const inc = NetworkFn.getIncomers(network, 'B')
+      expect(inc.nodeIds).toEqual(['A'])
+      expect(sorted(inc.edgeIds)).toEqual(['e1', 'e6'])
+
+      expect(NetworkFn.getIncomers(network, 'E')).toEqual({
+        nodeIds: [],
+        edgeIds: [],
+      })
+      expect(NetworkFn.getOutgoers(network, 'Z')).toEqual({
+        nodeIds: [],
+        edgeIds: [],
+      })
+      expect(NetworkFn.getIncomers(network, 'Z')).toEqual({
+        nodeIds: [],
+        edgeIds: [],
+      })
+    })
+
+    it('getSuccessors and getPredecessors terminate on cycles', () => {
+      const network = build()
+      // The cycle leads back to A, so A is its own successor.
+      expect(sorted(NetworkFn.getSuccessors(network, 'A'))).toEqual([
+        'A',
+        'B',
+        'C',
+        'D',
+      ])
+      expect(NetworkFn.getSuccessors(network, 'D')).toEqual(['D'])
+      expect(sorted(NetworkFn.getPredecessors(network, 'D'))).toEqual([
+        'A',
+        'B',
+        'C',
+        'D',
+      ])
+      expect(sorted(NetworkFn.getPredecessors(network, 'B'))).toEqual([
+        'A',
+        'B',
+        'C',
+      ])
+      expect(NetworkFn.getSuccessors(network, 'E')).toEqual([])
+      expect(NetworkFn.getSuccessors(network, 'Z')).toEqual([])
+      expect(NetworkFn.getPredecessors(network, 'Z')).toEqual([])
+    })
+
+    it('getSuccessors walks a DAG transitively', () => {
+      const network = NetworkFn.createNetworkFromLists(
+        'test-network-dag',
+        [{ id: 'A' }, { id: 'B' }, { id: 'C' }, { id: 'D' }],
+        [
+          { id: 'e1', s: 'A', t: 'B' },
+          { id: 'e2', s: 'B', t: 'C' },
+          { id: 'e3', s: 'A', t: 'D' },
+        ],
+      )
+      expect(sorted(NetworkFn.getSuccessors(network, 'A'))).toEqual([
+        'B',
+        'C',
+        'D',
+      ])
+      expect(NetworkFn.getSuccessors(network, 'B')).toEqual(['C'])
+      expect(sorted(NetworkFn.getPredecessors(network, 'C'))).toEqual([
+        'A',
+        'B',
+      ])
+      expect(NetworkFn.getRoots(network)).toEqual(['A'])
+      expect(NetworkFn.getLeaves(network)).toEqual(['C', 'D'])
+    })
+
+    it('getRoots and getLeaves ignore self-loops', () => {
+      const network = build()
+      // A, B, C sit on a cycle; D has a self-loop and an incoming edge.
+      expect(NetworkFn.getRoots(network)).toEqual(['E'])
+      expect(NetworkFn.getLeaves(network)).toEqual(['D', 'E'])
+
+      const loopOnly = NetworkFn.createNetworkFromLists(
+        'test-network-loop',
+        [{ id: 'X' }],
+        [{ id: 'e1', s: 'X', t: 'X' }],
+      )
+      expect(NetworkFn.getRoots(loopOnly)).toEqual(['X'])
+      expect(NetworkFn.getLeaves(loopOnly)).toEqual(['X'])
+    })
+
+    it('queries see later mutations', () => {
+      const network = build()
+      NetworkFn.deleteEdges(network, ['e3'])
+      expect(NetworkFn.getRoots(network)).toEqual(['A', 'E'])
+      NetworkFn.deleteNodes(network, ['A'])
+      // D lost its only incoming edge; its self-loop does not count.
+      expect(NetworkFn.getRoots(network)).toEqual(['B', 'D', 'E'])
+      expect(NetworkFn.getIncomers(network, 'B')).toEqual({
+        nodeIds: [],
+        edgeIds: [],
+      })
+    })
+  })
+
+  describe('moveEdge', () => {
+    const build = () =>
+      NetworkFn.createNetworkFromLists(
+        'test-network-move',
+        [{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }],
+        [
+          { id: 'e1', s: 'n1', t: 'n2' },
+          { id: 'e2', s: 'n2', t: 'n3' },
+        ],
+      )
+
+    it('moves an edge, keeping its id and list position', () => {
+      const network = build()
+      const result = NetworkFn.moveEdge(network, 'e1', 'n3', 'n3')
+
+      expect(result).toEqual({ oldSourceId: 'n1', oldTargetId: 'n2' })
+      expect(network.edges).toEqual([
+        { id: 'e1', s: 'n3', t: 'n3' },
+        { id: 'e2', s: 'n2', t: 'n3' },
+      ])
+      expect(NetworkFn.getConnectedEdges(network, 'n1')).toEqual([])
+      expect(NetworkFn.getOutgoers(network, 'n3')).toEqual({
+        nodeIds: ['n3'],
+        edgeIds: ['e1'],
+      })
+      expect(NetworkFn.getIncomers(network, 'n2')).toEqual({
+        nodeIds: [],
+        edgeIds: [],
+      })
+    })
+
+    it('throws on a missing edge, source or target and changes nothing', () => {
+      const network = build()
+      const before = network.edges
+
+      expect(() => NetworkFn.moveEdge(network, 'ghost', 'n1', 'n2')).toThrow(
+        /Edge ghost not found/,
+      )
+      expect(() => NetworkFn.moveEdge(network, 'e1', 'ghost', 'n2')).toThrow(
+        /Source node ghost not found/,
+      )
+      expect(() => NetworkFn.moveEdge(network, 'e1', 'n1', 'ghost')).toThrow(
+        /Target node ghost not found/,
+      )
+      expect(network.edges).toBe(before)
+      expect(network.edges[0]).toEqual({ id: 'e1', s: 'n1', t: 'n2' })
     })
   })
 

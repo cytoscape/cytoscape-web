@@ -1,0 +1,85 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "networkAttributes",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": {
+            "d": "string"
+          },
+          "__Annotations": {
+            "d": "list_of_string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "Annotations: arrows between annotations",
+        "__Annotations": [
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=2b0baed9-4e3d-401a-a4a1-c49c2dffa4f0|shapeType=RECTANGLE|edgeColor=-1|edgeOpacity=100.0|name=RightNuc|x=446.3991523445942|width=23.08456126093597|y=184.613885919131|z=16|height=100.0",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=ec1c7123-5e59-4ef3-bd18-8c3cc3837949|fillColor=-5845277|shapeType=DIAMOND|edgeColor=-8355712|edgeOpacity=100.0|name=Shape 3|x=-237.95056705331857|width=54.7245889607299|y=-815.6427652604526|z=12|height=58.092255973697895",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=1|uuid=e8c64c23-0d72-4030-a2b2-33b2f4815d2c|fontFamily=SansSerif|name=Membrane|x=-1278.63524368699|y=-320.79450799811633|z=18|fontSize=51|text=Membrane",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=1|uuid=d138b882-f351-419e-8a03-2dc36ec94f38|fontFamily=SansSerif|name=Extracellular|x=-1320.6942847835137|y=-432.96552005232076|z=21|fontSize=51|text=Extracellular",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=9e73695d-2c03-4abe-9295-aabd7567ca53|fillColor=-14714700|shapeType=HEXAGON|edgeColor=-8355712|edgeOpacity=100.0|name=Shape 2|x=-241.67122363836086|width=60.67012776428313|y=-885.061627547822|z=4|height=58.849535500031266",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=d5a55de9-7a33-496b-b99a-72e5125e31f9|shapeType=RECTANGLE|edgeColor=-1|edgeOpacity=100.0|name=LeftEC|x=-1337.944480734948|width=94.3995709564739|y=-394.5826811755556|z=25|height=100.0",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=57f023d0-93d0-4b4e-9e5f-cf18ffe21d47|fillColor=-16724788|shapeType=ROUNDEDRECTANGLE|edgeColor=-8355712|edgeOpacity=100.0|name=Shape 1|x=-232.5464341815242|width=47.18367868550118|y=-742.2744963683773|z=14|height=44.30982565041461",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=6809498b-2ec7-49ca-87d3-aa1846163711|fontFamily=SansSerif|name=Sjögren's Disease|x=-165.53987874189244|y=-748.8249627059106|z=9|fontSize=36|text=Sjögren's Disease",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=1|uuid=85279bd6-1c97-4a7d-bdf5-cd044e1531cc|fontFamily=SansSerif|name=Cytosol|x=-1211.1919078716567|y=-175.72685015794013|z=17|fontSize=51|text=Cytosol",
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=d5a55de9-7a33-496b-b99a-72e5125e31f9|lineThickness=5.0|rotation=0.0|lineColor=-16777216|targetType=5|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=be603e24-d25e-4f29-821b-399a04babc8d|targetAnnotation=571dc6da-1dd2-48c8-971c-de4f30704368|targetSize=1.0|sourceType=5|name=Arrow 1|x=-1243.0|y=-345.0|z=23|sourceSize=1.0",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=571dc6da-1dd2-48c8-971c-de4f30704368|shapeType=RECTANGLE|edgeColor=-1|edgeOpacity=100.0|name=RightEC|x=453.7594047419543|width=23.08456126093597|y=-395.21236117100415|z=13|height=100.0",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=e565b09e-9137-4fd2-8632-1acf5ba2c637|shapeType=RECTANGLE|edgeColor=-1|edgeOpacity=100.0|name=LeftMembrane|x=-1330.0068505450042|width=94.3995709564739|y=-259.0681492690473|z=24|height=100.0",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=609ab422-e250-4b9c-9fef-ab9ef4fbf534|fillColor=-137435|shapeType=ELLIPSE|edgeColor=-8355712|edgeOpacity=100.0|name=Shape 4|x=-231.10110608098486|width=55.10672576578269|y=-621.2418884139416|z=8|height=53.85430018019679",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=207f2a18-3d30-49fd-88a6-c08dd2e5d088|fontFamily=SansSerif|name=SLE: Monogenic|x=-167.47343761636643|y=-816.0848141192553|z=10|fontSize=36|text=SLE: Monogenic",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=6b26676b-cd4e-4bf0-a946-5b70d57e8900|fontFamily=SansSerif|name=Monogenic and Polygenic SLE Overlap|x=-170.4374993126766|y=-618.1272492811244|z=7|fontSize=36|text=Monogenic and Polygenic SLE Overlap",
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=e565b09e-9137-4fd2-8632-1acf5ba2c637|lineThickness=5.0|rotation=0.0|lineColor=-16777216|targetType=5|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=b5f4bb96-c262-4600-b6f2-f7620dab4fd5|targetAnnotation=2e801f47-64de-4e14-a132-23c23e10e3f6|targetSize=1.0|sourceType=5|name=Arrow 1|x=-1235.0|y=-210.0|z=15|sourceSize=1.0",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=1|uuid=fd3a4340-a77a-4df6-b982-b20bd6a8a087|fontFamily=SansSerif|name=Nucleus|x=-1183.9639632329593|y=272.3406218950921|z=22|fontSize=51|text=Nucleus",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=c3b2c0f2-ec9f-4516-9123-6bc03c1d7355|fontFamily=SansSerif|name=SLE: Polygenic|x=-168.63983417371298|y=-884.8045162011912|z=11|fontSize=36|text=SLE: Polygenic",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=95379275-fbaa-4c81-8b60-ead8e236a25b|fontFamily=SansSerif|name=SLE and SjD Overlap|x=-167.61965434695753|y=-682.7829695125732|z=5|fontSize=36|text=SLE and SjD Overlap",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=2e801f47-64de-4e14-a132-23c23e10e3f6|shapeType=RECTANGLE|edgeColor=-1|edgeOpacity=100.0|name=RightMembrane|x=460.46574856452685|width=23.08456126093597|y=-260.3045486718555|z=20|height=100.0",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=ec1ae942-5ba6-42dd-88bb-fd62b3bcf853|fillColor=-33024|shapeType=TRIANGLE|edgeColor=-8355712|edgeOpacity=100.0|name=Shape 5|x=-238.50594685838695|width=62.44549671036603|y=-684.6667999414117|z=6|height=65.10275188953051",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|rotation=0.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=64ac8808-34a0-41c1-b8c5-3a0ac90f36c2|shapeType=RECTANGLE|edgeColor=-1|edgeOpacity=100.0|name=LeftNuc|x=-1322.9444807349485|width=94.3995709564739|y=182.23015239081124|z=26|height=100.0",
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=64ac8808-34a0-41c1-b8c5-3a0ac90f36c2|lineThickness=5.0|rotation=0.0|lineColor=-16777216|targetType=5|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=810f930b-fb0c-4ef6-aa81-200ba8b33f45|targetAnnotation=2b0baed9-4e3d-401a-a4a1-c49c2dffa4f0|targetSize=1.0|sourceType=5|name=Arrow 2|x=-1228.0|y=232.0|z=19|sourceSize=1.0"
+        ]
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 5947,
+        "x": -865.292841580691,
+        "y": 49.0474934305616
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

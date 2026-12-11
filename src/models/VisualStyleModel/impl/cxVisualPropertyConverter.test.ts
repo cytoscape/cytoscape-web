@@ -6,7 +6,7 @@ import { ContinuousMappingFunction } from '../VisualMappingFunction/ContinuousMa
 import { DiscreteMappingFunction } from '../VisualMappingFunction/DiscreteMappingFunction'
 import { MappingFunctionType } from '../VisualMappingFunction/MappingFunctionType'
 import { PassthroughMappingFunction } from '../VisualMappingFunction/PassthroughMappingFunction'
-import { EdgeArrowShapeType } from '../VisualPropertyValue'
+import { CustomGraphicsType, EdgeArrowShapeType } from '../VisualPropertyValue'
 import { VisualPropertyValueTypeName } from '../VisualPropertyValueTypeName'
 import {
   convertContinuousMappingToCX,
@@ -27,6 +27,29 @@ import {
 } from './cxVisualPropertyConverter'
 import { createVisualStyle } from './visualStyleFnImpl'
 
+const NONE_GRAPHIC: CustomGraphicsType = {
+  type: 'none',
+  name: 'none',
+  properties: {},
+}
+
+// Desktop's null graphic, as the CX2 export writes a None value.
+const NULL_GRAPHIC_CX = {
+  type: 'image',
+  name: 'org.cytoscape.cg.model.NullCustomGraphics',
+  properties: { id: 0, url: '[ Remove Graphics ]', tag: '' },
+}
+
+const PIE_GRAPHIC: CustomGraphicsType = {
+  type: 'chart',
+  name: 'org.cytoscape.PieChart',
+  properties: {
+    cy_range: [0, 1],
+    cy_colors: ['#ff0000', '#00ff00'],
+    cy_dataColumns: ['a', 'b'],
+  },
+} as unknown as CustomGraphicsType
+
 // to run these: npx jest src/models/VisualStyleModel/impl/cxVisualPropertyConverter.test.ts
 
 describe('cxVisualPropertyConverter', () => {
@@ -38,6 +61,11 @@ describe('cxVisualPropertyConverter', () => {
       expect(result).toHaveProperty('FONT_STYLE')
       expect(result).toHaveProperty('FONT_WEIGHT')
       expect((result as any).FONT_FAMILY).toBe('sans-serif')
+    })
+
+    it('writes a missing custom graphics value unchanged', () => {
+      expect(vpToCX('nodeImageChart1', undefined as any)).toBeUndefined()
+      expect(vpToCX('nodeImageChart9', null as any)).toBeNull()
     })
 
     it('should pass through non-font values', () => {
@@ -91,6 +119,28 @@ describe('cxVisualPropertyConverter', () => {
         'org.cytoscape.ding.customgraphics.image.SVGCustomGraphics',
       )
       expect(result.properties.tag).toBe('vector image')
+    })
+
+    it('exports an image custom graphic of an unknown class unchanged', () => {
+      const cg = {
+        type: 'image',
+        name: 'org.example.CustomImage',
+        properties: { data: 'abc' },
+      }
+      expect(vpToCX('nodeImageChart1', cg as any)).toEqual(cg)
+    })
+
+    it('does not throw on a known image class with a non-string url', () => {
+      const cg = {
+        type: 'image',
+        name: 'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+        properties: { url: 42 },
+      }
+      const result = vpToCX('nodeImageChart1', cg as any) as any
+      expect(result.name).toBe(
+        'org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics',
+      )
+      expect(result.properties.tag).toBe('bitmap image')
     })
   })
 
@@ -171,9 +221,114 @@ describe('cxVisualPropertyConverter', () => {
 
       expect(result.definition.type).toBe(ValueTypeName.String)
     })
+
+    it('writes None entries of a custom graphics discrete mapping as NullCustomGraphics', () => {
+      const vs = createVisualStyle()
+      const vp = vs.nodeImageChart1
+      const mapping: DiscreteMappingFunction = {
+        type: MappingFunctionType.Discrete,
+        attribute: 'type',
+        vpValueMap: new Map<string, CustomGraphicsType>([
+          ['a', NONE_GRAPHIC],
+          ['b', PIE_GRAPHIC],
+          ['c', { ...NONE_GRAPHIC }],
+        ]),
+        visualPropertyType: VisualPropertyValueTypeName.CustomGraphic,
+        defaultValue: NONE_GRAPHIC,
+        attributeType: ValueTypeName.String,
+      }
+
+      const result = convertDiscreteMappingToCX(vs, vp, mapping, true)
+
+      expect(result.definition.map).toEqual([
+        { v: 'a', vp: NULL_GRAPHIC_CX },
+        { v: 'b', vp: PIE_GRAPHIC },
+        { v: 'c', vp: NULL_GRAPHIC_CX },
+      ])
+      expect(JSON.stringify(result)).not.toContain('"none"')
+
+      // Round trip: each entry reads back as the value it was written from.
+      const { valueConverter } = VPCustomGraphicsConverter(
+        'NODE_CUSTOMGRAPHICS_1',
+      )
+      expect(
+        result.definition.map.map((entry) => valueConverter(entry.vp)),
+      ).toEqual([NONE_GRAPHIC, PIE_GRAPHIC, NONE_GRAPHIC])
+    })
+
+    it('keeps a "none" string value on a property that is not a custom graphic', () => {
+      const vs = createVisualStyle()
+      const vp = vs.edgeTargetArrowShape
+      const mapping: DiscreteMappingFunction = {
+        type: MappingFunctionType.Discrete,
+        attribute: 'type',
+        vpValueMap: new Map([['a', EdgeArrowShapeType.None]]),
+        visualPropertyType: VisualPropertyValueTypeName.EdgeArrowShape,
+        defaultValue: EdgeArrowShapeType.None,
+        attributeType: ValueTypeName.String,
+      }
+
+      const result = convertDiscreteMappingToCX(vs, vp, mapping, true)
+
+      expect(result.definition.map).toEqual([
+        { v: 'a', vp: EdgeArrowShapeType.None },
+      ])
+    })
   })
 
   describe('convertContinuousMappingToCX', () => {
+    it('writes None regions of a custom graphics continuous mapping as NullCustomGraphics', () => {
+      const vs = createVisualStyle()
+      const vp = vs.nodeImageChart1
+      const mapping: ContinuousMappingFunction = {
+        type: MappingFunctionType.Continuous,
+        attribute: 'score',
+        visualPropertyType: VisualPropertyValueTypeName.CustomGraphic,
+        defaultValue: NONE_GRAPHIC,
+        attributeType: ValueTypeName.Double,
+        min: { value: 0, vpValue: NONE_GRAPHIC, inclusive: true },
+        max: { value: 100, vpValue: PIE_GRAPHIC, inclusive: true },
+        controlPoints: [
+          { value: 0, vpValue: NONE_GRAPHIC },
+          { value: 100, vpValue: PIE_GRAPHIC },
+        ],
+        ltMinVpValue: NONE_GRAPHIC,
+        gtMaxVpValue: PIE_GRAPHIC,
+      }
+
+      const result = convertContinuousMappingToCX(vs, vp, mapping, true)
+
+      expect(result.definition.map).toEqual([
+        {
+          max: 0,
+          maxVPValue: NULL_GRAPHIC_CX,
+          includeMax: true,
+          includeMin: false,
+        },
+        {
+          min: 0,
+          max: 100,
+          minVPValue: NULL_GRAPHIC_CX,
+          maxVPValue: PIE_GRAPHIC,
+          includeMin: true,
+          includeMax: true,
+        },
+        {
+          min: 100,
+          minVPValue: PIE_GRAPHIC,
+          includeMin: true,
+          includeMax: false,
+        },
+      ])
+
+      // Round trip: import reads the None region back as None.
+      const { valueConverter } = VPCustomGraphicsConverter(
+        'NODE_CUSTOMGRAPHICS_1',
+      )
+      const written = result.definition.map[0].maxVPValue as CustomGraphicsType
+      expect(valueConverter(written)).toEqual(NONE_GRAPHIC)
+    })
+
     it('should convert continuous mapping to CX format', () => {
       const vs = createVisualStyle()
       const vp = vs.nodeWidth
@@ -348,6 +503,72 @@ describe('cxVisualPropertyConverter', () => {
       const result = converter.valueConverter(undefined as any)
       expect(result.type).toBe('none')
       expect(result.name).toBe('none')
+    })
+
+    it.each([
+      ['the exported null graphic', NULL_GRAPHIC_CX],
+      [
+        'the null graphic with other properties',
+        { type: 'chart', name: 'org.cytoscape.cg.model.NullCustomGraphics' },
+      ],
+      [
+        'the older null graphic class',
+        {
+          type: 'image',
+          name: 'org.cytoscape.ding.customgraphics.NullCustomGraphics',
+          properties: { id: 3 },
+        },
+      ],
+      [
+        'the CX1 string',
+        'org.cytoscape.cg.model.NullCustomGraphics,0,[ Remove Graphics ],',
+      ],
+      [
+        'the older CX1 string',
+        'org.cytoscape.ding.customgraphics.NullCustomGraphics,0,[ Remove Graphics ],',
+      ],
+      ['a none value', { type: 'none', name: 'none', properties: {} }],
+      ['a none type with a stray name', { type: 'none', name: 'x' }],
+    ])('reads %s as None', (_label, written) => {
+      const converter = VPCustomGraphicsConverter('NODE_CUSTOMGRAPHICS_1')
+      expect(converter.valueConverter(written as any)).toEqual(NONE_GRAPHIC)
+    })
+
+    it('keeps an unknown class whose name only contains NullCustomGraphics', () => {
+      const converter = VPCustomGraphicsConverter('NODE_CUSTOMGRAPHICS_1')
+      const value = {
+        type: 'image',
+        name: 'org.example.NullCustomGraphicsPlus',
+        properties: { a: 1 },
+      }
+      expect(converter.valueConverter(value as any)).toEqual(value)
+    })
+
+    it('writes a None value as the null graphic and nothing else as it', () => {
+      expect(vpToCX('nodeImageChart1', NONE_GRAPHIC)).toEqual(NULL_GRAPHIC_CX)
+      expect(vpToCX('nodeImageChart9', { ...NONE_GRAPHIC })).toEqual(
+        NULL_GRAPHIC_CX,
+      )
+      expect(vpToCX('nodeImageChart1', PIE_GRAPHIC)).toEqual(PIE_GRAPHIC)
+    })
+
+    it.each([
+      ['missing', undefined],
+      ['null', null],
+      ['a string', 'x'],
+      ['an array', [1]],
+    ])('coerces %s properties to {}', (_label, properties) => {
+      const converter = VPCustomGraphicsConverter('NODE_CUSTOMGRAPHICS_1')
+      const value: Record<string, unknown> = {
+        type: 'chart',
+        name: 'org.cytoscape.BarChart',
+      }
+      if (properties !== undefined) value.properties = properties
+      expect(converter.valueConverter(value as any)).toEqual({
+        type: 'chart',
+        name: 'org.cytoscape.BarChart',
+        properties: {},
+      })
     })
   })
 

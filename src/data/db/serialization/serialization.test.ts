@@ -94,27 +94,45 @@ describe('db-util', () => {
     it('should serialize and deserialize a NetworkView object', () => {
       const networkView = {
         nodeViews: {
-          node1: { values: new Map([['key1', 'value1']]) },
+          node1: { id: 'node1', x: 1, y: 2, values: new Map([['k1', 'v1']]) },
         },
         edgeViews: {
-          edge1: { values: new Map([['key2', 'value2']]) },
+          edge1: { id: 'edge1', values: new Map([['key2', 'value2']]) },
         },
         values: new Map([['key3', 'value3']]),
       }
 
       const serialized = serializeNetworkView(networkView as any)
-      expect(serialized.nodeViews.node1.values).toEqual([['key1', 'value1']])
-      expect(serialized.edgeViews.edge1.values).toEqual([['key2', 'value2']])
+      // Per-element values are computed from the style on render, never stored
+      expect(serialized.nodeViews.node1).toEqual({
+        id: 'node1',
+        x: 1,
+        y: 2,
+        values: [],
+      })
+      expect(serialized.edgeViews.edge1).toEqual({ id: 'edge1', values: [] })
       expect(serialized.values).toEqual([['key3', 'value3']])
 
       const deserialized = deserializeNetworkView(serialized as any)
+      expect(deserialized.nodeViews.node1.values).toEqual(new Map())
+      expect(deserialized.edgeViews.edge1.values).toEqual(new Map())
+      expect(deserialized.values).toEqual(new Map([['key3', 'value3']]))
+    })
+
+    it('still reads rows written with per-element values', () => {
+      const oldRow = {
+        nodeViews: { node1: { id: 'node1', values: [['k1', 'v1']] } },
+        edgeViews: { edge1: { id: 'edge1', values: [['k2', 'v2']] } },
+        values: [],
+      }
+
+      const deserialized = deserializeNetworkView(oldRow as any)
       expect(deserialized.nodeViews.node1.values).toEqual(
-        new Map([['key1', 'value1']]),
+        new Map([['k1', 'v1']]),
       )
       expect(deserialized.edgeViews.edge1.values).toEqual(
-        new Map([['key2', 'value2']]),
+        new Map([['k2', 'v2']]),
       )
-      expect(deserialized.values).toEqual(new Map([['key3', 'value3']]))
     })
 
     it('should handle already deserialized NetworkView (with Maps) without conversion', () => {

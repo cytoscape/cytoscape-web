@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
 import { ValueTypeName } from '../../TableModel'
@@ -291,6 +292,31 @@ describe('MappingFunctionImpl', () => {
       ).toBe(true)
       expect(
         supportsContinuousMapping(VisualPropertyValueTypeName.String),
+      ).toBe(false)
+    })
+
+    // Desktop maps Image/Chart n and Image/Chart Position n continuously
+    it.each([
+      VisualPropertyValueTypeName.CustomGraphic,
+      VisualPropertyValueTypeName.CustomGraphicPosition,
+    ])('offers continuous for %s on a numeric attribute only', (vpType) => {
+      expect(supportsContinuousMapping(vpType)).toBe(true)
+      expect(validMappingsForVP(vpType)).toContain(
+        MappingFunctionType.Continuous,
+      )
+      expect(
+        typesCanBeMapped(
+          MappingFunctionType.Continuous,
+          ValueTypeName.Double,
+          vpType,
+        ),
+      ).toBe(true)
+      expect(
+        typesCanBeMapped(
+          MappingFunctionType.Continuous,
+          ValueTypeName.String,
+          vpType,
+        ),
       ).toBe(false)
     })
 

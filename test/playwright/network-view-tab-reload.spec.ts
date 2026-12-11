@@ -8,7 +8,7 @@ const TREE_HCX = path.resolve(__dirname, '../fixtures/hcx/valid/tree.valid.cx2')
 const NETWORK_ROW_STORES = [
   'cyNetworks',
   'cyTables',
-  'cyVisualStyles',
+  'cyStyleBindings',
   'cyNetworkViews',
 ]
 

@@ -1,0 +1,63 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "networkAttributes",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": {
+            "d": "string"
+          },
+          "__Annotations": {
+            "d": "list_of_string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "Annotations: background custom shape",
+        "__Annotations": [
+          "edgeThickness=1.0|canvas=background|fillOpacity=100.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=6723bbfb-39e1-49b5-83a3-b31b33426b53|customShape=NZ M 0.0 8.0 C 0.0 0.0 8.0 0.0 8.0 0.0 L 92.0 0.0 C 100.0 0.0 100.0 8.0 100.0 8.0 L 100.0 72.0 C 100.0 80.0 92.0 80.0 92.0 80.0 L 8.0 80.0 C 0.0 80.0 0.0 72.0 0.0 72.0 L 0.0 8.0 |shapeType=CUSTOM|edgeColor=-16777216|edgeOpacity=100.0|name=Round Rectangle|x=300.0|width=285.33333333333337|y=650.6666666666666|z=0|height=50.66666666666676"
+        ]
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 513879,
+        "x": 431.373463714484,
+        "y": 365.9920745407425
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

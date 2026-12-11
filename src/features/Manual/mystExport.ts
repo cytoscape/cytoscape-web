@@ -42,6 +42,7 @@ export const NEW_PAGE_NAMES: Readonly<Record<string, string>> = {
   'workspace-panels': 'Workspace_Panels',
   'network-view': 'Network_View',
   filters: 'Filters',
+  annotations: 'Annotations',
   'sharing-and-embedding': 'Sharing_and_Embedding',
 }
 
@@ -178,7 +179,8 @@ export const mdxToMyst = (
   )
   s = s.replace(/<UiIcon [^>]*\/>/g, icon)
   s = s.replace(
-    /(!?)\[([^\]]*)\]\(([^)\s]+)\)/g,
+    // Link text holds no "[": a lone "[" in the text starts no link
+    /(!?)\[([^[\]]*)\]\(([^)\s]+)\)/g,
     (_m, bang: string, text: string, target: string) =>
       bang === '!' ? `![${text}](${asset(target)})` : link(text, target),
   )

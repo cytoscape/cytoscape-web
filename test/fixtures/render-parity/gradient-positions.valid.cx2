@@ -1,0 +1,585 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "networkAttributes",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 15
+      },
+      {
+        "name": "visualProperties",
+        "elementCount": 1
+      },
+      {
+        "name": "nodeBypasses",
+        "elementCount": 15
+      },
+      {
+        "name": "visualEditorProperties",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": {
+            "d": "string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "render-parity: gradient positions"
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": 2,
+        "x": 140,
+        "y": 0
+      },
+      {
+        "id": 3,
+        "x": 280,
+        "y": 0
+      },
+      {
+        "id": 4,
+        "x": 420,
+        "y": 0
+      },
+      {
+        "id": 5,
+        "x": 560,
+        "y": 0
+      },
+      {
+        "id": 6,
+        "x": 0,
+        "y": 140
+      },
+      {
+        "id": 7,
+        "x": 140,
+        "y": 140
+      },
+      {
+        "id": 8,
+        "x": 280,
+        "y": 140
+      },
+      {
+        "id": 9,
+        "x": 420,
+        "y": 140
+      },
+      {
+        "id": 10,
+        "x": 560,
+        "y": 140
+      },
+      {
+        "id": 11,
+        "x": 0,
+        "y": 280
+      },
+      {
+        "id": 12,
+        "x": 140,
+        "y": 280
+      },
+      {
+        "id": 13,
+        "x": 280,
+        "y": 280
+      },
+      {
+        "id": 14,
+        "x": 420,
+        "y": 280
+      },
+      {
+        "id": 15,
+        "x": 560,
+        "y": 280
+      }
+    ]
+  },
+  {
+    "visualProperties": [
+      {
+        "default": {
+          "network": {
+            "NETWORK_BACKGROUND_COLOR": "#FFFFFF"
+          },
+          "node": {
+            "NODE_SHAPE": "rectangle",
+            "NODE_WIDTH": 60,
+            "NODE_HEIGHT": 60,
+            "NODE_BACKGROUND_COLOR": "#DDDDDD",
+            "NODE_BACKGROUND_OPACITY": 1,
+            "NODE_BORDER_COLOR": "#555555",
+            "NODE_BORDER_WIDTH": 1,
+            "NODE_BORDER_STYLE": "solid",
+            "NODE_BORDER_OPACITY": 1,
+            "NODE_LABEL": "",
+            "NODE_Z_LOCATION": 0
+          },
+          "edge": {
+            "EDGE_LINE_COLOR": "#333333",
+            "EDGE_WIDTH": 2,
+            "EDGE_LINE_STYLE": "solid",
+            "EDGE_OPACITY": 1,
+            "EDGE_SOURCE_ARROW_SHAPE": "none",
+            "EDGE_TARGET_ARROW_SHAPE": "none",
+            "EDGE_SOURCE_ARROW_COLOR": "#333333",
+            "EDGE_TARGET_ARROW_COLOR": "#333333",
+            "EDGE_LABEL": "",
+            "EDGE_Z_LOCATION": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "nodeBypasses": [
+      {
+        "id": 1,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.LinearGradient",
+            "properties": {
+              "cy_angle": 0,
+              "cy_gradientColors": [
+                "#B2182B",
+                "#F7F7F7",
+                "#2166AC"
+              ],
+              "cy_gradientFractions": [
+                0,
+                0.5,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 60,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "C",
+            "GRAPHICS_ANCHOR": "C"
+          }
+        }
+      },
+      {
+        "id": 2,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.LinearGradient",
+            "properties": {
+              "cy_angle": 0,
+              "cy_gradientColors": [
+                "#B2182B",
+                "#F7F7F7",
+                "#2166AC"
+              ],
+              "cy_gradientFractions": [
+                0,
+                0.5,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 60,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "NE",
+            "GRAPHICS_ANCHOR": "SW"
+          }
+        }
+      },
+      {
+        "id": 3,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.LinearGradient",
+            "properties": {
+              "cy_angle": 0,
+              "cy_gradientColors": [
+                "#B2182B",
+                "#F7F7F7",
+                "#2166AC"
+              ],
+              "cy_gradientFractions": [
+                0,
+                0.5,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 30,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "C",
+            "GRAPHICS_ANCHOR": "C"
+          }
+        }
+      },
+      {
+        "id": 4,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.LinearGradient",
+            "properties": {
+              "cy_angle": 0,
+              "cy_gradientColors": [
+                "#B2182B",
+                "#F7F7F7",
+                "#2166AC"
+              ],
+              "cy_gradientFractions": [
+                0,
+                0.5,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 30,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "NE",
+            "GRAPHICS_ANCHOR": "SW"
+          }
+        }
+      },
+      {
+        "id": 5,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.LinearGradient",
+            "properties": {
+              "cy_angle": 0,
+              "cy_gradientColors": [
+                "#B2182B",
+                "#F7F7F7",
+                "#2166AC"
+              ],
+              "cy_gradientFractions": [
+                0,
+                0.5,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 60,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 20,
+            "MARGIN_Y": 10,
+            "ENTITY_ANCHOR": "C",
+            "GRAPHICS_ANCHOR": "C"
+          }
+        }
+      },
+      {
+        "id": 6,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.RadialGradient",
+            "properties": {
+              "cy_gradientColors": [
+                "#FFFFFF",
+                "#1B9E77"
+              ],
+              "cy_gradientFractions": [
+                0,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 60,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "C",
+            "GRAPHICS_ANCHOR": "C"
+          }
+        }
+      },
+      {
+        "id": 7,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.RadialGradient",
+            "properties": {
+              "cy_gradientColors": [
+                "#FFFFFF",
+                "#1B9E77"
+              ],
+              "cy_gradientFractions": [
+                0,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 60,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "NE",
+            "GRAPHICS_ANCHOR": "SW"
+          }
+        }
+      },
+      {
+        "id": 8,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.RadialGradient",
+            "properties": {
+              "cy_gradientColors": [
+                "#FFFFFF",
+                "#1B9E77"
+              ],
+              "cy_gradientFractions": [
+                0,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 30,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "C",
+            "GRAPHICS_ANCHOR": "C"
+          }
+        }
+      },
+      {
+        "id": 9,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.RadialGradient",
+            "properties": {
+              "cy_gradientColors": [
+                "#FFFFFF",
+                "#1B9E77"
+              ],
+              "cy_gradientFractions": [
+                0,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 30,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "NE",
+            "GRAPHICS_ANCHOR": "SW"
+          }
+        }
+      },
+      {
+        "id": 10,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "chart",
+            "name": "org.cytoscape.RadialGradient",
+            "properties": {
+              "cy_gradientColors": [
+                "#FFFFFF",
+                "#1B9E77"
+              ],
+              "cy_gradientFractions": [
+                0,
+                1
+              ]
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 60,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 20,
+            "MARGIN_Y": 10,
+            "ENTITY_ANCHOR": "C",
+            "GRAPHICS_ANCHOR": "C"
+          }
+        }
+      },
+      {
+        "id": 11,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "image",
+            "name": "org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics",
+            "properties": {
+              "id": 1,
+              "tag": "bitmap image",
+              "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR4nO2UMQ4AEBAE70/3TQ/zKyIakeASWZoptkAxU8iYu5efMwTGQ8nWl6blaZfvewExvN2tBR7A4wIieExACD8LiOHnTyiGxwWEH5IO0AE6QAfoAB2gA3SADiwFfgyBCpJZLwQQcR7eAAAAAElFTkSuQmCC"
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 60,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "C",
+            "GRAPHICS_ANCHOR": "C"
+          }
+        }
+      },
+      {
+        "id": 12,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "image",
+            "name": "org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics",
+            "properties": {
+              "id": 1,
+              "tag": "bitmap image",
+              "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR4nO2UMQ4AEBAE70/3TQ/zKyIakeASWZoptkAxU8iYu5efMwTGQ8nWl6blaZfvewExvN2tBR7A4wIieExACD8LiOHnTyiGxwWEH5IO0AE6QAfoAB2gA3SADiwFfgyBCpJZLwQQcR7eAAAAAElFTkSuQmCC"
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 60,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "NE",
+            "GRAPHICS_ANCHOR": "SW"
+          }
+        }
+      },
+      {
+        "id": 13,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "image",
+            "name": "org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics",
+            "properties": {
+              "id": 1,
+              "tag": "bitmap image",
+              "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR4nO2UMQ4AEBAE70/3TQ/zKyIakeASWZoptkAxU8iYu5efMwTGQ8nWl6blaZfvewExvN2tBR7A4wIieExACD8LiOHnTyiGxwWEH5IO0AE6QAfoAB2gA3SADiwFfgyBCpJZLwQQcR7eAAAAAElFTkSuQmCC"
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 30,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "C",
+            "GRAPHICS_ANCHOR": "C"
+          }
+        }
+      },
+      {
+        "id": 14,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "image",
+            "name": "org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics",
+            "properties": {
+              "id": 1,
+              "tag": "bitmap image",
+              "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR4nO2UMQ4AEBAE70/3TQ/zKyIakeASWZoptkAxU8iYu5efMwTGQ8nWl6blaZfvewExvN2tBR7A4wIieExACD8LiOHnTyiGxwWEH5IO0AE6QAfoAB2gA3SADiwFfgyBCpJZLwQQcR7eAAAAAElFTkSuQmCC"
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 30,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 0,
+            "MARGIN_Y": 0,
+            "ENTITY_ANCHOR": "NE",
+            "GRAPHICS_ANCHOR": "SW"
+          }
+        }
+      },
+      {
+        "id": 15,
+        "v": {
+          "NODE_CUSTOMGRAPHICS_1": {
+            "type": "image",
+            "name": "org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics",
+            "properties": {
+              "id": 1,
+              "tag": "bitmap image",
+              "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR4nO2UMQ4AEBAE70/3TQ/zKyIakeASWZoptkAxU8iYu5efMwTGQ8nWl6blaZfvewExvN2tBR7A4wIieExACD8LiOHnTyiGxwWEH5IO0AE6QAfoAB2gA3SADiwFfgyBCpJZLwQQcR7eAAAAAElFTkSuQmCC"
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_SIZE_1": 60,
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "JUSTIFICATION": "center",
+            "MARGIN_X": 20,
+            "MARGIN_Y": 10,
+            "ENTITY_ANCHOR": "C",
+            "GRAPHICS_ANCHOR": "C"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "visualEditorProperties": [
+      {
+        "properties": {
+          "nodeSizeLocked": false,
+          "arrowColorMatchesEdge": false,
+          "nodeCustomGraphicsSizeSync": false
+        }
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

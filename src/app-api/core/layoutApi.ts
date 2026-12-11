@@ -192,6 +192,13 @@ function attemptLayout(
               return
             }
             settled = true
+            // G6 layouts run in a worker, so the network can be deleted
+            // before the positions arrive: write nothing, record no undo.
+            if (!useNetworkStore.getState().networks.has(networkId)) {
+              release()
+              resolve(fail(AppCodes.NETWORK_NOT_FOUND, networkId))
+              return
+            }
             try {
               // 8a. Update node positions
               useViewModelStore

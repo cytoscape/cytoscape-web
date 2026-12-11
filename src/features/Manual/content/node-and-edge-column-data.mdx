@@ -151,7 +151,9 @@ the **Create New Column** dialog, enter:
 | Data type | One of the types listed above. |
 | Default value | The value every row starts with. It must match the data type. For a list type, click the field to open the **Edit list** dialog. |
 
-Click **Confirm**. The new column appears first in the table.
+Click **Confirm**. The new column is added after the existing columns, which
+keep their order. It is selected, and the table scrolls to it if it is out of
+view.
 
 ### Duplicating, Renaming and Deleting a Column
 
@@ -159,7 +161,7 @@ Click a column header to select the column. The toolbar then shows:
 
 | Button | What it does |
 | --- | --- |
-| Duplicate | Adds a copy of the column next to it. The copy's name is the original name followed by `_copy_` and a number. |
+| Duplicate | Adds a copy of the column next to it and selects the copy. The copy's name is the original name followed by `_copy_` and a number. |
 | Edit Column Name | Opens the **Rename Column** dialog. The new name must be unique in the table, ignoring case, and cannot be `id`. Changing only the case of a column's own name is allowed. The data type cannot be changed. |
 | Delete Column | Removes the column and its values from the network. |
 
@@ -172,8 +174,11 @@ affected visual properties and ask what to do with the mappings:
 | Delete the style mapping(s) | Remove the mappings. |
 | Leave the mapping(s) as is | Keep the mappings unchanged. They then read a column that no longer exists, and the network cannot be saved to NDEx until you fix them. |
 
-Renaming and deleting can be undone with **Edit → Undo**. Adding and
-duplicating a column cannot.
+Renaming and deleting can be undone with **Edit → Undo**. An undone delete or
+rename leaves the column where it was in the table, at the same width, and
+shown or hidden as before, and puts back the style mappings it updated or
+deleted. **Edit → Redo** repeats the rename or delete together with your
+choice for the mappings. Adding and duplicating a column cannot be undone.
 
 <a id="import_data_table_files" />
 
@@ -245,6 +250,10 @@ row can hold the column names.
 
 Confirm stays disabled until one column is the key and every imported
 value fits its data type. Hover over it to see why.
+
+New columns are added after the existing ones. If the table panel shows the
+table you imported into, it scrolls to the first new column. A collapsed table
+panel stays collapsed.
 
 When several rows of the file share a key, the last of them supplies the
 values. An import cannot be undone with **Edit → Undo**.

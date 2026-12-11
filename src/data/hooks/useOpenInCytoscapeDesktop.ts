@@ -1,6 +1,10 @@
 import { CyNDEx } from '@js4cytoscape/ndex-client'
 
 import { logApi } from '../../debug'
+import {
+  ANNOTATIONS_KEY,
+  serializeAnnotations,
+} from '../../models/AnnotationModel'
 import { exportCyNetworkToCx2 } from '../../models/CxModel/impl'
 import {
   hasImageCustomGraphics,
@@ -11,13 +15,18 @@ import { CyNetwork } from '../../models/CyNetworkModel'
 import { IdType } from '../../models/IdType'
 import { MessageSeverity } from '../../models/MessageModel'
 import { Network } from '../../models/NetworkModel'
-import { NetworkSummary } from '../../models/NetworkSummaryModel'
+import {
+  NetworkProperty,
+  NetworkSummary,
+} from '../../models/NetworkSummaryModel'
 import { createNetworkSummary } from '../../models/NetworkSummaryModel/impl/networkSummaryImpl'
 import { OpaqueAspects } from '../../models/OpaqueAspectModel'
 import { TableRecord } from '../../models/StoreModel/TableStoreModel'
 import { NetworkView } from '../../models/ViewModel'
 import { VisualStyle } from '../../models/VisualStyleModel'
+import { ValueTypeName } from '../../models/TableModel/ValueTypeName'
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
+import { useAnnotationStore } from './stores/AnnotationStore'
 import { useMessageStore } from './stores/MessageStore'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
@@ -26,7 +35,7 @@ import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useViewModelStore } from './stores/ViewModelStore'
 import {
-  getVisualStyleSetSnapshot,
+  resolveEffectiveStyle,
   useVisualStyleStore,
 } from './stores/VisualStyleStore'
 
@@ -55,10 +64,24 @@ export const useOpenNetworkInCytoscape = () => {
 
     let exportSummary: any = summary
     if (summary === undefined) {
+      // A network with no summary (an HCX subnetwork) keeps its annotations
+      // in the annotation store only; send them along.
+      const annotations = useAnnotationStore.getState().get(network.id)
+      const properties: NetworkProperty[] =
+        annotations.length === 0
+          ? []
+          : [
+              {
+                predicateString: ANNOTATIONS_KEY,
+                value: serializeAnnotations(annotations),
+                dataType: ValueTypeName.ListString,
+                subNetworkId: null,
+              },
+            ]
       exportSummary = createNetworkSummary({
         networkId: network.id,
         name: networkLabel ?? 'Interaction Network',
-        properties: [],
+        properties,
         externalId: '',
         isReadOnly: false,
         isShowcase: false,
@@ -68,12 +91,14 @@ export const useOpenNetworkInCytoscape = () => {
       })
     }
 
+    // A bound network's effective style wins over the one passed in (#1060)
+    const effectiveStyle = resolveEffectiveStyle(network.id)
     const cyNetwork: CyNetwork = {
       network,
       nodeTable: table.nodeTable,
       edgeTable: table.edgeTable,
-      visualStyle,
-      visualStyleSet: getVisualStyleSetSnapshot(network.id),
+      visualStyle: effectiveStyle?.visualStyle ?? visualStyle,
+      visualStyleSet: effectiveStyle?.visualStyleSet,
       networkViews: [viewModel],
       visualStyleOptions,
       otherAspects: opaqueAspects ? [opaqueAspects as any] : undefined,

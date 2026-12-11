@@ -4,6 +4,7 @@ import SearchIcon from '@mui/icons-material/Search'
 import { Avatar, Box } from '@mui/material'
 import type { ReactElement, ReactNode } from 'react'
 
+import { AddAnnotationIcon } from '@/features/FloatingToolBar/AddAnnotationButton'
 import { ApplyLayoutIcon } from '@/features/FloatingToolBar/ApplyLayoutButton'
 import { EmbedIcon } from '@/features/FloatingToolBar/EmbedNetworkButton'
 import { FitIcon } from '@/features/FloatingToolBar/FitButton'
@@ -35,6 +36,7 @@ const glyph = (char: string): ReactNode => (
  */
 const UI_ICONS: Record<UiIconName, ReactNode> = {
   'apply-layout': <ApplyLayoutIcon fontSize="inherit" />,
+  'add-annotation': <AddAnnotationIcon fontSize="inherit" />,
   fit: <FitIcon fontSize="inherit" />,
   'open-in-cytoscape': <OpenInCytoscapeIcon fontSize="inherit" />,
   share: <ShareIcon fontSize="inherit" />,

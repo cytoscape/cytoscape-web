@@ -6,6 +6,7 @@ import { InstalledClientApp } from '../../models/AppModel/InstalledApp'
 import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
 import {
   closeDb,
+  currentVersion,
   DB_NAME,
   deleteDb,
   getDb,
@@ -222,7 +223,8 @@ describe('moving installed apps at boot (#1026)', () => {
     expect(await openDatabaseForStartup()).toEqual({ kind: 'ok' })
 
     expect(appsMoveFailedAtBoot()).toBe(false)
-    expect((await getDb()).verno).toBe(15)
+    // The upgrade runs to the current schema (v15 dropped the app tables).
+    expect((await getDb()).verno).toBe(currentVersion)
     expect(await storesOnDisk()).not.toContain('serviceApps')
     expect(await readInstalledApps()).toHaveLength(3)
     expect(await getProfileSetting(MANIFEST_SOURCE_SETTING)).toEqual(SOURCE)
@@ -278,7 +280,8 @@ describe('moving installed apps at boot (#1026)', () => {
 
     // A delete that succeeds takes the tables with it, so v15 is safe.
     expect(await deleteDb()).toBe('deleted')
-    expect((await getDb()).verno).toBe(15)
+    // The upgrade runs to the current schema (v15 dropped the app tables).
+    expect((await getDb()).verno).toBe(currentVersion)
   })
 
   it('does nothing on a first visit', async () => {

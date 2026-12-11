@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useStyleLibraryStore } from '@/data/hooks/stores/StyleLibraryStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useUndoStore } from '@/data/hooks/stores/UndoStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useUndoStack } from '@/data/hooks/useUndoStack'
 import { IdType } from '@/models/IdType'
+import { FALLBACK_STYLE_ID } from '@/models/VisualStyleModel'
 import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
 import { StyleManager } from './StyleManager'
 
@@ -61,8 +61,9 @@ const FakeEditMenu = (): React.ReactElement => {
   )
 }
 
+/** The style the network uses (#1060: its binding in the registry). */
 const activeStyleId = (): IdType =>
-  useVisualStyleStore.getState().styleSets[NETWORK_ID].activeStyleId
+  useVisualStyleStore.getState().bindings[NETWORK_ID].styleId
 
 describe('StyleManager undo, end to end through the Edit menu', () => {
   let publicationId: IdType
@@ -72,7 +73,11 @@ describe('StyleManager undo, end to end through the Edit menu', () => {
     act(() => {
       useUndoStore.getState().deleteAllStacks()
       useVisualStyleStore.getState().deleteAll()
-      useVisualStyleStore.getState().add(NETWORK_ID, createVisualStyle())
+      useVisualStyleStore.getState().bindNetworkStyle(NETWORK_ID, {
+        visualStyle: createVisualStyle(),
+        name: 'Default',
+        fromCx2: false,
+      })
       // The app's steady state: the Vizmapper's networkId prop and the network
       // the Edit menu infers are the same.
       useWorkspaceStore.getState().setCurrentNetworkId(NETWORK_ID)
@@ -88,14 +93,14 @@ describe('StyleManager undo, end to end through the Edit menu', () => {
       useUiStateStore.getState().setActiveNetworkView('')
       publicationId = useVisualStyleStore
         .getState()
-        .createStyle(NETWORK_ID, 'Publication') as IdType
+        .createStyle('Publication', createVisualStyle())
     })
     defaultId = activeStyleId()
   })
 
   const switchViaPicker = (styleId: IdType): void => {
     fireEvent.click(screen.getByTestId('style-manager-picker-button'))
-    fireEvent.click(screen.getByTestId(`style-picker-local-${styleId}`))
+    fireEvent.click(screen.getByTestId(`style-picker-workspace-${styleId}`))
   }
 
   it('enables Undo with the switch description after switching', () => {
@@ -113,7 +118,7 @@ describe('StyleManager undo, end to end through the Edit menu', () => {
     // would simply stay disabled — which reads as "undo does not work".
     expect(screen.getByTestId('fake-undo').hasAttribute('disabled')).toBe(false)
     expect(screen.getByTestId('fake-undo').textContent).toBe(
-      'Switch style to "Publication"',
+      'Use style "Publication"',
     )
   })
 
@@ -206,28 +211,16 @@ describe('StyleManager undo, end to end through the Edit menu', () => {
     expect(activeStyleId()).toBe(defaultId)
   })
 
-  describe('copying a style in from the library or another network', () => {
-    const template = createVisualStyle()
-    template.nodeBackgroundColor.defaultValue = '#abcdef' as any
-
-    beforeEach(() => {
-      act(() => {
-        useStyleLibraryStore.setState({
-          templates: {
-            'tpl-1': { id: 'tpl-1', name: 'Metallic', visualStyle: template },
-          },
-        })
-      })
-    })
-
-    const copyInViaPicker = (): void => {
+  // #1060: a preset is assigned like any style, nothing is copied
+  describe('using a built-in preset', () => {
+    const usePresetViaPicker = (): void => {
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
-      fireEvent.click(screen.getByTestId('style-picker-library-tpl-1'))
+      fireEvent.click(
+        screen.getByTestId(`style-picker-preset-${FALLBACK_STYLE_ID}`),
+      )
     }
 
     it('leaves Undo usable, not greyed out', () => {
-      // The reported bug: copying a style in changes what the network looks like
-      // just as much as switching does, so Undo has to be reachable afterwards.
       render(
         <>
           <StyleManager networkId={NETWORK_ID} />
@@ -235,17 +228,17 @@ describe('StyleManager undo, end to end through the Edit menu', () => {
         </>,
       )
 
-      copyInViaPicker()
+      usePresetViaPicker()
 
       expect(screen.getByTestId('fake-undo').hasAttribute('disabled')).toBe(
         false,
       )
       expect(screen.getByTestId('fake-undo').textContent).toBe(
-        'Switch style to "Metallic"',
+        'Use style "Minimal"',
       )
     })
 
-    it('describes the de-duplicated name a second copy actually got', () => {
+    it('reverts to the style used before, and redoes', () => {
       render(
         <>
           <StyleManager networkId={NETWORK_ID} />
@@ -253,67 +246,32 @@ describe('StyleManager undo, end to end through the Edit menu', () => {
         </>,
       )
 
-      copyInViaPicker()
-      copyInViaPicker()
-
-      // importStyle de-duplicates, so the description has to say "Metallic 2" —
-      // the name the user sees in the list — not the source's name.
-      expect(screen.getByTestId('fake-undo').textContent).toBe(
-        'Switch style to "Metallic 2"',
-      )
-    })
-
-    it('reverts to the style that was active before the copy', () => {
-      render(
-        <>
-          <StyleManager networkId={NETWORK_ID} />
-          <FakeEditMenu />
-        </>,
-      )
-
-      copyInViaPicker()
-      const copiedId = activeStyleId()
-      expect(copiedId).not.toBe(defaultId)
+      usePresetViaPicker()
+      expect(activeStyleId()).toBe(FALLBACK_STYLE_ID)
 
       fireEvent.click(screen.getByTestId('fake-undo'))
-
       expect(activeStyleId()).toBe(defaultId)
-    })
 
-    it('redoes back to the copied style', () => {
-      render(
-        <>
-          <StyleManager networkId={NETWORK_ID} />
-          <FakeEditMenu />
-        </>,
-      )
-
-      copyInViaPicker()
-      const copiedId = activeStyleId()
-      fireEvent.click(screen.getByTestId('fake-undo'))
       fireEvent.click(screen.getByTestId('fake-redo'))
-
-      expect(activeStyleId()).toBe(copiedId)
+      expect(activeStyleId()).toBe(FALLBACK_STYLE_ID)
     })
 
-    it('keeps the copied style in the set after undo', () => {
-      // Undo reverts the visible change -- which style is active -- and leaves
-      // the copy in the list. Deleting it on undo would need the style's whole
-      // content on the undo stack to redo, and the stack is persisted.
+    it('adds no style to the registry', () => {
       render(
         <>
           <StyleManager networkId={NETWORK_ID} />
           <FakeEditMenu />
         </>,
       )
+      const countBefore = Object.keys(
+        useVisualStyleStore.getState().styles,
+      ).length
 
-      copyInViaPicker()
-      fireEvent.click(screen.getByTestId('fake-undo'))
+      usePresetViaPicker()
 
-      const names = Object.values(
-        useVisualStyleStore.getState().styleSets[NETWORK_ID].styles,
-      ).map((entry) => entry.name)
-      expect(names).toContain('Metallic')
+      expect(Object.keys(useVisualStyleStore.getState().styles)).toHaveLength(
+        countBefore,
+      )
     })
   })
 })

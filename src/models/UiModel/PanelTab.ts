@@ -13,6 +13,7 @@ export const LeftPanelTabId = {
   FILTER: 'filter',
   /** Only present while the current network is a hierarchy (HCX). */
   LLM_QUERY: 'llm-query',
+  ANNOTATIONS: 'annotations',
 } as const
 
 export const BottomPanelTabId = {

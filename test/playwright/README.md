@@ -60,6 +60,7 @@ or removing a spec.
 - **`local-file-import.spec.ts`** — Local Network File Import (1 test)
 - **`network-download.spec.ts`** — Network Download (1 test)
 - **`network-property-menu.spec.ts`** — Network summary overflow menu (10 tests)
+- **`new-empty-network.spec.ts`** — New Network > Empty (3 tests)
 - **`onboarding-flow.spec.ts`** — first-run onboarding (3 tests)
 - **`onboarding-tour-anchors.spec.ts`** — onboarding tour anchors (2 tests)
 - **`remote-app-load.spec.ts`** — host loads a real federated remote (3 tests)
@@ -71,6 +72,7 @@ or removing a spec.
 - **`toolbar-menu.spec.ts`** — Toolbar Menus (5 tests)
 - **`undo-redo.spec.ts`** — Undo and Redo (1 test)
 - **`url-import.spec.ts`** — URL Network Import (1 test)
+- **`webgl-renderer.spec.ts`** — WebGL renderer: load, hover, select and PNG export with `webglMinElements` lowered to 1; Chromium only (1 test)
 - **`workspace-persistence.spec.ts`** — Workspace Persistence (1 test)
 
 ## Running Tests

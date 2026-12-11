@@ -3,9 +3,18 @@
 // All store access via .getState(); no React hook subscriptions.
 
 import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
+import { useTableScrollStore } from '../../data/hooks/stores/TableScrollStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
-import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
+import {
+  deleteColumnUndoParams,
+  renameStoredColumnEntry,
+  updateStoredColumnConfiguration,
+} from '../../data/tableDisplay/columnConfiguration'
+import {
+  finishColumnMappingCascade,
+  pendingColumnMappings,
+} from '../../data/tableDisplay/columnMappingUndo'
 import { IdType } from '../../models/IdType'
 import {
   CellEdit as StoreCellEdit,
@@ -20,11 +29,10 @@ import {
 } from '../../models/TableModel'
 import { Column } from '../../models/TableModel/Column'
 import { findColumnByName } from '../../models/TableModel/impl/columnNames'
-import { VisualPropertyName } from '../../models/VisualStyleModel'
 import {
-  ColumnConfiguration,
-  TableConfig,
-} from '../../models/VisualStyleModel/VisualStyleOptions'
+  findColumnEntry,
+  resolveTableConfig,
+} from '../../models/TableModel/impl/tableDisplayConfiguration'
 import { AppCodes, ApiResult, ElementCodes, fail, ok } from '../types/ApiResult'
 import { TableCodes } from '../types/ApiResult'
 import { corePostEdit, markNetworkModified } from './undo'
@@ -192,6 +200,33 @@ export interface TableApi {
     value: ValueType,
     elementIds?: IdType[],
   ): ApiResult
+
+  // --- Table Browser ---
+  /**
+   * Scroll the Table Browser horizontally so `columnName` is visible. A
+   * column already in view stays where it is.
+   *
+   * Acts only on what the Table Browser shows now. When the bottom panel is
+   * collapsed, when the other table's tab (or the Network tab) is selected,
+   * or when it shows another network, the call does nothing and still
+   * returns `ok` — it never opens the panel, switches the tab or switches the
+   * network, and it is not remembered for later. Call `panel.open('bottom',
+   * 'nodes' | 'edges')` and `workspace.switchCurrentNetwork` first for that.
+   * A column hidden in the Table Browser is not scrolled to either.
+   *
+   * The column name must match a stored column exactly. The edge table's
+   * `source` and `target`, which `getColumns` reports, are not stored
+   * columns and fail with `COLUMN_NOT_FOUND`.
+   *
+   * @returns `NETWORK_NOT_FOUND` (APP1) for an unknown network;
+   * `COLUMN_NOT_FOUND` (APP10) when the table has no such column;
+   * `INVALID_INPUT` for arguments of the wrong type.
+   */
+  scrollToColumn(
+    networkId: IdType,
+    tableType: AppTableType,
+    columnName: string,
+  ): ApiResult
 }
 
 // ── Private helpers ──────────────────────────────────────────────────────────
@@ -199,77 +234,6 @@ export interface TableApi {
 /** Resolves 'node'|'edge' to the key used in TableRecord */
 function tableKey(tableType: AppTableType): 'nodeTable' | 'edgeTable' {
   return tableType === 'node' ? 'nodeTable' : 'edgeTable'
-}
-
-/**
- * Apply an update to one table's columnConfiguration in the
- * tableDisplayConfiguration (UiStateStore).
- *
- * Goes through `setTableDisplayConfiguration` so the change reaches the
- * `uiState` row in IndexedDB. An earlier version wrote the configuration
- * with a raw `useUiStateStore.setState`, which the store does not persist:
- * the column showed up in the Table Browser and then vanished on the next
- * reload, unless an unrelated setter happened to flush the row first (#685).
- *
- * Does nothing when the network has no display configuration — the Table
- * Browser then falls back to the table's own columns, which are already
- * correct.
- */
-function updateTableDisplayConfigColumns(
-  networkId: IdType,
-  tableType: AppTableType,
-  update: (cols: ColumnConfiguration[]) => ColumnConfiguration[],
-): void {
-  const configKey = tableKey(tableType)
-  const tdc =
-    useUiStateStore.getState().ui?.visualStyleOptions?.[networkId]
-      ?.visualEditorProperties?.tableDisplayConfiguration
-  const tableConfig = tdc?.[configKey]
-  if (tdc === undefined || tableConfig?.columnConfiguration === undefined) {
-    return
-  }
-
-  const nextTableConfig: TableConfig = {
-    ...tableConfig,
-    columnConfiguration: update(tableConfig.columnConfiguration),
-  }
-  useUiStateStore
-    .getState()
-    .setTableDisplayConfiguration(
-      networkId,
-      configKey === 'nodeTable'
-        ? { ...tdc, nodeTable: nextTableConfig }
-        : { ...tdc, edgeTable: nextTableConfig },
-    )
-}
-
-/**
- * Retarget (newName given) or remove (newName undefined) visual style
- * mappings that reference a column, limited to visual properties of the
- * matching element group. Mirrors the Table Browser cascade so external
- * column edits cannot leave mappings pointing at a non-existent
- * attribute (CX2 MI1 / RC3).
- */
-function cascadeColumnToMappings(
-  networkId: IdType,
-  tableType: AppTableType,
-  columnName: string,
-  newName?: string,
-): void {
-  const visualStyle = useVisualStyleStore.getState().visualStyles[networkId]
-  if (visualStyle === undefined) return
-
-  const setMapping = useVisualStyleStore.getState().setMapping
-  Object.entries(visualStyle).forEach(([vpName, vp]) => {
-    if (vp?.group !== tableType || vp?.mapping?.attribute !== columnName) {
-      return
-    }
-    setMapping(
-      networkId,
-      vpName as VisualPropertyName,
-      newName === undefined ? undefined : { ...vp.mapping, attribute: newName },
-    )
-  })
 }
 
 /**
@@ -424,16 +388,39 @@ export const tableApi: TableApi = {
         return fail(AppCodes.COLUMN_NOT_FOUND, columnName, tableType)
       }
 
-      // Recorded BEFORE the delete: the DELETE_COLUMN handler restores the
-      // whole pre-delete table (`setTable`) on undo and re-deletes by
-      // `params[3].id` on redo, which is the contract the in-app
-      // DeleteTableColumnForm uses.
-      const params = [
+      // Recorded BEFORE the delete, through the builder the Table Browser
+      // toolbar uses too: undo restores the pre-delete table and puts the
+      // column's stored configuration entry back at its index (#1051); redo
+      // deletes the column again and drops the entry.
+      // The stored configuration resolved against the live columns: what
+      // the Table Browser lists. The index is taken from it, not from the
+      // raw stored list, which can name columns that are gone and miss ones
+      // listed last; and it is what is written back below, so undo inserts
+      // into the same list the index counts in. No stored configuration:
+      // nothing to record or write.
+      const storedTableConfig =
+        useUiStateStore.getState().ui?.visualStyleOptions?.[networkId]
+          ?.visualEditorProperties?.tableDisplayConfiguration?.[
+          tableKey(tableType)
+        ]
+      const listedColumns =
+        storedTableConfig?.columnConfiguration === undefined
+          ? undefined
+          : resolveTableConfig(storedTableConfig, columns).columnConfiguration
+      // The API always cascades: mappings reading the column are deleted
+      // with it (CX2 RC3). The entry gets the record of what the cascade
+      // deletes once it has run (#1053)
+      const pendingMappings = pendingColumnMappings('delete')
+      const params = deleteColumnUndoParams(
         networkId,
         tableType,
         tableRecord[tableKey(tableType)],
-        { id: columnName },
-      ]
+        columnName,
+        listedColumns === undefined
+          ? undefined
+          : findColumnEntry(listedColumns, columnName),
+        pendingMappings,
+      )
       corePostEdit(
         networkId,
         UndoCommandType.DELETE_COLUMN,
@@ -444,12 +431,20 @@ export const tableApi: TableApi = {
 
       useTableStore.getState().deleteColumn(networkId, tableType, columnName)
 
-      // Cascade: mappings referencing the column are deleted (CX2 RC3)
-      cascadeColumnToMappings(networkId, tableType, columnName)
-
-      updateTableDisplayConfigColumns(networkId, tableType, (cols) =>
-        cols.filter((c) => c.attributeName !== columnName),
+      // Cascade: mappings referencing the column are deleted (CX2 RC3), as
+      // they are after the write, which a data:changed listener may change
+      finishColumnMappingCascade(
+        networkId,
+        tableType,
+        columnName,
+        pendingMappings,
       )
+
+      if (listedColumns !== undefined) {
+        updateStoredColumnConfiguration(networkId, tableType, () =>
+          listedColumns.filter((c) => c.attributeName !== columnName),
+        )
+      }
 
       return ok()
     } catch (e) {
@@ -486,29 +481,37 @@ export const tableApi: TableApi = {
       )
       if (duplicateName) return duplicateName
 
+      // Mappings follow the rename so they never dangle (MI1). The undo
+      // entry gets the record of what the cascade retargets once it has run:
+      // undo points them back at the old name, redo at the new one (#1053).
+      const pendingMappings = pendingColumnMappings('rename')
+      const mappingParams =
+        pendingMappings === undefined ? [] : [pendingMappings]
+
       // Undo swaps the names back; redo replays the rename.
       corePostEdit(
         networkId,
         UndoCommandType.RENAME_COLUMN,
         `Rename column '${currentName}' to '${newName}'`,
-        [networkId, tableType, newName, currentName],
-        [networkId, tableType, currentName, newName],
+        [networkId, tableType, newName, currentName, ...mappingParams],
+        [networkId, tableType, currentName, newName, ...mappingParams],
       )
 
       useTableStore
         .getState()
         .setColumnName(networkId, tableType, currentName, newName)
 
-      // Cascade: mappings follow the rename so they never dangle (MI1)
-      cascadeColumnToMappings(networkId, tableType, currentName, newName)
-
-      updateTableDisplayConfigColumns(networkId, tableType, (cols) =>
-        cols.map((c) =>
-          c.attributeName === currentName
-            ? { ...c, attributeName: newName }
-            : c,
-        ),
+      // On the mappings as they are after the write, which a data:changed
+      // listener may change
+      finishColumnMappingCascade(
+        networkId,
+        tableType,
+        currentName,
+        pendingMappings,
+        newName,
       )
+
+      renameStoredColumnEntry(networkId, tableType, currentName, newName)
 
       return ok()
     } catch (e) {
@@ -730,6 +733,43 @@ export const tableApi: TableApi = {
   },
 
   // --- getColumns -------------------------------------------------------------
+
+  scrollToColumn(networkId, tableType, columnName): ApiResult {
+    try {
+      // typeof guards first: arguments can arrive from untyped JS callers
+      if (typeof networkId !== 'string') {
+        return fail(AppCodes.INVALID_INPUT, 'networkId must be a string')
+      }
+      if (tableType !== 'node' && tableType !== 'edge') {
+        return fail(AppCodes.INVALID_INPUT, "tableType must be 'node' | 'edge'")
+      }
+      if (typeof columnName !== 'string') {
+        return fail(AppCodes.INVALID_INPUT, 'columnName must be a string')
+      }
+      // Own keys only: `tables` is a plain object, so '__proto__' or
+      // 'constructor' would otherwise read an inherited property
+      const { tables } = useTableStore.getState()
+      const tableRecord = Object.hasOwn(tables, networkId)
+        ? tables[networkId]
+        : undefined
+      if (tableRecord === undefined) {
+        return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
+      }
+      const columns = tableRecord[tableKey(tableType)]?.columns ?? []
+      if (!columns.some((c) => c.name === columnName)) {
+        return fail(AppCodes.COLUMN_NOT_FOUND, columnName, tableType)
+      }
+
+      // Recorded only when the Table Browser shows this table now; otherwise
+      // nothing happens, by design (#1042)
+      useTableScrollStore
+        .getState()
+        .requestScrollToColumn({ networkId, tableType, columnName })
+      return ok()
+    } catch (e) {
+      return fail(AppCodes.OPERATION_FAILED, String(e))
+    }
+  },
 
   getColumns(networkId, tableType): ApiResult<{ columns: ColumnInfo[] }> {
     try {

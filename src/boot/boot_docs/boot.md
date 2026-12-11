@@ -23,6 +23,7 @@ this document is the map of the directory and the reasoning behind its shape.
 | `keycloak.ts`, `keycloakSettings.ts`, `tabManager.ts`, `googleAnalytics.ts` | Integrations the boot sets up.                                       |
 | `tabId.ts`                                                                  | This tab's id. Lazy — the DB layer stamps it on every transaction.   |
 | `AppBootstrap.tsx`                                                          | First React component; swaps in the email-verification modal.        |
+| `benchLimits.ts`                                                            | Size limits the full-app benchmark raises; users keep `config.json`. |
 
 ## Sequence
 
