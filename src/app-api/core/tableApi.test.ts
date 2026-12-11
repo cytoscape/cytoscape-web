@@ -21,6 +21,8 @@ vi.mock('../../data/hooks/stores/WorkspaceStore', () => ({
       workspace: { currentNetworkId: 'net1', networkModified: {} },
       setNetworkModified: mockSetNetworkModified,
     })),
+    // TableScrollStore subscribes when it is imported
+    subscribe: vi.fn(() => () => {}),
   },
 }))
 
@@ -635,7 +637,10 @@ describe('deleteColumn', () => {
   })
 
   it('removes the column from the tableDisplayConfiguration', async () => {
+    // The table holds every column the configuration names: deleteColumn
+    // resolves the configuration against the live columns (#1051)
     mockTables['net1'] = makeTableRecord(undefined, undefined, [
+      { name: 'name', type: 'string' },
       { name: 'score', type: 'double' },
     ])
     seedUiStateWithColumns('net1', ['name', 'score'], ['weight'])
@@ -1850,9 +1855,12 @@ describe('undo recording (#680)', () => {
 
     tableApi.renameColumn('net1', 'node', 'score', 'weight')
 
+    // The trailing record keeps the cascade's choice for redo even when no
+    // mapping reads the column (#1053)
+    const record = { kind: 'columnMappings', action: 'rename', mappings: [] }
     expect(lastEdit()).toMatchObject({
-      undoParams: ['net1', 'node', 'weight', 'score'],
-      redoParams: ['net1', 'node', 'score', 'weight'],
+      undoParams: ['net1', 'node', 'weight', 'score', record],
+      redoParams: ['net1', 'node', 'score', 'weight', record],
     })
   })
 

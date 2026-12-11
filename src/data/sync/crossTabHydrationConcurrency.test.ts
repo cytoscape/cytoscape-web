@@ -34,7 +34,6 @@ vi.mock('@/data/db', () => ({
   getUiStateFromDb: (...args: any[]) => getUiStateFromDb(...args),
   getUndoRedoStackFromDb: vi.fn(),
   getViewSelectionFromDb: vi.fn(),
-  getVisualStyleSetFromDb: vi.fn(),
   getWorkspaceFromDb: (...args: any[]) => getWorkspaceFromDb(...args),
   putNetworkSummaryToDb: (...args: any[]) => putNetworkSummaryToDb(...args),
   putUiStateToDb: vi.fn().mockResolvedValue(undefined),

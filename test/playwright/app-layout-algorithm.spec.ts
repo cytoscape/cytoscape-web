@@ -263,3 +263,68 @@ test.describe('app-registered layout algorithm', () => {
     expect(listedAfter).not.toContain(QUALIFIED_NAME)
   })
 })
+
+// gForce, dagre and radial run in a module worker so a long run does not
+// block the page. The worker loads @antv/layout, which must run without a DOM.
+test.describe('built-in G6 layouts', () => {
+  test('run in a Web Worker and move the nodes', async ({ page }) => {
+    // Record every worker the page starts, before the app loads
+    await page.addInitScript(() => {
+      const started: string[] = []
+      ;(window as any).__startedWorkers = started
+      const NativeWorker = window.Worker
+      window.Worker = class extends NativeWorker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options)
+          started.push(String(url))
+        }
+      } as typeof Worker
+    })
+    await gotoAndSeedNetwork(page)
+
+    const g6Names: string[] = await page.evaluate(() =>
+      (window as any).CyWebApi.layout
+        .getAvailableLayouts()
+        .data.layouts.filter(
+          (l: { engineName: string }) => l.engineName === 'G6',
+        )
+        .map((l: { algorithmName: string }) => l.algorithmName),
+    )
+    expect(g6Names.sort()).toEqual(['dagre', 'gForce', 'radial'])
+
+    const { networkId } = await readPositions(page)
+    for (const algorithmName of g6Names) {
+      // Stack the nodes on one point so the layout has to move them
+      const nodeIds = Object.keys((await readPositions(page)).positions)
+      await page.evaluate(
+        ({ networkId, nodeIds }) =>
+          (window as any).CyWebApi.viewport.updateNodePositions(
+            networkId,
+            Object.fromEntries(nodeIds.map((id: string) => [id, [0, 0]])),
+          ),
+        { networkId, nodeIds },
+      )
+      const applied = await page.evaluate(
+        ({ networkId, algorithmName }) =>
+          (window as any).CyWebApi.layout.applyLayout(networkId, {
+            algorithmName,
+          }),
+        { networkId, algorithmName },
+      )
+      expect(applied, algorithmName).toMatchObject({ success: true })
+      const { positions } = await readPositions(page)
+      const distinct = new Set(
+        Object.values(positions).map(([x, y]) => `${x},${y}`),
+      )
+      expect(distinct.size, algorithmName).toBeGreaterThan(1)
+    }
+
+    // One worker served all three runs
+    const g6Workers = await page.evaluate(() =>
+      ((window as any).__startedWorkers as string[]).filter((url) =>
+        url.includes('g6LayoutWorker'),
+      ),
+    )
+    expect(g6Workers).toHaveLength(1)
+  })
+})

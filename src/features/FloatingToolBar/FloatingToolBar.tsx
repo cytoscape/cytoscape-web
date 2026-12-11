@@ -1,6 +1,7 @@
 import { Box } from '@mui/material'
 
-import { useReadOnly } from '../../ReadOnlyContext'
+import { useAnnotationsReadOnly, useReadOnly } from '../../ReadOnlyContext'
+import { AddAnnotationButton } from './AddAnnotationButton'
 import { ApplyLayoutButton } from './ApplyLayoutButton'
 import { EmbedNetworkButton } from './EmbedNetworkButton'
 import { FitButton } from './FitButton'
@@ -37,6 +38,8 @@ export const FloatingToolBar = ({
   // The embed keeps Fit only: a layout edits the network, and the open and
   // share buttons act on the editor's workspace (the embed has its own link).
   const readOnly: boolean = useReadOnly()
+  // The Sub Network Viewer draws annotations but does not add them
+  const annotationsReadOnly: boolean = useAnnotationsReadOnly()
   return (
     <Box
       data-testid="floating-toolbar"
@@ -64,6 +67,9 @@ export const FloatingToolBar = ({
           disabled={isCirclePackingRenderer}
           rendererId={rendererId}
         />
+      )}
+      {!annotationsReadOnly && !isCirclePackingRenderer && (
+        <AddAnnotationButton />
       )}
       <FitButton
         rendererId={rendererId}

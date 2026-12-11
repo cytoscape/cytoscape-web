@@ -1,9 +1,8 @@
 // @vitest-environment node
-import cytoscape from 'cytoscape'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchNodeNamesByIds } from '../../../../data/external-api/ndex'
-import { Network } from '../../../../models/NetworkModel'
+import NetworkFn from '../../../../models/NetworkModel'
 import { Table } from '../../../../models/TableModel'
 import { SubsystemTag } from '../../model/HcxMetaTag'
 import { createTreeLayout } from './CirclePackingLayout'
@@ -12,10 +11,11 @@ vi.mock('../../../../data/external-api/ndex', () => ({
   fetchNodeNamesByIds: vi.fn(),
 }))
 
-const network = {
-  id: 'hierarchy',
-  store: cytoscape({ headless: true, elements: [{ data: { id: 'root' } }] }),
-} as unknown as Network
+const network = NetworkFn.createNetworkFromLists(
+  'hierarchy',
+  [{ id: 'root' }],
+  [],
+)
 
 const build = (row: Record<string, unknown>) =>
   createTreeLayout({

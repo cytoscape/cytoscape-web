@@ -3,8 +3,8 @@ import { useMemo } from 'react'
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { IdType } from '../../../models/IdType'
-import { resolveTableDisplayConfiguration } from '../../../models/VisualStyleModel/impl/tableDisplayConfiguration'
-import { TableDisplayConfiguration } from '../../../models/VisualStyleModel/VisualStyleOptions'
+import { resolveTableDisplayConfiguration } from '../../../models/TableModel/impl/tableDisplayConfiguration'
+import { TableDisplayConfiguration } from '../../../models/TableModel/TableDisplayConfiguration'
 
 const NO_COLUMNS: readonly { readonly name: string }[] = []
 

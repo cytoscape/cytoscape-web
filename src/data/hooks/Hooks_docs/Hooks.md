@@ -26,7 +26,7 @@ Hooks typically follow a consistent pattern:
 
 - `useLoadCyNetwork`, `useLoadNetworkSummaries`: Load network entities and summaries
 - `useServiceTaskRunner`: Execute and monitor long-running service tasks
-- `useSaveCyNetworkToNDEx`, `useSaveCyNetworkCopyToNDEx`, `useSaveWorkspaceToNDEx`: Persist to NDEx
+- `useSaveCyNetworkToNDEx`, `useSaveCyNetworkCopyToNDEx`, `useSaveWorkspaceToNDEx`: Persist to NDEx. They write a network's effective style (`resolveEffectiveStyle`), not the one the caller passed or read back: a shared style edited through another network is newer than any stored copy (#1060)
 - `useOpenInCytoscapeDesktop`: Hand off to Cytoscape Desktop
 
 ### Network Modification

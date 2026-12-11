@@ -121,6 +121,11 @@ export interface CyWebEvents {
    * If a mapping or default changes, `property` reflects the affected property name.
    */
   'style:changed': { networkId: IdType; property: string }
+  // Shared visual styles (#1060)
+  'style:assigned': { networkId: IdType; styleId: IdType; previousStyleId: IdType }
+  'style:updated': { styleId: IdType; property: string }
+  'style:created': { styleId: IdType }
+  'style:deleted': { styleId: IdType; reassignedNetworkIds: IdType[] }
 
   /**
    * Fired when table data is written to a network's node or edge table.
@@ -286,6 +291,23 @@ single store mutation, the event bus emits one event per changed property.
 **Throttling:** The event bus does not throttle or debounce `style:changed` by default. If a
 consumer drives an expensive re-render on each event (e.g., a full style inspector rebuild), it
 should apply its own debounce. See [§ 2.3](#23-performance-considerations) for guidance.
+
+Styles are shared since #1060: an edit of a style fires `style:changed` for every network using
+it.
+
+#### 1.4.8a Shared-style registry events (#1060)
+
+From the same `VisualStyleStore` subscription, diffing `styles` and `bindings`:
+
+| Event            | Trigger                                                         | Detail                                          |
+| ---------------- | --------------------------------------------------------------- | ----------------------------------------------- |
+| `style:assigned` | a network's binding names another style (replaces `style:switched`) | `{ networkId, styleId, previousStyleId }`   |
+| `style:updated`  | a style's content changes, once per property (compared by value) | `{ styleId, property }`                        |
+| `style:created`  | a style id appears in the registry                              | `{ styleId }`                                   |
+| `style:deleted`  | a style id leaves the registry                                  | `{ styleId, reassignedNetworkIds }` (workspace networks moved off it) |
+
+Within one store update: created, updated, assigned, changed, deleted. A rename changes no
+property and fires none of them.
 
 #### 1.4.9 `data:changed`
 
@@ -682,6 +704,9 @@ window.addEventListener('selection:changed', (e) => {
 | `layout:started`    | —                | dispatched from `core/layoutApi.ts`                     | —                           |
 | `layout:completed`  | —                | dispatched from `core/layoutApi.ts`                     | —                           |
 | `style:changed`     | VisualStyleStore | basic `(curr, prev)` subscription; diffs `visualStyles` | Reference                   |
+| `style:assigned`    | VisualStyleStore | same subscription; diffs `bindings`                     | `styleId` comparison        |
+| `style:updated`     | VisualStyleStore | same subscription; diffs `styles`                       | Reference, then value       |
+| `style:created` / `style:deleted` | VisualStyleStore | same subscription; diffs `styles` keys    | Key presence                |
 | `data:changed`      | TableStore       | `state.tables`                                          | Reference + row/schema diff |
 
 Workspace, network, view-model, and table subscriptions use

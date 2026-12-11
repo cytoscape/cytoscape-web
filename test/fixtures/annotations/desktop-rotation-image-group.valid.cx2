@@ -1,0 +1,69 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "networkAttributes",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": {
+            "d": "string"
+          },
+          "__Annotations": {
+            "d": "list_of_string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "Annotations: rotation, multi-line text, https image, rotated group",
+        "__Annotations": [
+          "edgeThickness=1.0|canvas=foreground|rotation=10.0|type=org.cytoscape.view.presentation.annotations.ImageAnnotation|uuid=6a515c4e-5868-4eac-8fe1-69efeb46103e|URL=https://raw.githubusercontent.com/cytoscape/cytoscape.js/master/documentation/img/cytoscape-logo.png|shapeType=RECTANGLE|edgeColor=-16777216|brightness=0|edgeOpacity=100.0|contrast=0|name=web-image|x=-200.0|width=120.0|y=80.0|z=0|opacity=1.0|height=120.0",
+          "edgeThickness=3.0|canvas=background|fillOpacity=100.0|rotation=30.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=900fabc6-1c1d-4e1d-b2b2-f13e9dba6885|fillColor=-11890471|shapeType=RECTANGLE|edgeColor=-14992804|edgeOpacity=100.0|name=rotated-shape|x=-150.0|width=120.0|y=-120.0|z=0|height=60.0",
+          "canvas=foreground|rotation=20.0|name=Group 1|x=-59.0|y=219.0|z=1|type=org.cytoscape.view.presentation.annotations.GroupAnnotation|uuid=7c31eac4-03c8-4352-a58f-ca82173b2bc4|memberUUIDs=dfd189f7-86b3-4073-b872-8bd9429da5f5,2ab0e56a-abef-4a7d-b203-fcf19dbd59a7",
+          "edgeThickness=1.0|canvas=foreground|fillOpacity=100.0|color=-16777216|rotation=-15.0|type=org.cytoscape.view.presentation.annotations.BoundedTextAnnotation|fontStyle=0|uuid=bd2fd388-4664-40e1-ac58-321b1e78af96|fillColor=-3380|shapeType=RECTANGLE|edgeColor=-5210112|fontFamily=Arial|edgeOpacity=100.0|name=rotated-bounded-text|x=250.0|width=140.0|y=60.0|z=4|fontSize=14|text=Bounded\\nthree\\nlines|height=90.0",
+          "canvas=foreground|color=-14671840|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=9759be7b-4081-4ab7-aea2-a4ac4475a48c|fontFamily=SansSerif|name=two-line-text|x=250.0|y=-100.0|z=5|fontSize=18|text=First line\\nSecond line",
+          "parent=7c31eac4-03c8-4352-a58f-ca82173b2bc4|canvas=foreground|color=-16777216|rotation=20.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=2ab0e56a-abef-4a7d-b203-fcf19dbd59a7|fontFamily=Arial|name=group-member-2|x=8.404133006315739|y=251.95197865530952|z=2|fontSize=14|text=grouped",
+          "edgeThickness=1.0|parent=7c31eac4-03c8-4352-a58f-ca82173b2bc4|canvas=foreground|fillOpacity=100.0|rotation=20.0|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=dfd189f7-86b3-4073-b872-8bd9429da5f5|fillColor=-8402561|shapeType=ELLIPSE|edgeColor=-16777216|edgeOpacity=100.0|name=group-member-1|x=-58.10031755475612|width=60.0|y=219.22636548524144|z=3|height=40.0"
+        ]
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 795,
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

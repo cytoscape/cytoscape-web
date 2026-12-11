@@ -24,7 +24,16 @@ const sortByDisplayName = (
 }
 
 export const applyVisualStyle = (data: NetworkViewSources): NetworkView => {
-  const { network, visualStyle, nodeTable, edgeTable, networkView } = data
+  const {
+    network,
+    visualStyle,
+    nodeTable,
+    edgeTable,
+    networkView,
+    visualEditorProperties,
+    onChartsHidden,
+  } = data
+  const options = { visualEditorProperties, onChartsHidden }
 
   if (networkView !== undefined) {
     return updateNetworkView(
@@ -33,9 +42,16 @@ export const applyVisualStyle = (data: NetworkViewSources): NetworkView => {
       visualStyle,
       nodeTable,
       edgeTable,
+      options,
     )
   } else {
-    return createNewNetworkView(network, visualStyle, nodeTable, edgeTable)
+    return createNewNetworkView(
+      network,
+      visualStyle,
+      nodeTable,
+      edgeTable,
+      options,
+    )
   }
 }
 

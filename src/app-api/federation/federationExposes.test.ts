@@ -25,6 +25,7 @@ const EXPECTED_EXPOSE_KEYS = [
   './PanelApi',
   './ScopedApi',
   './AppDataApi',
+  './AnnotationApi',
   './AppIdContext',
   './EventBus',
   './CredentialStore',

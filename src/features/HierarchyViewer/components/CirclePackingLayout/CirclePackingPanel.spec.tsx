@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useFilterStore } from '../../../../data/hooks/stores/FilterStore'
 import { useNetworkStore } from '../../../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../../../data/hooks/stores/NetworkSummaryStore'
+import { useRendererFunctionStore } from '../../../../data/hooks/stores/RendererFunctionStore'
 import { useTableStore } from '../../../../data/hooks/stores/TableStore'
 import { useViewModelStore } from '../../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../../data/hooks/stores/VisualStyleStore'
@@ -34,6 +35,12 @@ vi.mock('./CirclePackingLayout', async (importOriginal) => {
     createTreeLayout: vi.fn(() => new Promise(() => {})),
   }
 })
+
+// The prefetch has its own tests; here only what the panel hands it counts
+const { hoverSubsystem } = vi.hoisted(() => ({ hoverSubsystem: vi.fn() }))
+vi.mock('./useSubsystemPrefetch', () => ({
+  useSubsystemPrefetch: () => hoverSubsystem,
+}))
 
 // Style application has its own tests and needs a complete visual style
 vi.mock(
@@ -1529,5 +1536,201 @@ describe('CirclePackingPanel box size (#935)', () => {
 
       expect(getBBox).toHaveBeenCalled()
     })
+  })
+})
+
+/** root > subsystem `s1` > gene `g1`, as the Cell View draws them */
+const threeLevels = (): d3Hierarchy.HierarchyNode<D3TreeNode> =>
+  d3Hierarchy
+    .stratify<D3TreeNode>()([
+      { id: 'root', parentId: '', name: 'root', size: 1, members: ['g1'] },
+      { id: 's1', parentId: 'root', name: 'S1', size: 1, members: ['g1'] },
+      {
+        id: 's1-g1',
+        originalId: 'g1',
+        parentId: 's1',
+        name: 'g1',
+        size: 1,
+        members: [],
+        isMember: true,
+      },
+    ] as unknown as D3TreeNode[])
+    .sum(() => 1)
+
+const circleOf = (container: Element, id: string): SVGCircleElement => {
+  const circle = [...container.querySelectorAll('circle')].find(
+    (c) => (c as any).__data__?.data.id === id,
+  )
+  expect(circle).toBeDefined()
+  return circle as SVGCircleElement
+}
+
+// Resting on a circle downloads the network its click would open. The root
+// holds every gene and the pointer crosses it on the way to any circle; a
+// gene opens its parent, already prefetched on the way in.
+describe('CirclePackingPanel hover prefetch', () => {
+  beforeEach(() => {
+    seedStores()
+    hoverSubsystem.mockClear()
+    useNetworkSummaryStore.setState({
+      summaries: { [NETWORK_ID]: hcxSummary() },
+    } as any)
+  })
+
+  afterEach(() => {
+    vi.mocked(createTreeLayout).mockImplementation(
+      () => new Promise(() => {}) as any,
+    )
+  })
+
+  const drawn = async () => {
+    const builds = deferBuilds()
+    const rendered = render(panel())
+    await act(async () => {
+      builds[0].resolve(threeLevels())
+    })
+    return rendered
+  }
+
+  const enter = (circle: Element): void => {
+    act(() => {
+      circle.dispatchEvent(new MouseEvent('mouseenter'))
+    })
+  }
+
+  it('prefetches a subsystem', async () => {
+    const { container } = await drawn()
+
+    enter(circleOf(container, 's1'))
+
+    expect(hoverSubsystem).toHaveBeenLastCalledWith('s1')
+  })
+
+  it('cancels it for the root and for a gene', async () => {
+    const { container } = await drawn()
+
+    enter(circleOf(container, 's1'))
+    enter(circleOf(container, 'root'))
+    expect(hoverSubsystem).toHaveBeenLastCalledWith(undefined)
+
+    enter(circleOf(container, 's1'))
+    enter(circleOf(container, 's1-g1'))
+    expect(hoverSubsystem).toHaveBeenLastCalledWith(undefined)
+  })
+})
+
+// Every zoom frame runs the zoom handler. Restyling every circle and label on
+// each was the Cell View's zoom cost; the shown depth changes far less often.
+describe('CirclePackingPanel zoom restyle', () => {
+  const W = 422
+  const H = 699
+  let box = { x: 0, y: 0, width: W, height: H }
+  let displayWrites = 0
+
+  beforeEach(() => {
+    seedStores()
+    useNetworkSummaryStore.setState({
+      summaries: { [NETWORK_ID]: hcxSummary() },
+    } as any)
+    // The fit below must be this panel's, not one an earlier test registered
+    useRendererFunctionStore.setState(
+      useRendererFunctionStore.getInitialState(),
+      true,
+    )
+    box = { x: 0, y: 0, width: W, height: H }
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: W,
+      height: H,
+    } as DOMRect)
+    ;(SVGElement.prototype as any).getBBox = () => box
+    for (const [name, value] of [
+      ['width', W],
+      ['height', H],
+    ] as const) {
+      Object.defineProperty(SVGSVGElement.prototype, name, {
+        configurable: true,
+        value: { baseVal: { value } },
+      })
+    }
+    const setProperty = CSSStyleDeclaration.prototype.setProperty
+    vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(
+      function (this: CSSStyleDeclaration, name, ...rest) {
+        if (name === 'display') displayWrites += 1
+        return setProperty.call(this, name, ...rest)
+      },
+    )
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    delete (SVGElement.prototype as any).getBBox
+    delete (SVGSVGElement.prototype as any).width
+    delete (SVGSVGElement.prototype as any).height
+    document.querySelector('#other-svg')?.remove()
+    vi.mocked(createTreeLayout).mockImplementation(
+      () => new Promise(() => {}) as any,
+    )
+  })
+
+  const drawn = async () => {
+    const builds = deferBuilds()
+    const rendered = render(
+      <CirclePackingPanel
+        rendererId="circlePacking"
+        network={network}
+        initialSize={{ w: W, h: H }}
+        visible={true}
+      />,
+    )
+    await act(async () => {
+      builds[0].resolve(threeLevels())
+    })
+    return rendered
+  }
+
+  /** Fit the drawing at scale `k`: one zoom frame */
+  const zoomTo = (k: number): void => {
+    box = { x: 0, y: 0, width: W / k, height: H / k }
+    const fit = useRendererFunctionStore
+      .getState()
+      .getFunction('circlePacking', 'fit')
+    expect(fit).toBeDefined()
+    act(() => {
+      fit!()
+    })
+  }
+
+  it('restyles once per depth, not once per zoom frame', async () => {
+    await drawn()
+    zoomTo(1)
+
+    displayWrites = 0
+    zoomTo(1.2)
+    const perRestyle = displayWrites
+    expect(perRestyle).toBeGreaterThan(0)
+
+    // Depth 2 for every step
+    zoomTo(1.4)
+    zoomTo(1.7)
+    zoomTo(1.9)
+    expect(displayWrites).toBe(perRestyle)
+
+    zoomTo(2.5)
+    expect(displayWrites).toBe(2 * perRestyle)
+  })
+
+  it('restyles only the circles and labels of its own SVG', async () => {
+    const other = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    other.id = 'other-svg'
+    other.innerHTML = '<circle></circle><text></text>'
+    document.body.appendChild(other)
+    await drawn()
+
+    zoomTo(1.2)
+    zoomTo(2.5)
+
+    for (const element of other.children) {
+      expect((element as SVGElement).style.display).toBe('')
+    }
   })
 })

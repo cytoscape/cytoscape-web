@@ -9,6 +9,7 @@ import {
 } from '@/data/db'
 import { useAppDataStore } from '@/data/hooks/stores/AppDataStore'
 import { useFilterStore } from '@/data/hooks/stores/FilterStore'
+import { useSharedStyleStore } from '@/data/hooks/stores/SharedStyleStore'
 import {
   DEFAULT_UI_STATE,
   useUiStateStore,
@@ -95,6 +96,8 @@ export const loadWorkspaceState = async (
   // tab's filters belong to the workspace, not to a network, so all are kept.
   // The record of which one was last applied to each network is kept for the
   // networks still in the workspace.
+  // Shared styles (#1060) are read here so every stored network's binding is
+  // in memory before any network loads; hydrate() never rejects.
   const [
     workspace,
     dbUiState,
@@ -109,6 +112,7 @@ export const loadWorkspaceState = async (
     getAllFilterConfigsFromDb(),
     getAllWorkspaceFiltersFromDb(),
     getAllAppliedWorkspaceFiltersFromDb(),
+    useSharedStyleStore.getState().hydrate(),
   ])
   useFilterStore.getState().hydrate(filterConfigs, workspace.networkIds)
   useFilterStore.getState().hydrateWorkspaceFilters(workspaceFilters)

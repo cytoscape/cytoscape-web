@@ -142,13 +142,24 @@ jobs:
           retention-days: 14
 
   integration-tests:
-    name: Integration Tests (${{ matrix.browser }})
+    # Unsharded browsers keep their old check name, e.g. "Integration Tests
+    # (chromium)"; a shard adds its index: "Integration Tests (webkit 1/2)".
+    name: Integration Tests (${{ matrix.shardTotal > 1 && format('{0} {1}/{2}', matrix.browser, matrix.shardIndex, matrix.shardTotal) || matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # WebKit runs about 14 minutes plus setup, past a 15-minute limit.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        # WebKit is split in two: unsharded it takes 11-14 minutes on 2
+        # workers and kept hitting the 15-minute timeout. Each shard builds
+        # the app itself, so a shard costs about a minute of setup plus half
+        # the tests. Playwright splits by test count, not duration.
+        include:
+          - { browser: chromium, shardIndex: 1, shardTotal: 1 }
+          - { browser: firefox, shardIndex: 1, shardTotal: 1 }
+          - { browser: webkit, shardIndex: 1, shardTotal: 2 }
+          - { browser: webkit, shardIndex: 2, shardTotal: 2 }
     container:
       image: mcr.microsoft.com/playwright:v1.61.0-noble
       options: --user 1001
@@ -160,13 +171,13 @@ jobs:
           cache-suffix: playwright-noble
 
       - name: Run integration tests
-        run: npm run test:e2e -- --project=${{ matrix.browser }}
+        run: npm run test:e2e -- --project=${{ matrix.browser }} --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report-${{ matrix.browser }}
+          name: playwright-report-${{ matrix.browser }}-${{ matrix.shardIndex }}of${{ matrix.shardTotal }}
           path: playwright-report/
           retention-days: 7
 
@@ -174,6 +185,6 @@ jobs:
         uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: test-results-${{ matrix.browser }}
+          name: test-results-${{ matrix.browser }}-${{ matrix.shardIndex }}of${{ matrix.shardTotal }}
           path: test-results/
           retention-days: 7

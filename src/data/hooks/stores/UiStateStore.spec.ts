@@ -5,10 +5,8 @@ import { IdType } from '../../../models/IdType'
 import { TableType } from '../../../models/StoreModel/TableStoreModel'
 import { Panel } from '../../../models/UiModel/Panel'
 import { PanelState } from '../../../models/UiModel/PanelState'
-import {
-  TableDisplayConfiguration,
-  VisualStyleOptions,
-} from '../../../models/VisualStyleModel/VisualStyleOptions'
+import { TableDisplayConfiguration } from '../../../models/TableModel/TableDisplayConfiguration'
+import { VisualStyleOptions } from '../../../models/VisualStyleModel/VisualStyleOptions'
 import {
   DEFAULT_UI_STATE,
   deserializeColumnUIKey,

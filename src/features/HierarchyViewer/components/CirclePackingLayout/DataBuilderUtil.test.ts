@@ -1,8 +1,7 @@
 // @vitest-environment node
-import cytoscape from 'cytoscape'
-import type { Core, NodeSingular } from 'cytoscape'
 import { describe, expect, it } from 'vitest'
 
+import NetworkFn, { Network } from '../../../../models/NetworkModel'
 import type { Table } from '../../../../models/TableModel'
 import { SubsystemTag } from '../../model/HcxMetaTag'
 import { D3TreeNode } from './D3TreeNode'
@@ -11,19 +10,16 @@ import { cyNetDag2tree2, findRoot, getMembers } from './DataBuilderUtil'
 const tableWith = (rows: Record<string, Record<string, unknown>>): Table =>
   ({ rows: new Map(Object.entries(rows)) }) as unknown as Table
 
-/**
- * Minimal stand-in for a cytoscape instance whose nodes().roots() returns the
- * given fake root nodes.
- */
-const cyNetWithRoots = (roots: NodeSingular[]): Core =>
-  ({
-    nodes: () => ({
-      roots: () => ({ ...roots, size: () => roots.length }),
-    }),
-  }) as unknown as Core
-
-const fakeNode = (id: string): NodeSingular =>
-  ({ id: () => id }) as unknown as NodeSingular
+/** A network from node ids and `[source, target]` pairs. */
+const networkOf = (
+  nodeIds: string[],
+  edges: Array<[string, string]>,
+): Network =>
+  NetworkFn.createNetworkFromLists(
+    'hierarchy',
+    nodeIds.map((id) => ({ id })),
+    edges.map(([s, t], i) => ({ id: `e${i}`, s, t })),
+  )
 
 describe('getMembers', () => {
   it('returns the members column when present', () => {
@@ -60,39 +56,53 @@ describe('getMembers', () => {
 
 describe('findRoot', () => {
   it('returns the single root of a tree / DAG', () => {
-    const root = fakeNode('root')
+    // A diamond: two paths from root reach d.
+    const network = networkOf(
+      ['root', 'b', 'c', 'd'],
+      [
+        ['root', 'b'],
+        ['root', 'c'],
+        ['b', 'd'],
+        ['c', 'd'],
+      ],
+    )
 
-    expect(findRoot(cyNetWithRoots([root]))).toBe(root)
+    expect(findRoot(network)).toBe('root')
   })
 
   // Issue #630: a hierarchy carrying non parent-child edges can end up with
   // zero or several roots. Throwing here rejected the createTreeLayout promise
   // and left a blank Cell View tab, so findRoot must degrade instead.
   it('returns undefined instead of throwing when there is no root', () => {
-    const cyNet = cyNetWithRoots([])
+    const network = networkOf(
+      ['a', 'b'],
+      [
+        ['a', 'b'],
+        ['b', 'a'],
+      ],
+    )
 
-    expect(() => findRoot(cyNet)).not.toThrow()
-    expect(findRoot(cyNet)).toBeUndefined()
+    expect(() => findRoot(network)).not.toThrow()
+    expect(findRoot(network)).toBeUndefined()
   })
 
   it('returns undefined instead of throwing for a forest with several roots', () => {
-    const cyNet = cyNetWithRoots([fakeNode('r1'), fakeNode('r2')])
+    const network = networkOf(
+      ['r1', 'r2', 'c'],
+      [
+        ['r1', 'c'],
+        ['r2', 'c'],
+      ],
+    )
 
-    expect(() => findRoot(cyNet)).not.toThrow()
-    expect(findRoot(cyNet)).toBeUndefined()
+    expect(() => findRoot(network)).not.toThrow()
+    expect(findRoot(network)).toBeUndefined()
   })
 })
 
 describe('cyNetDag2tree2', () => {
   // Cell (members DR1, TAF11, ACTB) contains Nucleus (members DR1, TAF11)
-  const cyNet = cytoscape({
-    headless: true,
-    elements: [
-      { data: { id: 'cell' } },
-      { data: { id: 'nucleus' } },
-      { data: { id: 'e', source: 'cell', target: 'nucleus' } },
-    ],
-  })
+  const network = networkOf(['cell', 'nucleus'], [['cell', 'nucleus']])
   const table = tableWith({
     cell: {
       name: 'Cell',
@@ -104,7 +114,8 @@ describe('cyNetDag2tree2', () => {
   const build = (): D3TreeNode[] => {
     const elements: D3TreeNode[] = []
     cyNetDag2tree2(
-      cyNet.getElementById('cell') as NodeSingular,
+      network,
+      'cell',
       null,
       table,
       {},
@@ -136,10 +147,7 @@ describe('cyNetDag2tree2', () => {
 
 describe('cyNetDag2tree2 with numeric HCX::members', () => {
   // Leaf subsystem whose members are interaction-network node ids
-  const cyNet = cytoscape({
-    headless: true,
-    elements: [{ data: { id: 'complex' } }],
-  })
+  const network = networkOf(['complex'], [])
   const table = tableWith({
     complex: { name: 'Complex', [SubsystemTag.members]: [0, 189] },
   })
@@ -147,7 +155,8 @@ describe('cyNetDag2tree2 with numeric HCX::members', () => {
   const ringNames = (names: Map<string, string>): string[] => {
     const elements: D3TreeNode[] = []
     cyNetDag2tree2(
-      cyNet.getElementById('complex') as NodeSingular,
+      network,
+      'complex',
       null,
       table,
       {},
@@ -183,7 +192,8 @@ describe('cyNetDag2tree2 with numeric HCX::members', () => {
     })
     const elements: D3TreeNode[] = []
     cyNetDag2tree2(
-      cyNet.getElementById('complex') as NodeSingular,
+      network,
+      'complex',
       null,
       padded,
       {},
@@ -202,14 +212,7 @@ describe('cyNetDag2tree2 with numeric HCX::members', () => {
 
   // A member listed on the parent but on no child gets its ring on the parent
   describe('on a parent subsystem', () => {
-    const parentNet = cytoscape({
-      headless: true,
-      elements: [
-        { data: { id: 'parent' } },
-        { data: { id: 'child' } },
-        { data: { id: 'e', source: 'parent', target: 'child' } },
-      ],
-    })
+    const parentNet = networkOf(['parent', 'child'], [['parent', 'child']])
     const parentTable = tableWith({
       parent: { name: 'Parent', [SubsystemTag.members]: [1, 2] },
       child: { name: 'Child', [SubsystemTag.members]: [1] },
@@ -218,7 +221,8 @@ describe('cyNetDag2tree2 with numeric HCX::members', () => {
     const parentRingName = (names: Map<string, string>): string | undefined => {
       const elements: D3TreeNode[] = []
       cyNetDag2tree2(
-        parentNet.getElementById('parent') as NodeSingular,
+        parentNet,
+        'parent',
         null,
         parentTable,
         {},

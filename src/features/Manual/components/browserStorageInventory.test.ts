@@ -12,6 +12,7 @@ import {
 import { DEBUG_NAMESPACES_KEY, DEBUG_OVERRIDE_KEY } from '@/debug'
 import { LLM_API_KEYS_SESSION_KEY } from '@/features/LLMQuery/store/storageKeys'
 import { NETWORK_SEARCH_STORAGE_KEY } from '@/features/NetworkSearch/store/networkSearchProviderSelectionStore'
+import { RENDERER_OVERRIDE_KEY } from '@/features/NetworkPanel/CyjsRenderer/rendererOverride'
 import { TRACE_STORAGE_KEY } from '@/features/NetworkPanel/CyjsRenderer/viewportTrace'
 import { ONBOARDING_STORAGE_KEY } from '@/features/Onboarding/store/onboardingPersistence'
 import {
@@ -82,6 +83,10 @@ const WRITERS: Record<
   'features/LLMQuery/store/llmKeySession.ts': {
     storage: 'session',
     keys: { LLM_API_KEYS_SESSION_KEY },
+  },
+  'features/NetworkPanel/CyjsRenderer/rendererOverride.ts': {
+    storage: 'local',
+    keys: { RENDERER_OVERRIDE_KEY },
   },
   'features/NetworkPanel/CyjsRenderer/viewportTrace.ts': {
     storage: 'session',

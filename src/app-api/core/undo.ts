@@ -85,3 +85,30 @@ export function corePostEdit(
   undoState.setUndoStack(networkId, nextUndoStack)
   undoState.setRedoStack(networkId, [])
 }
+
+/**
+ * Folds a further change into the newest entry of a network's undo stack:
+ * the entry takes `redoParams` and keeps its undo parameters, so one undo
+ * returns to the state before the first change. An entry whose undo
+ * parameters depend on the state they are applied to (an annotation patch)
+ * passes new `undoParams` that lead from the new state to the same one.
+ * Callers check that the entry is theirs (an arrow-key nudge burst,
+ * `nudgeAnnotations`). Marks the network modified like `corePostEdit`; with
+ * undo disabled it does only that.
+ */
+export function coreAmendLastEdit(
+  networkId: IdType,
+  redoParams: any[],
+  undoParams?: any[],
+): void {
+  markNetworkModified(networkId)
+  const undoState = useUndoStore.getState()
+  const undoStack = undoState.undoRedoStacks[networkId]?.undoStack ?? []
+  const last = undoStack.at(-1)
+  if (last === undefined) return
+  undoState.setUndoStack(networkId, [
+    ...undoStack.slice(0, -1),
+    { ...last, redoParams, undoParams: undoParams ?? last.undoParams },
+  ])
+  undoState.setRedoStack(networkId, [])
+}

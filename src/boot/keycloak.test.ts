@@ -1,6 +1,72 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { parseUserInfoFromErrorMessage } from './keycloak'
+import {
+  initializeKeycloak,
+  isKeycloakEnabled,
+  parseUserInfoFromErrorMessage,
+} from './keycloak'
+
+const realm = {
+  keycloakConfig: {
+    url: 'https://kc.example.org/auth2',
+    realm: 'ndex',
+    clientId: 'cytoscapendex',
+  },
+}
+
+describe('isKeycloakEnabled', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('is on for a complete keycloakConfig and no disable flag', () => {
+    expect(isKeycloakEnabled(realm, '')).toBe(true)
+    expect(isKeycloakEnabled(realm, '0')).toBe(true)
+  })
+
+  it('is off when VITE_DISABLE_KEYCLOAK is 1 or true', () => {
+    expect(isKeycloakEnabled(realm, '1')).toBe(false)
+    expect(isKeycloakEnabled(realm, 'true')).toBe(false)
+  })
+
+  it('reads VITE_DISABLE_KEYCLOAK from the environment by default', () => {
+    vi.stubEnv('VITE_DISABLE_KEYCLOAK', '1')
+    expect(isKeycloakEnabled(realm)).toBe(false)
+  })
+
+  it('is off when keycloakConfig is omitted or incomplete', () => {
+    expect(isKeycloakEnabled({}, undefined)).toBe(false)
+    expect(isKeycloakEnabled({ keycloakConfig: null }, undefined)).toBe(false)
+    expect(
+      isKeycloakEnabled(
+        { keycloakConfig: { ...realm.keycloakConfig, clientId: '' } },
+        undefined,
+      ),
+    ).toBe(false)
+    expect(
+      isKeycloakEnabled(
+        { keycloakConfig: { url: 'https://kc.example.org' } },
+        undefined,
+      ),
+    ).toBe(false)
+  })
+})
+
+describe('initializeKeycloak', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('reports Keycloak as disabled when the flag is set', () => {
+    vi.stubEnv('VITE_DISABLE_KEYCLOAK', '1')
+    expect(initializeKeycloak().enabled).toBe(false)
+  })
+
+  it('reports Keycloak as enabled for the committed config', () => {
+    vi.stubEnv('VITE_DISABLE_KEYCLOAK', '')
+    expect(initializeKeycloak().enabled).toBe(true)
+  })
+})
 
 describe('parseUserInfoFromErrorMessage', () => {
   it('extracts the user name and email from an NDEx verification error', () => {

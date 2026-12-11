@@ -83,9 +83,9 @@ export interface AuthResolutionSource {
 }
 
 /**
- * An auth outcome that is signed out from the start, for the embed, which
- * never runs the SSO check. The token gate is never closed, so `getToken()`
- * resolves at once with no token.
+ * An auth outcome that is signed out from the start, for the embed and for an
+ * instance with Keycloak disabled, neither of which runs the SSO check. The
+ * token gate is never closed, so `getToken()` resolves at once with no token.
  */
 export const signedOutResolution = (): AuthResolutionSource => ({
   get: () => UNAUTHENTICATED,
@@ -96,6 +96,31 @@ export interface StartAuthenticationOptions {
   keycloak: Keycloak
   checkUserVerification: () => Promise<UserVerificationStatus>
   urlBaseName: string
+}
+
+export interface BootAuthenticationOptions extends StartAuthenticationOptions {
+  /** The embed never signs in: a third-party frame cannot use Keycloak's cookies. */
+  isEmbed: boolean
+  /** `isKeycloakEnabled()`: off for `VITE_DISABLE_KEYCLOAK=1` or no `keycloakConfig`. */
+  keycloakEnabled: boolean
+}
+
+/**
+ * The auth outcome the boot renders over. Signed out from the start, with no
+ * `keycloak.init` and so no silent-check-sso iframe, for an embed or when
+ * Keycloak is disabled; otherwise the SSO check.
+ */
+export const resolveBootAuthentication = ({
+  isEmbed,
+  keycloakEnabled,
+  ...options
+}: BootAuthenticationOptions): AuthResolutionSource => {
+  if (isEmbed) return signedOutResolution()
+  if (!keycloakEnabled) {
+    logStartup.info('[boot]: Keycloak disabled; starting signed out')
+    return signedOutResolution()
+  }
+  return startAuthentication(options)
 }
 
 /**

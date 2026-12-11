@@ -16,6 +16,7 @@ The FloatingToolBar follows a **component composition pattern** where:
 ```
 FloatingToolBar/
 ├── FloatingToolBar.tsx          # Main container component
+├── AddAnnotationButton.tsx      # Menu that starts creating an annotation
 ├── ApplyLayoutButton.tsx        # Button to apply layout algorithms
 ├── FitButton.tsx                # Button to fit network to viewport
 ├── OpenInCytoscapeButton.tsx    # Button to open network in Cytoscape Desktop
@@ -44,6 +45,25 @@ The main container component that renders all toolbar buttons.
 - Positioned absolutely at bottom-right of viewport
 - Semi-transparent background for visual separation
 - Border and border-radius for visual separation
+
+### AddAnnotationButton
+
+Menu of the annotation types a user creates (`data-testid="add-annotation-button"`,
+items `add-annotation-<Type>`): Text, Bounded Text, Shape, Image, Arrow, in Desktop's
+toolbar order. Picking one sets `AnnotationStore.creating`; the next canvas click
+places it (an arrow takes two; a Shape or Bounded Text can be dragged to size).
+While a create is pending the button is pressed (`aria-pressed`) and a second press
+cancels. Hidden in read-only views and for the circle packing renderer. The flow is
+in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation creation").
+
+The ANNOTATIONS tab renders the same component above its trees. Props: `testIdPrefix`
+(default `add-annotation`; the tab passes `annotation-panel-add`), `menuPlacement`
+(`above` by default, `below` in the tab) and `disabled`.
+
+The toolbar has no Annotate toggle. A later change removed `AnnotateButton` and
+`AnnotationStore.editing`: a click on an annotation selects it, and a click on a
+node, an edge or empty canvas clears the annotation selection. The gestures are
+listed in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation editing").
 
 ### ApplyLayoutButton
 

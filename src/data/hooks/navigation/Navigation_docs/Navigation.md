@@ -42,7 +42,7 @@ usually written `currentNetworkId` by then, so a dropped call leaves the store a
 the URL naming different networks until the URL's load settles.
 
 - `userInitiated: true`, for a direct click that names a network (the workspace
-  row): only the real-URL check applies. Remembered state cannot veto a click, and
+  row) or creates one (Data → New Network, `useAddLocalNetwork`): only the real-URL check applies. Remembered state cannot veto a click, and
   Back and Forward do not update that state.
 - `force: true`, for a navigation whose loss leaves the URL naming a deleted
   network: no check applies.

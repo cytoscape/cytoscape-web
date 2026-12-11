@@ -12,6 +12,7 @@ import { VisualStyle, VisualStyleSet } from '../../VisualStyleModel'
 import { createStyleSet } from '../../VisualStyleModel/impl/visualStyleSetImpl'
 import { VisualStyleOptions } from '../../VisualStyleModel/VisualStyleOptions'
 import { Cx2 } from '../Cx2'
+import { CoreAspectTag } from '../Cx2/CoreAspectTag'
 import {
   createNetworkAttributesFromCx,
   createNetworkFromCx,
@@ -100,12 +101,24 @@ export const createCyNetworkFromCx2 = (
     redoStack: [],
   }
 
+  // A file with no style aspect still gets the converter's default style
+  // above; the network should use Minimal instead (#1060)
+  const sourceHasStyle =
+    parsedStyleSet !== undefined ||
+    cxData.some((aspect) =>
+      Object.prototype.hasOwnProperty.call(
+        aspect,
+        CoreAspectTag.VisualProperties,
+      ),
+    )
+
   return {
     network,
     nodeTable,
     edgeTable,
     visualStyle,
     visualStyleSet,
+    ...(sourceHasStyle ? {} : { sourceHasStyle: false }),
     networkViews: [networkView],
     networkAttributes,
     visualStyleOptions,

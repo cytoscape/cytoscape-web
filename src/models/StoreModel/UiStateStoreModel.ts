@@ -2,10 +2,8 @@ import { IdType } from '../IdType'
 import { Ui } from '../UiModel'
 import { Panel } from '../UiModel/Panel'
 import { PanelState } from '../UiModel/PanelState'
-import {
-  TableDisplayConfiguration,
-  VisualStyleOptions,
-} from '../VisualStyleModel/VisualStyleOptions'
+import { TableDisplayConfiguration } from '../TableModel/TableDisplayConfiguration'
+import { VisualStyleOptions } from '../VisualStyleModel/VisualStyleOptions'
 import { TableType } from './TableStoreModel'
 
 export interface UiState {
@@ -32,6 +30,10 @@ export interface UiStateAction {
     visualStyleOptions?: VisualStyleOptions,
   ) => void
   setNodeSizeLockedState: (networkId: IdType, nodeSizeLocked: boolean) => void
+  setNodeCustomGraphicsSizeSync: (
+    networkId: IdType,
+    nodeCustomGraphicsSizeSync: boolean,
+  ) => void
   setArrowColorMatchesEdgeState: (
     networkId: IdType,
     arrowColorMatchesEdge: boolean,

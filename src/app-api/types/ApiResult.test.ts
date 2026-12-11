@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 // src/app-api/types/ApiResult.test.ts
 import type { ApiResult } from './ApiResult'
 import {
+  AnnotationCodes,
   AppCodes,
   ElementCodes,
   fail,
@@ -14,7 +15,13 @@ import {
   TableCodes,
 } from './ApiResult'
 
-const ALL_CATALOGS = { ElementCodes, TableCodes, StyleCodes, AppCodes }
+const ALL_CATALOGS = {
+  ElementCodes,
+  TableCodes,
+  StyleCodes,
+  AppCodes,
+  AnnotationCodes,
+}
 
 describe('ApiResult helpers', () => {
   describe('ok()', () => {

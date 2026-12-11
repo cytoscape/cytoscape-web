@@ -25,7 +25,7 @@ import {
 import { useUrlNavigation } from './navigation/useUrlNavigation'
 import { useMessageStore } from './stores/MessageStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
-import { getVisualStyleSetSnapshot } from './stores/VisualStyleStore'
+import { resolveEffectiveStyle } from './stores/VisualStyleStore'
 import { useWorkspaceStore } from './stores/WorkspaceStore'
 import { useDeleteCyNetwork } from './useDeleteCyNetwork'
 
@@ -63,12 +63,16 @@ export const useSaveCyNetworkCopyToNDEx = () => {
     if (viewModel === undefined) {
       throw new Error('Could not find the current network view model.')
     }
+    // A bound network's effective style wins over the one passed in: the
+    // caller may have read the network from IndexedDB or NDEx, whose copy
+    // can predate an edit of its shared style (#1060)
+    const effectiveStyle = resolveEffectiveStyle(network.id)
     const cyNetwork: CyNetwork = {
       network,
       nodeTable,
       edgeTable,
-      visualStyle,
-      visualStyleSet: getVisualStyleSetSnapshot(network.id),
+      visualStyle: effectiveStyle?.visualStyle ?? visualStyle,
+      visualStyleSet: effectiveStyle?.visualStyleSet,
       networkViews: [viewModel],
       visualStyleOptions,
       otherAspects: opaqueAspect ? [opaqueAspect as any] : undefined,

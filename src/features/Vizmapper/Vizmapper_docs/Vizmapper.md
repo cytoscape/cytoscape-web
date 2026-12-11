@@ -47,36 +47,42 @@ The Vizmapper is organized around visual properties, which are grouped into thre
   - Supports selection-based bypasses
   - Can target specific node/edge IDs
 
-### Style Manager (multiple visual styles)
+### Style Manager (shared styles)
+
+Every network uses one style from the workspace registry (`useSharedStyleStore`,
+#1060); several networks can share one, and editing it restyles all of them.
 
 - **StyleManager/StyleManager.tsx**: Selector row rendered above the tabs
-  - Dropdown to switch the network's active named style
-  - Menu: New Style (copy of current), Duplicate, Rename, Delete,
-    Save Style to Workspace, Apply Style from Workspace
-  - Every operation marks the network as modified
-  - Switching styles clears the network's undo/redo history (recorded edits
-    reference the previous style)
-- **StyleManager/StyleNameDialog.tsx**: Name prompt shared by create/rename/save
-- **StyleManager/StyleLibraryDialog.tsx**: Workspace-level style library browser,
-  titled "Workspace Styles" in the UI (#704);
-  applying a template copies it into the network's style set (copy-on-assign)
+  - Shows the network's style; clicking it opens the Styles dialog
+  - When other workspace networks use the same style, a notice under the row:
+    "Used by N networks — changes apply to all"
+  - Menu: New Style (copy of current), Duplicate Current Style, Rename Current
+    Style, Delete Current Style, and Reset to Original for a built-in (enabled
+    once it is edited). Rename and Delete are disabled for built-ins
+  - New Style creates a workspace style and assigns it; Duplicate only adds a
+    style. Assigning a style posts an undoable `ASSIGN_STYLE` edit
+    (`Use style "…"`), which marks the network modified
+  - Rename marks every network using the style modified. Delete
+    (`deleteSharedStyle`) asks first, says how many networks use the style,
+    moves them to Minimal and clears their undo history. Reset asks first;
+    neither can be undone
+  - Usage counts are of workspace networks only (`getStyleUsage`)
+- **StyleManager/StyleNameDialog.tsx**: Name prompt shared by create/rename
 - **StyleManager/StylePickerDialog.tsx**: The Styles dialog, a grid of style
-  tiles in four sections (This Network, Other Networks, Workspace Styles,
-  General Styles)
-  - This Network and Workspace Styles tiles have a ⋮ menu with Rename,
-    Duplicate and Delete; Other Networks and General Styles tiles have none
-    (another network's style; a built-in style)
-  - On a Workspace Styles tile these change only the browser-local saved
-    style: networks already using a copy are unaffected, nothing is recorded
-    for undo, and no network is marked modified. Delete asks for confirmation
-    because it cannot be undone. Duplicate numbers the name ("X" → "X 2")
-  - The Styles dialog stays open under the Rename / Delete dialogs and shows
-    the result; only Close, switching style or copying a style in closes it
-- **StyleManager/WorkspaceStyleDialogs.tsx**: Rename prompt and delete
-  confirmation for a workspace style, shared by `StyleLibraryDialog` and the
-  Workspace Styles tile menu in `StylePickerDialog`
-- See `docs/specifications/MULTIPLE_VISUAL_STYLES.md` for the full model,
-  IndexedDB, and CX2/NDEx persistence design
+  tiles in two groups: the workspace styles by name (no header), then
+  **Presets** (built-ins, each with its one-line description)
+  - The network's style has a ring and a check badge (top-left); a tile used
+    by any workspace network shows how many in a badge at the bottom-right of
+    its thumbnail, with "Used by N networks" on hover
+  - Clicking any tile assigns that style; nothing is copied
+  - Workspace style tiles have a ⋮ menu with Rename, Duplicate and Delete;
+    built-in tiles offer Duplicate and Reset to Original (enabled once edited)
+  - The Styles dialog stays open under the Rename / Delete / Reset dialogs and
+    shows the result; only Close or assigning a style closes it
+- **StyleManager/StyleTile.tsx**: one tile: thumbnail, name, second line,
+  selected badge, usage badge (`usageCount`), and the ⋮ menu
+- See `docs/specifications/SHARED_VISUAL_STYLES.md` for the model,
+  persistence and CX2 rules
 
 ### Supporting Components
 
@@ -102,19 +108,39 @@ The Vizmapper is organized around visual properties, which are grouped into thre
 
 ### Custom Graphics
 
-- Supports custom node graphics (images, charts) with associated size properties
-- Only the first valid custom graphic is displayed in the editor
-- Custom graphics require special handling for size properties
-- In the Custom Graphics dialog, switching between pie and donut
-  (`useCustomGraphicState.selectKind`) carries over the selected attributes,
-  colors, palette, data range and start angle, as Cytoscape Desktop does. The
-  donut's hole size and image settings stay with their own kind.
+`CustomGraphicsSection.tsx` closes the NODES tab.
+
+- Slots: one row per populated slot (`isCustomGraphicSlotPopulated`: a default that is not `none`, a mapping, or a bypass), and always slot 1. **Add Custom Graphic Slot** lists the lowest hidden slot, up to 9. Added slots are component state: an added slot left empty is hidden again on remount. `getVisibleCustomGraphicSlots` (`customGraphicsImpl.ts`) computes the list.
+- Size and Position: each slot's `nodeImageChartSize<n>` and `nodeImageChartPosition<n>` rows open under it from the slot's arrow button.
+- **Lock Size to Node**: `LockCustomGraphicsSizeCheckbox` writes `visualEditorProperties.nodeCustomGraphicsSizeSync` through `UiStateStore.setNodeCustomGraphicsSizeSync`. It records no undo entry, so it calls `setNetworkModified` itself. While it is on, `VisualPropertyView` disables the Size rows: the renderer ignores Size.
+- `VisualPropertyValueForm` tells the three properties apart by value type: `customGraphic` (dialog), `number` (size), `customGraphicPosition` (`CustomGraphicPositionPicker`: two 9-anchor grids, X and Y offsets, justification; nothing is written until Confirm). When the paired `nodeImageChart<n>` holds a Linear or Radial gradient in its default, a bypass, a discrete mapping value or a continuous mapping step value (`slotHoldsGradient`), the picker notes that Position does not move a gradient.
+
+The Custom Graphics dialog (`CustomGraphicDialog.tsx`):
+
+- Kinds: `utils/kinds.ts` lists the nine kinds and their category. `chart` (pie, donut, bar, box, heat map, line) has Attributes, Colors and Properties sections. `gradient` (linear, radial) has one Gradient section. `image` has one Image URL section. A new graphic steps through the sections as a wizard; an existing one shows them as accordions.
+- State: `useCustomGraphicState` keeps one properties object per kind. The initial value's properties are spread over the kind's defaults, and every edit is a patch, so a property without a control is confirmed unchanged. A kind that did not change keeps its class name, so a Desktop SVG image stays `SVGCustomGraphics`.
+- Data columns: `AttributesForm` and `CustomColorsForm` list the node table's numeric columns (`getNumericColumnNames`, `utils/numericColumnUtils.ts`). For bar, box, heat map and line charts (`takesListColumns`, `utils/kinds.ts`) they also list `list_of_integer`, `list_of_double` and `list_of_long` columns. `chartSeries` draws each list column as its own series, so a box chart draws one box per list column. Pie and donut take scalar columns only. Switching a chart to pie or donut drops its list columns and their colours (`sharedProperties`, `useCustomGraphicState.ts`); with no column left, Confirm is disabled. This holds in edit mode too. `hasNumericColumns` counts both; without either, the chart kinds are disabled for a new graphic. With `includeLists=false` it counts scalar columns only: when the table's numeric columns are all lists, pie and donut are disabled for a new graphic and an info notice says why (`kindHasData`, `useCustomGraphicState.ts`).
+- Switching kind (`selectKind`) carries the data columns, colors and palette between charts, the data range and start angle between pie and donut, and the color stops between gradients, as Cytoscape Desktop does.
+- Chart range: the dialog has no range control. Without `cy_range`, a heat map draws every block light grey, as Desktop does, and Bar, Line and Box charts scale each node to its own values. `withAutoRange` (`useCustomGraphicState.ts`) derives a range shared by all nodes for Bar, Box, Heat Map and Line charts:
+  - `cy_range` is the minimum and maximum of the data columns over all nodes, and `cy_autoRange` is `true`.
+  - Bar and Line ranges include 0, so bar lengths stay proportional to the values.
+  - A stacked bar chart ranges over each series' positive and negative sums.
+  - It recomputes while `cy_autoRange` is `true`.
+  - It leaves alone a `cy_range` not marked automatic and a per-node range (`cy_globalRange: false`).
+  - Pie and donut charts keep their `cy_range` of `[0, 1]`.
+- Colors: heat maps, and bar charts of type `HEAT_STRIPS` or `UP_DOWN`, read `cy_colors` as up / zero / down (`usesColorScale`). They get `ScaleColorsForm`; the others get one color per column (`ColorsForm`). Crossing between the two layouts resets the colors. A new heat map, and a switch into a color scale that has no colors, write `DEFAULT_SCALE_COLORS` to `cy_colors`. An existing heat map without `cy_colors` is confirmed without `cy_colors` or `cy_colorScheme`. `DEFAULT_SCALE_COLORS` is the first three of the renderer's `HEAT_MAP_DEFAULTS` (Desktop's blue up, white zero, red down), and `ScaleColorsForm` shows it for any color `cy_colors` lacks, so a heat map with empty or absent `cy_colors` draws what its form shows. Bar charts fall back to other colors (light grey up, black zero, grey down), which is why the colors are written out.
+- Labels: for bar, box and line charts, `PropertiesForm` writes `cy_showItemLabels` (Show values), `cy_itemLabelsColumn`, `cy_itemLabelFontSize`, `cy_domainLabelsColumn` and `cy_domainLabelPosition` (`STANDARD`, `UP_45`, `DOWN_45`, `UP_90`, `DOWN_90`). The column selects list the node table's `list_of_string` columns (`labelColumns`); None removes the key. A column the table lacks stays listed while the graphic names it.
+- Unknown classes: a class `kindOfName` does not map, such as a Desktop app's chart, is `unknownClass`. Desktop's null graphic (`NullCustomGraphics`) is not one in an imported file: CX2 import turns it into None, and export writes None as the null graphic (`customGraphicsImpl.md`, "CX2 Form of None"). The Style panel box (`CustomGraphicRender`) shows the last segment of its class name, with the full name as a tooltip. The dialog shows an info alert that it is kept unchanged, highlights no kind and hides the sections. `isComplete` stays `false`, so Confirm is off, until `selectKind` sets `kindPicked`.
+- Inline values: a chart with a non-empty `cy_values` has data (`hasChartData`) without `cy_dataColumns`. It is complete, shows its Properties section, and previews through `customGraphicSvgUrl`, pie and donut included. Its Colors section explains that colors per attribute need columns.
+- Preview: pie and donut use the React renderers. The others draw `customGraphicSvgUrl` (`chartSvg.ts`), the SVG the network renderer draws, with the first node row's values, or sample values when that row has none, and the first node row's label lists (`previewLabels`, from `chartLabels`). The Style panel row uses sample values.
+- `AUTHORABLE_CUSTOM_GRAPHIC_KINDS` (`utils/constants.ts`) is the list of kinds the dialog offers. Image is on it; the Image URL section shows `DESKTOP_IMAGE_ADVISORY` because Desktop does not draw CX2-carried images.
 
 ### Disabled States
 
 - Some properties can be disabled based on other settings:
   - Node width disabled when node size is locked
   - Arrow colors disabled when "Edge color to arrows" is enabled
+  - Image/Chart Size 1–9 disabled while "Lock Size to Node" is checked
 - Disabled properties show tooltips explaining why they're disabled
 
 ### Integration Points
@@ -140,9 +166,11 @@ The Vizmapper is organized around visual properties, which are grouped into thre
 
 ### Custom Graphics Support
 
-- Custom graphics are handled separately from standard properties
-- Only one custom graphic is shown at a time to avoid UI clutter
-- Size properties for custom graphics are automatically managed
+- Custom graphics have their own section instead of 27 rows (9 slots × graphic, size, position) in the property list.
+- Empty slots are hidden and Size and Position are collapsed, so a style with one chart shows one row.
+- An Image/Chart row shows the Desktop image info icon only when `slotHoldsImage` (`customGraphicsData.ts`) finds an image in its default, a bypass, or a mapping value, or the slot has a passthrough mapping. Desktop draws charts and gradients, so those rows carry no icon.
+- The Position editor shows Justification disabled, with a tooltip and note that it has no effect: the renderer never reads it. Confirm writes the stored value back unchanged, so Desktop round-trips keep it.
+- A Position row marks both anchors: the node anchor cell is filled, the graphic anchor cell is outlined, and a cell holding both is filled and outlined.
 
 ### Disabled Property Handling
 
