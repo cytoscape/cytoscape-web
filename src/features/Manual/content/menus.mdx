@@ -24,13 +24,16 @@ The **Data** menu opens, imports, saves and removes networks:
 | Open Sample Networks                                       | Load the example networks.                                                                              |
 | Open Network in Cytoscape Desktop                          | Send the current network to the Cytoscape desktop application.                                          |
 | Import → Network from File..., Import → Table from File... | Load a network, or add columns to the current network, from a file.                                     |
-| Duplicate Network                                          | Add a copy of the current network to the workspace.                                                     |
+| New Network → From Selected Nodes, All Edges               | Create a network from the selected nodes and every edge between them.                                   |
+| New Network → From Selected Nodes, Selected Edges          | Create a network from the selected nodes and edges.                                                     |
+| New Network → Duplicate Network                            | Add a copy of the current network to the workspace.                                                     |
+| New Network → Empty                                        | Create a network with no nodes or edges, in the Minimal style.                                          |
 | Save Network to NDEx                                       | Save changes to a network that came from NDEx.                                                          |
 | Save Copy to NDEx                                          | Save the current network to NDEx as a new network.                                                      |
 | Download Network File (.cx2)                               | Save the current network to your computer.                                                              |
 | Save Workspace, Save Workspace As...                       | Save the whole workspace to NDEx.                                                                       |
 | Export → Network to Image...                               | Save a PNG, SVG or PDF image of the network view.                                                       |
-| Remove Current Network, Remove All Networks                | Remove networks from the workspace. You are asked to confirm; this cannot be undone.                    |
+| Remove Current Network, Remove All Networks                | Remove networks from the workspace. You are asked to confirm, and can also remove the styles no other network uses; this cannot be undone. |
 
 The NDEx save items need you to sign in. For details, see
 [Creating and Saving Networks](creating-networks) and
@@ -90,10 +93,11 @@ over an algorithm to read what it does.
 
 The last two items are:
 
-- **Layout Tools** — opens the [Layout Tools](workspace-panels#layout_tools)
-  panel in the lower-left corner of the network view. Its slider stretches or
-  squeezes the current layout, across the width, the height or both. Choose
-  **Layout Tools** again to close the panel.
+- **Layout Tools** — shows or hides the
+  [Layout Tools](workspace-panels#layout_tools) panel in the lower-left corner
+  of the network view. A checkmark next to **Layout Tools** means the panel is
+  showing; choose it again to hide the panel. The panel's slider stretches or
+  squeezes the current layout, across the width, the height or both.
 - **Settings...** — opens the **Layout Option Editor**. Pick an algorithm,
   change its parameters, and click **Apply Layout**. Tick **Set as default**
   to make it the algorithm that Apply Default Layout runs.
@@ -142,6 +146,8 @@ Run LLM Query stays inactive until a provider is set up.
 
 Cytoscape Web remembers the provider, the Endpoint URL and the model in this
 browser. They stay when you reload, and when you clear or load a workspace.
+**Help → Developer → Export Database Snapshot** saves them too, but never
+the API key.
 
 <Note>
   Your API key is kept for the current tab only: it is still there after a
@@ -173,6 +179,10 @@ to this menu. See [Extending Cytoscape Web](extending).
 The **Apps** menu lists the items of the apps and service apps you have
 installed. **Manage Apps...** opens the dialog where you install, turn on and
 remove them. See [Extending Cytoscape Web](extending).
+
+Some app items show or hide something, as **Layout Tools** does in the Layout
+menu. A checkmark next to such an item means that thing is shown; click the
+item to switch it. Hold the pointer over the item to see what a click will do.
 
 <a id="help" />
 

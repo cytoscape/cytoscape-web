@@ -38,6 +38,18 @@ export type ScreenshotStep =
   | { readonly wait: number }
   /** Select these nodes of the current network, as a click on them does. */
   | { readonly selectNodes: readonly string[] }
+  /** Serve `file` (repo path) as a public NDEx network with `uuid` and `name`. */
+  | {
+      readonly mockNdexNetwork: {
+        readonly uuid: string
+        readonly name: string
+        readonly file: string
+      }
+    }
+  /** Navigate to `goto` (app-relative URL) and wait for `waitFor`. */
+  | { readonly goto: string; readonly waitFor: ScreenshotTarget }
+  /** Wait for `waitFor` inside the iframe identified by `inFrame` (testid). */
+  | { readonly inFrame: string; readonly waitFor: ScreenshotTarget }
 
 export interface ScreenshotRecipe {
   readonly id: string
@@ -262,8 +274,6 @@ const BYPASS_VALUE =
   '[data-testid="bypass-form-popover"] :text("Apply the bypass value") + *'
 const HSF1_NETWORK = 'src/assets/networks/hsf1-neighborhood.cx2'
 const HSF1_NAME = 'HSF1 neighborhood'
-/** A style tile in the Workspace Styles section of the Styles dialog. */
-const WORKSPACE_STYLE_TILE = '[data-testid^="style-picker-library-"]'
 /** Written by fixtures/make-egfr-images.mjs. */
 const EGFR_IMAGES_NETWORK =
   'src/features/Manual/screenshots/fixtures/egfr-images.cx2'
@@ -805,13 +815,13 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
     ],
   },
   {
-    id: 'general-style',
-    title: 'Copy a General Style to Two Networks',
+    id: 'share-style',
+    title: 'Use One Style on Two Networks',
     viewport: { width: 1280, height: 800 },
     frames: [
       {
         id: 'open-picker',
-        alt: 'The STYLE tab, with the active style name above the NODES tab ringed',
+        alt: "The STYLE tab, with the style's name above the NODES tab ringed",
         step: 1,
         steps: [
           { importNetwork: HSF1_NETWORK, expectText: HSF1_NAME },
@@ -822,7 +832,7 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       },
       {
         id: 'pick-preset',
-        alt: 'The Styles dialog, with Dark ringed under General Styles',
+        alt: 'The Styles dialog, with Dark ringed under Presets',
         step: 2,
         steps: [
           { click: { testid: 'style-manager-picker-button' } },
@@ -833,7 +843,7 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       },
       {
         id: 'preset-applied',
-        alt: 'The network drawn with its copy of Dark, now the active style',
+        alt: 'The network drawn with Dark',
         step: 3,
         steps: [
           { click: { testid: 'style-picker-preset-preset-dark' } },
@@ -842,57 +852,41 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
         highlight: [{ testid: 'style-manager-picker-button' }],
       },
       {
-        id: 'save-menu',
-        alt: 'The style menu, with Save Style to Workspace ringed',
-        step: 4,
-        steps: [{ click: { testid: 'style-manager-menu-button' } }],
-        highlight: [{ testid: 'style-manager-save-to-library-menu-item' }],
-      },
-      {
-        id: 'save-name',
-        alt: 'The Save Style to Workspace dialog, with Save ringed',
-        step: 5,
-        steps: [
-          { click: { testid: 'style-manager-save-to-library-menu-item' } },
-          { waitFor: { testid: 'style-name-dialog' } },
-        ],
-        highlight: [{ testid: 'style-name-confirm-button' }],
-      },
-      {
         id: 'second-network',
         alt: 'The WORKSPACE tab, with the HSF1 neighborhood network ringed',
-        step: 6,
-        steps: [
-          { click: { testid: 'style-name-confirm-button' } },
-          { click: { testid: 'network-browser-panel-workspace-tab' } },
-        ],
+        step: 4,
+        steps: [{ click: { testid: 'network-browser-panel-workspace-tab' } }],
         highlight: [{ text: HSF1_NAME }],
       },
       {
-        id: 'pick-workspace-style',
-        alt: 'The Styles dialog of the second network, with Dark ringed under Workspace Styles',
-        step: 7,
+        id: 'pick-again',
+        alt: 'The Styles dialog of the second network, with Dark ringed under Presets',
+        step: 5,
         steps: [
           { click: { text: HSF1_NAME } },
           { wait: 1500 },
           { click: { testid: 'network-browser-panel-style-tab' } },
           { click: { testid: 'style-manager-picker-button' } },
-          { waitFor: { testid: 'style-picker-section-library' } },
-          { hover: { selector: WORKSPACE_STYLE_TILE } },
+          { waitFor: { testid: 'style-picker-dialog' } },
+          { hover: { testid: 'style-picker-preset-preset-dark' } },
         ],
-        highlight: [{ selector: WORKSPACE_STYLE_TILE }],
+        highlight: [{ testid: 'style-picker-preset-preset-dark' }],
       },
       {
         id: 'second-applied',
-        alt: 'The HSF1 neighborhood network drawn with its own copy of Dark',
-        step: 8,
-        steps: [{ click: { selector: WORKSPACE_STYLE_TILE } }, { wait: 1000 }],
+        alt: 'The HSF1 neighborhood network drawn with Dark, the style both networks now use',
+        step: 6,
+        steps: [
+          { click: { testid: 'style-picker-preset-preset-dark' } },
+          { wait: 1000 },
+        ],
         highlight: [{ testid: 'style-manager-picker-button' }],
       },
     ],
     sources: [
       'src/features/Vizmapper/StyleManager/**',
       'src/models/VisualStyleModel/impl/presetVisualStyles.ts',
+      'src/data/hooks/stores/SharedStyleStore.ts',
     ],
   },
   {
@@ -950,6 +944,99 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       'src/features/Vizmapper/Forms/MappingForm/**',
       'src/models/VisualStyleModel/impl/imageSourceImpl.ts',
       'src/features/Manual/screenshots/fixtures/make-egfr-images.mjs',
+    ],
+  },
+  {
+    id: 'embed-network',
+    title: 'Using the Embed Dialog',
+    viewport: { width: 1280, height: 800 },
+    frames: [
+      {
+        id: 'embed-button',
+        alt: 'The Embed button ringed in the bottom-right toolbar of the network view',
+        step: 1,
+        steps: [
+          {
+            mockNdexNetwork: {
+              uuid: '9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+              name: GAL_NAME,
+              file: GAL_NETWORK,
+            },
+          },
+          {
+            goto: '/0/networks/9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+            waitFor: { testid: 'embed-network-button' },
+          },
+        ],
+        highlight: [{ testid: 'embed-network-button' }],
+      },
+      {
+        id: 'output-format',
+        alt: 'The Embed Network dialog with a live preview on the left and the Iframe and URL format buttons ringed',
+        step: 2,
+        steps: [
+          { click: { testid: 'embed-network-button' } },
+          { waitFor: { testid: 'embed-network-dialog' } },
+          {
+            inFrame: 'embed-live-preview',
+            waitFor: { testid: 'embed-network-name' },
+          },
+          { wait: 1500 },
+        ],
+        highlight: [
+          { testid: 'embed-format-iframe' },
+          { testid: 'embed-format-url' },
+        ],
+        capture: {
+          selector: '[data-testid="embed-network-dialog"] [role="dialog"]',
+        },
+      },
+      {
+        id: 'frame-size',
+        alt: 'The Frame size presets in the Embed Network dialog ringed',
+        step: 3,
+        steps: [],
+        highlight: [
+          { testid: 'embed-size-small' },
+          { testid: 'embed-size-custom' },
+        ],
+        capture: {
+          selector: '[data-testid="embed-network-dialog"] [role="dialog"]',
+        },
+      },
+      {
+        id: 'copy-code',
+        alt: 'The Copy Embed Code and Open Preview in New Tab buttons ringed',
+        step: 4,
+        steps: [],
+        highlight: [
+          { testid: 'embed-copy-code-button' },
+          { testid: 'embed-preview-link' },
+        ],
+        capture: {
+          selector: '[data-testid="embed-network-dialog"] [role="dialog"]',
+        },
+      },
+      {
+        id: 'embed-viewer',
+        alt: 'The network shown in read-only embed mode with the Open in Cytoscape Web button ringed',
+        step: 5,
+        steps: [
+          {
+            goto: '/embed/9a8f5326-aa6e-11ea-aaef-0ac135e8bacf',
+            waitFor: { testid: 'embed-network-name' },
+          },
+          { wait: 1500 },
+        ],
+        highlight: [{ testid: 'embed-link-out' }],
+      },
+    ],
+    sources: [
+      'src/features/FloatingToolBar/EmbedNetworkButton.tsx',
+      'src/features/Embed/EmbedNetworkDialog.tsx',
+      'src/features/Embed/embedSnippet.ts',
+      'src/features/Embed/EmbedViewer.tsx',
+      'src/features/Embed/EmbedToolbar.tsx',
     ],
   },
 ]

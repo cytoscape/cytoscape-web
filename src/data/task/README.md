@@ -149,7 +149,7 @@ current workspace records that the user turned it off. See
 
 **Structure:** an array of `AppCatalogEntry`
 (`src/models/AppModel/AppCatalogEntry.ts`), validated by `parseManifest`
-(`src/features/AppManager/manifest/parseManifest.ts`):
+(`src/models/AppModel/impl/parseManifest.ts`):
 
 ```json
 [

@@ -343,16 +343,17 @@ describe('useServiceTaskRunner', () => {
   it('sends the named-style set captured with the other inputs, before the token wait', async () => {
     act(() => {
       seedCurrentNetwork()
-      useVisualStyleStore
-        .getState()
-        .add(NET_ID, VisualStyleFn.createVisualStyle())
+      useVisualStyleStore.getState().bindNetworkStyle(NET_ID, {
+        visualStyle: VisualStyleFn.createVisualStyle(),
+        fromCx2: false,
+      })
     })
     const atStart = getVisualStyleSetSnapshot(NET_ID)
     expect(atStart).toBeDefined()
     act(() =>
       useCredentialStore.setState({
         getToken: async () => {
-          useVisualStyleStore.getState().delete(NET_ID)
+          useVisualStyleStore.getState().unbindNetwork(NET_ID)
           return 'ndex-token'
         },
       }),

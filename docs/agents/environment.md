@@ -38,5 +38,6 @@ Vite 8 with the Module Federation Vite plugin provides the microfrontend build:
 | `scripts/check-manual-drift.mjs`             | List manual pages a branch's changes may make stale (CI job **Manual Drift**)                                     |
 | `scripts/capture-manual-screenshots.mjs`     | Capture the in-app manual's screenshots from their recipes (workflow **Manual Screenshots** for committed images) |
 | `scripts/batch-renaming/`                    | CSV-based batch file renaming with git-mv                                                                         |
+| `scripts/bench-embed.mjs`                    | Measure load and draw times of the `/embed` route against the standalone embed prototype (#871)                   |
 
 ---

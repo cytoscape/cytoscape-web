@@ -4,8 +4,84 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ## 1.0.0-beta.6 (unpublished)
 
+### Changed — BREAKING: shared visual styles (#1060)
+
+Styles are now shared, as in Cytoscape Desktop: the workspace holds one
+registry of styles, and each network uses exactly one of them. Assigning a
+style no longer copies it, and editing a style restyles every network that
+uses it. Bypasses stay per network.
+
+- **`visualStyle.getStyles(networkId)` is removed.** Use
+  `getAssignedStyle(networkId)` → `{ styleId, name, kind }` for the style a
+  network uses, and `listStyles()` → `StyleInfo { id, name, kind, networkIds }[]`
+  for every style in the workspace. `NamedStyleInfo` is gone.
+- **`visualStyle.switchStyle` is renamed `assignStyle(networkId, styleId)`.**
+  Any style of the workspace can be assigned, including one another network
+  uses; nothing is copied.
+- **`applyVisualStyle` creates a workspace style** (never merged with an
+  existing one) and assigns it. Its name is unique across the workspace,
+  not just the network.
+- **The property setters edit a shared style.** `setDefault`, `setDefaults`,
+  the mapping creators and `deleteMapping` change the style of the network,
+  so every network using that style changes too, and is marked modified.
+  Duplicate the style and assign the copy to change one network only.
+  Bypass setters are unchanged.
+- **The `style:switched` event is renamed `style:assigned`**, with the same
+  detail. `style:changed` is now dispatched for every network whose
+  effective style changes, including networks that share an edited style.
+- **`APP14 STYLE_SET_FULL` is removed**: a network no longer owns a set of
+  styles. `APP15 STYLE_NOT_FOUND` now also reports an id unknown to the
+  workspace registry. **`MAX_STYLES_PER_NETWORK` is no longer exported**: it
+  was the cap behind `APP14`, and creating or assigning styles is no longer
+  capped per network. It still bounds a `cyWebVisualStyles` aspect read by
+  `network.createNetworkFromCx2`: one with more than 50 entries is ignored
+  (the network uses the style of the standard aspects, and the raw aspect is
+  kept and written back).
+- **`network.createNetworkFromEdgeList`** networks (and SIF and table
+  imports) use the built-in **Minimal** style instead of the old default
+  look. `createNetworkFromNodeList` networks share their source's style.
+- `forNetwork(...).visualStyle` binds only the network-scoped methods; the
+  registry methods below take no network id and are not on it.
+
 ### Added
 
+- **The style registry on `visualStyle`** (#1060): `listStyles()`,
+  `getAssignedStyle(networkId)`, `assignStyle(networkId, styleId)`,
+  `createStyle(name, visualStyle)` → `{ styleId }`,
+  `renameStyle(styleId, name)` → `{ name }` (the stored, unique name),
+  `duplicateStyle(styleId)` → `{ styleId }` and
+  `deleteStyle(styleId)` → `{ reassignedNetworkIds }` (its networks move to
+  Minimal). Built-ins cannot be renamed or deleted: new error code
+  **`APP17 BUILTIN_STYLE_READONLY`**.
+- **Events** (#1060): `style:updated { styleId, property }` once per changed
+  property of a style, `style:created { styleId }` and
+  `style:deleted { styleId, reassignedNetworkIds }`.
+
+- **`table.scrollToColumn(networkId, tableType, columnName)`** (#1042)
+  scrolls the Table Browser horizontally so the column is visible; a column
+  already in view stays put. It acts only on what the Table Browser shows: when
+  the panel is collapsed, the other tab is selected or another network is
+  shown, it does nothing and returns `ok` — it never opens the panel, switches
+  the tab or switches the network, and does not remember the request. Call
+  `panel.open('bottom', 'nodes' | 'edges')` and
+  `workspace.switchCurrentNetwork` first for that. Fails with `APP1` for an
+  unknown network, `APP10` for an unknown column (exact name) and `APP9` for
+  arguments of the wrong type. Also on `forNetwork(...).table`. New method on
+  `TableApi`.
+- **Apps-menu show/hide toggles** (#1015). `RegisterMenuItemOptions` gains
+  `isChecked?: (apis) => boolean`: the host calls it each time the Apps menu
+  opens, like `isEnabled`, and draws a checkmark when it returns `true`; the
+  row is a `menuitemcheckbox` with the matching `aria-checked`. The app owns
+  the state and flips it in `onClick`. A throwing `isChecked` is logged and
+  the row shown unchecked. `tooltip` is widened to
+  `string | ((apis) => string)`, resolved at the same moment, so a toggle can
+  name what a click will do ("Show the … panel" / "Hide the … panel"); a
+  throwing or non-string tooltip function is logged and shows no tooltip.
+  Convention: a fixed noun label, no `icon`, an action tooltip. Fails with
+  `APP9` for `isChecked` that is not a function, `isChecked` with `icon`, or a
+  `tooltip` that is neither a string nor a function. Additive: existing
+  registrations are unchanged, and `RegisterMenuItemOptions` stays an
+  `interface`, so apps that extend it still compile.
 - **`layout.applyLayout(networkId, { waitIfBusy: true })`** (#982) waits for a
   running layout instead of failing with `APP16`, then runs. The promise
   resolves once the call's own layout has run, so a loop of awaited calls over
@@ -28,6 +104,17 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ### Changed
 
+- **`visualStyle.applyVisualStyle` checks mapping structure** (#1060). A
+  mapping must now carry what its type needs: a discrete one a `vpValueMap`
+  that is a `Map`; a continuous one `min` and `max` points with a numeric
+  `value` (their `vpValue` may be missing) and a `controlPoints` array, each
+  point with a numeric `value` and a `vpValue`. Such a style used to be
+  accepted and fail later, in the renderer or the CX2 export. Fails with
+  `APP9`, naming the property. Styles the host builds pass (the presets,
+  mappings made with `create*Mapping`), and so do styles imported from CX2
+  files with numeric mapping bounds, including a file that omits an interval's
+  inner value.
+
 - **`layout.applyLayout` fails while another layout runs** (#982). A call
   made while a layout runs (started by the user, by an automatic default
   layout, or by another `applyLayout` call) starts nothing and resolves to the
@@ -47,6 +134,12 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   first tab in the strip. The right pane is shown only while it has a tab, so
   `panel.open('right')` on a non-hierarchy with no app panels opens nothing
   visible until a tab is registered.
+- **New columns come last in the Table Browser** (#1039). Columns created by
+  `table.createColumn` and `table.importTableFromTsv` were listed first; they
+  now come after the existing columns, as in Cytoscape Desktop, and the call
+  leaves the order of the other columns alone. The Table Browser now lists
+  every column of the table by itself, so an app needs to do nothing else to
+  show a column it created.
 
 ### Fixed
 

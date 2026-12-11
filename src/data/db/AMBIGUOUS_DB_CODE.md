@@ -101,7 +101,11 @@ This document identifies lines and areas in `src/db/index.ts` where the code may
 - Document the intended behavior
 
 ### 9. Empty Array Return on Error (Line 1083)
-**Location:** `getAllServiceAppsFromDb` function
+> **Resolved by #1026.** `getAllServiceAppsFromDb` is gone: service apps are
+> read from the profile database by `readInstalledApps`, which rejects when
+> the database cannot be read.
+
+**Location:** `getAllServiceAppsFromDb` function (removed)
 **Issue:** Returns empty array on error instead of throwing
 **Details:**
 - Inconsistent with other functions that throw errors

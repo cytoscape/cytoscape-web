@@ -133,18 +133,19 @@ init's read would otherwise leave the tab stale until the next unrelated edit.
 
 ## 3. What is shared and what is not
 
-| State                                                           | Scope       | Where it lives                                                                |
-| --------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------- |
-| Networks, tables, visual styles, node positions, opaque aspects | **Shared**  | `cyNetworks`, `cyTables`, `cyVisualStyles`, `cyNetworkViews`, `opaqueAspects` |
-| Network summaries, workspace `networkIds`                       | **Shared**  | `summaries`, `workspace`                                                      |
-| Node/edge selection                                             | **Shared**  | `viewSelections` (own row since v11)                                          |
-| Filters                                                         | **Shared**  | `filters`                                                                     |
-| Undo/redo stacks                                                | **Shared**  | `undoStacks`                                                                  |
-| Column widths, visual style options, custom tab names           | **Shared**  | `uiState`                                                                     |
-| Which network this tab shows                                    | **Per-tab** | URL, then `sessionStorage` (`tabNetwork.ts`)                                  |
-| Panel open/closed, table and side panel tab indices             | **Per-tab** | `sessionStorage` (`tabViewState.ts`)                                          |
-| Camera pan/zoom                                                 | **Per-tab** | in-memory `RendererStore`                                                     |
-| Error dialogs, popups                                           | **Per-tab** | in-memory `UiStateStore`                                                      |
+| State                                                  | Scope       | Where it lives                                                              |
+| ------------------------------------------------------ | ----------- | --------------------------------------------------------------------------- |
+| Networks, tables, node positions, opaque aspects       | **Shared**  | `cyNetworks`, `cyTables`, `cyNetworkViews`, `opaqueAspects`                 |
+| Network summaries, workspace `networkIds`              | **Shared**  | `summaries`, `workspace`                                                    |
+| Node/edge selection                                    | **Shared**  | `viewSelections` (own row since v11)                                        |
+| Visual styles and each network's style binding (#1060) | **Shared**  | `cyStyles`, `cyStyleBindings` (since v16; workspace-wide in `SyncTabs.tsx`) |
+| Filters                                                | **Shared**  | `filters`                                                                   |
+| Undo/redo stacks                                       | **Shared**  | `undoStacks`                                                                |
+| Column widths, visual style options, custom tab names  | **Shared**  | `uiState`                                                                   |
+| Which network this tab shows                           | **Per-tab** | URL, then `sessionStorage` (`tabNetwork.ts`)                                |
+| Panel open/closed, table and side panel tab indices    | **Per-tab** | `sessionStorage` (`tabViewState.ts`)                                        |
+| Camera pan/zoom                                        | **Per-tab** | in-memory `RendererStore`                                                   |
+| Error dialogs, popups                                  | **Per-tab** | in-memory `UiStateStore`                                                    |
 
 **Per-tab state is kept out of the shared rows, not filtered on read.** Masking
 it during hydration was not enough: the shared row still carried the field, so

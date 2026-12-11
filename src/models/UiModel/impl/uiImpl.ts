@@ -1,9 +1,7 @@
 import { IdType } from '../../IdType'
 import { TableType } from '../../StoreModel/TableStoreModel'
-import {
-  TableDisplayConfiguration,
-  VisualStyleOptions,
-} from '../../VisualStyleModel/VisualStyleOptions'
+import { TableDisplayConfiguration } from '../../TableModel/TableDisplayConfiguration'
+import { VisualStyleOptions } from '../../VisualStyleModel/VisualStyleOptions'
 import { Panel } from '../Panel'
 import { PanelState } from '../PanelState'
 import { TableUIState } from '../TableUi'
@@ -26,6 +24,37 @@ export const setActiveNetworkView = (ui: Ui, id: IdType): Ui => {
 export const isViewOfNetwork = (viewId: IdType, networkId: IdType): boolean =>
   viewId === networkId ||
   (networkId !== '' && viewId.startsWith(`${networkId}_`))
+
+/** The table the Table Browser shows: a network and one of its tables */
+export interface ShownTable {
+  readonly networkId: IdType
+  readonly tableType: TableType
+}
+
+/**
+ * The table the Table Browser shows right now, or undefined when it shows
+ * none: the bottom panel is collapsed, the Network tab is selected, or there
+ * is no network.
+ *
+ * The network is the active network view (a Hierarchy Viewer subnetwork once
+ * its pane was clicked), else the current network, as in `WorkspaceEditor`.
+ * The tab indexes are the bottom strip's, listed by `listBottomPanelTabs`.
+ */
+export const getTableBrowserTable = (
+  ui: Ui,
+  currentNetworkId: IdType,
+): ShownTable | undefined => {
+  if (ui.panels[Panel.BOTTOM] !== PanelState.OPEN) return undefined
+  const networkId =
+    ui.activeNetworkView === undefined || ui.activeNetworkView === ''
+      ? currentNetworkId
+      : ui.activeNetworkView
+  if (networkId === '') return undefined
+  const tabIndex = ui.tableUi.activeTabIndex
+  if (tabIndex === 0) return { networkId, tableType: TableType.NODE }
+  if (tabIndex === 1) return { networkId, tableType: TableType.EDGE }
+  return undefined
+}
 
 /**
  * Set panel state

@@ -325,7 +325,7 @@ describe('useTableStore', () => {
   })
 
   describe('createColumn', () => {
-    it('should create a new column at the beginning', () => {
+    it('should create a new column at the end', () => {
       const { result } = renderHook(() => useTableStore())
       const networkId: IdType = 'network-1'
       const columns: Column[] = [{ name: 'col1', type: ValueTypeName.String }]
@@ -349,7 +349,7 @@ describe('useTableStore', () => {
 
       const updatedTable = result.current.tables[networkId].nodeTable
       expect(updatedTable.columns.length).toBe(2)
-      expect(updatedTable.columns[0].name).toBe('newCol')
+      expect(updatedTable.columns[1].name).toBe('newCol')
       expect(updatedTable.rows.get('n1')?.newCol).toBe(0)
     })
 
@@ -522,6 +522,47 @@ describe('useTableStore', () => {
       expect(updatedTable.columns[0].name).toBe('col1')
       expect(updatedTable.columns[1].name).toContain('col1_copy_')
       expect(updatedTable.columns[2].name).toBe('col2')
+    })
+
+    it('returns the name of the copy (#1042)', () => {
+      const { result } = renderHook(() => useTableStore())
+      const networkId: IdType = 'network-1'
+      const { nodeTable, edgeTable } = createTestTableRecord(
+        networkId,
+        [{ name: 'col1', type: ValueTypeName.String }],
+        [],
+      )
+
+      let copyName: string | undefined
+      act(() => {
+        result.current.add(networkId, nodeTable, edgeTable)
+        copyName = result.current.duplicateColumn(
+          networkId,
+          TableType.NODE,
+          'col1',
+        )
+      })
+
+      const updatedTable = result.current.tables[networkId].nodeTable
+      expect(copyName).toBe(updatedTable.columns[1].name)
+    })
+
+    it('returns undefined when there is no such column', () => {
+      const { result } = renderHook(() => useTableStore())
+      const networkId: IdType = 'network-1'
+      const { nodeTable, edgeTable } = createTestTableRecord(networkId)
+
+      let copyName: string | undefined = 'unset'
+      act(() => {
+        result.current.add(networkId, nodeTable, edgeTable)
+        copyName = result.current.duplicateColumn(
+          networkId,
+          TableType.NODE,
+          'missing',
+        )
+      })
+
+      expect(copyName).toBeUndefined()
     })
   })
 

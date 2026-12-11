@@ -49,7 +49,7 @@ import { useOpaqueAspectStore } from '../../../data/hooks/stores/OpaqueAspectSto
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import { bindMergedNetworkStyle } from '../../../data/hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useLoadCyNetwork } from '../../../data/hooks/useLoadCyNetwork'
 import { logUi } from '../../../debug'
@@ -172,8 +172,18 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
   const [fullScreen, setFullScreen] = useState(false) // Full screen mode for the dialog
   const [tooltipOpen, setTooltipOpen] = useState(false) // Flag to indicate whether the tooltip is open
   const [strictRemoveMode, setStrictRemoveMode] = useState(false) // Flag to indicate the rules of difference merge
-  const [isNameDuplicate, setIsNameDuplicate] = useState(false) // Flag to indicate whether the network name is a duplicate
   const existingNetNames = new Set(workSpaceNetworks.map((pair) => pair[0])) // Set of existing network names
+  // A blank name would create a network with no title: block Merge until one
+  // is entered, as the other naming dialogs do
+  const isNameBlank = mergedNetworkName.trim() === ''
+  // Derived from the name on every render, so it can never go stale
+  const isNameDuplicate = existingNetNames.has(mergedNetworkName.trim())
+  // Both name problems share one error style: red border and red message
+  const nameMessage = isNameBlank
+    ? 'Please enter a name for the merged network.'
+    : isNameDuplicate
+      ? 'A network with this name already exists in your workspace.'
+      : null
   const nodesDuplication = useNodesDuplicationStore(
     (state) => state.nodesDuplication,
   )
@@ -261,7 +271,6 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
   )
   const addNewNetwork = useNetworkStore((state) => state.add)
   const addAllOpaqueAspects = useOpaqueAspectStore((state) => state.addAll)
-  const setVisualStyle = useVisualStyleStore((state) => state.add)
   const setViewModel = useViewModelStore((state) => state.add)
   const setTables = useTableStore((state) => state.add)
   const addNetworkToWorkspace = useWorkspaceStore(
@@ -465,7 +474,6 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
   const handleNameChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const newName = event.target.value
     setMergedNetworkName(newName)
-    setIsNameDuplicate(existingNetNames.has(newName?.trim()))
   }
   // Function to handle switch in the matching table view
   const handleTableViewChange = (
@@ -549,10 +557,25 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
   const loadNetworkById = async (networkId: IdType) => {
     const currentToken = await getToken()
     const res = await loadCyNetwork(networkId, currentToken)
-    const { network, nodeTable, edgeTable, visualStyle } = res
+    const {
+      network,
+      nodeTable,
+      edgeTable,
+      visualStyle,
+      visualStyleSet,
+      sourceHasStyle,
+    } = res
     const summary = netSummaries[networkId]
     const netTable = getNetTableFromSummary(summary)
-    return { network, nodeTable, edgeTable, netTable, visualStyle }
+    return {
+      network,
+      nodeTable,
+      edgeTable,
+      netTable,
+      visualStyle,
+      visualStyleSet,
+      sourceHasStyle,
+    }
   }
   const handleStrictRemoveModeChange = (
     event: React.ChangeEvent<HTMLInputElement>,
@@ -582,7 +605,7 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
       const [newCyNetwork, networkSummary] = await createMergedNetwork(
         sourceNetworkIds,
         newNetworkId,
-        mergedNetworkName,
+        mergedNetworkName.trim(),
         networkRecords,
         nodeMatchingTableObj,
         edgeMatchingTableObj,
@@ -607,7 +630,14 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
       setVisualStyleOptions(newNetworkId, newCyNetwork.visualStyleOptions)
       addNetworkToWorkspace(newNetworkId)
       addNewNetwork(newCyNetwork.network)
-      setVisualStyle(newNetworkId, newCyNetwork.visualStyle)
+      // The merged network shares the first network's style (#1060)
+      const styleSource = sourceNetworkIds[0]
+      bindMergedNetworkStyle(
+        newNetworkId,
+        styleSource,
+        styleSource === undefined ? undefined : networkRecords[styleSource],
+        newCyNetwork.visualStyle,
+      )
       setTables(newNetworkId, newCyNetwork.nodeTable, newCyNetwork.edgeTable)
       setViewModel(newNetworkId, newCyNetwork.networkViews[0])
       // Persist merged opaque aspects so they survive and are re-exported to CX2
@@ -774,28 +804,14 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
             placeholder="Enter merged network name"
             value={mergedNetworkName}
             onChange={handleNameChange}
+            error={nameMessage !== null}
+            // MUI renders this as a <p> linked to the input; the blank space
+            // keeps the line reserved so the dialog does not jump
+            helperText={nameMessage ?? ' '}
+            inputProps={{ 'data-testid': 'merge-dialog-name-input' }}
             fullWidth
             size="small"
-            InputProps={{
-              sx: {
-                color: (theme) =>
-                  isNameDuplicate ? theme.palette.warning.main : 'inherit',
-              },
-            }}
           />
-          <Typography
-            component="caption"
-            sx={{
-              color: (theme) => theme.palette.warning.main,
-              textAlign: 'left',
-              fontSize: '0.875rem',
-              ml: 0.5,
-            }}
-          >
-            {isNameDuplicate
-              ? 'Warning: A network with this name already exists in your workspace.'
-              : '\u00A0'}
-          </Typography>
         </FormControl>
 
         <Typography
@@ -952,7 +968,6 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
               sx={{ color: (theme) => theme.palette.warning.main }}
             />
             <Typography
-              component="caption"
               sx={{
                 color: (theme) => theme.palette.warning.main,
                 textAlign: 'left',
@@ -1088,7 +1103,15 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
           Cancel
         </Button>
         <Tooltip
-          title={mergeTooltipIsOpen ? mergeTooltipText : ''}
+          title={
+            mergeTooltipIsOpen
+              ? mergeTooltipText
+              : isNameBlank
+                ? 'Merge is disabled because the merged network name is empty.'
+                : isNameDuplicate
+                  ? 'Merge is disabled because a network with this name already exists in your workspace.'
+                  : ''
+          }
           placement="top"
           arrow
         >
@@ -1096,7 +1119,7 @@ const MergeDialog: React.FC<MergeDialogProps> = ({
             <Button
               data-testid="merge-dialog-merge-button"
               variant="contained"
-              disabled={mergeTooltipIsOpen}
+              disabled={mergeTooltipIsOpen || isNameBlank || isNameDuplicate}
               onClick={handleMerge}
               sx={{ px: 2.5 }}
             >

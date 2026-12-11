@@ -4,7 +4,7 @@
 
 A style decides how a network looks: node colors and shapes, edge widths and
 arrows, labels, and the background. You edit it in the **STYLE** tab of the
-side panel, also called the *Vizmapper*.
+side panel, also called the _Vizmapper_.
 
 <DemoOnly>
 
@@ -18,11 +18,11 @@ The **STYLE** tab has three tabs of its own: **NODES**, **EDGES** and
 **NETWORK**. Each lists the visual properties of that group. Every property
 row has three boxes:
 
-| Box | What it holds |
-| --- | --- |
-| Default | The value every node or edge gets unless something overrides it. Click it to change the default. |
-| Mapping | A rule that sets the value from a table column, per node or edge. Click it to create or edit the mapping. See [How Mappings Work](#how-mappings-work). |
-| Bypass | A fixed value for the nodes or edges you select. It overrides both the default and the mapping. Select at least one node or edge first; the box is inactive otherwise. |
+| Box     | What it holds                                                                                                                                                          |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Default | The value every node or edge gets unless something overrides it. Click it to change the default.                                                                       |
+| Mapping | A rule that sets the value from a table column, per node or edge. Click it to create or edit the mapping. See [How Mappings Work](#how-mappings-work).                 |
+| Bypass  | A fixed value for the nodes or edges you select. It overrides both the default and the mapping. Select at least one node or edge first; the box is inactive otherwise. |
 
 A mapping wins over the default for every node or edge it covers. A bypass
 wins over both.
@@ -43,19 +43,19 @@ Hover over an inactive box to see why it is inactive.
 A mapping reads a table column and turns each value into a visual value. Open
 a property's **Mapping** box, choose a **Column**, then a **Mapping Type**:
 
-| Mapping type | What it does |
-| --- | --- |
-| Passthrough | The column value is used as-is. Typical use: label each node with its gene name. For a color property the column must hold text that names a color (`#ff0000`, `red`, `rgb(255,0,0)`); a value that is not a color falls back to the default. |
-| Discrete | Each distinct column value gets its own visual value. Typical use: a different shape per molecule type, or a different edge color per interaction type. |
-| Continuous | A numeric column maps onto a range. A color property gets a color gradient; a size property gets a size range. Drag the handles on the chart to change where the range starts and ends, and click the chart to add a handle. |
+| Mapping type | What it does                                                                                                                                                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Passthrough  | The column value is used as-is. Typical use: label each node with its gene name. For a color property the column must hold text that names a color (`#ff0000`, `red`, `rgb(255,0,0)`); a value that is not a color falls back to the default. |
+| Discrete     | Each distinct column value gets its own visual value. Typical use: a different shape per molecule type, or a different edge color per interaction type.                                                                                       |
+| Continuous   | A numeric column maps onto a range. A color property gets a color gradient; a size property gets a size range. Drag the handles on the chart to change where the range starts and ends, and click the chart to add a handle.                  |
 
 Each mapping type accepts only some columns:
 
-| Mapping type | Columns it accepts |
-| --- | --- |
-| Passthrough | A column of the property's own type. Text properties accept any column that is not a list. Color properties and **Image/Chart 1** accept String columns only. |
-| Discrete | Any column, including lists. For a list column, each node or edge uses the first value in its list, as Cytoscape Desktop does. An empty list gets the default. |
-| Continuous | Integer, Long integer and Double columns. |
+| Mapping type | Columns it accepts                                                                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Passthrough  | A column of the property's own type. Text properties accept any column that is not a list. Color properties and **Image/Chart 1** accept String columns only.  |
+| Discrete     | Any column, including lists. For a list column, each node or edge uses the first value in its list, as Cytoscape Desktop does. An empty list gets the default. |
+| Continuous   | Integer, Long integer and Double columns.                                                                                                                      |
 
 A column or mapping type that cannot apply is grayed out. Hover over it to
 see why.
@@ -155,85 +155,102 @@ in the network itself.
 Cytoscape Desktop does not show images from a CX2 file, because it loads
 images from its own image library. Downloading such a network shows a warning.
 
-## Managing Several Styles
+## Styles and Networks
 
-A network can own several named styles, and you choose which one is active.
-The bar above the **NODES**, **EDGES** and **NETWORK** tabs shows the active
-style. Click its name to open the **Styles** dialog:
+Every network uses one style. Styles belong to the workspace, not to a
+network: several networks can use the same style, and changing a style changes
+every network that uses it. Bypasses stay with their own network.
 
-| Section | Clicking a style |
-| --- | --- |
-| This Network | Makes it the active style. You can undo the switch. |
-| Other Networks | Copies it into this network. The original does not change. |
-| Workspace Styles | Copies it into this network. |
-| General Styles | Copies a style that comes with Cytoscape Web into this network. |
+The bar above the **NODES**, **EDGES** and **NETWORK** tabs shows the style the
+network uses. Click its name to open the **Styles** dialog. Clicking a style
+there makes the network use it. Nothing is copied, and you can undo the change.
 
-Type in **Search styles** to filter every section by name. The general
-styles are:
+Each network keeps its own undo history, even when it shares a style. Undoing a
+style change made through one network restores the value that network had
+before, even if you have changed the same property through another network
+since.
 
-| Style | Looks like |
-| --- | --- |
-| Minimal | Small pale nodes, faint edges |
-| Directed | Arrowheads for directed graphs |
+The **Styles** dialog lists the styles in your workspace first, used or not,
+then the **Presets** that come with Cytoscape Web. The style this network uses
+has a check mark and a colored border. A number at the bottom right of a style
+says how many networks use it; point at it to see "Used by 3 networks". When
+other networks use the same style as this one, a line under the bar says so:
+"Used by 3 networks — changes apply to all."
+
+Point at a style to show its ⋮ button, with **Rename**, **Duplicate** and
+**Delete**. The **Styles** dialog stays open while you use them. Presets offer
+only **Duplicate** and **Reset to Original**: they cannot be renamed or
+deleted, but you can change them like any other style, and **Reset to
+Original** puts back the preset as it comes with Cytoscape Web. Changing or
+renaming a style marks every network that uses it as modified, so **Save
+Workspace** saves them all. Deleting or resetting a style asks first and cannot
+be undone. The networks that used a deleted style switch to **Minimal**, and
+their undo history is cleared.
+
+Type in **Search styles** to filter the styles by name; presets also match on
+what they look like. The presets are:
+
+| Style         | Looks like                       |
+| ------------- | -------------------------------- |
+| Minimal       | Small pale nodes, faint edges    |
+| Directed      | Arrowheads for directed graphs   |
 | High Contrast | Heavy dark shapes for projectors |
-| Dark | Light nodes on a dark canvas |
-| Big Labels | Oversized text for figures |
-| Outline | Unfilled nodes, colored borders |
-| Box | Square-cornered rectangles |
-| Blueprint | Dashed edges, hexagonal nodes |
+| Dark          | Light nodes on a dark canvas     |
+| Big Labels    | Oversized text for figures       |
+| Outline       | Unfilled nodes, colored borders  |
+| Box           | Square-cornered rectangles       |
+| Blueprint     | Dashed edges, hexagonal nodes    |
 
-The ⋮ button at the right of the bar manages the network's styles:
+The ⋮ button at the right of the bar manages the network's style:
 
-- **New Style (copy of current)…**, **Duplicate Current Style**,
-  **Rename Current Style…** and **Delete Current Style…**;
-- **Save Style to Workspace…**, which keeps a copy in **Workspace Styles** for
-  use on other networks;
-- **Apply Style from Workspace…**.
+- **New Style (copy of current)…** makes a copy under a name you choose, and
+  the network uses the copy;
+- **Duplicate Current Style** makes a copy that no network uses yet;
+- **Rename Current Style…** and **Delete Current Style…**, which presets do
+  not offer;
+- **Reset to Original…**, for a preset you have changed.
 
-Copying a style into a network makes an independent copy. Later edits to
-either copy do not change the other. A network always keeps at least one
-style.
+Where a network's style comes from:
 
-Workspace styles live in this browser's local workspace.
+- A network opened from NDEx or a CX2 file brings its own style. When that
+  style is identical to one already in your workspace, the network uses the
+  existing style instead of adding a second copy. Names and bypasses are not
+  compared.
+- A network imported from a SIF file, an edge list or a table uses
+  **Minimal**.
+- A duplicated network, or a network made from a selection, uses the same
+  style as the network it came from.
 
-### Copy a General Style to Two Networks
+Removing a network keeps its style in the workspace, unless you check **Also
+remove the style no other network uses** in the confirmation. The option
+appears only when the network is the last one using a style of yours; presets
+are never removed. Styles live in this browser's local workspace.
 
-<Steps sequence="general-style">
+### Use One Style on Two Networks
 
-1. Open the **STYLE** tab and click the active style's name, above the
-   **NODES** tab.
-2. In the **Styles** dialog, under **General Styles**, click **Dark**.
-3. The network now uses its own copy of Dark, which is the active style.
-4. To use the same style on other networks, click ⋮ and choose
-   **Save Style to Workspace…**.
-5. Keep the name or change it, then click **Save**.
-6. In the **WORKSPACE** tab, click the second network.
-7. In the **STYLE** tab, click the style name again. Under
-   **Workspace Styles**, click the style you saved.
-8. The second network now uses its own copy of the style. Later edits to it
-   do not change the first network.
+<Steps sequence="share-style">
+
+1. Open the **STYLE** tab and click the style's name, above the **NODES**
+   tab.
+2. In the **Styles** dialog, under **Presets**, click **Dark**.
+3. The network now uses Dark.
+4. In the **WORKSPACE** tab, click the second network.
+5. In the **STYLE** tab, click the style name again, and click **Dark**.
+6. Both networks now use Dark. A change to Dark changes both of them.
 
 </Steps>
 
-Step 7 also works from **Other Networks**, which lists the styles of the
-other networks you have opened in this workspace. Workspace Styles keeps a
-style after you remove the network it came from.
-
 ### Styles in CX2 Files and NDEx
 
-Only Cytoscape Web shows a network's extra styles. Saving a network to NDEx,
-or downloading it as a CX2 file, keeps all of its styles and which one is
-active, and opening it in Cytoscape Web again brings every style back.
+Saving a network to NDEx, or downloading it as a CX2 file, saves the style the
+network uses, with its bypasses. Cytoscape Desktop, the NDEx website and
+Cytoscape Web 1.0 draw the network with that style. Cytoscape Web also saves
+the style's name, so opening the file again brings the style back under the
+same name.
 
-Cytoscape Desktop shows only the active style. The other styles are not
-listed in its Style panel. The NDEx website and Cytoscape Web 1.0 also draw
-the network with the active style only. Before you save, or before
-**Open Network in Cytoscape Desktop**, make the style you want them to show
-the active one.
-
-If another program edits the style and saves the file, Cytoscape Web uses
-that edited version for the active style. It is not known whether Cytoscape
-Desktop keeps the extra styles in a file it saves.
+A CX2 file saved by an earlier version of Cytoscape Web can hold several
+styles. Opening it adds all of them to your workspace, and the network uses
+the one that was active.
 
 ## List of Node, Edge and Network Properties
 
@@ -257,7 +274,7 @@ version you are running.
 <DemoOnly>
 
 Use the live demo at the top of this page. It runs on a 10-node piece of
-the *galFiltered* yeast network, which has gene expression columns. Press
+the _galFiltered_ yeast network, which has gene expression columns. Press
 **Reset** at any time to start over.
 
 </DemoOnly>
@@ -265,7 +282,7 @@ the *galFiltered* yeast network, which has gene expression columns. Press
 <WithoutDemo>
 
 Follow along in the editor on a network with a numeric node column. The
-steps name the columns of the *galFiltered* yeast network: `interaction` on
+steps name the columns of the _galFiltered_ yeast network: `interaction` on
 edges and `gal1RGexp` on nodes.
 
 </WithoutDemo>

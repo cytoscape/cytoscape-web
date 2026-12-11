@@ -29,6 +29,17 @@ import { DEFAULT_RENDERER_ID } from '../../models/RendererModel/impl/defaultRend
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import ViewModelFn from '../../models/ViewModel'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
+import {
+  dropColumnEntry,
+  renameStoredColumnEntry,
+  restoreDeletedColumnEntry,
+} from '../tableDisplay/columnConfiguration'
+import {
+  cascadeColumnMappings,
+  findColumnMappingUndo,
+  restoreColumnMappings,
+  withColumnMappingRecord,
+} from '../tableDisplay/columnMappingUndo'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useRendererFunctionStore } from './stores/RendererFunctionStore'
@@ -80,7 +91,7 @@ export const useUndoStack = () => {
 
   const setMapping = useVisualStyleStore((state) => state.setMapping)
   const createMapping = useVisualStyleStore((state) => state.createMapping)
-  const switchStyle = useVisualStyleStore((state) => state.switchStyle)
+  const assignStyle = useVisualStyleStore((state) => state.assignStyle)
   const setTable = useTableStore((state) => state.setTable)
   const setColumnName = useTableStore((state) => state.setColumnName)
   const addEdges = useNetworkStore((state) => state.addEdges)
@@ -108,30 +119,34 @@ export const useUndoStack = () => {
   const undoStack = undoRedoStack.undoStack
 
   /**
-   * Replay a style switch, failing loudly when the target style is gone.
+   * Replay a style assignment (recorded as ASSIGN_STYLE: `[networkId,
+   * styleId]`), failing loudly when the target style is gone.
    *
-   * switchStyle() only logs a warning and no-ops on an unknown style. Returning
+   * assignStyle() only logs a warning and no-ops on an unknown style. Returning
    * quietly would let the framework move the edit onto the redo stack as though
    * it had worked, and every older edit in the stack would then be replayed
-   * against whichever style happened to be active. Throwing routes into the
+   * against whichever style happened to be assigned. Throwing routes into the
    * command runner's catch, which logs and discards the edit (REVIEW.md B5).
    */
-  const switchStyleOrThrow = useCallback(
+  const assignStyleOrThrow = useCallback(
     (networkId: IdType, styleId: IdType) => {
-      if (switchStyle(networkId, styleId)) {
+      if (assignStyle(networkId, styleId)) {
         return
       }
-      // switchStyle also returns false for a no-op — the target style is
-      // already active. That is the state the edit asked for, so treating it as
-      // a failure discarded a perfectly replayable edit (and, with it, every
+      // assignStyle also returns false for a no-op — the network already uses
+      // that style. That is the state the edit asked for, so treating it as a
+      // failure discarded a perfectly replayable edit (and, with it, every
       // older edit behind it in the stack).
-      const styleSet = useVisualStyleStore.getState().styleSets[networkId]
-      if (styleSet?.activeStyleId === styleId) {
+      const { bindings } = useVisualStyleStore.getState()
+      if (
+        Object.prototype.hasOwnProperty.call(bindings, networkId) &&
+        bindings[networkId].styleId === styleId
+      ) {
         return
       }
-      throw new Error(`Cannot switch network ${networkId} to style ${styleId}`)
+      throw new Error(`Cannot assign style ${styleId} to network ${networkId}`)
     },
-    [switchStyle],
+    [assignStyle],
   )
 
   /**
@@ -318,9 +333,19 @@ export const useUndoStack = () => {
       },
       [UndoCommandType.DELETE_COLUMN]: (params: any[]) => {
         setTable(params[0], params[1], params[2])
+        // Put the column back where the Table Browser listed it (#1051);
+        // entries recorded before that carry no params[4]
+        restoreDeletedColumnEntry(params[0], params[1], params[4])
+        // ...and the mappings the delete removed (#1053); none in entries
+        // recorded before that, or when the delete left mappings alone
+        restoreColumnMappings(params[0], findColumnMappingUndo(params.slice(4)))
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
+        // The display entry follows the name, as on the rename itself
+        renameStoredColumnEntry(params[0], params[1], params[2], params[3])
+        // The mappings the rename retargeted or deleted, as they were (#1053)
+        restoreColumnMappings(params[0], findColumnMappingUndo(params.slice(4)))
       },
       [UndoCommandType.DELETE_EDGES]: (params: any[]) => {
         // Undo function for deleting edges
@@ -516,8 +541,8 @@ export const useUndoStack = () => {
       [UndoCommandType.SET_CONTINUOUS_MAPPING]: (params: any[]) => {
         setMapping(params[0], params[1], params[2])
       },
-      [UndoCommandType.SWITCH_STYLE]: (params: any[]) => {
-        switchStyleOrThrow(params[0], params[1])
+      [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
+        assignStyleOrThrow(params[0], params[1])
       },
     }
 
@@ -606,7 +631,7 @@ export const useUndoStack = () => {
     addNodeViews,
     addEdgeViews,
     addNodesAndEdges,
-    switchStyleOrThrow,
+    assignStyleOrThrow,
   ])
 
   const redoLastEdit = useCallback(() => {
@@ -658,9 +683,32 @@ export const useUndoStack = () => {
       },
       [UndoCommandType.DELETE_COLUMN]: (params: any[]) => {
         deleteColumn(params[0], params[1], params[3].id)
+        dropColumnEntry(params[0], params[1], params[3].id)
+        // Delete the column's mappings again (#1053), as they are after the
+        // write, which a store listener may have changed. The record of what
+        // this deleted replaces the entry's, so the next undo restores it.
+        return cascadeColumnMappings(
+          params[0],
+          params[1],
+          params[3].id,
+          findColumnMappingUndo(params.slice(4))?.action,
+        )
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
+        // The display entry follows the name, as on the rename itself
+        renameStoredColumnEntry(params[0], params[1], params[2], params[3])
+        // Repeat the mapping choice made with the rename (#1053): retarget
+        // the mappings reading the old name after the write, which a store
+        // listener may have changed, or delete them. The record of what this
+        // changed replaces the entry's, so the next undo restores it.
+        return cascadeColumnMappings(
+          params[0],
+          params[1],
+          params[2],
+          findColumnMappingUndo(params.slice(4))?.action,
+          params[3],
+        )
       },
       [UndoCommandType.DELETE_EDGES]: (params: any[]) => {
         // Redo edge deletion
@@ -951,8 +999,8 @@ export const useUndoStack = () => {
       [UndoCommandType.SET_CONTINUOUS_MAPPING]: (params: any[]) => {
         setMapping(params[0], params[1], params[2])
       },
-      [UndoCommandType.SWITCH_STYLE]: (params: any[]) => {
-        switchStyleOrThrow(params[0], params[1])
+      [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
+        assignStyleOrThrow(params[0], params[1])
       },
     }
     // Same latest-state discipline as undoLastEdit (REVIEW.md B4/B5)
@@ -980,8 +1028,19 @@ export const useUndoStack = () => {
         setRedoStack(latestTargetNetworkId, nextRedoStack)
         return
       }
+      let replayed = lastEdit
       try {
-        undoCommand(lastEdit.redoParams)
+        const result: unknown = undoCommand(lastEdit.redoParams)
+        // A column delete or rename returns the record of the mappings its
+        // cascade changed this time (#1053): the next undo restores those
+        const record = findColumnMappingUndo([result])
+        if (record !== undefined) {
+          replayed = {
+            ...lastEdit,
+            undoParams: withColumnMappingRecord(lastEdit.undoParams, record),
+            redoParams: withColumnMappingRecord(lastEdit.redoParams, record),
+          }
+        }
       } catch (e) {
         logHistory.warn(
           '[useUndoStack] Redo command failed; discarding edit:',
@@ -994,7 +1053,7 @@ export const useUndoStack = () => {
       markNetworkModified(latestTargetNetworkId)
 
       setRedoStack(latestTargetNetworkId, nextRedoStack)
-      setUndoStack(latestTargetNetworkId, [...latestUndoStack, lastEdit])
+      setUndoStack(latestTargetNetworkId, [...latestUndoStack, replayed])
     }
   }, [
     updateNetworkSummary,
@@ -1027,7 +1086,7 @@ export const useUndoStack = () => {
     tables,
     viewModels,
     visualStyles,
-    switchStyleOrThrow,
+    assignStyleOrThrow,
   ])
 
   // Clears both stacks for the target network (this was a no-op before —

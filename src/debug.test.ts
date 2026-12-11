@@ -4,12 +4,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { initializeDebug, isDebugEnabled, registerDebugTool } from '@/debug'
 
+type DebugWithSave = typeof debug & {
+  save: (namespaces: string) => void
+}
+
+function mockBrowserDebugStorage(): void {
+  vi.spyOn(debug as DebugWithSave, 'save').mockImplementation((namespaces) => {
+    if (namespaces) {
+      localStorage.setItem('debug', namespaces)
+    } else {
+      localStorage.removeItem('debug')
+    }
+  })
+}
+
 describe('debug mode', () => {
   let cleanup: (() => void) | undefined
 
   beforeEach(() => {
     localStorage.clear()
     debug.disable()
+    mockBrowserDebugStorage()
   })
 
   afterEach(() => {
@@ -80,5 +95,120 @@ describe('debug mode', () => {
     hotkeys.trigger('`')
     expect(window.debug.testTool).toBeUndefined()
     unregister()
+  })
+
+  it('preserves a pre-set localStorage.debug filter on enabled initialization', () => {
+    localStorage.setItem('debug', 'db:*')
+
+    cleanup = initializeDebug({
+      defaultEnabled: true,
+      enableRenderTracking: false,
+    })
+
+    expect(debug.enabled('db:info')).toBe(true)
+    expect(debug.enabled('store:info')).toBe(false)
+    expect(localStorage.getItem('debug')).toBe('db:*')
+  })
+
+  it('disables logging while off and restores a custom localStorage.debug filter when toggled back on', () => {
+    localStorage.setItem('debug', 'db:*')
+
+    cleanup = initializeDebug({
+      defaultEnabled: true,
+      enableRenderTracking: false,
+    })
+
+    hotkeys.trigger('`')
+    expect(isDebugEnabled()).toBe(false)
+    expect(debug.enabled('db:info')).toBe(false)
+    expect(localStorage.getItem('debug')).toBe('db:*')
+
+    hotkeys.trigger('`')
+    expect(isDebugEnabled()).toBe(true)
+    expect(debug.enabled('db:info')).toBe(true)
+    expect(debug.enabled('store:info')).toBe(false)
+    expect(localStorage.getItem('debug')).toBe('db:*')
+  })
+
+  it('preserves localStorage.debug across default-disabled initialization and applies it on toggle', () => {
+    localStorage.setItem('debug', 'db:*')
+
+    cleanup = initializeDebug({
+      defaultEnabled: false,
+      enableRenderTracking: false,
+    })
+
+    expect(isDebugEnabled()).toBe(false)
+    expect(debug.enabled('db:info')).toBe(false)
+    expect(localStorage.getItem('debug')).toBe('db:*')
+
+    hotkeys.trigger('`')
+    expect(isDebugEnabled()).toBe(true)
+    expect(debug.enabled('db:info')).toBe(true)
+    expect(debug.enabled('store:info')).toBe(false)
+    expect(localStorage.getItem('debug')).toBe('db:*')
+  })
+
+  it.each(['', '   '])(
+    'falls back to * when localStorage.debug is %j',
+    (value) => {
+      localStorage.setItem('debug', value)
+
+      cleanup = initializeDebug({
+        defaultEnabled: true,
+        enableRenderTracking: false,
+      })
+
+      expect(debug.enabled('db:info')).toBe(true)
+      expect(debug.enabled('store:info')).toBe(true)
+      expect(localStorage.getItem('debug')).toBe('*')
+    },
+  )
+
+  it.each([
+    [' db:* ', 'db:info', 'store:info'],
+    ['db:*,store:info', 'store:info', 'api:error'],
+  ])(
+    'preserves non-empty localStorage.debug filter %j verbatim',
+    (filter, enabledNs, disabledNs) => {
+      localStorage.setItem('debug', filter)
+
+      cleanup = initializeDebug({
+        defaultEnabled: true,
+        enableRenderTracking: false,
+      })
+
+      expect(debug.enabled(enabledNs)).toBe(true)
+      expect(debug.enabled(disabledNs)).toBe(false)
+      expect(localStorage.getItem('debug')).toBe(filter)
+
+      hotkeys.trigger('`')
+      expect(localStorage.getItem('debug')).toBe(filter)
+
+      hotkeys.trigger('`')
+      expect(debug.enabled(enabledNs)).toBe(true)
+      expect(debug.enabled(disabledNs)).toBe(false)
+      expect(localStorage.getItem('debug')).toBe(filter)
+    },
+  )
+
+  it('applies a localStorage.debug change made while debug mode is off when toggled back on', () => {
+    localStorage.setItem('debug', 'db:*')
+
+    cleanup = initializeDebug({
+      defaultEnabled: true,
+      enableRenderTracking: false,
+    })
+
+    hotkeys.trigger('`')
+    expect(isDebugEnabled()).toBe(false)
+
+    localStorage.setItem('debug', 'api:error')
+
+    hotkeys.trigger('`')
+    expect(isDebugEnabled()).toBe(true)
+    expect(debug.enabled('api:error')).toBe(true)
+    expect(debug.enabled('db:info')).toBe(false)
+    expect(localStorage.getItem('debug')).toBe('api:error')
   })
 })

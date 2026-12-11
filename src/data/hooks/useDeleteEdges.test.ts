@@ -413,7 +413,10 @@ describe('useDeleteEdges', () => {
         networkResult.current.add(network)
         tableResult.current.add(networkId, nodeTable, edgeTable)
         viewModelResult.current.add(networkId, viewModel)
-        visualStyleResult.current.add(networkId, visualStyle)
+        visualStyleResult.current.bindNetworkStyle(networkId, {
+          visualStyle,
+          fromCx2: false,
+        })
 
         // Add some bypasses
         visualStyleResult.current.setBypass(
@@ -477,7 +480,10 @@ describe('useDeleteEdges', () => {
         networkResult.current.add(network)
         tableResult.current.add(networkId, nodeTable, edgeTable)
         viewModelResult.current.add(networkId, viewModel)
-        visualStyleResult.current.add(networkId, visualStyle)
+        visualStyleResult.current.bindNetworkStyle(networkId, {
+          visualStyle,
+          fromCx2: false,
+        })
         summaryResult.current.add(
           networkId,
           createNetworkSummary({

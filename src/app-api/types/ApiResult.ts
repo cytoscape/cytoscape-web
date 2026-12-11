@@ -348,19 +348,16 @@ export const AppCodes = {
       `Value for app data key "${key}" is ${size} bytes, over the ` +
       `${limit}-byte per-entry limit`,
   },
-  /** @see src/app-api/api_docs/ErrorCodes.md#app14 */
-  STYLE_SET_FULL: {
-    code: 'APP14',
-    severity: 'error',
-    message: (networkId: string, limit: number) =>
-      `Network ${networkId} already owns the maximum of ${limit} visual styles`,
-  },
+  // APP14 (STYLE_SET_FULL) is retired: styles are shared since #1060, and a
+  // network no longer owns a set of them. The code is not reused.
   /** @see src/app-api/api_docs/ErrorCodes.md#app15 */
   STYLE_NOT_FOUND: {
     code: 'APP15',
     severity: 'error',
-    message: (styleId: string, networkId: string) =>
-      `Network ${networkId} owns no visual style "${styleId}"`,
+    message: (styleId: string, networkId?: string) =>
+      networkId === undefined
+        ? `No visual style "${styleId}" in the workspace`
+        : `No visual style "${styleId}" for network ${networkId}`,
   },
   /** @see src/app-api/api_docs/ErrorCodes.md#app16 */
   LAYOUT_ALREADY_RUNNING: {
@@ -368,6 +365,13 @@ export const AppCodes = {
     severity: 'error',
     message: (networkId: string) =>
       `Another layout is running or waiting to start; no layout was started on network ${networkId}`,
+  },
+  /** @see src/app-api/api_docs/ErrorCodes.md#app17 */
+  BUILTIN_STYLE_READONLY: {
+    code: 'APP17',
+    severity: 'error',
+    message: (styleId: string, action: string) =>
+      `Built-in style "${styleId}" cannot be ${action}`,
   },
 } as const satisfies Record<string, ApiErrorCodeDef>
 

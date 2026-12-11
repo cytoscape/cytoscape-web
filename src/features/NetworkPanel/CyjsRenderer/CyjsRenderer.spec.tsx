@@ -131,7 +131,9 @@ const seed = (
           new Map([['e1', { interaction: 'pp' }]]),
         ),
       )
-    useVisualStyleStore.getState().add(networkId, vs)
+    useVisualStyleStore
+      .getState()
+      .bindNetworkStyle(networkId, { visualStyle: vs, fromCx2: false })
     useNetworkStore.getState().add(network)
     useViewModelStore.getState().add(networkId, createViewModel(network))
   })

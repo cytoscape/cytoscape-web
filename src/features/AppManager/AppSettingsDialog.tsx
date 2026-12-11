@@ -46,7 +46,7 @@ import {
   validateManifestUrl,
   isHostCompatible,
 } from './install/installGate'
-import { parseManifest } from './manifest/parseManifest'
+import { parseManifest } from '@/models/AppModel/impl/parseManifest'
 import { ServiceListPanel } from './ServiceListPanel'
 
 interface AppSettingsDialogProps {

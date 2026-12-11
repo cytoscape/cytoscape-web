@@ -6,7 +6,7 @@ import { Network } from '../../../models/NetworkModel'
 import {
   TableDisplayConfiguration,
   ColumnConfiguration,
-} from '../../../models/VisualStyleModel/VisualStyleOptions'
+} from '../../../models/TableModel/TableDisplayConfiguration'
 import { getElementId, ID_COLUMN_ID, ID_COLUMN_TITLE } from '../idColumn'
 import { SortType } from '../../../models/TableModel/impl/valueTypeImpl'
 import { TableBrowserTab } from '../components/TableBrowserTabs'

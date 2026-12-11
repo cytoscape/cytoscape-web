@@ -28,8 +28,6 @@ export const SaveWorkspaceToNDExOverwriteMenuItem = (
   const addMessage = useMessageStore((state) => state.addMessage)
 
   const {
-    apps,
-    serviceApps,
     networks,
     visualStyles,
     summaries,
@@ -63,8 +61,6 @@ export const SaveWorkspaceToNDExOverwriteMenuItem = (
         true,
         currentWorkspaceName,
         workspaceId,
-        apps,
-        serviceApps,
       )
     } catch (e) {
       const errorMessage =

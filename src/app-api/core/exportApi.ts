@@ -7,10 +7,7 @@ import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummarySt
 import { useOpaqueAspectStore } from '../../data/hooks/stores/OpaqueAspectStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
-import {
-  getVisualStyleSetSnapshot,
-  useVisualStyleStore,
-} from '../../data/hooks/stores/VisualStyleStore'
+import { resolveEffectiveStyle } from '../../data/hooks/stores/VisualStyleStore'
 import { Cx2 } from '../../models/CxModel/Cx2'
 import { exportCyNetworkToCx2 } from '../../models/CxModel/impl/exporter'
 import { CyNetwork } from '../../models/CyNetworkModel/CyNetwork'
@@ -50,7 +47,9 @@ export const exportApi: ExportApi = {
       }
 
       // 3. VisualStyleStore
-      const visualStyle = useVisualStyleStore.getState().visualStyles[networkId]
+      // The effective style, as every save and export writes it (#1060)
+      const effectiveStyle = resolveEffectiveStyle(networkId)
+      const visualStyle = effectiveStyle?.visualStyle
       if (visualStyle === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
@@ -74,7 +73,7 @@ export const exportApi: ExportApi = {
         nodeTable: tableRecord.nodeTable,
         edgeTable: tableRecord.edgeTable,
         visualStyle,
-        visualStyleSet: getVisualStyleSetSnapshot(networkId),
+        visualStyleSet: effectiveStyle?.visualStyleSet,
         networkViews: [viewModel],
         otherAspects: opaqueAspect !== undefined ? [opaqueAspect] : undefined,
         undoRedoStack: { undoStack: [], redoStack: [] },

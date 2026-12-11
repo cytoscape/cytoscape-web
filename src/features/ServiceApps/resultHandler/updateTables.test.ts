@@ -7,6 +7,7 @@ import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { TableType } from '../../../models/StoreModel/TableStoreModel'
 import { ValueTypeName } from '../../../models/TableModel'
 import { ColumnTypeConflictError } from '../../../models/TableModel/impl/columnNames'
+import { resolveTableDisplayConfiguration } from '../../../models/TableModel/impl/tableDisplayConfiguration'
 
 describe('useUpdateTables', () => {
   beforeEach(() => {
@@ -26,7 +27,9 @@ describe('useUpdateTables', () => {
     })
   })
 
-  it('updates the table store and table display configuration when a new column is added', () => {
+  // The Table Browser lists the new column by resolving the stored
+  // configuration against the table, so the handler changes only the table
+  it('adds a new column to the table and leaves the display configuration alone', () => {
     const networkId = 'network1'
 
     // Setup initial table
@@ -94,14 +97,19 @@ describe('useUpdateTables', () => {
     expect(nodeTable.rows.get('node1')?.newScore).toBe(0.95)
     expect(nodeTable.rows.get('node2')?.newScore).toBe(0.1)
 
-    const uiState = useUiStateStore.getState().ui
-    const nodeConfig =
-      uiState.visualStyleOptions?.[networkId]?.visualEditorProperties
-        ?.tableDisplayConfiguration?.nodeTable?.columnConfiguration
-
-    expect(nodeConfig).toBeDefined()
-    expect(nodeConfig?.length).toBe(2)
-    expect(nodeConfig?.[1].attributeName).toBe('newScore')
+    const stored =
+      useUiStateStore.getState().ui.visualStyleOptions?.[networkId]
+        ?.visualEditorProperties?.tableDisplayConfiguration
+    expect(stored?.nodeTable.columnConfiguration).toEqual([
+      { attributeName: 'id', visible: true, columnWidth: 100 },
+    ])
+    expect(
+      resolveTableDisplayConfiguration(
+        stored,
+        nodeTable.columns,
+        [],
+      ).nodeTable.columnConfiguration.map((c) => c.attributeName),
+    ).toEqual(['id', 'newScore'])
   })
 
   it('handles empty tableDisplayConfiguration gracefully', () => {

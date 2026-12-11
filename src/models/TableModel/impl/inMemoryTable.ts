@@ -268,7 +268,10 @@ export const deleteColumn = (
 }
 
 /**
- * Create a new column at the beginning. Names are compared ignoring case: a
+ * Create a new column at the end, as Cytoscape Desktop does: the Table
+ * Browser lists a column its display configuration does not name in table
+ * order, so successive new columns come last in the order they were created
+ * (#1039). Names are compared ignoring case: a
  * name a column already has leaves the table unchanged, so the existing
  * column's values are never overwritten.
  */
@@ -286,7 +289,7 @@ export const createColumn = (
     name: columnName,
     type: dataType,
   }
-  const newColumns = [newColumn, ...table.columns]
+  const newColumns = [...table.columns, newColumn]
 
   const newRows = new Map<IdType, Record<AttributeName, ValueType>>()
   table.rows.forEach((row, id) => {

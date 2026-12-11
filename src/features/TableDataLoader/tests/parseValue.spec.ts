@@ -82,3 +82,31 @@ describe('parseValue', () => {
     expect(result).toEqual(value)
   })
 })
+
+// The validator accepts these values, so the parser must read them the same
+// way (#1038)
+describe('parseValue trims what valueMatchesType accepts', () => {
+  it('reads a Boolean with surrounding spaces', () => {
+    expect(parseValue('TRUE ', ValueTypeName.Boolean)).toBe(true)
+    expect(parseValue(' false', ValueTypeName.Boolean)).toBe(false)
+  })
+
+  it('reads list items with spaces after the delimiter', () => {
+    expect(parseValue('false, true', ValueTypeName.ListBoolean, ',')).toEqual([
+      false,
+      true,
+    ])
+    expect(parseValue('a, b', ValueTypeName.ListString, ',')).toEqual([
+      'a',
+      'b',
+    ])
+    expect(parseValue('1, 2', ValueTypeName.ListInteger, ',')).toEqual([1, 2])
+    expect(parseValue('1.5, 2', ValueTypeName.ListDouble, ',')).toEqual([
+      1.5, 2,
+    ])
+  })
+
+  it('keeps a String value as it is', () => {
+    expect(parseValue(' a ', ValueTypeName.String)).toBe(' a ')
+  })
+})

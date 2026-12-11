@@ -29,7 +29,7 @@ src/app-api/
 │   ├── workspaceApi.ts         ← workspace state reads/writes (WorkspaceStore + NetworkSummaryStore)
 │   ├── contextMenuApi.ts       ← context menu item registry (ContextMenuItemStore)
 │   ├── nodeGraphicsApi.ts      ← node-graphics render hook registry (NodeGraphicsStore)
-│   ├── resourceApi.ts          ← per-app panel/menu/search-provider/modal/layout registry (AppResourceStore; modal open-state in ModalLauncherStore). 'apps-menu' entries are plain data (label/icon/onClick) — never a component
+│   ├── resourceApi.ts          ← per-app panel/menu/search-provider/modal/layout registry (AppResourceStore; modal open-state in ModalLauncherStore). 'apps-menu' entries are plain data (label/icon/onClick; isChecked makes a show/hide toggle) — never a component
 │   ├── appLayoutEngine.ts      ← 'layout-algorithm' adapter: one synthetic LayoutEngine per app in LayoutStore, the shared `apply` that runs the app's `run`, the run registry, AppCleanupRegistry wiring
 │   ├── dialogApi.ts            ← per-app Dialog API: apis.dialog.open({ title, render }) (AppDialogStore; rendered by features/AppManager/AppDialogHost through the shared AppDialogShell)
 │   ├── panelApi.ts             ← panel.open(panel, tabId?): open a collapsible pane, select a tab (UiStateStore + SidePanelStore; tabs listed by models/UiModel/impl/panelTabs.ts)
@@ -41,7 +41,7 @@ src/app-api/
 │   ├── scopedApi.ts            ← forNetwork(id?): network-scoped domains with networkId pre-bound
 │   └── index.ts                 ← Assembles CyWebApi object (incl. forNetwork); assigned to window.CyWebApi
 ├── event-bus/                   ← Typed event bus (Step 2, after Phase 1e)
-│   ├── CyWebEvents.ts           ← CyWebEvents interface (11 event types + detail shapes)
+│   ├── CyWebEvents.ts           ← CyWebEvents interface (14 event types + detail shapes)
 │   ├── dispatchCyWebEvent.ts    ← Generic dispatch helper — sole place new CustomEvent() is called
 │   └── initEventBus.ts          ← Zustand subscribeWithSelector → window.dispatchEvent
 ├── useElementApi.ts             ← React Hook: returns elementApi (thin wrapper)
@@ -304,11 +304,15 @@ export interface CyWebEvents {
   'layout:started': { networkId: IdType; algorithm: string }
   'layout:completed': { networkId: IdType; algorithm: string }
   'style:changed': { networkId: IdType; property: string }
-  'style:switched': {
+  'style:assigned': {
     networkId: IdType
     styleId: IdType
     previousStyleId: IdType
   }
+  // Shared-style registry (#1060)
+  'style:updated': { styleId: IdType; property: string }
+  'style:created': { styleId: IdType }
+  'style:deleted': { styleId: IdType; reassignedNetworkIds: IdType[] }
   'data:changed': {
     networkId: IdType
     tableType: 'node' | 'edge'
@@ -355,7 +359,7 @@ export function initEventBus(): void {
     },
   )
   // ... similarly for network:switched, selection:changed,
-  //     style:switched, style:changed, data:changed
+  //     style:created / updated / assigned / changed / deleted, data:changed
   // network:loaded watches BOTH TableStore.tables and ViewModelStore.viewModels
   // (they land in either order) and keeps a Set of networks already reported,
   // seeded from the stores at init.

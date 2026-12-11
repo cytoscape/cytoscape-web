@@ -182,7 +182,10 @@ describe('undo of node and edge deletion (#857)', () => {
       act(() => {
         const store = useVisualStyleStore.getState()
         store.deleteAll()
-        store.add(NETWORK_ID, createVisualStyle())
+        store.bindNetworkStyle(NETWORK_ID, {
+          visualStyle: createVisualStyle(),
+          fromCx2: false,
+        })
       })
     })
 
