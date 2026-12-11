@@ -7,7 +7,9 @@ import { createNdexWorkspace, updateNdexWorkspace } from '../external-api/ndex'
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import { useAppStore } from './stores/AppStore'
+import { useMessageStore } from './stores/MessageStore'
 import { useVisualStyleStore } from './stores/VisualStyleStore'
+import { useWorkspaceStore } from './stores/WorkspaceStore'
 import { useSaveWorkspace } from './useSaveWorkspaceToNDEx'
 
 vi.mock('../db', async (importOriginal) => ({
@@ -166,5 +168,48 @@ describe('useSaveWorkspace', () => {
     expect(mockLoad).toHaveBeenCalledWith('net-2', 'token')
     const savedStyle = mockSaveNetwork.mock.calls[0][3]
     expect(savedStyle.nodeBackgroundColor.defaultValue).toBe('#ABCDEF')
+  })
+
+  // #541: one failed workspace save showed two error banners, one from
+  // saveWorkspace and one from its caller. Callers word the message for their
+  // action, so saveWorkspace reports a failure only by rejecting.
+  it.each([
+    ['creating', false],
+    ['updating', true],
+  ])(
+    'rejects without its own error banner when %s the workspace fails',
+    async (_action, isUpdate) => {
+      const ndexCall = isUpdate ? mockUpdate : mockCreate
+      ndexCall.mockRejectedValue(new Error('NDEx is down'))
+      useMessageStore.getState().resetMessages()
+
+      await expect(save(isUpdate)).rejects.toThrow('NDEx is down')
+
+      expect(useMessageStore.getState().messages).toHaveLength(0)
+    },
+  )
+
+  it('does not store a missing workspace id from NDEx', async () => {
+    mockCreate.mockResolvedValue({ uuid: '' })
+    const before = useWorkspaceStore.getState().workspace
+
+    await expect(save(false)).rejects.toThrow(
+      'NDEx did not return a valid workspace id',
+    )
+
+    const after = useWorkspaceStore.getState().workspace
+    expect(after.id).toBe(before.id)
+    expect(after.isRemote).toBe(before.isRemote)
+  })
+
+  it('stores the new workspace id and reports success', async () => {
+    useMessageStore.getState().resetMessages()
+
+    await save(false)
+
+    expect(useWorkspaceStore.getState().workspace.id).toBe('ndex-ws-1')
+    const messages = useMessageStore.getState().messages
+    expect(messages).toHaveLength(1)
+    expect(messages[0].message).toBe('Saved workspace to NDEx successfully.')
   })
 })
