@@ -15,6 +15,7 @@ import {
   remoteUrls,
   REPO_ROOT,
   routeLocalImages,
+  withDefaultStyle,
 } from './fixtures.mjs'
 import { syntheticFixtures } from './build-fixtures.mjs'
 
@@ -205,5 +206,33 @@ describe('capture-web arguments', () => {
     const opts = parseWebArgs(['--url', 'http://localhost:9', '--only', 'a,b'])
     expect(opts.startServer).toBe(false)
     expect(opts.only).toEqual(['a', 'b'])
+  })
+})
+
+describe('withDefaultStyle', () => {
+  // Since #1060 Web draws a style-less file with Minimal; Desktop's
+  // baselines show its default. Every annotation fixture has no style.
+  it('gives every style-less fixture an empty style aspect that validates', () => {
+    const styleless = manifest.fixtures.filter(
+      (entry: { file: string }) =>
+        !readJson(entry.file).some(
+          (a: object) => 'visualProperties' in a || 'cyWebVisualStyles' in a,
+        ),
+    )
+    expect(styleless.length).toBeGreaterThan(0)
+    for (const entry of styleless) {
+      const styled = withDefaultStyle(readJson(entry.file))
+      expect(styled.some((a: object) => 'visualProperties' in a)).toBe(true)
+      expect(Object.keys(styled[styled.length - 1])).toEqual(['status'])
+      expect(validateCX2(styled).isValid, entry.id).toBe(true)
+    }
+  })
+
+  it('leaves a fixture that has a style unchanged', () => {
+    const styled = manifest.fixtures.find((entry: { file: string }) =>
+      readJson(entry.file).some((a: object) => 'visualProperties' in a),
+    )
+    const cx2 = readJson(styled.file)
+    expect(withDefaultStyle(cx2)).toBe(cx2)
   })
 })

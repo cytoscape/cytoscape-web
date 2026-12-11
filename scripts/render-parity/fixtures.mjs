@@ -96,6 +96,32 @@ export async function routeLocalImages(page, images = LOCAL_IMAGES) {
   }
 }
 
+/**
+ * `cx2` with an empty `visualProperties` aspect when it carries no style.
+ *
+ * Desktop draws a style-less file with its default style. Web binds such a
+ * file to Minimal (`registerNetworkStyle.ts`, #1060). Parity compares the
+ * renderers, not that product choice, so Web loads the file with an empty
+ * style aspect: every property then takes the converter default, which
+ * matches Desktop's default. A file that has a style is returned unchanged.
+ */
+export function withDefaultStyle(cx2) {
+  const hasStyle = cx2.some(
+    (aspect) =>
+      Object.hasOwn(aspect, 'visualProperties') ||
+      Object.hasOwn(aspect, 'cyWebVisualStyles'),
+  )
+  if (hasStyle) return cx2
+  const style = {
+    visualProperties: [{ default: { network: {}, node: {}, edge: {} } }],
+  }
+  const last = cx2[cx2.length - 1]
+  // Keep `status` last, where CX2 puts it.
+  return last !== undefined && Object.hasOwn(last, 'status')
+    ? [...cx2.slice(0, -1), style, last]
+    : [...cx2, style]
+}
+
 /** Splits a `a,b,c` option into ids. */
 export const splitIds = (value) =>
   value === undefined

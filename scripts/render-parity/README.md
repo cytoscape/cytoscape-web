@@ -130,7 +130,11 @@ Without `--url` it runs `npm run build` (skip with `--no-build`) and serves
 `dist/` with `vite preview` on port 5502. Port 5500 is never used. Per
 fixture, a fresh browser context (manifest `viewport`, `deviceScaleFactor: 1`):
 
-1. Loads the CX2 with `CyWebApi.network.createNetworkFromCx2`
+1. Loads the CX2 with `CyWebApi.network.createNetworkFromCx2`. A fixture
+   with no style aspect is loaded with an empty one (`withDefaultStyle` in
+   `fixtures.mjs`): Web draws a style-less file with Minimal (#1060),
+   Desktop with its default, and the empty aspect gives the converter
+   default, which matches Desktop's.
 2. Fits with `CyWebApi.viewport.fit`
 3. Exports through Data > Export > Network to Image, PNG, with "Transparent
    background" cleared, so the image carries the fixture background

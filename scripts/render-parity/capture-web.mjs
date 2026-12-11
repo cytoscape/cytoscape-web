@@ -26,6 +26,7 @@ import {
   routeLocalImages,
   selectFixtures,
   splitIds,
+  withDefaultStyle,
 } from './fixtures.mjs'
 
 const PORT = 5502
@@ -117,7 +118,7 @@ export async function loadFixture(page, url, cxData) {
   })
   const result = await page.evaluate(
     (cx) => window.CyWebApi.network.createNetworkFromCx2({ cxData: cx }),
-    cxData,
+    withDefaultStyle(cxData),
   )
   if (!result.success) {
     throw new Error(`createNetworkFromCx2: ${JSON.stringify(result.error)}`)
