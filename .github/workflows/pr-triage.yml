@@ -2,6 +2,8 @@ name: PR triage
 
 # pull_request_target runs with a write token on pull requests from forks.
 # This workflow never checks out or runs pull request code. Keep it that way.
+# GitHub blocks pull_request_target on public repositories until an Actions
+# policy allows it (https://gh.io/securely-using-pull_request_target).
 on:
   pull_request_target:
     types: [opened, reopened]
@@ -17,16 +19,6 @@ env:
   PR: ${{ github.event.pull_request.number }}
 
 jobs:
-  # CodeRabbit reviews only pull requests labelled cr-review
-  # (.coderabbit.yaml). Team pull requests get the label on open.
-  team-review-label:
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Add cr-review
-        run: gh pr edit "$PR" --repo "$REPO" --add-label cr-review
-
   # A fork pull request must close an issue labelled help wanted or
   # good first issue. Otherwise, point the author to the contribution policy.
   fork-policy-notice:
