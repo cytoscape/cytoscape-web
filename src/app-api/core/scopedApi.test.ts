@@ -42,13 +42,25 @@ vi.mock('./visualStyleApi', () => {
   const echo =
     (name: string) =>
     (...args: any[]) => ({ name, args })
-  return { visualStyleApi: { setDefault: echo('setDefault') } }
+  return {
+    visualStyleApi: {
+      setDefault: echo('setDefault'),
+      listStyles: echo('listStyles'),
+    },
+    STYLE_REGISTRY_METHODS: ['listStyles'],
+  }
 })
 vi.mock('./exportApi', () => {
   const echo =
     (name: string) =>
     (...args: any[]) => ({ name, args })
   return { exportApi: { exportToCx2: echo('exportToCx2') } }
+})
+vi.mock('./annotationApi', () => {
+  const echo =
+    (name: string) =>
+    (...args: any[]) => ({ name, args })
+  return { annotationApi: { listAnnotations: echo('listAnnotations') } }
 })
 vi.mock('./layoutApi', () => {
   const echo =
@@ -105,6 +117,10 @@ describe('forNetwork', () => {
       name: 'exportToCx2',
       args: ['net-42'],
     })
+    expect(net.annotation.listAnnotations()).toEqual({
+      name: 'listAnnotations',
+      args: ['net-42'],
+    })
     expect(net.layout.applyLayout({ algorithmName: 'circle' } as any)).toEqual({
       name: 'applyLayout',
       args: ['net-42', { algorithmName: 'circle' }],
@@ -130,6 +146,7 @@ describe('forNetwork', () => {
   it('exposes only the network-scoped domains', () => {
     const net = forNetwork('net-1')
     expect(Object.keys(net).sort()).toEqual([
+      'annotation',
       'element',
       'export',
       'layout',
@@ -140,6 +157,12 @@ describe('forNetwork', () => {
     ])
     // Only applyLayout is bound on the scoped layout domain
     expect(Object.keys(net.layout)).toEqual(['applyLayout'])
+  })
+
+  // #1060 phase 7: the style registry takes no network id
+  it('leaves the style registry out of the scoped visualStyle', () => {
+    const net = forNetwork('net-1')
+    expect(Object.keys(net.visualStyle)).toEqual(['setDefault'])
   })
 
   it('scoped method types drop the networkId parameter (compile-time)', () => {

@@ -1,6 +1,6 @@
 import { Network } from '../../../models/NetworkModel'
 import { Table } from '../../../models/TableModel'
-import { VisualStyle } from '../../../models/VisualStyleModel'
+import { VisualStyle, VisualStyleSet } from '../../../models/VisualStyleModel'
 export enum MergeType {
   union = 'Union',
   intersection = 'Intersection',
@@ -38,4 +38,8 @@ export interface NetworkRecord {
   edgeTable: Table
   netTable?: Table
   visualStyle?: VisualStyle
+  /** The loaded network's named styles, when it was read from CX2 */
+  visualStyleSet?: VisualStyleSet
+  /** False when the loaded network carried no style (see CyNetwork) */
+  sourceHasStyle?: boolean
 }

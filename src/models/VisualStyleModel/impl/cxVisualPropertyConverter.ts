@@ -24,8 +24,13 @@ import {
   CustomGraphicsNameType,
   CustomGraphicsPositionType,
   ImagePropertiesType,
+  isImageCustomGraphicsName,
   isSvgImageUrl,
 } from '../VisualPropertyValue/CustomGraphicsType'
+import {
+  customGraphicsProperties,
+  parseDesktopGraphicText,
+} from './customGraphics/customGraphicsData'
 import {
   DEFAULT_CUSTOM_GRAPHICS,
   DEFAULT_CUSTOM_GRAPHICS_POSITION,
@@ -109,6 +114,54 @@ const isCustomGraphicVpName = (vpName: string): boolean =>
   !vpName.startsWith('nodeImageChartSize') &&
   !vpName.startsWith('nodeImageChartPosition')
 
+const isNoneCustomGraphic = (vpValue: VisualPropertyValueType): boolean =>
+  typeof vpValue === 'object' &&
+  vpValue !== null &&
+  (vpValue as CustomGraphicsType).type === 'none'
+
+/**
+ * The class names of Cytoscape Desktop's null custom graphic, its "no graphic"
+ * value: the current class and the one older Desktop versions wrote.
+ */
+export const NULL_CUSTOM_GRAPHICS_NAMES: readonly string[] = [
+  'org.cytoscape.cg.model.NullCustomGraphics',
+  'org.cytoscape.ding.customgraphics.NullCustomGraphics',
+]
+
+/**
+ * The CX2 form of a None custom graphic: Desktop's null graphic. Desktop has
+ * no custom graphics factory named `none`, so `{type:'none'}` is never
+ * written. ndex-object-model's `CustomGraphics.toCX1String` turns this value
+ * into Desktop's own serialization,
+ * `org.cytoscape.cg.model.NullCustomGraphics,0,[ Remove Graphics ],`.
+ */
+export const nullCustomGraphicsCx = (): CXCustomGraphicsType =>
+  ({
+    type: 'image',
+    name: NULL_CUSTOM_GRAPHICS_NAMES[0],
+    properties: { id: 0, url: '[ Remove Graphics ]', tag: '' },
+  }) as CXCustomGraphicsType
+
+/**
+ * Whether a CX2 custom graphics value means "no graphic": Desktop's null
+ * graphic under either class name, with any type and properties, its CX1
+ * string (`<class>,<id>,<name>,<tag>`), or the `{type:'none'}` value
+ * Cytoscape Web wrote before it exported the null graphic.
+ */
+const isNoneCustomGraphicCx = (cxVPValue: unknown): boolean => {
+  if (typeof cxVPValue === 'string') {
+    return NULL_CUSTOM_GRAPHICS_NAMES.some(
+      (name) => cxVPValue === name || cxVPValue.startsWith(`${name},`),
+    )
+  }
+  if (typeof cxVPValue !== 'object' || cxVPValue === null) return false
+  const { type, name } = cxVPValue as { type?: unknown; name?: unknown }
+  return (
+    type === 'none' ||
+    (typeof name === 'string' && NULL_CUSTOM_GRAPHICS_NAMES.includes(name))
+  )
+}
+
 export const vpToCX = (
   vpName: VisualPropertyName,
   vpValue: VisualPropertyValueType,
@@ -127,24 +180,44 @@ export const vpToCX = (
   // JavaScript's JSON.stringify truncates `.0` from whole numbers (50.0 -> 50),
   // which causes Cytoscape Desktop's CX2 importer to crash with a ClassCastException (Integer cannot be cast to Double).
   // Exporting as a formatted string ("50.0") forces Cytoscape Desktop to gracefully parse it as a Double.
+  // Only a whole number needs the added `.0`; any other size is written with
+  // every digit it has ("33.25"), so it reads back as the same number.
   // A size that is already a string (e.g. "50.0" carried over from a Desktop
-  // import) or otherwise malformed has no `toFixed`, so guard rather than throw
-  // and abort the whole export.
+  // import) or otherwise malformed is written unchanged rather than throwing
+  // and aborting the whole export.
   if (vpName.startsWith('nodeImageChartSize')) {
     return (
       typeof vpValue === 'number' && Number.isFinite(vpValue)
-        ? vpValue.toFixed(1)
+        ? Number.isInteger(vpValue)
+          ? vpValue.toFixed(1)
+          : String(vpValue)
         : vpValue
     ) as any
   }
 
   // Cytoscape Desktop throws a NullPointerException during view creation if an image Custom Graphic
   // is missing the 'tag' or 'id' properties. We inject them here to ensure compatibility.
+  // Only the two image classes this build knows are rewritten; any other class (e.g. one a
+  // Desktop app registers) exports unchanged, as the App API validation promises.
   if (isCustomGraphicVpName(vpName)) {
+    // None is written as Desktop's null graphic in a default, a bypass and
+    // both mapping types. `VPCustomGraphicsConverter` reads it back as None.
+    if (isNoneCustomGraphic(vpValue)) {
+      return nullCustomGraphicsCx()
+    }
+    // A missing or non-object value (a mapping without a fallback, a control
+    // point without `vpValue`) is written unchanged rather than throwing: the
+    // style fingerprint and the CX2 export both pass such values through here.
+    if (typeof vpValue !== 'object' || vpValue === null) {
+      return vpValue as CXVisualPropertyValue
+    }
     const cg = vpValue as CustomGraphicsType
-    if (cg.type === 'image') {
-      const imgProps = cg.properties as ImagePropertiesType
-      const url = imgProps.url || ''
+    if (cg.type === 'image' && isImageCustomGraphicsName(cg.name)) {
+      const imgProps = customGraphicsProperties(
+        cg,
+      ) as Partial<ImagePropertiesType>
+      // A malformed stored value may carry a non-string url; treat it as absent.
+      const url = typeof imgProps.url === 'string' ? imgProps.url : ''
       // Desktop uses different custom-graphics factories for vector vs. raster images;
       // labeling SVG content as the bitmap class makes Desktop raster-decode it and draw
       // a "?" placeholder. Pick the class (and its conventional tag) from the URL content.
@@ -165,7 +238,7 @@ export const vpToCX = (
           ? CustomGraphicsNameType.SVGImage
           : CustomGraphicsNameType.Image,
         properties: {
-          ...cg.properties,
+          ...imgProps,
           tag: imgProps.tag ?? (isSvg ? 'vector image' : 'bitmap image'),
           id: imgProps.id ?? uniqueId,
         },
@@ -201,6 +274,9 @@ export const convertDiscreteMappingToCX = (
 ): CXDiscreteMappingFunction<CXVisualPropertyValue> => {
   const { vpValueMap, attribute } = mapping
 
+  // A None custom graphics entry is kept: `vpToCX` writes it as Desktop's
+  // null graphic, so the attribute value shows no graphic instead of the slot
+  // default.
   return {
     type: 'DISCRETE',
     definition: {
@@ -224,6 +300,8 @@ export const convertContinuousMappingToCX = (
 
   const intervals = []
 
+  // A None custom graphic in a region, in ltMin or in gtMax is written by
+  // `vpToCX` as Desktop's null graphic.
   for (let i = 0; i < controlPoints.length - 1; i++) {
     const curr = controlPoints[i]
     const next = controlPoints[i + 1]
@@ -392,11 +470,14 @@ export const VPCustomGraphicsSizeConverter = (
 ): CXVisualPropertyConverter<number> => {
   return {
     cxVPName,
+    // Cytoscape Web exports sizes as strings ("50.0", see vpToCX); Desktop
+    // writes numbers. A missing or unparseable size takes the default.
     valueConverter: (cxVPValue?: CXVisualPropertyValue): number => {
-      if (cxVPValue == null) return DEFAULT_CUSTOM_GRAPHICS_SIZE
-      return typeof cxVPValue === 'string'
-        ? parseFloat(cxVPValue)
-        : (cxVPValue as number)
+      const size =
+        typeof cxVPValue === 'string' ? parseFloat(cxVPValue) : cxVPValue
+      return typeof size === 'number' && Number.isFinite(size)
+        ? size
+        : DEFAULT_CUSTOM_GRAPHICS_SIZE
     },
   }
 }
@@ -406,8 +487,33 @@ export const VPCustomGraphicsConverter = (
 ): CXVisualPropertyConverter<CustomGraphicsType> => {
   return {
     cxVPName,
-    valueConverter: (cxVPValue?: CXVisualPropertyValue): CustomGraphicsType =>
-      cxVPValue ? (cxVPValue as CustomGraphicsType) : DEFAULT_CUSTOM_GRAPHICS,
+    // A value without a plain-object `properties` gets `{}`, so the renderer
+    // and editors never read a key of undefined. Desktop's null graphic (as an
+    // object or its CX1 string) and the older `{type:'none'}` become the
+    // internal None value here, before the Style panel or App API validation
+    // reads them.
+    // Any other string in the CX1 form `<class>:<json>` is read as that chart
+    // or gradient. Any other non-object value is returned unchanged, so export
+    // writes back what the file held.
+    valueConverter: (cxVPValue?: CXVisualPropertyValue): CustomGraphicsType => {
+      if (!cxVPValue || isNoneCustomGraphicCx(cxVPValue)) {
+        return DEFAULT_CUSTOM_GRAPHICS
+      }
+      if (typeof cxVPValue === 'string') {
+        const parsed = parseDesktopGraphicText(cxVPValue)
+        return parsed?.status === 'ok'
+          ? parsed.graphic
+          : (cxVPValue as unknown as CustomGraphicsType)
+      }
+      if (typeof cxVPValue !== 'object' || Array.isArray(cxVPValue)) {
+        return cxVPValue as unknown as CustomGraphicsType
+      }
+      const value = cxVPValue as CustomGraphicsType
+      const properties = customGraphicsProperties(value)
+      return properties === value.properties
+        ? value
+        : ({ ...value, properties } as CustomGraphicsType)
+    },
   }
 }
 
@@ -489,15 +595,33 @@ export const cxVisualPropertyConverter: Record<
   nodeImageChartPosition9: VPCustomGraphicsPositionConverter(
     'NODE_CUSTOMGRAPHICS_POSITION_9',
   ),
-  nodeImageChartSize1: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_1'),
-  nodeImageChartSize2: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_2'),
-  nodeImageChartSize3: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_3'),
-  nodeImageChartSize4: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_4'),
-  nodeImageChartSize5: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_5'),
-  nodeImageChartSize6: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_6'),
-  nodeImageChartSize7: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_7'),
-  nodeImageChartSize8: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_8'),
-  nodeImageChartSize9: VPNumberConverter('NODE_CUSTOMGRAPHICS_SIZE_9'),
+  nodeImageChartSize1: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_1',
+  ),
+  nodeImageChartSize2: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_2',
+  ),
+  nodeImageChartSize3: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_3',
+  ),
+  nodeImageChartSize4: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_4',
+  ),
+  nodeImageChartSize5: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_5',
+  ),
+  nodeImageChartSize6: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_6',
+  ),
+  nodeImageChartSize7: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_7',
+  ),
+  nodeImageChartSize8: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_8',
+  ),
+  nodeImageChartSize9: VPCustomGraphicsSizeConverter(
+    'NODE_CUSTOMGRAPHICS_SIZE_9',
+  ),
 
   edgeLineType: VPEdgeLineTypeConverter('EDGE_LINE_STYLE'),
   edgeLineColor: VPColorConverter('EDGE_LINE_COLOR'),

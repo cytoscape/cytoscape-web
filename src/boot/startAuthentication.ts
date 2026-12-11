@@ -47,6 +47,26 @@ export const isLocalDevHost = (): boolean =>
   LOCAL_DEV_HOSTS.has(window.location.hostname)
 
 /**
+ * Whether boot asks Keycloak if the user is still signed in. Without the
+ * check, keycloak-js only completes a login redirect it is returning from, so
+ * a login lasts until the next reload.
+ *
+ * Every deployed host runs it. Locally only the dev server at exactly
+ * `http://localhost:5500` does: that is the one local origin the NDEx
+ * Keycloak accepts as a redirect. It rejects `127.0.0.1` and other ports
+ * (`strictPort` stops Vite falling back to another port, not an explicit
+ * `--port`), and keycloak-js puts no timeout on the silent-check iframe —
+ * with no watchdog on local hosts, a rejected redirect would hold the token
+ * gate shut for the life of the page. A production build served locally
+ * (`vite preview`, which e2e uses) keeps skipping it.
+ */
+const KEYCLOAK_DEV_ORIGIN = 'http://localhost:5500'
+
+const runsSilentSsoCheck = (): boolean =>
+  !isLocalDevHost() ||
+  (import.meta.env.DEV && window.location.origin === KEYCLOAK_DEV_ORIGIN)
+
+/**
  * A subscribable auth outcome rather than a one-shot promise.
  *
  * The watchdog below can fire before the SSO check comes back, and a settled
@@ -62,10 +82,45 @@ export interface AuthResolutionSource {
   subscribe: (listener: () => void) => () => void
 }
 
+/**
+ * An auth outcome that is signed out from the start, for the embed and for an
+ * instance with Keycloak disabled, neither of which runs the SSO check. The
+ * token gate is never closed, so `getToken()` resolves at once with no token.
+ */
+export const signedOutResolution = (): AuthResolutionSource => ({
+  get: () => UNAUTHENTICATED,
+  subscribe: () => () => undefined,
+})
+
 export interface StartAuthenticationOptions {
   keycloak: Keycloak
   checkUserVerification: () => Promise<UserVerificationStatus>
   urlBaseName: string
+}
+
+export interface BootAuthenticationOptions extends StartAuthenticationOptions {
+  /** The embed never signs in: a third-party frame cannot use Keycloak's cookies. */
+  isEmbed: boolean
+  /** `isKeycloakEnabled()`: off for `VITE_DISABLE_KEYCLOAK=1` or no `keycloakConfig`. */
+  keycloakEnabled: boolean
+}
+
+/**
+ * The auth outcome the boot renders over. Signed out from the start, with no
+ * `keycloak.init` and so no silent-check-sso iframe, for an embed or when
+ * Keycloak is disabled; otherwise the SSO check.
+ */
+export const resolveBootAuthentication = ({
+  isEmbed,
+  keycloakEnabled,
+  ...options
+}: BootAuthenticationOptions): AuthResolutionSource => {
+  if (isEmbed) return signedOutResolution()
+  if (!keycloakEnabled) {
+    logStartup.info('[boot]: Keycloak disabled; starting signed out')
+    return signedOutResolution()
+  }
+  return startAuthentication(options)
 }
 
 /**
@@ -132,9 +187,8 @@ export const startAuthentication = ({
     if (timeout !== undefined) window.clearTimeout(timeout)
   }
 
-  const initOptions = isLocalDevHost()
-    ? { checkLoginIframe: false }
-    : {
+  const initOptions = runsSilentSsoCheck()
+    ? {
         onLoad: 'check-sso' as const,
         checkLoginIframe: false,
         silentCheckSsoRedirectUri:
@@ -142,6 +196,7 @@ export const startAuthentication = ({
           ensureTrailingSlash(urlBaseName) +
           'silent-check-sso.html',
       }
+    : { checkLoginIframe: false }
 
   void keycloak
     .init(initOptions)

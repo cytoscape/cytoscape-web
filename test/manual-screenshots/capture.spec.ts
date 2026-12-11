@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 
 import { expect, type Locator, type Page } from '@playwright/test'
@@ -81,11 +82,102 @@ const runStep = async (page: Page, step: ScreenshotStep): Promise<void> => {
     return
   }
   if ('click' in step) {
-    await locate(page, step.click).click()
+    await locate(page, step.click).click({
+      position: step.position,
+      modifiers: step.modifiers === undefined ? undefined : [...step.modifiers],
+      button: step.button,
+      clickCount: step.clickCount,
+    })
+    return
+  }
+  if ('drag' in step) {
+    const box = await locate(page, step.drag).boundingBox()
+    if (box === null) throw new Error(`No box for ${JSON.stringify(step)}`)
+    const modifiers = step.modifiers ?? []
+    for (const key of modifiers) await page.keyboard.down(key)
+    await page.mouse.move(box.x + step.from.x, box.y + step.from.y)
+    await page.mouse.down()
+    // In steps, so the editor sees a drag rather than a jump.
+    await page.mouse.move(box.x + step.to.x, box.y + step.to.y, { steps: 10 })
+    await page.mouse.up()
+    for (const key of modifiers) await page.keyboard.up(key)
     return
   }
   if ('hover' in step) {
     await locate(page, step.hover).hover()
+    return
+  }
+  if ('mockNdexNetwork' in step) {
+    const { uuid, name, file } = step.mockNdexNetwork
+    const cx2Body = fs.readFileSync(path.join(ROOT, file), 'utf8')
+    const summary = {
+      externalId: uuid,
+      name,
+      description: '',
+      version: '',
+      properties: [],
+      hasLayout: true,
+      visibility: 'PUBLIC',
+      ownerUUID: 'manual',
+      owner: 'manual',
+      isReadOnly: false,
+      isValid: true,
+      completed: true,
+      isDeleted: false,
+      creationTime: '2024-01-01T00:00:00.000Z',
+      modificationTime: '2024-01-01T00:00:00.000Z',
+      cx2FileSize: Buffer.byteLength(cx2Body, 'utf8'),
+      nodeCount: 330,
+      edgeCount: 359,
+    }
+    await page.route(/ndexbio\.org/, async (route) => {
+      const url = route.request().url()
+      if (url.includes('batch/network/summary')) {
+        return route.fulfill({ json: [summary] })
+      }
+      if (url.includes(`networks/${uuid}`)) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: cx2Body,
+        })
+      }
+      return route.fulfill({ status: 404, body: '' })
+    })
+    return
+  }
+  if ('goto' in step) {
+    await page.goto(step.goto)
+    await expect(locate(page, step.waitFor)).toBeVisible({ timeout: 30_000 })
+    await expect(
+      page.locator('[data-testid="cyjs-renderer"] canvas').first(),
+    ).toBeVisible({ timeout: 30_000 })
+    await page.waitForLoadState('networkidle')
+    await page.waitForTimeout(1000)
+    return
+  }
+  if ('inFrame' in step) {
+    const frame = page.frameLocator(`[data-testid="${step.inFrame}"]`)
+    const target = step.waitFor
+    const frameLocator =
+      'testid' in target
+        ? frame.locator(`[data-testid="${target.testid}"]`).first()
+        : 'selector' in target
+          ? frame.locator(target.selector).first()
+          : 'label' in target
+            ? frame.getByLabel(target.label, { exact: true }).first()
+            : 'role' in target
+              ? frame
+                  .getByRole(target.role as Parameters<Page['getByRole']>[0], {
+                    name: target.name,
+                    includeHidden: true,
+                  })
+                  .first()
+              : frame.getByText(target.text).first()
+    await expect(frameLocator).toBeVisible({ timeout: 30_000 })
+    await expect(
+      frame.locator('[data-testid="cyjs-renderer"] canvas').first(),
+    ).toBeVisible({ timeout: 30_000 })
     return
   }
   if ('waitFor' in step) {
@@ -268,12 +360,15 @@ for (const sequence of SCREENSHOT_SEQUENCES) {
         sequence.viewport.width - 1,
         sequence.viewport.height - 1,
       )
-      // An open menu closes when its item loses focus, so keep that focus.
+      // An open menu closes when its item loses focus, and a rename or text
+      // field commits and closes, so keep those focused.
       await page.evaluate(() => {
         const active = document.activeElement
         if (
           active instanceof HTMLElement &&
-          active.closest('[role="menu"]') === null
+          active.closest('[role="menu"]') === null &&
+          active.tagName !== 'INPUT' &&
+          active.tagName !== 'TEXTAREA'
         ) {
           active.blur()
         }

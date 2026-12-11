@@ -1,8 +1,14 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+  annotationFixtures,
+  annotationsOf,
+} from '../../models/AnnotationModel/impl/testFixtures'
 import { Cx2 } from '../../models/CxModel/Cx2'
+import { exportCyNetworkToCx2 } from '../../models/CxModel/impl/exporter'
 import { useNetworkStore } from '../hooks/stores/NetworkStore'
+import { useNetworkSummaryStore } from '../hooks/stores/NetworkSummaryStore'
 import { useCreateNetworkFromCx2 } from './useCreateNetworkFromCx2'
 
 // Mock the database operations to avoid IndexedDB issues in tests
@@ -79,4 +85,25 @@ describe('useCreateNetworkFromCx2', () => {
       })
     }).toThrow(/validation/i)
   })
+
+  // Import → export must leave __Annotations byte-identical. This path built
+  // its summary from name, description and version only, so every network
+  // attribute, annotations included, was lost.
+  it.each(annotationFixtures().map((f) => [f.name, f.cx2] as const))(
+    'keeps network attributes: %s round-trips __Annotations',
+    (_, cx2) => {
+      const { result } = renderHook(() => useCreateNetworkFromCx2())
+      let cyNetwork: any
+      act(() => {
+        cyNetwork = result.current({
+          cxData: cx2 as Cx2,
+          addToWorkspace: false,
+        })
+      })
+      const summary =
+        useNetworkSummaryStore.getState().summaries[cyNetwork.network.id]
+      const exported = exportCyNetworkToCx2(cyNetwork, summary)
+      expect(annotationsOf(exported)).toEqual(annotationsOf(cx2))
+    },
+  )
 })

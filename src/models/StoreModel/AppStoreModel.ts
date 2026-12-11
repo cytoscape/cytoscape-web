@@ -3,7 +3,11 @@ import { AppLoadFailure } from '../AppModel/AppLoadFailure'
 import { AppLoadState, SettableAppLoadState } from '../AppModel/AppLoadState'
 import { AppStatus } from '../AppModel/AppStatus'
 import { CyApp } from '../AppModel/CyApp'
-import { AppSource } from '../AppModel/InstalledApp'
+import {
+  AppSource,
+  InstalledApp,
+  InstalledClientApp,
+} from '../AppModel/InstalledApp'
 import { ManifestSource } from '../AppModel/ManifestSource'
 import { ServiceApp } from '../AppModel/ServiceApp'
 import { ServiceAppTask } from '../AppModel/ServiceAppTask'
@@ -11,13 +15,24 @@ import { ServiceAppTask } from '../AppModel/ServiceAppTask'
 export interface AppState {
   apps: Record<string, CyApp>
 
-  // URL of the service endpoint is the key
+  // Installed service apps, keyed by the service URL. The session copy of the
+  // `service` records in the profile database (#1026).
   serviceApps: Record<string, ServiceApp>
+
+  // Installed client apps, keyed by app id. The session copy of the `client`
+  // records in the profile database (#1026), and the durable on/off state the
+  // App Manager seeds the session from.
+  installedClientApps: Record<string, InstalledClientApp>
+
+  // True when the profile database could not be read at startup. Installs and
+  // changes then last for this session only, so nothing is written over
+  // records this session could not see.
+  installedAppsReadOnly: boolean
 
   // Status of the remote task
   currentTask?: ServiceAppTask
 
-  // Merged app catalog (manifest ∪ workspace.installedApps), session-local
+  // Merged app catalog (manifest ∪ installed client apps), session-local
   catalog: Record<string, AppCatalogEntry>
 
   // Provenance of each merged catalog entry (manifest | appstore | snapshot),
@@ -45,16 +60,39 @@ export interface AppState {
   // tells activation to swap the module.
   loadedEntries: Record<string, AppCatalogEntry>
 
-  // User-configured manifest source (persisted to appSettings IndexedDB)
+  // User-configured manifest source (persisted to the profile database)
   manifestSource?: ManifestSource
 }
 
 export interface AppAction {
   /**
-   * Seed the session apps map with the given records (built by the caller from
-   * workspace.installedApps, §8.4) and restore service apps from IndexedDB.
+   * Seed the session apps map with the given records, built by the caller
+   * from the installed client apps (§8.4) and the core apps.
    */
   restore: (apps: CyApp[]) => Promise<void>
+
+  /**
+   * Replace the session copy of the installed apps with the records read
+   * from the profile database. `undefined` means the database could not be
+   * read: the session starts with none and `installedAppsReadOnly` is set.
+   */
+  setInstalledApps: (records: readonly InstalledApp[] | undefined) => void
+
+  /**
+   * Add or replace an installed client app, in the session and the profile
+   * database. Rejects when the database cannot take the write; the session
+   * copy is updated either way.
+   */
+  putInstalledClientApp: (record: InstalledClientApp) => Promise<void>
+
+  /**
+   * Record an installed client app's on/off state. A no-op (with a warning)
+   * for an id with no record.
+   */
+  setInstalledClientAppStatus: (id: string, status: AppStatus) => Promise<void>
+
+  /** Remove an installed client app, from the session and the database. */
+  removeInstalledClientApp: (id: string) => Promise<void>
 
   /**
    * Add an app from the external module
@@ -175,13 +213,14 @@ export interface AppAction {
   setLoadedEntry: (id: string, entry: AppCatalogEntry | undefined) => void
 
   /**
-   * Set or clear the manifest source (persisted to IndexedDB appSettings)
+   * Set or clear the manifest source (persisted to the profile database)
    */
   setManifestSource: (source: ManifestSource | undefined) => void
 
   /**
-   * Remove an app completely: delete from apps, loadStates, loadErrors,
-   * loadedEntries, and IndexedDB
+   * Remove an app's session state: apps, loadStates, loadErrors and
+   * loadedEntries. Its install record is removed by
+   * `removeInstalledClientApp`.
    */
   remove: (id: string) => void
 }

@@ -1,11 +1,20 @@
-import Dexie, { Table as DxTable } from 'dexie'
+import Dexie, { DexieOptions, Table as DxTable } from 'dexie'
 
 import { logDb } from '../../debug'
-import { currentDbScope, profileDbNameFor } from './dbScope'
+import {
+  InstalledApp,
+  InstalledAppType,
+  InstalledServiceApp,
+} from '../../models/AppModel/InstalledApp'
+import { parseInstalledApps } from '../../models/AppModel/impl/installedAppRecord'
+import { ServiceMetadata } from '../../models/AppModel/ServiceMetadata'
+import { currentDbScope, isInMemoryScope, profileDbNameFor } from './dbScope'
+import { loadInMemoryBackend } from './inMemoryBackend'
+import { toPlainObject } from './serialization/immerSerialization'
 
 /**
- * The browser-level database: settings that belong to this browser, not to a
- * workspace (#705, #849).
+ * The browser-level database: settings and installed apps that belong to this
+ * browser, not to a workspace (#705, #849, #1026).
  *
  * `cyweb-db` is deleted whole by Load Workspace. Anything the user set up once
  * for this browser has to live somewhere that path does not reach, and that is
@@ -27,16 +36,26 @@ import { currentDbScope, profileDbNameFor } from './dbScope'
  */
 
 // `cyweb-profile-db` for the editor, `cyweb-manual-profile-db` for the in-app
-// manual. Fixed for the life of the document: see dbScope.ts.
+// manual, `cyweb-embed-profile-db` for the embed. Fixed for the life of the
+// document: see dbScope.ts.
 export const PROFILE_DB_NAME: string = profileDbNameFor(currentDbScope())
+const IN_MEMORY: boolean = isInMemoryScope(currentDbScope())
 
 // Adding a store needs a new version number, never an edit to one that has
 // already run in any browser: Dexie does not re-run a version it has on disk.
-export const profileDbVersion: number = 1
+//
+// - 1: `settings` (#849)
+// - 2: `installedApps` (#1026). v1.1.1 and every `development` deploy since
+//   #849 shipped version 1, and Dexie 3 does not create a store added to a
+//   version a browser already has on disk.
+export const profileDbVersion: number = 2
 
 export const ProfileStoreNames = {
   // Key/value rows. A new setting is a new key, with no version bump.
   Settings: 'settings',
+  // Client and service apps installed in this browser, one record type keyed
+  // by `[type+id]` (`InstalledApp`).
+  InstalledApps: 'installedApps',
 } as const
 
 export type ProfileStoreNames =
@@ -47,32 +66,66 @@ interface ProfileSettingRow {
   value: unknown
 }
 
-class CyProfileDB extends Dexie {
-  [ProfileStoreNames.Settings]!: DxTable<ProfileSettingRow, string>
+/** The settings key of the App Manager's catalog source (`ManifestSource`). */
+export const MANIFEST_SOURCE_SETTING = 'manifestSource'
 
-  constructor(dbName: string) {
+class CyProfileDB extends Dexie {
+  [ProfileStoreNames.Settings]!: DxTable<ProfileSettingRow, string>;
+  [ProfileStoreNames.InstalledApps]!: DxTable<
+    InstalledApp,
+    [InstalledAppType, string]
+  >
+
+  constructor(dbName: string, options: DexieOptions = { addons: [] }) {
     // `addons: []` keeps dexie-observable off this database. It registers
     // itself globally when `./index` loads, and would add its `_changes` and
     // `_syncNodes` stores and track every write for a cross-tab sync nothing
     // here subscribes to.
-    super(dbName, { addons: [] })
-    this.version(profileDbVersion).stores({
+    super(dbName, { ...options, addons: [] })
+    this.version(1).stores({
       [ProfileStoreNames.Settings]: 'key',
+    })
+    this.version(2).stores({
+      [ProfileStoreNames.Settings]: 'key',
+      [ProfileStoreNames.InstalledApps]: '[type+id], type',
     })
   }
 }
 
 let profileDb: CyProfileDB | undefined
 let suspendedUntilReload = false
+let inMemoryOptionsPromise: Promise<DexieOptions> | undefined
 
-const getProfileDb = (): CyProfileDB => {
+const getProfileDexieOptions = async (): Promise<DexieOptions> => {
+  if (!IN_MEMORY) {
+    return { addons: [] }
+  }
+  if (inMemoryOptionsPromise === undefined) {
+    inMemoryOptionsPromise = loadInMemoryBackend()
+  }
+  return inMemoryOptionsPromise
+}
+
+const getProfileDb = async (): Promise<CyProfileDB> => {
   if (suspendedUntilReload) {
     throw new Error(
       'The profile database is being deleted by Clear Local Cache; ' +
         'settings cannot be read or saved until the page reloads.',
     )
   }
-  profileDb ??= new CyProfileDB(PROFILE_DB_NAME)
+  if (profileDb === undefined) {
+    const options = await getProfileDexieOptions()
+    if (suspendedUntilReload) {
+      throw new Error(
+        'The profile database is being deleted by Clear Local Cache; ' +
+          'settings cannot be read or saved until the page reloads.',
+      )
+    }
+    // Re-check after await in case a concurrent caller already created it.
+    if (profileDb === undefined) {
+      profileDb = new CyProfileDB(PROFILE_DB_NAME, options)
+    }
+  }
   return profileDb
 }
 
@@ -104,7 +157,8 @@ export const resumeProfileWritesForTesting = (): void => {
  * validates before use.
  */
 export const readProfileSetting = async (key: string): Promise<unknown> => {
-  const row = await getProfileDb()[ProfileStoreNames.Settings].get(key)
+  const db = await getProfileDb()
+  const row = await db[ProfileStoreNames.Settings].get(key)
   return row?.value
 }
 
@@ -127,7 +181,8 @@ export const putProfileSetting = async (
   value: unknown,
 ): Promise<void> => {
   try {
-    await getProfileDb()[ProfileStoreNames.Settings].put({ key, value })
+    const db = await getProfileDb()
+    await db[ProfileStoreNames.Settings].put({ key, value })
   } catch (e) {
     logDb.error(`[putProfileSetting] Could not save setting "${key}"`, e)
     throw e
@@ -137,11 +192,144 @@ export const putProfileSetting = async (
 /** Remove one setting. Rejects when the database cannot take the write. */
 export const deleteProfileSetting = async (key: string): Promise<void> => {
   try {
-    await getProfileDb()[ProfileStoreNames.Settings].delete(key)
+    const db = await getProfileDb()
+    await db[ProfileStoreNames.Settings].delete(key)
   } catch (e) {
     logDb.error(`[deleteProfileSetting] Could not delete setting "${key}"`, e)
     throw e
   }
+}
+
+/**
+ * Read every installed app, client and service. Rejects when the database
+ * cannot be read, so the caller can tell "nothing installed" from "could not
+ * read": the App Manager must not write over records it could not see.
+ *
+ * Rows are validated, never cast: an invalid one is skipped and logged.
+ */
+export const readInstalledApps = async (): Promise<InstalledApp[]> => {
+  const db = await getProfileDb()
+  const rows: unknown[] = await db[ProfileStoreNames.InstalledApps].toArray()
+  return parseInstalledApps(rows, PROFILE_DB_NAME)
+}
+
+/** Save one installed app, replacing the record with the same key. */
+export const putInstalledApp = async (record: InstalledApp): Promise<void> => {
+  try {
+    const db = await getProfileDb()
+    await db[ProfileStoreNames.InstalledApps].put(toPlainObject(record))
+  } catch (e) {
+    logDb.error(
+      `[putInstalledApp] Could not save ${record.type} app "${record.id}"`,
+      e,
+    )
+    throw e
+  }
+}
+
+/**
+ * Save several installed apps, adding or replacing by key and removing
+ * nothing. Snapshot import merges with this.
+ */
+export const putInstalledApps = async (
+  records: readonly InstalledApp[],
+): Promise<void> => {
+  if (records.length === 0) return
+  try {
+    const db = await getProfileDb()
+    await db[ProfileStoreNames.InstalledApps].bulkPut(
+      records.map((record) => toPlainObject(record)),
+    )
+  } catch (e) {
+    logDb.error('[putInstalledApps] Could not save installed apps', e)
+    throw e
+  }
+}
+
+/** Remove one installed app. Rejects when the database cannot take it. */
+export const deleteInstalledApp = async (
+  type: InstalledAppType,
+  id: string,
+): Promise<void> => {
+  try {
+    const db = await getProfileDb()
+    await db[ProfileStoreNames.InstalledApps].delete([type, id])
+  } catch (e) {
+    logDb.error(`[deleteInstalledApp] Could not delete ${type} app "${id}"`, e)
+    throw e
+  }
+}
+
+/**
+ * Save a service app's metadata, keeping the provenance and install time of
+ * the record already stored under its URL. A new record is marked
+ * `appstore`, installed now.
+ *
+ * @returns the record as saved
+ */
+export const saveInstalledServiceApp = async (
+  url: string,
+  metadata: ServiceMetadata,
+): Promise<InstalledServiceApp> => {
+  try {
+    const db = await getProfileDb()
+    const table = db[ProfileStoreNames.InstalledApps]
+    return await db.transaction('rw', table, async () => {
+      const existing: unknown = await table.get([InstalledAppType.Service, url])
+      const [kept] = parseInstalledApps(
+        existing === undefined ? [] : [existing],
+        PROFILE_DB_NAME,
+      )
+      const record: InstalledServiceApp = {
+        type: InstalledAppType.Service,
+        id: url,
+        metadata: toPlainObject(metadata),
+        source: kept?.source ?? 'appstore',
+        installedAt: kept?.installedAt ?? new Date().toISOString(),
+      }
+      await table.put(record)
+      return record
+    })
+  } catch (e) {
+    logDb.error(`[saveInstalledServiceApp] Could not save service "${url}"`, e)
+    throw e
+  }
+}
+
+/**
+ * Write the installed apps moved out of an older `cyweb-db` (#1026), and the
+ * settings moved with them, in one transaction.
+ *
+ * Adds only: a record or setting already stored under the same key is kept.
+ * The move runs at boot before `cyweb-db` is upgraded to v15, and runs again
+ * if that upgrade did not happen, so it must never replace what an earlier
+ * run, or the user since, saved. Rejects when the database cannot take the
+ * write, and then nothing is written.
+ *
+ * @param settings settings moved with the apps (the manifest source); an
+ *   undefined value is skipped
+ */
+export const commitAppsMove = async (
+  records: readonly InstalledApp[],
+  settings: Readonly<Record<string, unknown>> = {},
+): Promise<void> => {
+  const db = await getProfileDb()
+  const settingsTable = db[ProfileStoreNames.Settings]
+  const appsTable = db[ProfileStoreNames.InstalledApps]
+  await db.transaction('rw', settingsTable, appsTable, async () => {
+    const keys = records.map((r): [InstalledAppType, string] => [r.type, r.id])
+    const existing = await appsTable.bulkGet(keys)
+    const added = records.filter((_record, i) => existing[i] === undefined)
+    if (added.length > 0) {
+      await appsTable.bulkAdd(added.map((record) => toPlainObject(record)))
+    }
+    for (const [key, value] of Object.entries(settings)) {
+      if (value === undefined) continue
+      if ((await settingsTable.get(key)) === undefined) {
+        await settingsTable.put({ key, value: toPlainObject(value) })
+      }
+    }
+  })
 }
 
 /** Close the connection. The next call opens a new one. */
@@ -157,5 +345,6 @@ export const closeProfileDb = (): void => {
  */
 export const deleteProfileDb = async (): Promise<void> => {
   closeProfileDb()
-  await new Dexie(PROFILE_DB_NAME, { addons: [] }).delete()
+  const options = await getProfileDexieOptions()
+  await new Dexie(PROFILE_DB_NAME, { ...options, addons: [] }).delete()
 }

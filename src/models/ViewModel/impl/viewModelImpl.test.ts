@@ -30,6 +30,7 @@ import {
   exclusiveSelect,
   getNetworkViewId,
   isNodePosition,
+  lacksComputedValues,
   setNodePosition,
   toggleSelected,
   updateNodePositions,
@@ -1259,5 +1260,57 @@ describe('isNodePosition', () => {
     ['undefined coordinates', Array.from({ length: 2 })],
   ])('rejects %s', (_label, value) => {
     expect(isNodePosition(value)).toBe(false)
+  })
+})
+
+describe('lacksComputedValues', () => {
+  const computedValues = new Map([['nodeWidth', 40]]) as NodeView['values']
+  const view = (
+    nodeValues: Record<IdType, NodeView['values']>,
+    edgeValues: Record<IdType, EdgeView['values']> = {},
+  ): NetworkView => ({
+    id: 'net',
+    values: new Map(),
+    nodeViews: Object.fromEntries(
+      Object.entries(nodeValues).map(([id, values]) => [
+        id,
+        { id, x: 0, y: 0, values },
+      ]),
+    ),
+    edgeViews: Object.fromEntries(
+      Object.entries(edgeValues).map(([id, values]) => [id, { id, values }]),
+    ),
+    selectedNodes: [],
+    selectedEdges: [],
+  })
+  const computed = view(
+    { n1: computedValues, n2: computedValues },
+    { e1: computedValues },
+  )
+
+  it('is false when every element already holds values (after a delete)', () => {
+    const stored = view(
+      { n1: computedValues, n2: computedValues, gone: computedValues },
+      { e1: computedValues },
+    )
+    expect(lacksComputedValues(stored, computed)).toBe(false)
+  })
+
+  it('is true for a view loaded without values', () => {
+    const stored = view({ n1: new Map(), n2: new Map() }, { e1: new Map() })
+    expect(lacksComputedValues(stored, computed)).toBe(true)
+  })
+
+  it('is true when one edge has no values', () => {
+    const stored = view(
+      { n1: computedValues, n2: computedValues },
+      { e1: new Map() },
+    )
+    expect(lacksComputedValues(stored, computed)).toBe(true)
+  })
+
+  it('is true when the stored view has no entry for an element', () => {
+    const stored = view({ n1: computedValues }, { e1: computedValues })
+    expect(lacksComputedValues(stored, computed)).toBe(true)
   })
 })

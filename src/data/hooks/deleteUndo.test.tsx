@@ -10,9 +10,12 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { arrow, shape } from '../../models/AnnotationModel/impl/testFixtures'
 import { IdType } from '../../models/IdType'
 import NetworkFn from '../../models/NetworkModel'
+import { createNetworkSummary } from '../../models/NetworkSummaryModel/impl/networkSummaryImpl'
 import TableFn from '../../models/TableModel'
+import { ValueTypeName } from '../../models/TableModel/ValueTypeName'
 import { NetworkView } from '../../models/ViewModel'
 import ViewModelFn from '../../models/ViewModel'
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
@@ -20,7 +23,9 @@ import {
   EdgeVisualPropertyName,
   NodeVisualPropertyName,
 } from '../../models/VisualStyleModel/VisualPropertyName'
+import { useAnnotationStore } from './stores/AnnotationStore'
 import { useNetworkStore } from './stores/NetworkStore'
+import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useTableStore } from './stores/TableStore'
 import { useUndoStore } from './stores/UndoStore'
 import { useViewModelStore } from './stores/ViewModelStore'
@@ -169,6 +174,73 @@ describe('undo of node and edge deletion (#857)', () => {
     })
   })
 
+  // The arrow's change of target is part of the delete's undo entry.
+  it('puts an arrow annotation back on its node on undo, and on a point again on redo', () => {
+    act(() => {
+      useAnnotationStore.getState().remove(NETWORK_ID)
+      useNetworkSummaryStore.getState().deleteAll()
+      useNetworkSummaryStore.getState().add(
+        NETWORK_ID,
+        createNetworkSummary({
+          networkId: NETWORK_ID,
+          name: 'n',
+          nodeCount: 3,
+          edgeCount: 2,
+          properties: [
+            {
+              predicateString: '__Annotations',
+              value: [
+                shape(),
+                arrow({ targetPoint: undefined, targetNode: '300,-400' }),
+              ],
+              dataType: ValueTypeName.ListString,
+              subNetworkId: null,
+            },
+          ],
+        }),
+      )
+    })
+    const targetOf = () => {
+      const { fields } = useAnnotationStore.getState().get(NETWORK_ID)[1]
+      return { node: fields['targetNode'], point: fields['targetPoint'] }
+    }
+    const { result: deleteHook } = renderHook(() => useDeleteNodes())
+    const { result: undoHook } = renderHook(() => useUndoStack())
+
+    act(() => {
+      deleteHook.current.deleteNodes(NETWORK_ID, ['n3'])
+    })
+    expect(targetOf()).toEqual({ node: undefined, point: '300,-400' })
+    expect(
+      useUndoStore.getState().undoRedoStacks[NETWORK_ID].undoStack,
+    ).toHaveLength(1)
+
+    act(() => {
+      undoHook.current.undoLastEdit()
+    })
+    expect(targetOf()).toEqual({ node: '300,-400', point: undefined })
+    // Bound to n3 again: the arrow follows the node when it moves.
+    act(() => {
+      useViewModelStore
+        .getState()
+        .updateNodePositions(NETWORK_ID, new Map([['n3', [310, -390]]]))
+    })
+    expect(targetOf()).toEqual({ node: '310,-390', point: undefined })
+
+    act(() => {
+      useViewModelStore
+        .getState()
+        .updateNodePositions(NETWORK_ID, new Map([['n3', [300, -400]]]))
+      undoHook.current.redoLastEdit()
+    })
+    expect(targetOf()).toEqual({ node: undefined, point: '300,-400' })
+
+    act(() => {
+      undoHook.current.undoLastEdit()
+    })
+    expect(targetOf()).toEqual({ node: '300,-400', point: undefined })
+  })
+
   // Undo restores the deleted elements' bypasses into the visual property's
   // bypass map; it must not replace that map and drop the bypasses of the
   // elements that were never deleted.
@@ -182,7 +254,10 @@ describe('undo of node and edge deletion (#857)', () => {
       act(() => {
         const store = useVisualStyleStore.getState()
         store.deleteAll()
-        store.add(NETWORK_ID, createVisualStyle())
+        store.bindNetworkStyle(NETWORK_ID, {
+          visualStyle: createVisualStyle(),
+          fromCx2: false,
+        })
       })
     })
 

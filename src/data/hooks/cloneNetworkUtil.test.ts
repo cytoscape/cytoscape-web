@@ -55,4 +55,32 @@ describe('buildClonedNetworkSummary (CW-755)', () => {
     expect(clone.edgeCount).toBe(20)
     expect(clone.properties).toEqual(source.properties)
   })
+
+  it('takes the name and counts of a network built from a selection (#1056)', () => {
+    const sub = buildClonedNetworkSummary(source, 'new-local-id', {
+      name: 'MuSIC(1)',
+      nodeCount: 3,
+      edgeCount: 2,
+      hasLayout: true,
+    })
+    expect(sub.name).toBe('MuSIC(1)')
+    expect(sub.hasLayout).toBe(true)
+    expect(sub.nodeCount).toBe(3)
+    expect(sub.edgeCount).toBe(2)
+    expect(sub.isNdex).toBe(false)
+    expect(sub.properties).toEqual(source.properties)
+  })
+
+  it('lets a copy be marked as laid out when the source is not', () => {
+    const unlaid = { ...source, hasLayout: false }
+    expect(buildClonedNetworkSummary(unlaid, 'id').hasLayout).toBe(false)
+    expect(
+      buildClonedNetworkSummary(unlaid, 'id', {
+        name: 'x',
+        nodeCount: 1,
+        edgeCount: 0,
+        hasLayout: true,
+      }).hasLayout,
+    ).toBe(true)
+  })
 })

@@ -16,7 +16,26 @@ When filing an issue:
 - For bugs, include steps to reproduce, the expected behaviour, and the actual behaviour. Screenshots, console output, and the browser/OS you are using are all helpful.
 - If it relates to a specific network or file, a minimal example that reproduces the problem makes it far easier for us to help.
 
-If you're not sure what to work on, take a look at the open issues — anything labelled [`help wanted`](https://github.com/cytoscape/cytoscape-web/issues?q=is%3Aopen+is%3Aissue+label%3A%22help+wanted%22) or [`good first issue`](https://github.com/cytoscape/cytoscape-web/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22) is a good starting point. Of course, we also welcome your own ideas.
+## Which issues are open for contribution
+
+Issues labelled [`help wanted`](https://github.com/cytoscape/cytoscape-web/issues?q=is%3Aopen+is%3Aissue+label%3A%22help+wanted%22) or [`good first issue`](https://github.com/cytoscape/cytoscape-web/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22) are open to everyone. Every other issue is planned or in progress by the core team, even when it has no assignee. The team often holds requirements for those issues that are not written in the ticket, so please do not open a pull request for them.
+
+To work on an open issue:
+
+1. Comment on the issue to say you would like to take it.
+2. Wait for a maintainer to assign it to you. One contributor works on an issue at a time.
+3. Open one pull request that links the issue (`Fixes #123`).
+
+Some further rules keep review time fair for everyone:
+
+- **Found a bug yourself?** File the issue first. A maintainer labels it `help wanted` if it is open for a fix from you.
+- **Have an idea for a feature?** File the issue and wait for a maintainer's answer before writing code.
+- **Keep one open pull request at a time** until your first one is merged.
+- **Issues labelled `core-team` are not open**, and neither are issues with no label yet (`needs-triage`).
+
+A pull request for an issue that is not open for contribution is closed with a link to this section. That is no judgement of the code: the work is already planned elsewhere.
+
+Automated code review (CodeRabbit) runs on a pull request from a fork after a maintainer has looked at it and added the `cr-review` label. You do not need to request it.
 
 ## Getting set up
 

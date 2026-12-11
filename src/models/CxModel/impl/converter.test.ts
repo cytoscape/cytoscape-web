@@ -67,6 +67,27 @@ describe('converter', () => {
       expect(cyNetwork.network.nodes.map((n) => n.id)).toContain('3')
     })
 
+    // #1060, review on #1063: a file with no style aspect gets the
+    // converter's default style, so it is flagged for Minimal
+    it('flags a CX2 that carries no style', () => {
+      expect(
+        createCyNetworkFromCx2('plain', createMinimalValidCx()).sourceHasStyle,
+      ).toBe(false)
+    })
+
+    it('does not flag a CX2 with a visualProperties aspect', () => {
+      const cx2 = [
+        { CXVersion: '2.0' },
+        {
+          visualProperties: [{ default: { node: {}, edge: {}, network: {} } }],
+        },
+        { status: [{ success: true }] },
+      ] as unknown as Cx2
+      expect(
+        createCyNetworkFromCx2('styled', cx2).sourceHasStyle,
+      ).toBeUndefined()
+    })
+
     // #830: the extractor used to skip the last entry, assuming it was status,
     // so a file with status elsewhere lost its last aspect.
     describe('reads nodes and edges wherever status sits (#830)', () => {

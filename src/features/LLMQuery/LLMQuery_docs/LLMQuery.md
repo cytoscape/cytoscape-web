@@ -190,6 +190,12 @@ The LLMQuery feature consists of:
   the store's key setters and by `llmKeySession`. A key the store accepted is
   a key the tab keeps; a longer one is refused with a message, not dropped
   silently on save
+- **In the user's database snapshot, never in a crash report.** Help ›
+  Developer › Export Database Snapshot carries the options row
+  (`profile.settings.llmQueryOptions`), rebuilt by `storedLLMQueryOptionsRow`
+  so only the three option fields go; Import restores it the same way.
+  Crash reports and `exportApplicationState` leave it out: a custom endpoint
+  can be an internal address
 - **Never write a key anywhere else.** Not in the options row, not in
   `cyweb-db`, not in a snapshot, not in `exportApplicationState`. The store
   spec asserts a typed key reaches neither IndexedDB nor localStorage

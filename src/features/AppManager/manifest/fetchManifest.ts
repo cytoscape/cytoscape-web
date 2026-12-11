@@ -1,6 +1,6 @@
 import { logApp } from '../../../debug'
 import { AppCatalogEntry } from '../../../models/AppModel/AppCatalogEntry'
-import { parseManifest } from './parseManifest'
+import { parseManifest } from '@/models/AppModel/impl/parseManifest'
 
 /**
  * Fetch a manifest from a URL and return validated catalog entries.

@@ -37,7 +37,10 @@ import {
   CP_NO_SINGLE_ROOT_MESSAGE,
   CP_UNAVAILABLE_MESSAGE,
 } from '../../model/impl/circlePackingSupport'
-import { useSubNetworkStore } from '../../store/SubNetworkStore'
+import {
+  CellViewFocusRequest,
+  useSubNetworkStore,
+} from '../../store/SubNetworkStore'
 import { getSubNetworkId } from '../../utils/subnetworkQueryUtil'
 // Local imports
 import {
@@ -60,6 +63,7 @@ import { D3TreeNode } from './D3TreeNode'
 import { findSearchMatchedRings } from './searchMatchedRings'
 import { interactionNetworkSource } from './memberNames'
 import { useCenterAnchoredZoom } from './useCenterAnchoredZoom'
+import { useSubsystemPrefetch } from './useSubsystemPrefetch'
 
 interface CirclePackingPanelProps {
   rendererId: string
@@ -125,10 +129,18 @@ export const CirclePackingPanel = ({
   > | null>(null) // Keep the zoom behavior as a state
   const selectedDepthRef = useRef(0) // For keeping track of the selected node's depth in the hierarchy
   const lastZoomLevelRef = useRef(0) // Keep the last zoom level for comparison
+  // Depth the circles and labels currently show; undefined after a redraw
+  // adds circles or labels, which start without a display style
+  const shownDepthRef = useRef<number | undefined>(undefined)
   const updatingNetworkIdRef = useRef<IdType | null>(null) // Track which network is currently being updated
   const hasInitialFitToSelectedLeaves = useRef(false) // Track if we've done initial fit to selected leaves
   const latestBuildRef = useRef(0) // Only the latest layout build may register its view model
   const initialExpansionPendingRef = useRef(false) // Selected leaves arrived before the view model
+  const initialExpansionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  )
+  const currentNetworkIdRef = useRef<IdType>(network.id)
+  currentNetworkIdRef.current = network.id
 
   // ===== LOCAL STATE =====
   const [lastNetworkId, setLastNetworkId] = useState<IdType>('')
@@ -185,6 +197,9 @@ export const CirclePackingPanel = ({
   const selectedHierarchyNodeNames = useSubNetworkStore(
     (state) => state.selectedHierarchyNodeNames,
   )
+  const cellViewFocus: CellViewFocusRequest | null = useSubNetworkStore(
+    (state) => state.cellViewFocus,
+  )
 
   // ===== COMPUTED VALUES =====
   // Protein names are looked up in the interaction network named by this
@@ -226,11 +241,17 @@ export const CirclePackingPanel = ({
   /**
    * Memoized event handlers to avoid re-attaching on every update
    */
+  const hoverSubsystem = useSubsystemPrefetch(network.id)
+
   const handleCircleMouseEnter = useCallback(
     (e: any, d: d3Hierarchy.HierarchyCircularNode<D3TreeNode>) => {
       setHoveredEnter(d.data)
+      // Download the subsystem a click would open. The root holds every
+      // gene and a leaf is a gene, so neither is worth it.
+      const isSubsystem = d.depth !== 0 && d.height !== 0
+      hoverSubsystem(isSubsystem ? subsystemNodeId(d.data) : undefined)
     },
-    [],
+    [hoverSubsystem],
   )
 
   const handleCircleClick = useCallback(
@@ -285,7 +306,9 @@ export const CirclePackingPanel = ({
    * Update visibility of circles and text elements based on zoom level
    */
   const updateVisibilityForZoom = (maxDepth: number): void => {
-    const circles = d3Selection.selectAll<
+    // Only this panel's elements: another SVG on the page is not ours
+    const svg = d3Selection.select(svgRef.current)
+    const circles = svg.selectAll<
       SVGCircleElement,
       d3Hierarchy.HierarchyCircularNode<D3TreeNode>
     >('circle')
@@ -304,7 +327,7 @@ export const CirclePackingPanel = ({
       }
     })
 
-    const textElements = d3Selection.selectAll<
+    const textElements = svg.selectAll<
       SVGTextElement,
       d3Hierarchy.HierarchyCircularNode<D3TreeNode>
     >('text')
@@ -329,6 +352,7 @@ export const CirclePackingPanel = ({
         return 'none'
       }
     })
+    shownDepthRef.current = maxDepth
   }
 
   /**
@@ -678,7 +702,11 @@ export const CirclePackingPanel = ({
           lastZoomLevelRef.current = selectedDepthRef.current
         } else {
           lastZoomLevelRef.current = maxDepth
-          updateVisibilityForZoomRef.current(maxDepth)
+          // Every zoom frame lands here; restyling every circle and label
+          // only pays when the depth changes
+          if (shownDepthRef.current !== maxDepth) {
+            updateVisibilityForZoomRef.current(maxDepth)
+          }
         }
       })
 
@@ -720,8 +748,24 @@ export const CirclePackingPanel = ({
 
     if (subsystemToExpand === undefined) return
 
+    const targetNetworkId = network.id
+    if (initialExpansionTimerRef.current !== null) {
+      clearTimeout(initialExpansionTimerRef.current)
+      initialExpansionTimerRef.current = null
+    }
+
     // Expand to the subsystem after a short delay to ensure rendering is complete
-    setTimeout(() => {
+    initialExpansionTimerRef.current = setTimeout(() => {
+      initialExpansionTimerRef.current = null
+      if (currentNetworkIdRef.current !== targetNetworkId) {
+        return
+      }
+      const currentSelected =
+        useViewModelStore.getState().getViewModel(targetNetworkId)
+          ?.selectedNodes ?? []
+      if (!currentSelected.includes(subsystemToExpand!)) {
+        return
+      }
       expandSelectedCircle(subsystemToExpand!)
       // Also fit the viewport to show the selected subsystem
       if (svgRef.current !== null && zoomBehaviorRef.current !== null) {
@@ -752,6 +796,15 @@ export const CirclePackingPanel = ({
     }, 500)
   }
 
+  useEffect(() => {
+    return () => {
+      if (initialExpansionTimerRef.current !== null) {
+        clearTimeout(initialExpansionTimerRef.current)
+        initialExpansionTimerRef.current = null
+      }
+    }
+  }, [])
+
   /**
    * Clear the failure state when the network changes, so a hierarchy that could
    * not be built does not keep hiding the diagram of the next one. Same for an
@@ -768,9 +821,15 @@ export const CirclePackingPanel = ({
       setCpError(undefined)
       setSelectedLeaves([])
       initialExpansionPendingRef.current = false
+      if (initialExpansionTimerRef.current !== null) {
+        clearTimeout(initialExpansionTimerRef.current)
+        initialExpansionTimerRef.current = null
+      }
     },
     [networkId],
   )
+
+  const hasCirclePackingView = circlePackingView !== undefined
 
   /**
    * Forget a click still waiting for its subnetwork once its subsystem is no
@@ -780,8 +839,12 @@ export const CirclePackingPanel = ({
    */
   useEffect(
     function onHierarchySelectionChange() {
-      const { selectedNodesTarget, clearSelectedNodesTarget } =
-        useSubNetworkStore.getState()
+      const {
+        selectedNodesTarget,
+        clearSelectedNodesTarget,
+        urlSelection,
+        clearUrlSelection,
+      } = useSubNetworkStore.getState()
       if (
         selectedNodesTarget !== null &&
         !selectedNodes.some(
@@ -791,8 +854,18 @@ export const CirclePackingPanel = ({
       ) {
         clearSelectedNodesTarget()
       }
+      if (
+        hasCirclePackingView &&
+        urlSelection !== null &&
+        !selectedNodes.some(
+          (nodeId) =>
+            getSubNetworkId(networkId, nodeId) === urlSelection.subNetworkId,
+        )
+      ) {
+        clearUrlSelection()
+      }
     },
-    [selectedNodes, networkId],
+    [hasCirclePackingView, selectedNodes, networkId],
   )
 
   /**
@@ -851,6 +924,37 @@ export const CirclePackingPanel = ({
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the view model arrives or the panel is shown; the pending flag makes it one-shot
     [circlePackingView?.hierarchy, visible],
+  )
+
+  /**
+   * Zoom to the subsystem a link selected (`selectednodes`), once. The link
+   * may name no protein, so this does not wait for selected leaves as the
+   * expansion above does. It waits for the subsystem to be selected, the view
+   * model to be built and the view to be shown, in any order (#871).
+   */
+  useEffect(
+    function onCellViewFocusRequest() {
+      if (
+        cellViewFocus === null ||
+        cellViewFocus.networkId !== networkId ||
+        !visible ||
+        circlePackingView?.hierarchy === undefined ||
+        !selectedNodes.includes(cellViewFocus.subsystemId)
+      ) {
+        return
+      }
+      useSubNetworkStore.getState().clearCellViewFocus()
+      initialExpansionPendingRef.current = false
+      expandToInitialSelection()
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot on the request; expandToInitialSelection reads the same values fresh
+    [
+      cellViewFocus,
+      networkId,
+      visible,
+      circlePackingView?.hierarchy,
+      selectedNodes,
+    ],
   )
 
   /**
@@ -1114,6 +1218,9 @@ export const CirclePackingPanel = ({
             })
           })
 
+        // New circles and labels show whatever the depth; the next zoom
+        // frame must restyle them
+        shownDepthRef.current = undefined
         updatingNetworkIdRef.current = null
       }
 

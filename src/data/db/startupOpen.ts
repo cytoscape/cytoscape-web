@@ -4,9 +4,12 @@ import { logDb } from '../../debug'
 import {
   currentVersion,
   DB_NAME,
+  getDexieOptions,
   initializeDb,
+  keepAppTablesThisSession,
   verifyTransactionSourceStamp,
 } from './index'
+import { moveAppsBeforeUpgrade } from './moveAppsToProfileDb'
 
 // Opens the database explicitly at startup and classifies why it failed.
 //
@@ -48,7 +51,7 @@ export type DbOpenResult =
  * support it; this works everywhere Dexie does.
  */
 const readOnDiskVersion = async (): Promise<number | undefined> => {
-  const probe = new Dexie(DB_NAME)
+  const probe = new Dexie(DB_NAME, await getDexieOptions())
   try {
     await probe.open()
     return probe.verno
@@ -60,6 +63,12 @@ const readOnDiskVersion = async (): Promise<number | undefined> => {
 }
 
 export const openDatabaseForStartup = async (): Promise<DbOpenResult> => {
+  // Before the open, which may upgrade the database to v15 and drop the
+  // tables that held installed apps (#1026). Never throws. If the copy
+  // failed, this session stays at v14 so nothing is dropped, and the next
+  // start tries again.
+  const moved = await moveAppsBeforeUpgrade()
+  await keepAppTablesThisSession(moved === 'failed')
   try {
     await initializeDb()
     // Not awaited into the result: a missing origin stamp degrades cross-tab

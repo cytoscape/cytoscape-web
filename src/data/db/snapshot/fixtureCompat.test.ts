@@ -6,6 +6,7 @@ import {
   closeDb,
   deleteDb,
   getNetworkFromDb,
+  getStyleBindingFromDb,
   getWorkspaceFromDb,
   initializeDb,
   ObjectStoreNames,
@@ -85,6 +86,21 @@ describe('historical snapshot fixtures import into the current schema', () => {
         const ws = await getWorkspaceFromDb(fixtureWorkspace.id)
         expect(ws.id).toBe(fixtureWorkspace.id)
         expect(ws.networkIds).toEqual(fixtureWorkspace.networkIds)
+      }
+
+      // #1060: the snapshot's per-network style rows were migrated, so every
+      // workspace network that had one is now bound to a shared style
+      const styledIds = new Set<string>(
+        (snapshot.data.cyVisualStyles ?? []).map(
+          (row: { id: string }) => row.id,
+        ),
+      )
+      const workspaceIds: string[] = fixtureWorkspace?.networkIds ?? []
+      for (const networkId of workspaceIds.filter((id) => styledIds.has(id))) {
+        expect(
+          (await getStyleBindingFromDb(networkId))?.styleId,
+          `style of ${networkId} from ${fixtureFile}`,
+        ).toBeDefined()
       }
     },
     30000,

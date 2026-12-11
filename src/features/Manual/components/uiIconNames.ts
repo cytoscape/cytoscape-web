@@ -5,9 +5,11 @@
  */
 export const UI_ICON_NAMES = [
   'apply-layout',
+  'add-annotation',
   'fit',
   'open-in-cytoscape',
   'share',
+  'embed',
   'search-settings',
   'open-panel',
   'insert-column',

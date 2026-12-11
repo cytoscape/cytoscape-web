@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeCywebSessionStorage } from '@/data/db/browserStorageInventory'
 import { registerDebugTool } from '@/debug'
 
+import { fitToPositions } from './networkFit'
 import {
   classifyZoomCause,
   clearViewportTrace,
@@ -47,6 +48,15 @@ const createCy = (size = { width: 800, height: 600 }) => {
       emitZoom()
       return cy
     },
+    // What a position fit (fitToPositions) sets
+    viewport: (next: { zoom: number }) => {
+      zoom = next.zoom
+      emitZoom()
+      return cy
+    },
+    pan: () => ({ x: 0, y: 0 }),
+    minZoom: () => 1e-50,
+    maxZoom: () => 1e50,
     width: () => size.width,
     height: () => size.height,
     on: (_event: string, handler: () => void) => {
@@ -210,6 +220,20 @@ describe('zoom recording', () => {
     traceZoomEvents(cy, 'net-1')
     cy.fit()
     expect(zoomEntries()).toEqual([])
+    uninstall()
+  })
+
+  it('records a fit to node positions as "fit"', () => {
+    const { cy } = createCy()
+    const uninstall = installViewportTrace(cy, null)
+    traceZoomEvents(cy, 'net-1')
+
+    fitToPositions(cy, [
+      { x: 0, y: 0 },
+      { x: 100, y: 100 },
+    ])
+
+    expect(zoomEntries()).toMatchObject([{ what: 'fit', zoomAfter: 5.4 }])
     uninstall()
   })
 

@@ -18,6 +18,8 @@
 // code addition, since CX2 (a static document format) has no session
 // state to begin with.
 
+import { AnnotationWriteCode } from '../../models/AnnotationModel/AnnotationDiagnostic'
+
 /** Severity of an app API error code, mirroring the CX2 diagnostic model. */
 export type ApiErrorSeverity = 'error' | 'warning'
 
@@ -348,19 +350,16 @@ export const AppCodes = {
       `Value for app data key "${key}" is ${size} bytes, over the ` +
       `${limit}-byte per-entry limit`,
   },
-  /** @see src/app-api/api_docs/ErrorCodes.md#app14 */
-  STYLE_SET_FULL: {
-    code: 'APP14',
-    severity: 'error',
-    message: (networkId: string, limit: number) =>
-      `Network ${networkId} already owns the maximum of ${limit} visual styles`,
-  },
+  // APP14 (STYLE_SET_FULL) is retired: styles are shared since #1060, and a
+  // network no longer owns a set of them. The code is not reused.
   /** @see src/app-api/api_docs/ErrorCodes.md#app15 */
   STYLE_NOT_FOUND: {
     code: 'APP15',
     severity: 'error',
-    message: (styleId: string, networkId: string) =>
-      `Network ${networkId} owns no visual style "${styleId}"`,
+    message: (styleId: string, networkId?: string) =>
+      networkId === undefined
+        ? `No visual style "${styleId}" in the workspace`
+        : `No visual style "${styleId}" for network ${networkId}`,
   },
   /** @see src/app-api/api_docs/ErrorCodes.md#app16 */
   LAYOUT_ALREADY_RUNNING: {
@@ -369,6 +368,50 @@ export const AppCodes = {
     message: (networkId: string) =>
       `Another layout is running or waiting to start; no layout was started on network ${networkId}`,
   },
+  /** @see src/app-api/api_docs/ErrorCodes.md#app17 */
+  BUILTIN_STYLE_READONLY: {
+    code: 'APP17',
+    severity: 'error',
+    message: (styleId: string, action: string) =>
+      `Built-in style "${styleId}" cannot be ${action}`,
+  },
+} as const satisfies Record<string, ApiErrorCodeDef>
+
+const annotationCode = <C extends string>(code: C) =>
+  ({
+    code,
+    severity: 'error',
+    message: (detail: string) => detail,
+  }) as const
+
+/**
+ * Annotation write rules (cx2 annotation requirements §9.1). Each `code` is
+ * the model's `AnnotationWriteCode` string; the message is the model's
+ * diagnostic, prefixed `input <n>: ` for a batch entry.
+ * @see src/app-api/api_docs/ErrorCodes.md#annotationcodes
+ */
+export const AnnotationCodes = {
+  UNKNOWN_TYPE: annotationCode(AnnotationWriteCode.UnknownType),
+  IMMUTABLE_FIELD: annotationCode(AnnotationWriteCode.ImmutableField),
+  UUID_COLLISION: annotationCode(AnnotationWriteCode.UuidCollision),
+  MALFORMED_UUID: annotationCode(AnnotationWriteCode.MalformedUuid),
+  INVALID_CANVAS: annotationCode(AnnotationWriteCode.InvalidCanvas),
+  MISSING_REQUIRED_FIELD: annotationCode(
+    AnnotationWriteCode.MissingRequiredField,
+  ),
+  FIELD_TYPE_MISMATCH: annotationCode(AnnotationWriteCode.FieldTypeMismatch),
+  MISSING_ARROW_TARGET: annotationCode(AnnotationWriteCode.MissingArrowTarget),
+  AMBIGUOUS_ARROW_TARGET: annotationCode(
+    AnnotationWriteCode.AmbiguousArrowTarget,
+  ),
+  UNRESOLVED_REFERENCE: annotationCode(AnnotationWriteCode.UnresolvedReference),
+  NOT_FOUND: annotationCode(AnnotationWriteCode.NotFound),
+  INVALID_INDEX: annotationCode(AnnotationWriteCode.InvalidIndex),
+  MALFORMED_DECLARATION: annotationCode(
+    AnnotationWriteCode.MalformedDeclaration,
+  ),
+  PARSE_FAILURE: annotationCode(AnnotationWriteCode.ParseFailure),
+  READ_ONLY: annotationCode(AnnotationWriteCode.ReadOnly),
 } as const satisfies Record<string, ApiErrorCodeDef>
 
 /**

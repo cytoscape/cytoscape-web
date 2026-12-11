@@ -13,6 +13,8 @@ import { DeleteSelectedEdgesMenuItem } from './DeleteSelectedEdgesMenuItem'
 import { DeleteSelectedNodesMenuItem } from './DeleteSelectedNodesMenuItem'
 import { RedoMenuItem } from './RedoMenuItem'
 import { UndoMenuItem } from './UndoMenuItem'
+import { useAnnotationClipboardShortcuts } from './useAnnotationClipboardShortcuts'
+import { useAnnotationShortcuts } from './useAnnotationShortcuts'
 import { useDeleteSelectionShortcut } from './useDeleteSelectionShortcut'
 import {
   REDO_KEY_SHORTCUTS,
@@ -24,6 +26,8 @@ export const EditMenu = () => {
   const { open, setOpen } = useMenuBarMenu('edit-menu')
   useUndoRedoShortcuts()
   useDeleteSelectionShortcut()
+  useAnnotationShortcuts()
+  useAnnotationClipboardShortcuts()
 
   const hasNoNetworks =
     useWorkspaceStore((state) => state.workspace.networkIds).length === 0

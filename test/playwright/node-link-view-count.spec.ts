@@ -8,9 +8,13 @@ import { expect, gotoAndWaitReady, test } from './fixtures'
 // replacing it, and every copy was persisted to `cyNetworkViews`. views[0] —
 // the one every reader gets — never received the computed values.
 //
-// This drives the real renderer and reads the row the app reloads from, with
-// the raw IndexedDB API so nothing in the page's own persistence path can hide
-// an extra view.
+// This drives the real renderer, reads what Cytoscape.js draws, and reads the
+// row the app reloads from with the raw IndexedDB API, so nothing in the
+// page's own persistence path can hide an extra view.
+//
+// The row holds no per-element computed values: serializeNetworkView writes
+// them as empty lists, and the renderer recomputes them on load. So the
+// computed values are read from the drawn node, not from the row.
 //
 // The cy instance is reached through `window.debug.cy`, enabled by seeding the
 // debug localStorage override before navigation (see node-graphics-hook.spec).
@@ -21,7 +25,13 @@ type DebugGlobals = { debug?: Record<string, any>; CyWebApi?: any }
 interface PersistedView {
   viewId?: string
   type?: string
-  nodeViews: Record<string, { values: Array<[string, unknown]> }>
+}
+
+/** What Cytoscape.js draws for one node. */
+interface Drawn {
+  nodeWidth: number
+  nodeBorderWidth: number
+  nodeLabel: string
 }
 
 const FINAL_WIDTH = 123
@@ -99,11 +109,15 @@ const persistedViews = async (
     networkId,
   )
 
-const valueOf = (
-  view: PersistedView | undefined,
-  nodeId: string,
-  vp: string,
-): unknown => view?.nodeViews[nodeId]?.values.find(([name]) => name === vp)?.[1]
+const drawn = async (page: Page, nodeId: string): Promise<Drawn> =>
+  await page.evaluate((n) => {
+    const node = (window as unknown as DebugGlobals).debug!.cy.getElementById(n)
+    return {
+      nodeWidth: node.width() as number,
+      nodeBorderWidth: parseFloat(node.style('border-width')),
+      nodeLabel: node.style('label') as string,
+    }
+  }, nodeId)
 
 test.describe('Node-link view write-back (#859, #861)', () => {
   test.beforeEach(async ({ page }) => {
@@ -117,23 +131,17 @@ test.describe('Node-link view write-back (#859, #861)', () => {
   }) => {
     const { networkId, nodeId } = await openNetwork(page)
 
-    // Apply one change and wait until a persisted view carries its computed
-    // value, which proves it went through the renderer's style effect.
+    // Apply one change and wait until the node draws it, which proves it went
+    // through the renderer's style effect.
     const change = async (
       apply: () => Promise<{ success: boolean }>,
-      vp: string,
+      vp: keyof Drawn,
       expected: unknown,
     ): Promise<void> => {
       expect((await apply()).success).toBe(true)
       await expect
-        .poll(
-          async () =>
-            (await persistedViews(page, networkId)).some(
-              (view) => valueOf(view, nodeId, vp) === expected,
-            ),
-          { timeout: 15_000 },
-        )
-        .toBe(true)
+        .poll(async () => (await drawn(page, nodeId))[vp], { timeout: 15_000 })
+        .toBe(expected)
     }
     const setWidth = (width: number): Promise<void> =>
       change(
@@ -177,17 +185,17 @@ test.describe('Node-link view write-back (#859, #861)', () => {
       `${networkId}-nodeLink-1`,
     ])
     expect(views[0].type).toBe('nodeLink')
-    // views[0] is the one getViewModel returns; it used to keep stale values.
-    expect(valueOf(views[0], nodeId, 'nodeWidth')).toBe(FINAL_WIDTH)
-    expect(valueOf(views[0], nodeId, 'nodeLabel')).toBe(FINAL_NAME)
+    const final = await drawn(page, nodeId)
+    expect(final.nodeWidth).toBe(FINAL_WIDTH)
+    expect(final.nodeLabel).toBe(FINAL_NAME)
   })
 
   // #861: every style or table change used to redraw the whole network, and
   // each redraw closed the renderer's write-back for one second. Of several
   // changes made within a second, only the canvas saw the later ones; the view
-  // model, and so the persisted row, kept the first. Each change here sets a
-  // different property, so the row shows whether every one was written back.
-  test('changes less than a second apart all reach the persisted view, without a redraw', async ({
+  // model kept the first. Each change here sets a different property, so the
+  // drawn node shows whether every one was applied.
+  test('changes less than a second apart all reach the drawn view, without a redraw', async ({
     page,
   }) => {
     const { networkId, nodeId } = await openNetwork(page)
@@ -231,26 +239,20 @@ test.describe('Node-link view write-back (#859, #861)', () => {
     await expect
       .poll(
         async () => {
-          const [view] = await persistedViews(page, networkId)
-          return [
-            valueOf(view, nodeId, 'nodeWidth'),
-            valueOf(view, nodeId, 'nodeBorderWidth'),
-            valueOf(view, nodeId, 'nodeLabel'),
-          ]
+          const d = await drawn(page, nodeId)
+          return [d.nodeWidth, d.nodeBorderWidth, d.nodeLabel]
         },
         { timeout: 15_000 },
       )
       .toEqual([77, 7, 'burst'])
 
-    const onScreen = await page.evaluate((n) => {
+    const sameElement = await page.evaluate((n) => {
       const w = window as unknown as DebugGlobals & { __node?: unknown }
-      const node = w.debug!.cy.getElementById(n)
-      return {
-        sameElement: node[0] === w.__node,
-        width: node.data('nodeWidth'),
-        label: node.data('nodeLabel'),
-      }
+      return w.debug!.cy.getElementById(n)[0] === w.__node
     }, nodeId)
-    expect(onScreen).toEqual({ sameElement: true, width: 77, label: 'burst' })
+    expect(sameElement).toBe(true)
+    expect(
+      (await persistedViews(page, networkId)).map((view) => view.viewId),
+    ).toEqual([`${networkId}-nodeLink-1`])
   })
 })

@@ -1,0 +1,78 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "networkAttributes",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": {
+            "d": "string"
+          },
+          "__Annotations": {
+            "d": "list_of_string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "Annotations: arrows to a node and a point",
+        "__Annotations": [
+          "canvas=foreground|color=-14839360|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=4ae2f8f2-1bd8-4444-8eb4-bdf6fb96fd3f|fontFamily=Arial Black|name=Streptomycin|x=-1490.1014038706423|y=-1079.1164535959279|z=0|fontSize=142|text=Streptomycin",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=38da4868-5d86-4ec4-9be6-760472dafe25|fontFamily=Arial|name=Pseudaminobacter (ASV86)|x=334.8881478977984|y=-382.54128038083127|z=5|fontSize=24|text=Pseudaminobacter (ASV86)",
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=35e2fffa-d6b3-4a5c-9637-15c0b1631549|lineThickness=4.0|rotation=0.0|lineColor=-16777216|targetType=7|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=4d6f6171-0508-4b6c-9a09-3ee28ad020c2|targetNode=290.7616776912771,-255.140543619686|targetSize=1.0|sourceType=5|name=Arrow 1|x=294.0|y=-303.0|z=3|sourceSize=1.0",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=7b91e626-a532-4143-97f3-0c27a742cec7|fontFamily=Arial|name=Phaeobacter (ASV4)|x=-505.65574862417833|y=-471.3616405803188|z=8|fontSize=24|text=Phaeobacter (ASV4)",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=35e2fffa-d6b3-4a5c-9637-15c0b1631549|fontFamily=Arial|name=Aestuariibacter (ASV1057)|x=411.5421578485176|y=-303.720920181344|z=6|fontSize=24|text=Aestuariibacter (ASV1057)",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=99428cd2-e981-4571-bbd6-823e6ebe283c|fontFamily=Arial|name=Aquarickettsia (ASV58)|x=847.8103090947218|y=-610.5109042625576|z=4|fontSize=24|text=Aquarickettsia (ASV58)",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=8a4ae65f-e956-4ea4-a7fe-68dc833087e0|fontFamily=Arial|name=P3OB-42 (ASV5)|x=-590.975159569969|y=-184.06880873801725|z=9|fontSize=24|text=P3OB-42 (ASV5)",
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=38da4868-5d86-4ec4-9be6-760472dafe25|lineThickness=4.0|rotation=0.0|lineColor=-16777216|targetType=7|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=595135cd-83d2-4ff5-8eeb-adf968d63ad3|targetSize=1.0|sourceType=5|targetPoint=187.90523446432604,-226.23515898678528|name=Arrow 2|x=173.0|y=-382.0|z=2|sourceSize=1.0",
+          "canvas=foreground|color=-14876672|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=35414540-8aa7-4322-97ca-c394c6464275|fontFamily=Arial|name=Edge: 449|x=-1475.0064443339247|y=-831.4791269975127|z=13|fontSize=39|text=Edge: 449",
+          "canvas=foreground|color=-14876672|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=e5b81a8f-2701-4203-a6c0-89a1b7aff96a|fontFamily=Arial|name=Vertex: 188|x=-1476.1039438455723|y=-880.6501291462644|z=12|fontSize=39|text=Vertex: 188",
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=0178f86f-b3ec-4a63-bb41-fe4f611fd9dd|lineThickness=4.0|rotation=0.0|lineColor=-16777216|targetType=7|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=38f0a084-a3e2-44d7-a0a4-c187c30f9da2|targetSize=1.0|sourceType=5|targetPoint=142.41187924019846,-308.55646843996857|name=Arrow 3|x=128.0|y=-430.0|z=1|sourceSize=1.0",
+          "canvas=foreground|color=-14876672|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=6109abee-e363-4d9b-b35a-58899e06946f|fontFamily=Arial|name=Modularity: 0.77|x=-1479.9334457013124|y=-733.1371227000094|z=14|fontSize=39|text=Modularity: 0.77",
+          "canvas=foreground|color=-14876672|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=52f5d640-63eb-4db7-a338-dfa4b2d3fc06|fontFamily=Arial|name=Average Degree: 4.78|x=-1477.4699450176186|y=-782.3081248487612|z=15|fontSize=39|text=Average Degree: 4.78",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=7ff64770-7feb-432c-819a-7b51664bf353|fontFamily=Arial|name=Alteromonas (ASV2)|x=-251.36101827448465|y=-795.4824266516761|z=10|fontSize=24|text=Alteromonas (ASV2)",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=0178f86f-b3ec-4a63-bb41-fe4f611fd9dd|fontFamily=Arial|name=Aestuariibacter (ASV32)|x=135.58392501114403|y=-445.3654375951027|z=7|fontSize=24|text=Aestuariibacter (ASV32)",
+          "canvas=foreground|color=-16777216|rotation=0.0|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=0f2521f6-cc10-4197-bac3-b33f5b263deb|fontFamily=Arial|name=[Caedibacter] taeniospiralis group (ASV9)|x=857.3074613336335|y=-720.1630157058847|z=11|fontSize=24|text=[Caedibacter] taeniospiralis group (ASV9)"
+        ]
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 155,
+        "x": 6.47121138268335,
+        "y": 271.41298039764797
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

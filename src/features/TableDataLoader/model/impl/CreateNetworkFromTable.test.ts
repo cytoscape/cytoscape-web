@@ -212,3 +212,40 @@ describe('createNetworkFromTableData duplicate columns (#951)', () => {
     })
   })
 })
+
+describe('createNetworkFromTableData empty cells', () => {
+  it('writes no value for an empty cell, whatever the column type', () => {
+    const { cyNetwork } = createNetworkFromTableData(
+      [{ s: 'a', t: 'b', weight: '', hits: '', ok: '', tags: '' }],
+      [
+        column('s', SourceNode),
+        column('t', TargetNode),
+        column('weight', EdgeAttribute, ValueTypeName.Double),
+        column('hits', EdgeAttribute, ValueTypeName.Integer),
+        column('ok', EdgeAttribute, ValueTypeName.Boolean),
+        column('tags', EdgeAttribute, ValueTypeName.ListString),
+      ],
+    )
+
+    expect(cyNetwork.edgeTable.rows.get('e0')).toEqual({})
+  })
+
+  it("keeps a node's value from a later row when its first row is empty", () => {
+    const { cyNetwork } = createNetworkFromTableData(
+      [
+        { s: 'a', t: 'b', score: '' },
+        { s: 'a', t: 'c', score: '1.5' },
+      ],
+      [
+        column('s', SourceNode),
+        column('t', TargetNode),
+        column('score', SourceNodeAttribute, ValueTypeName.Double),
+      ],
+    )
+
+    expect(cyNetwork.nodeTable.rows.get('0')).toEqual({
+      name: 'a',
+      score: 1.5,
+    })
+  })
+})

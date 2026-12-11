@@ -1,11 +1,25 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 
+import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { IdType } from '../../../models/IdType'
 
 export interface RingSelection {
   subNetworkId: IdType
   nodeIds: IdType[]
+}
+
+/** A selection a link asks for in a subnetwork, by node and edge id */
+export interface UrlSubNetworkSelection {
+  subNetworkId: IdType
+  nodeIds: IdType[]
+  edgeIds: IdType[]
+}
+
+/** A subsystem a link asks the Cell View to zoom to, scoped to its hierarchy */
+export interface CellViewFocusRequest {
+  networkId: IdType
+  subsystemId: IdType
 }
 
 interface SubNetworkState {
@@ -28,6 +42,14 @@ interface SubNetworkState {
   // form `<hierarchyId>_<subsystemNodeId>`. Empty when none is shown. Used so
   // the hierarchy-side share URL can capture the shown subnetwork (CW-654).
   currentSubNetworkId: IdType
+  // What a link (`selectedSubnetworkNodes`) selects in a subnetwork, held until
+  // the viewer shows that subnetwork, however long its fetch takes. Applied
+  // once, then cleared.
+  urlSelection: UrlSubNetworkSelection | null
+  // A subsystem a link selected, for the Cell View to zoom to once it is shown
+  // and the subsystem is selected. Scoped to its hierarchy and cleared on
+  // network switch so a pending request cannot zoom another hierarchy.
+  cellViewFocus: CellViewFocusRequest | null
 }
 
 interface SubNetworkAction {
@@ -39,6 +61,10 @@ interface SubNetworkAction {
   clearRingSelection: () => void
   setSelectedHierarchyNodes: (selectedHierarchyNodeNames: string[]) => void
   setCurrentSubNetworkId: (currentSubNetworkId: IdType) => void
+  requestUrlSelection: (selection: UrlSubNetworkSelection) => void
+  clearUrlSelection: () => void
+  requestCellViewFocus: (focus: CellViewFocusRequest) => void
+  clearCellViewFocus: () => void
 }
 
 export type SubNetworkStore = SubNetworkState & SubNetworkAction
@@ -54,11 +80,14 @@ export const useSubNetworkStore = create(
     ringSelection: null,
     selectedHierarchyNodeNames: [],
     currentSubNetworkId: '',
+    urlSelection: null,
+    cellViewFocus: null,
     setSelectedNodes: (selectedNodes, target) => {
       set((state) => {
         state.selectedNodes = selectedNodes
         state.selectedNodesTarget = target
         state.ringSelection = null
+        state.urlSelection = null
       })
     },
     markSelectedNodesApplied: (ringSelection) => {
@@ -87,5 +116,39 @@ export const useSubNetworkStore = create(
         state.currentSubNetworkId = currentSubNetworkId
       })
     },
+    requestUrlSelection: (selection) => {
+      set((state) => {
+        state.urlSelection = selection
+      })
+    },
+    clearUrlSelection: () => {
+      set((state) => {
+        state.urlSelection = null
+      })
+    },
+    requestCellViewFocus: (focus) => {
+      set((state) => {
+        state.cellViewFocus = focus
+      })
+    },
+    clearCellViewFocus: () => {
+      set((state) => {
+        state.cellViewFocus = null
+      })
+    },
   })),
 )
+
+// Drop any pending Cell View focus request when the user switches to a
+// different network so a stale link cannot zoom another hierarchy (#871).
+if (typeof useWorkspaceStore.subscribe === 'function') {
+  useWorkspaceStore.subscribe(
+    (state) => state.workspace.currentNetworkId,
+    (currentNetworkId) => {
+      const focus = useSubNetworkStore.getState().cellViewFocus
+      if (focus !== null && focus.networkId !== currentNetworkId) {
+        useSubNetworkStore.getState().clearCellViewFocus()
+      }
+    },
+  )
+}

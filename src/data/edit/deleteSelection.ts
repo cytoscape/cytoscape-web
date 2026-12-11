@@ -14,6 +14,11 @@ import type { VisualPropertyName } from '../../models/VisualStyleModel/VisualPro
 import { useNetworkStore } from '../hooks/stores/NetworkStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../hooks/stores/VisualStyleStore'
+import {
+  type DetachedNodeArrow,
+  detachNodeArrows,
+  findNodeArrows,
+} from './nodeArrowTargets'
 
 type Bypasses = Map<VisualPropertyName, Map<IdType, any>>
 
@@ -89,13 +94,18 @@ export const deleteSelectedElements = (networkId: IdType): boolean => {
   let nodeViews: NodeView[] = []
   let nodeRows = new Map<IdType, Record<string, ValueType>>()
   const allEdges = [...edges]
+  let detachedArrows: DetachedNodeArrow[] = []
   if (nodeIds.length > 0) {
+    // Arrow annotations ending on these nodes become point arrows. Found
+    // before the deletion, written after it succeeds.
+    const arrows = findNodeArrows(networkId, nodeIds)
     const result = deleteNodesCore(
       networkId,
       nodeIds,
       useNetworkStore.getState().networks.get(networkId) ?? network,
       buildNodeStoreActions(),
     )
+    detachedArrows = detachNodeArrows(networkId, arrows)
     nodeViews = result.deletedNodeViews
     nodeRows = result.deletedNodeRows
     allEdges.push(...result.deletedEdges)
@@ -132,6 +142,7 @@ export const deleteSelectedElements = (networkId: IdType): boolean => {
       nodeRows,
       edgeRows,
       deletedBypasses,
+      detachedArrows,
     ],
     // Redo: delete the same nodes and edges again
     [networkId, nodeIds, edgeIds],

@@ -1,0 +1,649 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 12
+      },
+      {
+        "name": "edges",
+        "elementCount": 24
+      },
+      {
+        "name": "visualProperties",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "nodes": {
+          "name": {
+            "d": "string"
+          },
+          "score": {
+            "d": "double"
+          },
+          "type": {
+            "d": "string"
+          }
+        },
+        "edges": {
+          "weight": {
+            "d": "double"
+          },
+          "interaction": {
+            "d": "string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 220,
+        "y": 0,
+        "v": {
+          "name": "G1",
+          "score": -1,
+          "type": "kinase"
+        }
+      },
+      {
+        "id": 2,
+        "x": 190.5,
+        "y": 110,
+        "v": {
+          "name": "G2",
+          "score": -0.818,
+          "type": "receptor"
+        }
+      },
+      {
+        "id": 3,
+        "x": 110,
+        "y": 190.5,
+        "v": {
+          "name": "G3",
+          "score": -0.636,
+          "type": "ligand"
+        }
+      },
+      {
+        "id": 4,
+        "x": 0,
+        "y": 220,
+        "v": {
+          "name": "G4",
+          "score": -0.455,
+          "type": "tf"
+        }
+      },
+      {
+        "id": 5,
+        "x": -110,
+        "y": 190.5,
+        "v": {
+          "name": "G5",
+          "score": -0.273,
+          "type": "kinase"
+        }
+      },
+      {
+        "id": 6,
+        "x": -190.5,
+        "y": 110,
+        "v": {
+          "name": "G6",
+          "score": -0.091,
+          "type": "receptor"
+        }
+      },
+      {
+        "id": 7,
+        "x": -220,
+        "y": 0,
+        "v": {
+          "name": "G7",
+          "score": 0.091,
+          "type": "ligand"
+        }
+      },
+      {
+        "id": 8,
+        "x": -190.5,
+        "y": -110,
+        "v": {
+          "name": "G8",
+          "score": 0.273,
+          "type": "tf"
+        }
+      },
+      {
+        "id": 9,
+        "x": -110,
+        "y": -190.5,
+        "v": {
+          "name": "G9",
+          "score": 0.455,
+          "type": "kinase"
+        }
+      },
+      {
+        "id": 10,
+        "x": 0,
+        "y": -220,
+        "v": {
+          "name": "G10",
+          "score": 0.636,
+          "type": "receptor"
+        }
+      },
+      {
+        "id": 11,
+        "x": 110,
+        "y": -190.5,
+        "v": {
+          "name": "G11",
+          "score": 0.818,
+          "type": "ligand"
+        }
+      },
+      {
+        "id": 12,
+        "x": 190.5,
+        "y": -110,
+        "v": {
+          "name": "G12",
+          "score": 1,
+          "type": "tf"
+        }
+      }
+    ]
+  },
+  {
+    "edges": [
+      {
+        "id": 101,
+        "s": 1,
+        "t": 2,
+        "v": {
+          "weight": 0.333,
+          "interaction": "inhibits"
+        }
+      },
+      {
+        "id": 102,
+        "s": 1,
+        "t": 6,
+        "v": {
+          "weight": 0.556,
+          "interaction": "binds"
+        }
+      },
+      {
+        "id": 103,
+        "s": 2,
+        "t": 3,
+        "v": {
+          "weight": 0,
+          "interaction": "binds"
+        }
+      },
+      {
+        "id": 104,
+        "s": 2,
+        "t": 7,
+        "v": {
+          "weight": 0.222,
+          "interaction": "activates"
+        }
+      },
+      {
+        "id": 105,
+        "s": 3,
+        "t": 4,
+        "v": {
+          "weight": 0.778,
+          "interaction": "activates"
+        }
+      },
+      {
+        "id": 106,
+        "s": 3,
+        "t": 8,
+        "v": {
+          "weight": 1,
+          "interaction": "inhibits"
+        }
+      },
+      {
+        "id": 107,
+        "s": 4,
+        "t": 5,
+        "v": {
+          "weight": 0.444,
+          "interaction": "inhibits"
+        }
+      },
+      {
+        "id": 108,
+        "s": 4,
+        "t": 9,
+        "v": {
+          "weight": 0.667,
+          "interaction": "binds"
+        }
+      },
+      {
+        "id": 109,
+        "s": 5,
+        "t": 6,
+        "v": {
+          "weight": 0.111,
+          "interaction": "binds"
+        }
+      },
+      {
+        "id": 110,
+        "s": 5,
+        "t": 10,
+        "v": {
+          "weight": 0.333,
+          "interaction": "activates"
+        }
+      },
+      {
+        "id": 111,
+        "s": 6,
+        "t": 7,
+        "v": {
+          "weight": 0.889,
+          "interaction": "activates"
+        }
+      },
+      {
+        "id": 112,
+        "s": 6,
+        "t": 11,
+        "v": {
+          "weight": 0,
+          "interaction": "inhibits"
+        }
+      },
+      {
+        "id": 113,
+        "s": 7,
+        "t": 8,
+        "v": {
+          "weight": 0.556,
+          "interaction": "inhibits"
+        }
+      },
+      {
+        "id": 114,
+        "s": 7,
+        "t": 12,
+        "v": {
+          "weight": 0.778,
+          "interaction": "binds"
+        }
+      },
+      {
+        "id": 115,
+        "s": 8,
+        "t": 9,
+        "v": {
+          "weight": 0.222,
+          "interaction": "binds"
+        }
+      },
+      {
+        "id": 116,
+        "s": 8,
+        "t": 1,
+        "v": {
+          "weight": 0.444,
+          "interaction": "activates"
+        }
+      },
+      {
+        "id": 117,
+        "s": 9,
+        "t": 10,
+        "v": {
+          "weight": 1,
+          "interaction": "activates"
+        }
+      },
+      {
+        "id": 118,
+        "s": 9,
+        "t": 2,
+        "v": {
+          "weight": 0.111,
+          "interaction": "inhibits"
+        }
+      },
+      {
+        "id": 119,
+        "s": 10,
+        "t": 11,
+        "v": {
+          "weight": 0.667,
+          "interaction": "inhibits"
+        }
+      },
+      {
+        "id": 120,
+        "s": 10,
+        "t": 3,
+        "v": {
+          "weight": 0.889,
+          "interaction": "binds"
+        }
+      },
+      {
+        "id": 121,
+        "s": 11,
+        "t": 12,
+        "v": {
+          "weight": 0.333,
+          "interaction": "binds"
+        }
+      },
+      {
+        "id": 122,
+        "s": 11,
+        "t": 4,
+        "v": {
+          "weight": 0.556,
+          "interaction": "activates"
+        }
+      },
+      {
+        "id": 123,
+        "s": 12,
+        "t": 1,
+        "v": {
+          "weight": 0,
+          "interaction": "activates"
+        }
+      },
+      {
+        "id": 124,
+        "s": 12,
+        "t": 5,
+        "v": {
+          "weight": 0.222,
+          "interaction": "inhibits"
+        }
+      }
+    ]
+  },
+  {
+    "visualProperties": [
+      {
+        "default": {
+          "network": {
+            "NETWORK_BACKGROUND_COLOR": "#FAFAF7"
+          },
+          "node": {
+            "NODE_WIDTH": 40,
+            "NODE_HEIGHT": 40,
+            "NODE_SHAPE": "ellipse",
+            "NODE_BACKGROUND_COLOR": "#CCCCCC",
+            "NODE_BORDER_COLOR": "#333333",
+            "NODE_BORDER_WIDTH": 1.5,
+            "NODE_LABEL_FONT_SIZE": 11,
+            "NODE_LABEL": ""
+          },
+          "edge": {
+            "EDGE_LINE_COLOR": "#888888",
+            "EDGE_WIDTH": 1,
+            "EDGE_TARGET_ARROW_SHAPE": "none",
+            "EDGE_SOURCE_ARROW_SHAPE": "none",
+            "EDGE_TARGET_ARROW_COLOR": "#888888",
+            "EDGE_SOURCE_ARROW_COLOR": "#888888",
+            "EDGE_TARGET_ARROW_SIZE": 8,
+            "EDGE_SOURCE_ARROW_SIZE": 8
+          }
+        },
+        "nodeMapping": {
+          "NODE_BACKGROUND_COLOR": {
+            "type": "CONTINUOUS",
+            "definition": {
+              "attribute": "score",
+              "type": "double",
+              "map": [
+                {
+                  "max": -1,
+                  "maxVPValue": "#2166AC",
+                  "includeMin": false,
+                  "includeMax": false
+                },
+                {
+                  "min": -1,
+                  "max": 0,
+                  "minVPValue": "#2166AC",
+                  "maxVPValue": "#F7F7F7",
+                  "includeMin": true,
+                  "includeMax": false
+                },
+                {
+                  "min": 0,
+                  "max": 1,
+                  "minVPValue": "#F7F7F7",
+                  "maxVPValue": "#B2182B",
+                  "includeMin": true,
+                  "includeMax": false
+                },
+                {
+                  "min": 1,
+                  "minVPValue": "#B2182B",
+                  "includeMin": true,
+                  "includeMax": false
+                }
+              ]
+            }
+          },
+          "NODE_WIDTH": {
+            "type": "CONTINUOUS",
+            "definition": {
+              "attribute": "score",
+              "type": "double",
+              "map": [
+                {
+                  "max": -1,
+                  "maxVPValue": 30,
+                  "includeMin": false,
+                  "includeMax": false
+                },
+                {
+                  "min": -1,
+                  "max": 1,
+                  "minVPValue": 30,
+                  "maxVPValue": 70,
+                  "includeMin": true,
+                  "includeMax": false
+                },
+                {
+                  "min": 1,
+                  "minVPValue": 70,
+                  "includeMin": true,
+                  "includeMax": false
+                }
+              ]
+            }
+          },
+          "NODE_HEIGHT": {
+            "type": "CONTINUOUS",
+            "definition": {
+              "attribute": "score",
+              "type": "double",
+              "map": [
+                {
+                  "max": -1,
+                  "maxVPValue": 30,
+                  "includeMin": false,
+                  "includeMax": false
+                },
+                {
+                  "min": -1,
+                  "max": 1,
+                  "minVPValue": 30,
+                  "maxVPValue": 70,
+                  "includeMin": true,
+                  "includeMax": false
+                },
+                {
+                  "min": 1,
+                  "minVPValue": 70,
+                  "includeMin": true,
+                  "includeMax": false
+                }
+              ]
+            }
+          },
+          "NODE_SHAPE": {
+            "type": "DISCRETE",
+            "definition": {
+              "attribute": "type",
+              "type": "string",
+              "map": [
+                {
+                  "v": "kinase",
+                  "vp": "ellipse"
+                },
+                {
+                  "v": "receptor",
+                  "vp": "rectangle"
+                },
+                {
+                  "v": "ligand",
+                  "vp": "triangle"
+                },
+                {
+                  "v": "tf",
+                  "vp": "diamond"
+                }
+              ]
+            }
+          },
+          "NODE_LABEL": {
+            "type": "PASSTHROUGH",
+            "definition": {
+              "attribute": "name",
+              "type": "string"
+            }
+          }
+        },
+        "edgeMapping": {
+          "EDGE_WIDTH": {
+            "type": "CONTINUOUS",
+            "definition": {
+              "attribute": "weight",
+              "type": "double",
+              "map": [
+                {
+                  "max": 0,
+                  "maxVPValue": 1,
+                  "includeMin": false,
+                  "includeMax": false
+                },
+                {
+                  "min": 0,
+                  "max": 1,
+                  "minVPValue": 1,
+                  "maxVPValue": 8,
+                  "includeMin": true,
+                  "includeMax": false
+                },
+                {
+                  "min": 1,
+                  "minVPValue": 8,
+                  "includeMin": true,
+                  "includeMax": false
+                }
+              ]
+            }
+          },
+          "EDGE_TARGET_ARROW_SHAPE": {
+            "type": "DISCRETE",
+            "definition": {
+              "attribute": "interaction",
+              "type": "string",
+              "map": [
+                {
+                  "v": "activates",
+                  "vp": "triangle"
+                },
+                {
+                  "v": "inhibits",
+                  "vp": "tee"
+                },
+                {
+                  "v": "binds",
+                  "vp": "circle"
+                }
+              ]
+            }
+          },
+          "EDGE_SOURCE_ARROW_SHAPE": {
+            "type": "DISCRETE",
+            "definition": {
+              "attribute": "interaction",
+              "type": "string",
+              "map": [
+                {
+                  "v": "binds",
+                  "vp": "circle"
+                }
+              ]
+            }
+          },
+          "EDGE_LINE_COLOR": {
+            "type": "DISCRETE",
+            "definition": {
+              "attribute": "interaction",
+              "type": "string",
+              "map": [
+                {
+                  "v": "activates",
+                  "vp": "#1A9850"
+                },
+                {
+                  "v": "inhibits",
+                  "vp": "#D73027"
+                },
+                {
+                  "v": "binds",
+                  "vp": "#4575B4"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

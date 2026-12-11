@@ -1,0 +1,31 @@
+name: Feature request
+description: Propose a new feature or a change to an existing one
+labels: ['enhancement', 'needs-triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. A maintainer labels each new issue.
+        Only issues labelled `help wanted` or `good first issue` are open
+        for pull requests from outside the core team. See CONTRIBUTING.md.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to do and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would like Cytoscape Web to do.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other approaches or workarounds you considered.
+    validations:
+      required: false

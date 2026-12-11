@@ -12,6 +12,22 @@
 > `parseManifest()`) and app lifecycle (`activateApp` → `loadRemoteApp` →
 > `mountApp`) are reused; this design adds a persisted, workspace-scoped install
 > layer on top.
+>
+> **Superseded in part by #1026 (12/01/2026).** Installed apps are no longer
+> workspace-scoped. Client and service apps are one record type,
+> `InstalledApp = InstalledClientApp | InstalledServiceApp`
+> (`src/models/AppModel/InstalledApp.ts`), kept per browser in
+> `cyweb-profile-db` › `installedApps`, keyed by `[type+id]`, which Load
+> Workspace never deletes. The manifest source moved to the profile `settings`
+> table. Loading a workspace from NDEx leaves installs and on/off states as they
+> are, and Save Workspace no longer writes `activeApps`, `installedApps` or
+> `serviceApps`. Sections §1.1, §6.2, §8.4, §10 and §11
+> below describe the earlier design: where they say `workspace.installedApps`
+> or `WorkspaceStore`, read the profile database and `AppStore`
+> (`installedClientApps`, `putInstalledClientApp`,
+> `setInstalledClientAppStatus`, `removeInstalledClientApp`). The current
+> storage is described in `src/data/db/db_docs/Database.md` and
+> `src/features/AppManager/AppManager_docs/AppManager.md`.
 
 - Rev. 9 (11/11/2026): Jing Chen and Claude (Opus 5.5) — Versions are ranked
   by what this Cytoscape Web can *load*: host version plus the origin check
@@ -145,6 +161,9 @@ This specification covers Module Federation apps only. Service Apps
 (REST-based `ServiceApp`) are an independent mechanism and are unaffected.
 
 ### 1.1 Design Decisions
+
+> **Superseded by #1026.** Installed apps are per browser, not per
+> workspace: see the status note at the top.
 
 Two decisions are settled and drive the rest of this document:
 
@@ -306,6 +325,12 @@ store for all app state** (§6.3, §8.4). Manifest-sourced records always follow
 the live manifest for their URL (§8.1) and are not uninstallable (§12.3).
 
 ### 6.2 `Workspace.installedApps`
+
+> **Superseded by #1026.** The field is gone from the `Workspace`
+> model. Client records are `InstalledClientApp` rows (`type: 'client'`,
+> `id` = `entry.id`) in `cyweb-profile-db` › `installedApps`. Boot copies
+> existing rows there before `cyweb-db` v15 removes the field
+> (`moveAppsToProfileDb.ts`).
 
 ```typescript
 // src/models/WorkspaceModel/Workspace.ts (added field)
@@ -603,6 +628,11 @@ in `AppShell`, §7.2) must await workspace hydration before writing.
 
 ### 8.4 Status reconciliation
 
+> **Superseded by #1026.** `reconcileInstalledStatus` writes the record
+> through `AppStore` to the profile database, not to the workspace row. When
+> the profile database cannot be read at startup, the session starts with no
+> installed apps and writes nothing (`installedAppsReadOnly`).
+
 `InstalledApp.status` is the durable status. On restore it seeds `CyApp.status`
 so the existing "auto-load Active apps" pass behaves correctly. Activation /
 deactivation updates both the runtime `CyApp.status` and the persisted
@@ -744,6 +774,16 @@ to register would reject service apps that work today.
 
 ## 10. Persistence & Migration
 
+> **Superseded by #1026.** `cyweb-profile-db` version 2 adds
+> `installedApps: '[type+id], type'`. `cyweb-db` v15 drops `serviceApps`,
+> `appSettings` and `apps` and removes the workspace rows' `installedApps`.
+> Before opening an older database at v15, boot reads those at the on-disk
+> version and copies them to the profile database (`moveAppsToProfileDb.ts`,
+> from `openDatabaseForStartup`); the on-disk version is the marker. If
+> the copy fails, that session opens at v14 and the next start retries. The
+> legacy `apps` table is not moved, and `migrateLegacyApps` (§10.1) is gone:
+> nothing had written that table since June 2026.
+
 ### 10.1 IndexedDB schema & runtime migration
 
 - `Workspace` gains `installedApps?: InstalledApp[]`. No new object store and
@@ -778,6 +818,12 @@ setInstalledAppStatus(id: string, status: AppStatus): void
 ---
 
 ## 11. Workspace Snapshot & NDEx
+
+> **Superseded by #1026.** Save writes no app lists: `options` holds only
+> `currentNetwork`. Load ignores the lists older workspaces carry: a shared
+> workspace is untrusted input and does not install apps or change on/off
+> states (§11.3 no longer applies). Database snapshots carry the profile rows
+> under `profile.installedApps` and merge them on import.
 
 The installed-app list is intentionally workspace-nested so it serializes with
 the workspace. NDEx support is delivered in two stages; Stage 1 extends the

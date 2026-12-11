@@ -1,15 +1,11 @@
 import {
+  CustomGraphicsType,
   ImagePropertiesType,
-  NonePropertiesType,
   PieChartPropertiesType,
   RingChartPropertiesType,
 } from '../../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
 
-type AllPropertiesType =
-  | PieChartPropertiesType
-  | RingChartPropertiesType
-  | NonePropertiesType
-  | ImagePropertiesType
+type AllPropertiesType = CustomGraphicsType['properties']
 
 /**
  * Type guard to check if properties are for a pie chart
