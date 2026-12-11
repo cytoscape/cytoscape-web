@@ -40,6 +40,7 @@ import {
   readInstalledApps,
   readProfileStyles,
 } from '../profileDb'
+import { announceProfileStyleChange } from '../profileStyleChannel'
 import {
   rowToSharedStyle,
   SharedStyleRow,
@@ -962,6 +963,9 @@ export const importDatabaseSnapshot = async (
       try {
         await putProfileStyles(styles)
         importedProfileStyles = styles.length
+        // Only the importing tab reloads: the others re-read these presets
+        // (review on #1077). Announced after the write, so they find it.
+        styles.forEach((style) => announceProfileStyleChange(style.id))
       } catch (profileError) {
         errors.push(
           `Styles: ${profileError instanceof Error ? profileError.message : String(profileError)}`,

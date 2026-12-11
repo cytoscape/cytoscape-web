@@ -298,8 +298,9 @@ so an unreadable row is logged and skipped, never repaired.
   predicate matches and return their network ids (deleting a style clears the
   history of networks not loaded in this tab); a row with no stack is skipped
 - `getNetworkStyleFromDb(networkId)`: the network's effective style (its
-  binding projected onto the stored style, a built-in, or Minimal when
-  unbound) and a one-entry style set; `getCyNetworkFromDb` uses it
+  binding projected onto the stored style, a built-in with its edits from the
+  profile database, or Minimal when unbound) and a one-entry style set;
+  `getCyNetworkFromDb` uses it
 
 **The v17 upgrade** reads the workspace's `networkIds`, the old
 `cyVisualStyles` rows and the `cyStyleLibrary` templates inside the upgrade

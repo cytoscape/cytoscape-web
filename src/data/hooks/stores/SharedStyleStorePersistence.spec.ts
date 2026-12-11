@@ -39,10 +39,14 @@ import { sharedStyleToRow } from '../../db/serialization/sharedStyleRows'
 import { setHydrating } from './hydrationContext'
 import { useSharedStyleStore } from './SharedStyleStore'
 
-// Pass-through, so one test can make the profile read fail
+// Pass-through, so a test can make a profile read fail
 vi.mock(import('../../db/profileDb'), async (importOriginal) => {
   const actual = await importOriginal()
-  return { ...actual, readProfileStyles: vi.fn(actual.readProfileStyles) }
+  return {
+    ...actual,
+    readProfileStyles: vi.fn(actual.readProfileStyles),
+    readProfileStyle: vi.fn(actual.readProfileStyle),
+  }
 })
 vi.mock(import('../../db/profileStyleChannel'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -646,6 +650,55 @@ describe('SharedStyleStore persistence', () => {
 
   // Review on #1062: the repair of an orphaned binding must not overwrite a
   // binding or style another tab wrote after the orphan was found.
+  // Review on #1077: getCyNetworkFromDb and loadCyNetwork read a network's
+  // style through this; an edited built-in is in the profile database now
+  describe('getNetworkStyleFromDb', () => {
+    const edited = (color: string): SharedStyle => ({
+      ...createBuiltinStyles().find((s) => s.id === FALLBACK_STYLE_ID)!,
+      visualStyle: VisualStyleImpl.setDefault(createVisualStyle(), BG, color),
+    })
+
+    it('reads an edited built-in from the profile database', async () => {
+      await putProfileStyle(edited('#FF0000'))
+      await putStyleBindingToDb({
+        networkId: 'net-1',
+        styleId: FALLBACK_STYLE_ID,
+        bypasses: {},
+      })
+
+      const { visualStyle, visualStyleSet } =
+        await getNetworkStyleFromDb('net-1')
+
+      expect(visualStyle[BG].defaultValue).toBe('#FF0000')
+      expect(visualStyleSet?.styles[FALLBACK_STYLE_ID].name).toBe('Minimal')
+    })
+
+    it('ignores a built-in row left in cyStyles', async () => {
+      const db = await getDb()
+      await db.cyStyles.put(sharedStyleToRow(edited('#00FF00')))
+      await putStyleBindingToDb({
+        networkId: 'net-1',
+        styleId: FALLBACK_STYLE_ID,
+        bypasses: {},
+      })
+
+      const { visualStyle } = await getNetworkStyleFromDb('net-1')
+
+      expect(visualStyle[BG].defaultValue).not.toBe('#00FF00')
+    })
+
+    it('uses the original built-in when the profile cannot be read', async () => {
+      await putProfileStyle(edited('#FF0000'))
+      vi.mocked(readProfileStyle).mockRejectedValueOnce(
+        new Error('profile database unavailable'),
+      )
+
+      const { visualStyle } = await getNetworkStyleFromDb('unbound')
+
+      expect(visualStyle[BG].defaultValue).not.toBe('#FF0000')
+    })
+  })
+
   describe('repairStyleBindingInDb', () => {
     it('repairs a binding that still names a style with no row', async () => {
       await putStyleBindingToDb({

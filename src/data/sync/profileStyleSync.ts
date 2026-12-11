@@ -36,6 +36,14 @@ export const startProfileStyleSync = (): (() => void) => {
   let stopped = false
   const pending = new Set<IdType>()
 
+  /** This tab's entry for a preset; store state is immutable. */
+  const entryOf = (styleId: IdType): SharedStyle | undefined => {
+    const { styles } = useSharedStyleStore.getState()
+    return Object.prototype.hasOwnProperty.call(styles, styleId)
+      ? styles[styleId]
+      : undefined
+  }
+
   /** Apply one preset's stored state: its row, or none (reset). */
   const apply = (styleId: IdType, stored: SharedStyle | undefined): void => {
     setHydrating(true)
@@ -46,7 +54,12 @@ export const startProfileStyleSync = (): (() => void) => {
     }
   }
 
+  // A preset this tab changed while a read was in flight is newer than the
+  // row read: this tab has written it over that row already. Applying the row
+  // would revert memory while the database keeps the edit (review on #1077).
+  // Object identity detects the change, as hydrate() does.
   const applyPeerChange = async (styleId: IdType): Promise<void> => {
+    const before = entryOf(styleId)
     let stored: SharedStyle | undefined
     try {
       stored = await readProfileStyle(styleId)
@@ -57,7 +70,7 @@ export const startProfileStyleSync = (): (() => void) => {
       )
       return
     }
-    if (!stopped) {
+    if (!stopped && entryOf(styleId) === before) {
       apply(styleId, stored)
     }
   }
@@ -70,6 +83,7 @@ export const startProfileStyleSync = (): (() => void) => {
 
   /** Read every preset again and apply those that differ from memory. */
   const catchUp = async (): Promise<void> => {
+    const before = useSharedStyleStore.getState().styles
     let stored: SharedStyle[]
     try {
       stored = await readProfileStyles()
@@ -82,7 +96,7 @@ export const startProfileStyleSync = (): (() => void) => {
     }
     const byId = new Map(stored.map((style) => [style.id, style]))
     for (const local of Object.values(useSharedStyleStore.getState().styles)) {
-      if (local.kind !== 'builtin') {
+      if (local.kind !== 'builtin' || local !== before[local.id]) {
         continue
       }
       const row = byId.get(local.id)

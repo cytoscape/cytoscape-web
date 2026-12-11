@@ -135,6 +135,28 @@ describe('profile style sync', () => {
     expect(colorOf()).toBe(before)
   })
 
+  // Review on #1077: a row read before this tab edited the preset is older
+  // than the edit, which this tab has written over it
+  it('does not apply a row read before a local edit of that preset', async () => {
+    markCrossTabSyncReady()
+    stop = startProfileStyleSync()
+    let finishRead: (style: SharedStyle) => void = () => {}
+    vi.mocked(readProfileStyle).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRead = resolve
+      }),
+    )
+
+    peerChange(FALLBACK_STYLE_ID)
+    act(() => {
+      useSharedStyleStore.getState().setDefault('net-1', BG, '#ABCDEF')
+    })
+    finishRead(edited('#123456'))
+    await flush()
+
+    expect(colorOf()).toBe('#ABCDEF')
+  })
+
   // Boot has not read the stored styles yet: a change applied now would be
   // overwritten, or overwrite them
   it('holds peer changes until the tab is ready for sync', async () => {
@@ -174,6 +196,26 @@ describe('profile style sync', () => {
       expect(colorOf('preset-dark')).toBe(darkOriginal)
       expect(putProfileStyle).not.toHaveBeenCalled()
       expect(deleteProfileStyle).not.toHaveBeenCalled()
+    })
+
+    it('does not apply a row read before a local edit of that preset', async () => {
+      markCrossTabSyncReady()
+      stop = startProfileStyleSync()
+      let finishRead: (styles: SharedStyle[]) => void = () => {}
+      vi.mocked(readProfileStyles).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishRead = resolve
+        }),
+      )
+
+      setVisibility('visible')
+      act(() => {
+        useSharedStyleStore.getState().setDefault('net-1', BG, '#ABCDEF')
+      })
+      finishRead([edited('#123456')])
+      await flush()
+
+      expect(colorOf()).toBe('#ABCDEF')
     })
 
     it('reads nothing when the tab is hidden, or not yet ready', async () => {

@@ -54,6 +54,7 @@ import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualS
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { serializeVisualStyle } from '../serialization/mapSerialization'
 import { sharedStyleToRow } from '../serialization/sharedStyleRows'
+import { announceProfileStyleChange } from '../profileStyleChannel'
 import {
   exportDatabaseSnapshot,
   importDatabaseSnapshot,
@@ -67,6 +68,11 @@ import {
   validateSnapshotFile,
   validateSnapshotStructure,
 } from './snapshotValidator'
+
+vi.mock(import('../profileStyleChannel'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  announceProfileStyleChange: vi.fn(),
+}))
 
 describe('Database Snapshot Import/Export', () => {
   beforeEach(async () => {
@@ -1085,6 +1091,28 @@ describe('Database Snapshot Import/Export', () => {
 
       expect(await colorOf(FALLBACK_STYLE_ID)).toBe('#333333')
       expect(await colorOf('preset-dark')).toBe('#222222')
+    })
+
+    // Review on #1077: the import reloads only its own tab; other tabs
+    // re-read the presets it wrote
+    it('tells the other tabs about each imported preset', async () => {
+      vi.mocked(announceProfileStyleChange).mockClear()
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          styles: [
+            sharedStyleToRow(edited(FALLBACK_STYLE_ID, '#333333')),
+            sharedStyleToRow(edited('preset-dark', '#444444')),
+          ],
+        },
+      })
+
+      await importDatabaseSnapshot(snapshotJson)
+
+      expect(
+        vi.mocked(announceProfileStyleChange).mock.calls.map(([id]) => id),
+      ).toEqual([FALLBACK_STYLE_ID, 'preset-dark'])
     })
 
     it('skips unreadable rows and styles that are not presets', async () => {

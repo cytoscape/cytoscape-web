@@ -52,6 +52,7 @@ import {
   readLegacyStyleRow,
   clearHistoryWithStyleSwitches,
 } from './legacyStyleRows'
+import { readProfileStyle } from './profileDb'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
 import { decodeRichValues, encodeRichValues } from './serialization/richValues'
@@ -1317,8 +1318,9 @@ export const putLegacyNetworkStyleToDb = async (
 }
 
 /**
- * A network's effective style as stored: its binding's style (an edited
- * built-in's row, or the built-in itself) with its bypasses, plus a one-entry
+ * A network's effective style as stored: its binding's style (a workspace
+ * style's `cyStyles` row; for a built-in, its edited row in `cyweb-profile-db`
+ * (#1071) or the built-in itself) with its bypasses, plus a one-entry
  * `VisualStyleSet` naming that style, in the shape `CyNetwork` carries.
  *
  * A network with no stored binding, or one whose style is gone, reads as
@@ -1358,12 +1360,22 @@ export const getNetworkStyleFromDb = async (
   const binding = await getStyleBindingFromDb(networkId)
   const styleFor = async (styleId: IdType) => {
     const builtin = getBuiltinStyle(styleId)
-    const stored = await getSharedStyleFromDb(styleId)
-    if (stored !== undefined) {
-      // A built-in's name never changes, whatever the row says.
-      return builtin === undefined ? stored : { ...stored, name: builtin.name }
+    if (builtin === undefined) {
+      return await getSharedStyleFromDb(styleId)
     }
-    return builtin
+    // An edited built-in is in the profile database. A built-in row in
+    // cyStyles is a development build's leftover and is not read.
+    let edited: SharedStyle | undefined
+    try {
+      edited = await readProfileStyle(styleId)
+    } catch (e) {
+      logDb.warn(
+        `[getNetworkStyleFromDb] Could not read the edits of ${styleId}; using the original`,
+        e,
+      )
+    }
+    // A built-in's name never changes, whatever the row says.
+    return edited === undefined ? builtin : { ...edited, name: builtin.name }
   }
   const style =
     (binding === undefined ? undefined : await styleFor(binding.styleId)) ??

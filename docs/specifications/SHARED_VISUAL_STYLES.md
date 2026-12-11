@@ -173,7 +173,8 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
 - **Reading a network.** `getCyNetworkFromDb` reads no style table of its own:
   `getNetworkStyleFromDb` projects the network's binding onto its stored style
   (or the built-in, or Minimal when the network has no binding) and returns it
-  with a one-entry style set.
+  with a one-entry style set. A built-in's edits are read from the profile
+  database (an unreadable profile gives the original), never from `cyStyles`.
 - **Write-through.** Every action writes the rows it changed after updating the
   store: an edit writes one style row however many networks use the style; a
   bypass edit writes one binding row.
@@ -240,7 +241,10 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   message is only a hint: payloads are checked, and the row is what is
   applied. Messages that arrive before boot has read the stored styles wait
   for the cross-tab sync gate. BroadcastChannel has no replay, so a tab shown
-  again reads every built-in and applies those that differ. A peer's row never
+  again reads every built-in and applies those that differ. A row read is not
+  applied when this tab changed that built-in while the read was in flight
+  (object identity, as in `hydrate()`): the local edit is newer and already
+  written over the row. A snapshot import announces each preset it writes. A peer's row never
   renames a built-in.
 - **Migration** (DB v17). The upgrade reads the workspace's `networkIds`, the
   old `cyVisualStyles` rows and the `cyStyleLibrary` templates

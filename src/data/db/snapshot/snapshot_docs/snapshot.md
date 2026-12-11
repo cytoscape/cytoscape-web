@@ -127,7 +127,9 @@ for the listed `manifestSource`. A snapshot made before #1026 has them in
 profile records. Edited built-in styles are merged the same way: each row is
 sanitized and checked with `rowToSharedStyle`, rows that are not presets are
 skipped, and the snapshot's version of a preset replaces this browser's while
-presets it does not carry keep their edits. A built-in row in an older
+presets it does not carry keep their edits. Each preset written is announced
+to the other tabs (`profileStyleChannel.ts`), since only the importing tab
+reloads. A built-in row in an older
 snapshot's `cyStyles` is imported as it is and then ignored and deleted at the
 next boot. `cyweb-db` v15 has no `apps`, `serviceApps` or
 `appSettings` store, so those are skipped as unknown stores, and the
