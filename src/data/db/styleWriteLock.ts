@@ -38,6 +38,23 @@ const lockManager = (): LockManagerLike | undefined => {
     : undefined
 }
 
+/**
+ * Wait for every write to settle, then reject with the first failure, if
+ * any. Unlike `Promise.all`, a quick failure cannot end a locked write while
+ * another of its branches is still writing (review on #1083).
+ */
+export const settleAll = async (
+  writes: readonly Promise<unknown>[],
+): Promise<void> => {
+  const results = await Promise.allSettled(writes)
+  const failed = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected',
+  )
+  if (failed !== undefined) {
+    throw failed.reason
+  }
+}
+
 /** This tab's queue per style, where Web Locks are missing. */
 const queues = new Map<IdType, Promise<unknown>>()
 

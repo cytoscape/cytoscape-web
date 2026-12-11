@@ -53,6 +53,7 @@ import {
   clearHistoryWithStyleSwitches,
 } from './legacyStyleRows'
 import { readProfileStyle } from './profileDb'
+import { withStyleWriteLock } from './styleWriteLock'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
 import { decodeRichValues, encodeRichValues } from './serialization/richValues'
@@ -1330,12 +1331,25 @@ export const putLegacyNetworkStyleToDb = async (
  * An unreadable profile database is not a deletion (review on #1083): a
  * built-in then reads as it ships and another style from its `cyStyles` copy,
  * and with no copy this rejects, so a caller never deletes a favorite it
- * could not read.
+ * could not read. `strict` makes it reject for a built-in too: cross-tab sync
+ * must not reset an edited built-in to what it ships with.
+ *
+ * Runs under the style's write lock, so it never reads between the two writes
+ * of a move.
  *
  * A built-in's name never changes, whatever its row says.
  */
-export const getStoredStyle = async (
+export const getStoredStyle = (
   styleId: IdType,
+  options: { strict?: boolean } = {},
+): Promise<SharedStyle | undefined> =>
+  // Under the style's write lock (review on #1083): read between a move's
+  // two writes, both databases could lack the style
+  withStyleWriteLock(styleId, () => readStoredStyle(styleId, options))
+
+const readStoredStyle = async (
+  styleId: IdType,
+  { strict = false }: { strict?: boolean },
 ): Promise<SharedStyle | undefined> => {
   const builtin = getBuiltinStyle(styleId)
   let profile: SharedStyle | undefined
@@ -1350,6 +1364,9 @@ export const getStoredStyle = async (
     )
   }
   if (builtin !== undefined) {
+    if (strict && profileError !== undefined) {
+      throw profileError
+    }
     return profile === undefined ? builtin : { ...profile, name: builtin.name }
   }
   if (profile !== undefined) {

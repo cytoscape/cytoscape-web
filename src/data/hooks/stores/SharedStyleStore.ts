@@ -52,6 +52,7 @@ import {
   createBuiltinStyles,
   describeValue,
   getBuiltinOriginal,
+  isBuiltinStyleId,
   isFavoriteStyle,
   isReusableStyleId,
   isSameVisualStyle,
@@ -73,6 +74,7 @@ import {
   clearStyleBindingsFromDb,
   deleteStyleBindingsFromDb,
   getSharedStyleTablesFromDb,
+  getStoredStyle,
   putLegacyNetworkStyleToDb,
   putSharedStyleToDb,
   putStyleBindingToDb,
@@ -86,7 +88,7 @@ import {
   readProfileStyles,
 } from '../../db/profileDb'
 import { announceProfileStyleChange } from '../../db/profileStyleChannel'
-import { withStyleWriteLock } from '../../db/styleWriteLock'
+import { settleAll, withStyleWriteLock } from '../../db/styleWriteLock'
 import { isHydrating } from './hydrationContext'
 import { useWorkspaceStore } from './WorkspaceStore'
 
@@ -253,7 +255,7 @@ const writeBuiltin = async (style: SharedStyle): Promise<void> => {
       ? deleteProfileStyle(style.id)
       : putProfileStyle(style)
   ).then(() => announceProfileStyleChange(style.id))
-  await Promise.all([legacy, profile])
+  await settleAll([legacy, profile])
 }
 
 /**
@@ -268,7 +270,7 @@ const writeFavorite = async (style: SharedStyle): Promise<void> => {
   const profile = putProfileStyle(style).then(() =>
     announceProfileStyleChange(style.id),
   )
-  await Promise.all([legacy, profile])
+  await settleAll([legacy, profile])
 }
 
 /**
@@ -280,15 +282,35 @@ const writeFavorite = async (style: SharedStyle): Promise<void> => {
  */
 const moveFavoriteRow = async (style: SharedStyle): Promise<void> => {
   if (isFavoriteStyle(style)) {
+    pendingProfileRemovals.delete(style.id)
     await putProfileStyle(style)
     await deleteSharedStyleFromDb(style.id)
   } else {
     await (usesLegacyStyleTable()
       ? writeLegacyStyles(networksDrawnWith(style.id))
       : putSharedStyleToDb(style))
-    await deleteProfileStyle(style.id)
+    await removeProfileRow(style.id)
   }
   announceProfileStyleChange(style.id)
+}
+
+/**
+ * Styles removed from Favorites whose profile row could not be deleted
+ * (review on #1083). Left there, the next start would let that stale row win
+ * over the newer cyStyles row and delete it: the next write of the style
+ * deletes it again first.
+ */
+const pendingProfileRemovals = new Set<IdType>()
+
+/** Delete a style's profile row, remembering a failure for the next write. */
+const removeProfileRow = async (styleId: IdType): Promise<void> => {
+  try {
+    await deleteProfileStyle(styleId)
+    pendingProfileRemovals.delete(styleId)
+  } catch (e) {
+    pendingProfileRemovals.add(styleId)
+    throw e
+  }
 }
 
 /**
@@ -311,6 +333,60 @@ const readProfileRows = async (): Promise<{
     )
     return { styles: [], readable: false }
   }
+}
+
+/**
+ * The rows read at boot, plus the styles that bindings name but neither
+ * database read found, read again one by one under their write locks
+ * (`getStoredStyle`). A style found then joins the rows it belongs with; one
+ * whose read fails makes the profile count as unreadable, so its bindings
+ * are kept rather than repaired.
+ */
+const readMissingStylesAgain = async (
+  stored: Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>,
+  profile: Awaited<ReturnType<typeof readProfileRows>>,
+  inMemory: Record<IdType, SharedStyle>,
+): Promise<
+  [
+    Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>,
+    Awaited<ReturnType<typeof readProfileRows>>,
+  ]
+> => {
+  const known = new Set<IdType>([
+    ...stored.styles.map((style) => style.id),
+    ...profile.styles.map((style) => style.id),
+  ])
+  const missing = new Set(
+    stored.bindings
+      .map((binding) => binding.styleId)
+      .filter(
+        (styleId) =>
+          !known.has(styleId) &&
+          own(inMemory, styleId) === undefined &&
+          !isBuiltinStyleId(styleId),
+      ),
+  )
+  if (missing.size === 0) {
+    return [stored, profile]
+  }
+  const workspaceRows = [...stored.styles]
+  const profileRows = [...profile.styles]
+  let readable = true
+  for (const styleId of missing) {
+    try {
+      const style = await getStoredStyle(styleId)
+      if (style === undefined) {
+        continue
+      }
+      ;(isFavoriteStyle(style) ? profileRows : workspaceRows).push(style)
+    } catch {
+      readable = false
+    }
+  }
+  return [
+    { ...stored, styles: workspaceRows },
+    { styles: profileRows, readable },
+  ]
 }
 
 /** Whether the profile database has a row for a style; unreadable counts as yes. */
@@ -338,7 +414,7 @@ const persistStyle = (style: SharedStyle): void => {
   ) {
     return
   }
-  persistStyleWrite(style.id, () => {
+  persistStyleWrite(style.id, async () => {
     if (style.kind === 'builtin') {
       return writeBuiltin(style)
     }
@@ -348,17 +424,23 @@ const persistStyle = (style: SharedStyle): void => {
     if (usesLegacyStyleTable()) {
       return writeLegacyStyles(networksDrawnWith(style.id))
     }
-    return putSharedStyleToDb(style)
+    await putSharedStyleToDb(style)
+    // A Remove from Favorites that could not delete the profile row
+    if (pendingProfileRemovals.has(style.id)) {
+      await removeProfileRow(style.id)
+      announceProfileStyleChange(style.id)
+    }
   })
 }
 
 const persistStyleDeletion = (styleId: IdType, wasFavorite = false): void =>
   persistStyleWrite(styleId, async () => {
-    if (!wasFavorite) {
+    if (!wasFavorite && !pendingProfileRemovals.has(styleId)) {
       return deleteSharedStyleFromDb(styleId)
     }
+    pendingProfileRemovals.delete(styleId)
     // Both rows: a favorite's move may have left a cyStyles copy (#1070)
-    await Promise.all([
+    await settleAll([
       deleteProfileStyle(styleId),
       deleteSharedStyleFromDb(styleId),
     ])
@@ -712,6 +794,17 @@ export const useSharedStyleStore = create(
           getSharedStyleTablesFromDb(),
           readProfileRows(),
         ])
+        // The two databases were read at different moments: one read can
+        // fall between a move's two writes and miss the style in both (review
+        // on #1083). A style a binding names that neither read found is read
+        // again, under its write lock, before its binding is called orphaned.
+        if (profile.readable) {
+          ;[stored, profile] = await readMissingStylesAgain(
+            stored,
+            profile,
+            before.styles,
+          )
+        }
       } catch (e) {
         // Never fails the boot step that calls it. The store keeps what it
         // has, and initialized stays false so a later call can retry.
@@ -1309,6 +1402,15 @@ export const useSharedStyleStore = create(
         }
         if (isFavoriteStyle(style) === favorite) {
           return true
+        }
+        // A session held at v14 has no cyStyles table: an unused style has no
+        // legacy row either, so the profile row would be its only copy
+        // (review on #1083). It stays a favorite until the next start.
+        if (!favorite && usesLegacyStyleTable()) {
+          logStore.warn(
+            `[${STORE_LABEL}]: Cannot remove style ${styleId} from favorites while the local database is held at an older version`,
+          )
+          return false
         }
         // In place: same content, same networks. Not undoable, and nothing
         // is marked modified: the flag is not part of any network's CX2.

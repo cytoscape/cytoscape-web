@@ -102,7 +102,9 @@ describe('profile style sync', () => {
     peerChange(FALLBACK_STYLE_ID)
     await flush()
 
-    expect(getStoredStyle).toHaveBeenCalledWith(FALLBACK_STYLE_ID)
+    expect(getStoredStyle).toHaveBeenCalledWith(FALLBACK_STYLE_ID, {
+      strict: true,
+    })
     expect(colorOf()).toBe('#123456')
     expect(
       useSharedStyleStore.getState().visualStyles['net-1'][BG].defaultValue,
@@ -387,7 +389,7 @@ describe('profile style sync', () => {
 
       expect(styleOf('new')?.favorite).toBe(true)
       expect(styleOf('gone')?.favorite).toBeFalsy()
-      expect(getStoredStyle).toHaveBeenCalledWith('gone')
+      expect(getStoredStyle).toHaveBeenCalledWith('gone', { strict: true })
     })
   })
 

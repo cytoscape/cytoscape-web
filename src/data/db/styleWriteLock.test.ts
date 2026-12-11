@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { STYLE_LOCK_PREFIX, withStyleWriteLock } from './styleWriteLock'
+import {
+  settleAll,
+  STYLE_LOCK_PREFIX,
+  withStyleWriteLock,
+} from './styleWriteLock'
 
 /** A task that waits until released, recording when it starts and ends. */
 const gate = (log: string[], name: string) => {
@@ -21,6 +25,34 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+// Review on #1083: with Promise.all, one branch failing released the style's
+// lock while the other was still writing
+describe('settleAll', () => {
+  it('rejects only once every branch has settled', async () => {
+    const log: string[] = []
+    const slow = gate(log, 'slow')
+    const failing = Promise.reject(new Error('first failed'))
+
+    const all = settleAll([failing, slow.task()])
+    let settled = false
+    void all.catch(() => {
+      settled = true
+    })
+    await flush()
+    expect(settled).toBe(false)
+
+    slow.release()
+    await expect(all).rejects.toThrow('first failed')
+    expect(log).toEqual(['slow start', 'slow end'])
+  })
+
+  it('resolves when every branch succeeds', async () => {
+    await expect(
+      settleAll([Promise.resolve(), Promise.resolve()]),
+    ).resolves.toBe(undefined)
+  })
 })
 
 // Review on #1083: an add then a remove of one favorite could interleave

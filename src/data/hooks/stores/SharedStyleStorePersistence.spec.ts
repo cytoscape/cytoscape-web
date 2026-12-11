@@ -31,12 +31,14 @@ import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualS
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import {
   deleteProfileDb,
+  deleteProfileStyle,
   putProfileStyle,
   readProfileStyle,
   readProfileStyles,
 } from '../../db/profileDb'
 import { announceProfileStyleChange } from '../../db/profileStyleChannel'
 import { sharedStyleToRow } from '../../db/serialization/sharedStyleRows'
+import { withStyleWriteLock } from '../../db/styleWriteLock'
 import { setHydrating } from './hydrationContext'
 import { useSharedStyleStore } from './SharedStyleStore'
 
@@ -47,6 +49,7 @@ vi.mock(import('../../db/profileDb'), async (importOriginal) => {
     ...actual,
     readProfileStyles: vi.fn(actual.readProfileStyles),
     readProfileStyle: vi.fn(actual.readProfileStyle),
+    deleteProfileStyle: vi.fn(actual.deleteProfileStyle),
   }
 })
 vi.mock(import('../../db/profileStyleChannel'), async (importOriginal) => ({
@@ -151,6 +154,38 @@ describe('SharedStyleStore persistence', () => {
         const { visualStyle } = await getNetworkStyleFromDb('net-1')
         expect(visualStyle[BG].defaultValue).toBe('#123456')
       })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  }, 5000)
+
+  // Review on #1083: a session held at v14 has no cyStyles table, and an
+  // unused style has no legacy row, so removing it from favorites would
+  // delete its only copy
+  it('refuses Remove from Favorites in a session held at v14', async () => {
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      let id = ''
+      act(() => {
+        id = store().createStyle('Mine', red())
+        store().setFavorite(id, true)
+      })
+      await eventually(async () => {
+        expect((await readProfileStyle(id))?.favorite).toBe(true)
+      })
+      let removed = true
+      act(() => {
+        removed = store().setFavorite(id, false)
+      })
+      expect(removed).toBe(false)
+      expect(store().styles[id].favorite).toBe(true)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect((await readProfileStyle(id))?.favorite).toBe(true)
     } finally {
       await closeDb()
       await keepAppTablesThisSession(false)
@@ -345,6 +380,30 @@ describe('SharedStyleStore persistence', () => {
       await new Promise((resolve) => setTimeout(resolve, 100))
       expect(await getSharedStyleFromDb(id)).toBeDefined()
       expect(await readProfileStyle(id)).toBeUndefined()
+    })
+
+    // Review on #1083: with the profile row left behind, the next start let
+    // it win over newer cyStyles writes and deleted them
+    it('finishes a failed Remove from Favorites with the next write of the style', async () => {
+      const id = await favoriteOf()
+      vi.mocked(deleteProfileStyle).mockRejectedValueOnce(
+        new Error('profile database unavailable'),
+      )
+      act(() => {
+        store().setFavorite(id, false)
+      })
+      await eventually(async () => {
+        expect(await getSharedStyleFromDb(id)).toBeDefined()
+      })
+      expect(await readProfileStyle(id)).toBeDefined()
+
+      act(() => {
+        store().renameStyle(id, 'Renamed')
+      })
+      await eventually(async () => {
+        expect(await readProfileStyle(id)).toBeUndefined()
+        expect((await getSharedStyleFromDb(id))?.name).toBe('Renamed')
+      })
     })
 
     it('writes edits and renames of a favorite to the profile', async () => {
@@ -622,7 +681,9 @@ describe('SharedStyleStore persistence', () => {
       expect((await getStyleBindingFromDb('net-1'))?.styleId).toBe('fav-1')
     })
 
-    it('repairs no binding whose style the profile has after all', async () => {
+    // Review on #1083: the first read can fall between a move's two writes;
+    // a style it misses is read again, under its write lock
+    it('reads a missing style again before treating its binding as orphaned', async () => {
       // Written by another tab after this tab's read
       await putProfileStyle(storedStyle({ id: 'fav-1', favorite: true }))
       await putStyleBindingToDb({
@@ -634,6 +695,9 @@ describe('SharedStyleStore persistence', () => {
       await act(async () => {
         await store().hydrate()
       })
+
+      expect(store().bindings['net-1'].styleId).toBe('fav-1')
+      expect(store().styles['fav-1']?.favorite).toBe(true)
 
       await new Promise((resolve) => setTimeout(resolve, 100))
       expect((await getStyleBindingFromDb('net-1'))?.styleId).toBe('fav-1')
@@ -986,6 +1050,29 @@ describe('SharedStyleStore persistence', () => {
       expect(await getStoredStyle('gone')).toBeUndefined()
     })
 
+    // Review on #1083: read between a move's two writes, both databases can
+    // lack the style; under its write lock the read waits for the move
+    it('waits for a write of the style in progress', async () => {
+      await putProfileStyle(favorite)
+      let release: () => void = () => {}
+      const writing = withStyleWriteLock(
+        'fav-1',
+        () =>
+          new Promise<void>((resolve) => {
+            release = resolve
+          }),
+      )
+      let read = false
+      const reading = getStoredStyle('fav-1').then(() => {
+        read = true
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(read).toBe(false)
+      release()
+      await Promise.all([writing, reading])
+      expect(read).toBe(true)
+    })
+
     // Review on #1083: an unreadable profile is not a deletion. Reading
     // nothing would make callers delete the favorite and rebind its networks.
     describe('when the profile cannot be read', () => {
@@ -1012,6 +1099,16 @@ describe('SharedStyleStore persistence', () => {
         unreadable()
 
         expect((await getStoredStyle(FALLBACK_STYLE_ID))?.name).toBe('Minimal')
+      })
+
+      // Review on #1083: sync must not reset an edited built-in to what it
+      // ships with just because its row could not be read
+      it('fails for a built-in too when asked to be strict', async () => {
+        unreadable()
+
+        await expect(
+          getStoredStyle(FALLBACK_STYLE_ID, { strict: true }),
+        ).rejects.toThrow()
       })
 
       it('lets a network read fall back to Minimal, without failing', async () => {

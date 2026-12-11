@@ -400,6 +400,36 @@ describe('@/data/sync/crossTabHydration', () => {
       )
     })
 
+    // Review on #1083: the batch waits for all its reads; a newer style
+    // applied meanwhile (by profileStyleSync, or a local edit) wins
+    it('does not apply a style read before the style changed here', async () => {
+      useSharedStyleStore.getState().applyStoredStyle('peer-style', {
+        ...peerStyle('#123456'),
+      })
+      let finishRead: (style: SharedStyle | undefined) => void = () => {}
+      vi.mocked(getStoredStyle).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishRead = resolve
+        }),
+      )
+
+      const hydrating = hydrateFromCrossTabChange([
+        { type: 3, table: 'cyStyles', key: 'peer-style' },
+      ])
+      // The read is in flight when the newer style lands
+      await vi.waitFor(() => expect(getStoredStyle).toHaveBeenCalled())
+      useSharedStyleStore.getState().applyStoredStyle('peer-style', {
+        ...peerStyle('#ABCDEF'),
+        favorite: true,
+      })
+      finishRead(undefined)
+      await hydrating
+
+      expect(useSharedStyleStore.getState().styles['peer-style'].favorite).toBe(
+        true,
+      )
+    })
+
     it('deletes a cyStyles style that is stored nowhere now', async () => {
       useSharedStyleStore.getState().applyStoredStyle('peer-style', {
         ...peerStyle('#123456'),

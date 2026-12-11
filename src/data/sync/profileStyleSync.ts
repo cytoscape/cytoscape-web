@@ -104,7 +104,8 @@ export const startProfileStyleSync = (): (() => void) => {
     }
     let stored: SharedStyle | undefined
     try {
-      stored = await getStoredStyle(styleId)
+      // Strict: an unreadable profile must not reset an edited built-in
+      stored = await getStoredStyle(styleId, { strict: true })
     } catch (e) {
       logStore.warn(
         `[profileStyleSync] Could not read the style ${styleId} another tab changed`,
@@ -200,7 +201,7 @@ export const startProfileStyleSync = (): (() => void) => {
       }
       let now: SharedStyle | undefined
       try {
-        now = await getStoredStyle(local.id)
+        now = await getStoredStyle(local.id, { strict: true })
       } catch (e) {
         logStore.warn(
           `[profileStyleSync] Could not read the style ${local.id}`,
