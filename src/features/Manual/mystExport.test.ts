@@ -125,6 +125,19 @@ describe('mdxToMyst', () => {
       mdxToMyst('<NewWidget foo="1" />', 'merge', NO_ANCHORS),
     ).toThrow('merge: unconverted <NewWidget>')
   })
+
+  it('reads a lone "[" in the text as text, not as a link', () => {
+    const mdx = [
+      'Press Ctrl+] and [ to reorder.',
+      'Click <UiIcon name="add-annotation" label="Add annotation button" />, then see [Styles](styles).',
+    ].join('\n')
+    const out = mdxToMyst(mdx, 'annotations', NO_ANCHORS)
+    expect(out).toContain('Press Ctrl+] and [ to reorder.')
+    expect(out).toContain(
+      `![Add annotation button](${UI_ICON_DIR}/add-annotation.png)`,
+    )
+    expect(out).toContain('[Styles](Styles.md)')
+  })
 })
 
 describe('withToctree', () => {

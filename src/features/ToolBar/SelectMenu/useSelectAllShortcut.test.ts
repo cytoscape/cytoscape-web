@@ -81,6 +81,15 @@ describe('isCanvasFocused', () => {
     expect(isCanvasFocused()).toBe(true)
   })
 
+  it('is false while a text field inside a network renderer has focus', () => {
+    document.body.innerHTML =
+      '<div data-testid="cyjs-renderer"><textarea id="text"></textarea><input id="field" /></div>'
+    ;['text', 'field'].forEach((id) => {
+      document.getElementById(id)!.focus()
+      expect(isCanvasFocused()).toBe(false)
+    })
+  })
+
   it('is false while a field, a button or a grid has focus', () => {
     document.body.innerHTML =
       '<input id="field" /><button id="button">b</button><div id="grid" tabindex="0"></div>'

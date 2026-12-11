@@ -1,41 +1,170 @@
-import { describe, expect, it } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
+
 import { AppStatus } from '../../models/AppModel/AppStatus'
-import { InstalledApp } from '../../models/AppModel/InstalledApp'
-import { deriveAppOptions } from './useSaveWorkspaceToNDEx'
+import { getWorkspaceFromDb } from '../db'
+import { createNdexWorkspace, updateNdexWorkspace } from '../external-api/ndex'
+import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
+import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
+import { useAppStore } from './stores/AppStore'
+import { useVisualStyleStore } from './stores/VisualStyleStore'
+import { useSaveWorkspace } from './useSaveWorkspaceToNDEx'
 
-const installed = (id: string, status: AppStatus): InstalledApp => ({
-  entry: {
-    id,
-    url: `https://apps.cytoscape.org/web/${id}/1.0.0/remoteEntry.js`,
-    author: 'Test',
-  },
-  status,
-  source: 'appstore',
-  installedAt: '2026-06-01T00:00:00.000Z',
-})
+vi.mock('../db', async (importOriginal) => ({
+  ...((await importOriginal()) as typeof import('../db')),
+  getWorkspaceFromDb: vi.fn(),
+}))
 
-describe('deriveAppOptions', () => {
-  it('returns empty options for undefined installedApps', () => {
-    expect(deriveAppOptions(undefined)).toEqual({
-      activeApps: [],
-      installedApps: [],
+vi.mock('../external-api/ndex', async (importOriginal) => ({
+  ...((await importOriginal()) as typeof import('../external-api/ndex')),
+  createNdexWorkspace: vi.fn(),
+  updateNdexWorkspace: vi.fn(),
+}))
+
+const { mockLoad, mockSaveNetwork } = vi.hoisted(() => ({
+  mockLoad: vi.fn(),
+  mockSaveNetwork: vi.fn(),
+}))
+vi.mock('./useLoadCyNetwork', () => ({ useLoadCyNetwork: () => mockLoad }))
+vi.mock('./useSaveCyNetworkToNDEx', () => ({
+  useSaveCyNetworkToNDEx: () => mockSaveNetwork,
+}))
+vi.mock('./useSaveCyNetworkCopyToNDEx', () => ({
+  useSaveCyNetworkCopyToNDEx: () => vi.fn(),
+}))
+
+const mockGetWorkspace = getWorkspaceFromDb as Mock
+const mockCreate = createNdexWorkspace as Mock
+const mockUpdate = updateNdexWorkspace as Mock
+
+/** Run a save of an empty workspace and return the options sent to NDEx. */
+const save = async (isUpdate: boolean): Promise<unknown> => {
+  const { result } = renderHook(() => useSaveWorkspace())
+  await act(async () => {
+    await result.current(
+      'token',
+      [],
+      {},
+      new Map(),
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      isUpdate,
+      'My workspace',
+      'ws-1',
+    )
+  })
+  const calls = isUpdate ? mockUpdate.mock.calls : mockCreate.mock.calls
+  // createNdexWorkspace(data, token); updateNdexWorkspace(id, data, token)
+  const data = calls[0][isUpdate ? 1 : 0] as { options: unknown }
+  return data.options
+}
+
+describe('useSaveWorkspace', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockGetWorkspace.mockResolvedValue({
+      id: 'ws-1',
+      name: 'My workspace',
+      currentNetworkId: 'net-1',
+      networkIds: [],
+      networkModified: {},
+      creationTime: new Date(),
+      localModificationTime: new Date(),
+    })
+    mockCreate.mockResolvedValue({ uuid: 'ndex-ws-1' })
+    mockUpdate.mockResolvedValue(undefined)
+    // Apps installed in this browser, which must not travel with the
+    // workspace (#1026).
+    useAppStore.setState({
+      installedClientApps: {
+        hello: {
+          type: 'client',
+          id: 'hello',
+          entry: {
+            id: 'hello',
+            url: 'https://apps.cytoscape.org/web/hello/1.0.0/remoteEntry.js',
+            author: 'Test',
+          },
+          status: AppStatus.Active,
+          source: 'appstore',
+          installedAt: '2026-12-01T00:00:00.000Z',
+        },
+      },
+      serviceApps: {
+        'https://service.example.org/v1': {
+          url: 'https://service.example.org/v1',
+          name: 'Service',
+          version: '1.0.0',
+          cyWebActions: [],
+          cyWebMenuItem: { root: 'Apps', path: [] },
+          author: null,
+          citation: null,
+          parameters: [],
+        },
+      },
     })
   })
 
-  it('serializes the full installedApps list', () => {
-    const list = [
-      installed('a', AppStatus.Active),
-      installed('b', AppStatus.Inactive),
-    ]
-    expect(deriveAppOptions(list).installedApps).toBe(list)
+  it('saves a new workspace with no app lists in its options', async () => {
+    expect(await save(false)).toEqual({ currentNetwork: 'net-1' })
   })
 
-  it('derives activeApps (ids) from entries with Active status', () => {
-    const list = [
-      installed('a', AppStatus.Active),
-      installed('b', AppStatus.Inactive),
-      installed('c', AppStatus.Active),
-    ]
-    expect(deriveAppOptions(list).activeApps).toEqual(['a', 'c'])
+  it('overwrites a workspace with no app lists in its options', async () => {
+    expect(await save(true)).toEqual({ currentNetwork: 'net-1' })
+  })
+
+  // #1060: a network not in memory is read back for the save, and that copy
+  // of its style can predate an edit of its shared style made through
+  // another network. The style saved is the effective one.
+  it('saves a network not in memory with its effective style', async () => {
+    const edited = VisualStyleImpl.setDefault(
+      createVisualStyle(),
+      'nodeBackgroundColor',
+      '#ABCDEF',
+    )
+    act(() => {
+      useVisualStyleStore.getState().deleteAll()
+      useVisualStyleStore.getState().bindNetworkStyle('net-2', {
+        visualStyle: edited,
+        fromCx2: false,
+      })
+    })
+    const stale = createVisualStyle()
+    mockLoad.mockResolvedValue({
+      network: { id: 'net-2', nodes: [], edges: [] },
+      nodeTable: { rows: new Map() },
+      edgeTable: { rows: new Map() },
+      visualStyle: stale,
+      networkViews: [{ id: 'net-2' }],
+      visualStyleOptions: {},
+    })
+    mockSaveNetwork.mockResolvedValue(undefined)
+
+    const { result } = renderHook(() => useSaveWorkspace())
+    await act(async () => {
+      await result.current(
+        'token',
+        ['net-2'],
+        { 'net-2': true },
+        new Map(),
+        {},
+        { 'net-2': { externalId: 'net-2', isNdex: true, name: 'Two' } as any },
+        {},
+        {},
+        {},
+        {},
+        false,
+        'My workspace',
+        'ws-1',
+      )
+    })
+
+    expect(mockLoad).toHaveBeenCalledWith('net-2', 'token')
+    const savedStyle = mockSaveNetwork.mock.calls[0][3]
+    expect(savedStyle.nodeBackgroundColor.defaultValue).toBe('#ABCDEF')
   })
 })

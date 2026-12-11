@@ -27,6 +27,7 @@ import {
   ReactElement,
   Suspense,
   useContext,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -52,6 +53,7 @@ import { useUrlNavigation } from '../../data/hooks/navigation/useUrlNavigation'
 import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
 import { useDeleteCyNetwork } from '../../data/hooks/useDeleteCyNetwork'
 import { Network } from '../../models'
+import { useRemoveUnusedStylesOption } from '@/features/Workspace/useRemoveUnusedStylesOption'
 import { ConfirmationDialog } from '../ConfirmationDialog'
 import { CytoscapeDesktopPermissionDialog } from '../CytoscapeDesktopPermissionDialog'
 import { useFeatureAvailability } from '../FeatureAvailability'
@@ -188,6 +190,12 @@ export const NetworkPropertyPanel = ({
   }
 
   const { deleteNetwork } = useDeleteCyNetwork()
+  // "Also remove styles no other network uses" (#1060)
+  const removedNetworkIds = useMemo(() => [id], [id])
+  const removeStyles = useRemoveUnusedStylesOption(
+    removedNetworkIds,
+    openConfirmation,
+  )
 
   const onClickDelete = (e: React.MouseEvent<HTMLElement>) => {
     e.stopPropagation()
@@ -200,6 +208,7 @@ export const NetworkPropertyPanel = ({
   const onConfirmDelete = () => {
     // Delete the network without automatic navigation
     deleteNetwork(id, { navigate: false })
+    removeStyles.apply()
 
     // Navigate back to the previously viewed network, same logic as onCancelDelete
     if (lastOpenedNetworkId !== '') {
@@ -637,7 +646,9 @@ export const NetworkPropertyPanel = ({
           setOpen={setOpenConfirmation}
           buttonTitle="Yes (cannot be undone)"
           isAlert
-        />
+        >
+          {removeStyles.control}
+        </ConfirmationDialog>
       </Box>
       {/* Rendered outside the clickable row: React events from these portals
           still bubble through the component tree */}

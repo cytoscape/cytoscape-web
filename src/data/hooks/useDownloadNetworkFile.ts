@@ -17,10 +17,7 @@ import { useOpaqueAspectStore } from './stores/OpaqueAspectStore'
 import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useViewModelStore } from './stores/ViewModelStore'
-import {
-  getVisualStyleSetSnapshot,
-  useVisualStyleStore,
-} from './stores/VisualStyleStore'
+import { resolveEffectiveStyle } from './stores/VisualStyleStore'
 
 /**
  * Returns a function that downloads a network as a CX2 file.
@@ -38,7 +35,8 @@ export const useDownloadNetworkFile = () => {
       .networks.get(networkId) as Network
     const table = useTableStore.getState().tables[networkId]
     const summary = useNetworkSummaryStore.getState().summaries[networkId]
-    const visualStyle = useVisualStyleStore.getState().visualStyles[networkId]
+    // The effective style, as every save and export writes it (#1060)
+    const effectiveStyle = resolveEffectiveStyle(networkId)
     const visualStyleOptions = useUiStateStore.getState().ui.visualStyleOptions[
       networkId
     ] as VisualStyleOptions
@@ -49,13 +47,16 @@ export const useDownloadNetworkFile = () => {
     if (viewModel === undefined) {
       throw new Error('Could not find the current network view model.')
     }
+    if (effectiveStyle === undefined) {
+      throw new Error('Could not find the current network style.')
+    }
 
     const cyNetwork: CyNetwork = {
       network,
       nodeTable: table.nodeTable,
       edgeTable: table.edgeTable,
-      visualStyle,
-      visualStyleSet: getVisualStyleSetSnapshot(networkId),
+      visualStyle: effectiveStyle.visualStyle,
+      visualStyleSet: effectiveStyle.visualStyleSet,
       networkViews: [viewModel],
       visualStyleOptions,
       otherAspects: opaqueAspects ? [opaqueAspects as any] : undefined,

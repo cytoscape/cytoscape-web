@@ -30,7 +30,7 @@ const NAME_B = 'Loaded Event Beta'
 const NETWORK_ROW_STORES = [
   'cyNetworks',
   'cyTables',
-  'cyVisualStyles',
+  'cyStyleBindings',
   'cyNetworkViews',
 ]
 

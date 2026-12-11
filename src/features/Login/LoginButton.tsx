@@ -6,7 +6,7 @@ import { ReactElement, useContext, useState } from 'react'
 import { AppConfigContext } from '@/AppConfigContext'
 import { useCredentialStore } from '@/data/hooks/stores/CredentialStore'
 import { logApi } from '@/debug'
-import { KeycloakContext } from '@/boot/keycloak'
+import { isKeycloakEnabled, KeycloakContext } from '@/boot/keycloak'
 import { LoginPanel } from './LoginPanel'
 
 export const LoginButton = (): ReactElement => {
@@ -17,7 +17,10 @@ export const LoginButton = (): ReactElement => {
   // flips to true when it does, re-rendering the avatar with the fresh token.
   const authInitialized = useCredentialStore((state) => state.authInitialized)
   const { urlBaseName } = useContext(AppConfigContext)
-  const enabled = authInitialized
+  // Disabled Keycloak: the client was never initialized, so login() has no
+  // realm to redirect to. The avatar stays as a signed-out placeholder.
+  const keycloakEnabled = isKeycloakEnabled()
+  const enabled = authInitialized && keycloakEnabled
   const handleClose = async (): Promise<void> => {
     if (!enabled) {
       // Button is not ready yet
@@ -74,11 +77,13 @@ export const LoginButton = (): ReactElement => {
   }
 
   const parsed: KeycloakTokenParsed = client.tokenParsed ?? {}
-  const tooltipTitle = !authInitialized
-    ? 'Checking sign-in status...'
-    : parsed.name === undefined
-      ? 'Click to login'
-      : parsed.name
+  const tooltipTitle = !keycloakEnabled
+    ? 'Sign-in is disabled for this instance'
+    : !authInitialized
+      ? 'Checking sign-in status...'
+      : parsed.name === undefined
+        ? 'Click to login'
+        : parsed.name
   return (
     <>
       <Tooltip title={tooltipTitle}>

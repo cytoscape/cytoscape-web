@@ -4,8 +4,91 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ## 1.0.0-beta.6 (unpublished)
 
+### Changed — BREAKING: shared visual styles (#1060)
+
+Styles are now shared, as in Cytoscape Desktop: the workspace holds one
+registry of styles, and each network uses exactly one of them. Assigning a
+style no longer copies it, and editing a style restyles every network that
+uses it. Bypasses stay per network.
+
+- **`visualStyle.getStyles(networkId)` is removed.** Use
+  `getAssignedStyle(networkId)` → `{ styleId, name, kind }` for the style a
+  network uses, and `listStyles()` → `StyleInfo { id, name, kind, networkIds }[]`
+  for every style in the workspace. `NamedStyleInfo` is gone.
+- **`visualStyle.switchStyle` is renamed `assignStyle(networkId, styleId)`.**
+  Any style of the workspace can be assigned, including one another network
+  uses; nothing is copied.
+- **`applyVisualStyle` creates a workspace style** (never merged with an
+  existing one) and assigns it. Its name is unique across the workspace,
+  not just the network.
+- **The property setters edit a shared style.** `setDefault`, `setDefaults`,
+  the mapping creators and `deleteMapping` change the style of the network,
+  so every network using that style changes too, and is marked modified.
+  Duplicate the style and assign the copy to change one network only.
+  Bypass setters are unchanged.
+- **The `style:switched` event is renamed `style:assigned`**, with the same
+  detail. `style:changed` is now dispatched for every network whose
+  effective style changes, including networks that share an edited style.
+- **`APP14 STYLE_SET_FULL` is removed**: a network no longer owns a set of
+  styles. `APP15 STYLE_NOT_FOUND` now also reports an id unknown to the
+  workspace registry. **`MAX_STYLES_PER_NETWORK` is no longer exported**: it
+  was the cap behind `APP14`, and creating or assigning styles is no longer
+  capped per network. It still bounds a `cyWebVisualStyles` aspect read by
+  `network.createNetworkFromCx2`: one with more than 50 entries is ignored
+  (the network uses the style of the standard aspects, and the raw aspect is
+  kept and written back).
+- **`network.createNetworkFromEdgeList`** networks (and SIF and table
+  imports) use the built-in **Minimal** style instead of the old default
+  look. `createNetworkFromNodeList` networks share their source's style.
+- `forNetwork(...).visualStyle` binds only the network-scoped methods; the
+  registry methods below take no network id and are not on it.
+
 ### Added
 
+- **The style registry on `visualStyle`** (#1060): `listStyles()`,
+  `getAssignedStyle(networkId)`, `assignStyle(networkId, styleId)`,
+  `createStyle(name, visualStyle)` → `{ styleId }`,
+  `renameStyle(styleId, name)` → `{ name }` (the stored, unique name),
+  `duplicateStyle(styleId)` → `{ styleId }` and
+  `deleteStyle(styleId)` → `{ reassignedNetworkIds }` (its networks move to
+  Minimal). Built-ins cannot be renamed or deleted: new error code
+  **`APP17 BUILTIN_STYLE_READONLY`**.
+- **Events** (#1060): `style:updated { styleId, property }` once per changed
+  property of a style, `style:created { styleId }` and
+  `style:deleted { styleId, reassignedNetworkIds }`.
+
+- **`table.scrollToColumn(networkId, tableType, columnName)`** (#1042)
+  scrolls the Table Browser horizontally so the column is visible; a column
+  already in view stays put. It acts only on what the Table Browser shows: when
+  the panel is collapsed, the other tab is selected or another network is
+  shown, it does nothing and returns `ok` — it never opens the panel, switches
+  the tab or switches the network, and does not remember the request. Call
+  `panel.open('bottom', 'nodes' | 'edges')` and
+  `workspace.switchCurrentNetwork` first for that. Fails with `APP1` for an
+  unknown network, `APP10` for an unknown column (exact name) and `APP9` for
+  arguments of the wrong type. Also on `forNetwork(...).table`. New method on
+  `TableApi`.
+- **`'annotations'` left-pane tab id** (`LeftPanelTabId.ANNOTATIONS`).
+  `panel.open('left', 'annotations')` selects the new ANNOTATIONS tab, which
+  lists a network's annotations by layer. Always present; additive.
+- **Annotation API** (`CyWebApi.annotation`, `cyweb/AnnotationApi`,
+  `forNetwork().annotation`). Reads and edits the `__Annotations` network
+  attribute Cytoscape Desktop writes: `getAnnotation`, `listAnnotations`,
+  `getPaintOrder`, `addAnnotation(s)`, `updateAnnotation(s)`,
+  `deleteAnnotation(s)`, `reorderAnnotation`, `moveToFront`, `moveToBack`,
+  `moveForward`, `moveBackward`, `moveToCanvas`. Batches are all or nothing.
+  New types `Annotation`, `AnnotationInput`, `AnnotationPatch`,
+  `AnnotationUpdate`, `AnnotationType`, `ListAnnotationsOptions`; new code
+  catalog `AnnotationCodes`; new event `annotation:changed`
+  (`{ networkId, addedIds, updatedIds, removedIds }`). A Sub Network Viewer
+  network is read-only: reads succeed, every write fails with
+  `AnnotationCodes.READ_ONLY` (`ANNOTATIONS_READ_ONLY`). A wrongly shaped
+  argument fails with `APP9`, a bad canvas or type on a read with
+  `INVALID_CANVAS` or `UNKNOWN_ANNOTATION_TYPE`. Writes reject `null`, object
+  and array field values, negative sizes, groups with no or missing members,
+  and group or arrow cycles. `fields.z` places the annotation in its canvas's
+  paint order. An Image `URL` may hold `=` or `|`; it is stored and returned
+  encoded (`%3D`, `%7C`).
 - **Apps-menu show/hide toggles** (#1015). `RegisterMenuItemOptions` gains
   `isChecked?: (apis) => boolean`: the host calls it each time the Apps menu
   opens, like `isEnabled`, and draws a checkmark when it returns `true`; the
@@ -39,8 +122,48 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   default: without the option the call records nothing, as before, so an app
   that animates nodes does not fill the undo stack. New type:
   `UpdateNodePositionsOptions`.
+- **More custom graphics values pass `setDefault` and `setBypass`.** The
+  slots `nodeImageChart1..9` now take six more classes:
+  `org.cytoscape.BarChart`, `BoxChart`, `HeatMapChart`, `LineChart`,
+  `LinearGradient` and `RadialGradient`, each with `type: 'chart'`. A `name`
+  this build does not know, such as a class a Cytoscape Desktop app
+  registers, passes with `type: 'chart'` or `'image'`; its `properties` are
+  stored and exported unchanged. Before, each returned `VP9`.
+  `nodeImageChartPosition1..9` take the diagonal anchors `NE`, `NW`, `SE` and
+  `SW` in `ENTITY_ANCHOR` and `GRAPHICS_ANCHOR`; before, each returned `VP10`.
+
+### Changed — BREAKING
+
+- **`setDefault` and `setBypass` check a custom graphics value's
+  `properties`.** beta.5 checked only `type`, `name` and that `properties`
+  was an object, and stored the rest unchanged. A value that fails a rule
+  below now returns `VP9` and writes nothing; the `message` names the rule.
+  The accepted shapes are in `Api.md`, "Custom graphics values".
+
+  | beta.5 accepted                                                                                    | beta.6 returns `VP9` with                                 | Migration                                                                                   |
+  | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+  | A chart with `cy_values: ['1', '2']`                                                               | `properties.cy_values must be an array of finite numbers` | Pass numbers: `cy_values.map(Number)`.                                                      |
+  | A chart with `cy_values: [[1, 2]]`                                                                 | the same message                                          | Pass one flat series: `[1, 2]`. A chart draws one inline series.                            |
+  | An image with no `properties.url`                                                                  | `properties.url must be a string`                         | Set `url`. To clear a slot, write `{ type: 'none', name: 'none', properties: {} }`.         |
+  | A `type` that does not match a known `name`, such as `type: 'image'` with `org.cytoscape.PieChart` | `name '…' requires type '…'`                              | Charts and gradients take `chart`, the two image classes take `image`, `none` takes `none`. |
+
+  The same check covers `cy_dataColumns` (string array), `cy_colors` (string
+  array), `cy_range` (`[min, max]` of finite numbers), the gradient
+  properties `cy_gradientFractions`, `cy_gradientColors` and `cy_center`, and
+  a bar chart's `cy_type`. Every chart and gradient property stays optional.
 
 ### Changed
+
+- **`visualStyle.applyVisualStyle` checks mapping structure** (#1060). A
+  mapping must now carry what its type needs: a discrete one a `vpValueMap`
+  that is a `Map`; a continuous one `min` and `max` points with a numeric
+  `value` (their `vpValue` may be missing) and a `controlPoints` array, each
+  point with a numeric `value` and a `vpValue`. Such a style used to be
+  accepted and fail later, in the renderer or the CX2 export. Fails with
+  `APP9`, naming the property. Styles the host builds pass (the presets,
+  mappings made with `create*Mapping`), and so do styles imported from CX2
+  files with numeric mapping bounds, including a file that omits an interval's
+  inner value.
 
 - **`layout.applyLayout` fails while another layout runs** (#982). A call
   made while a layout runs (started by the user, by an automatic default
@@ -61,9 +184,25 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   first tab in the strip. The right pane is shown only while it has a tab, so
   `panel.open('right')` on a non-hierarchy with no app panels opens nothing
   visible until a tab is registered.
+- **New columns come last in the Table Browser** (#1039). Columns created by
+  `table.createColumn` and `table.importTableFromTsv` were listed first; they
+  now come after the existing columns, as in Cytoscape Desktop, and the call
+  leaves the order of the other columns alone. The Table Browser now lists
+  every column of the table by itself, so an app needs to do nothing else to
+  show a column it created.
 
 ### Fixed
 
+- **`export.exportToCx2` writes the network's `visualEditorProperties`.**
+  It wrote the defaults whatever the network held: `nodeSizeLocked: false`,
+  `arrowColorMatchesEdge: false`, `nodeCustomGraphicsSizeSync: true` and an
+  empty `tableDisplayConfiguration`. Lock Size to Node, arrow colour match,
+  custom graphics size sync and the table column configuration now export as
+  in a downloaded file, and survive export and `createNetworkFromCx2`.
+- **An undeclared `__Annotations` list is declared `list_of_string`.**
+  `createNetworkFromCx2` typed it `string`, and `exportToCx2` then wrote
+  `{"d":"string"}` over a list. Both now use `list_of_string`; a network
+  already imported with the `string` type exports `list_of_string` too.
 - **The workspace's tools follow an App API change of the current network**
   (#927). After `workspace.switchCurrentNetwork`, or a
   `network.createNetworkFrom*` call that makes the new network current
@@ -76,9 +215,23 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
   `[1]`) was written into the view as it was. The call now fails with `APP9`
   and moves no node; a record that is not an object fails the same way
   instead of with `APP3`.
+- **`export.exportToCx2` keeps every opaque aspect.** A network with more
+  than one opaque aspect (for example `filterWidgets` and `cyAppData`)
+  exported only the first. All of them are now written.
+- **Three creators no longer throw on a missing argument.**
+  `network.createNetworkFromEdgeList` and `network.createNetworkFromCx2`
+  called with `undefined`, `null` or a non-object threw a `TypeError`; they
+  now fail with `APP9`. `resource.registerAll` threw on an `entries` value
+  that is not an array and on a `null` or non-object entry. A non-array now
+  fails with `APP9`; a bad entry is reported in `data.errors` with the id
+  `entries[<index>]` and the other entries still register.
 
 ## 1.0.0-beta.5 (2026-10-05)
 
+> **Update:** Cytoscape Web 1.1.0 (2026-10-14) is the first release that
+> implements this API; the `v1.1.0` release contains the `api-types-v1.0.0-beta.5` tag.
+> The note below describes the state when this version was published.
+>
 > **Host compatibility.** This release documents the App API as implemented by
 > the Cytoscape Web build tagged `api-types-v1.0.0-beta.5` on the `development`
 > branch. **No released version of Cytoscape Web implements it yet** — the Panel
@@ -239,6 +392,12 @@ All notable changes to `@cytoscape-web/api-types` are documented here.
 
 ## 1.0.0-beta.4 (2026-09-11)
 
+> **Update:** This version was only used during the development of Cytoscape
+> Web 1.1.0; no release implements it exactly. Cytoscape Web 1.1.0 (2026-10-14)
+> implements its successor, `1.0.0-beta.5`, which keeps the beta.4 additions but
+> removes `CyApp.components`. The note below describes the state when this
+> version was published.
+>
 > **Host compatibility.** This release documents the App API as implemented by
 > the Cytoscape Web build tagged `api-types-v1.0.0-beta.4` on the `development`
 > branch. **No released version of Cytoscape Web implements it yet** — the

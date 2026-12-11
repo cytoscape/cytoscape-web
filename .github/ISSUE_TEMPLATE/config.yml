@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Which issues are open for contribution
+    url: https://github.com/cytoscape/cytoscape-web/blob/development/CONTRIBUTING.md#which-issues-are-open-for-contribution
+    about: Read this before you start work on an issue or open a pull request.

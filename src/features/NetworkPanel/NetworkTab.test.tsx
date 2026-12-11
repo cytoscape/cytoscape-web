@@ -96,7 +96,7 @@ describe('NetworkTab click behavior', () => {
     renderTab(false)
 
     expect(mockFloatingToolBarProps).toHaveBeenCalledWith(
-      expect.objectContaining({ viewNetworkId: 'test-network' }),
+      expect.objectContaining({ viewNetworkId: 'test-network', showEmbed: true }),
     )
   })
 

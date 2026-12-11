@@ -1,0 +1,136 @@
+{
+  "description": "Render-parity starter fixtures. scripts/render-parity/capture-desktop.mjs and capture-web.mjs render each one; diff-png.mjs compares them.",
+  "exportHeight": 600,
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "fixtures": [
+    {
+      "id": "mappings",
+      "group": "style",
+      "file": "test/fixtures/render-parity/mappings.valid.cx2",
+      "source": "cx2/tools/viewer/demos/mappings.cx2",
+      "background": "#FAFAF7"
+    },
+    {
+      "id": "bypasses",
+      "group": "style",
+      "file": "test/fixtures/render-parity/bypasses.valid.cx2",
+      "source": "cx2/tools/viewer/demos/bypasses.cx2",
+      "background": "#FAFAF7"
+    },
+    {
+      "id": "charts",
+      "group": "style",
+      "file": "test/fixtures/render-parity/charts.valid.cx2",
+      "source": "cx2/tools/viewer/demos/charts.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "images-gradients",
+      "group": "style",
+      "file": "test/fixtures/render-parity/images-gradients.valid.cx2",
+      "source": "cx2/tools/viewer/demos/images-gradients.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "placement",
+      "group": "style",
+      "file": "test/fixtures/render-parity/placement.valid.cx2",
+      "source": "cx2/tools/viewer/demos/placement.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "placement-fitted",
+      "group": "style",
+      "file": "test/fixtures/render-parity/placement-fitted.valid.cx2",
+      "source": "cx2/tools/viewer/demos/placement-fitted.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "node-shapes-borders",
+      "group": "synthetic",
+      "file": "test/fixtures/render-parity/node-shapes-borders.valid.cx2",
+      "source": "scripts/render-parity/build-fixtures.mjs",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "edge-arrows-curves-bends",
+      "group": "synthetic",
+      "file": "test/fixtures/render-parity/edge-arrows-curves-bends.valid.cx2",
+      "source": "scripts/render-parity/build-fixtures.mjs",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "zorder-background",
+      "group": "synthetic",
+      "file": "test/fixtures/render-parity/zorder-background.valid.cx2",
+      "source": "scripts/render-parity/build-fixtures.mjs",
+      "background": "#1E2A38"
+    },
+    {
+      "id": "gradient-positions",
+      "group": "synthetic",
+      "file": "test/fixtures/render-parity/gradient-positions.valid.cx2",
+      "source": "scripts/render-parity/build-fixtures.mjs",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "annotations-arrows-groups-parent",
+      "group": "annotation",
+      "file": "test/fixtures/annotations/arrows-groups-parent.valid.cx2",
+      "source": "test/fixtures/annotations/arrows-groups-parent.valid.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "annotations-arrows-to-annotations",
+      "group": "annotation",
+      "file": "test/fixtures/annotations/arrows-to-annotations.valid.cx2",
+      "source": "test/fixtures/annotations/arrows-to-annotations.valid.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "annotations-arrows-to-node-and-point",
+      "group": "annotation",
+      "file": "test/fixtures/annotations/arrows-to-node-and-point.valid.cx2",
+      "source": "test/fixtures/annotations/arrows-to-node-and-point.valid.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "annotations-custom-shape-background",
+      "group": "annotation",
+      "file": "test/fixtures/annotations/custom-shape-background.valid.cx2",
+      "source": "test/fixtures/annotations/custom-shape-background.valid.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "annotations-desktop-rotation-image-group",
+      "group": "annotation",
+      "file": "test/fixtures/annotations/desktop-rotation-image-group.valid.cx2",
+      "source": "test/fixtures/annotations/desktop-rotation-image-group.valid.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "annotations-groups-gradient-both-canvases",
+      "group": "annotation",
+      "file": "test/fixtures/annotations/groups-gradient-both-canvases.valid.cx2",
+      "source": "test/fixtures/annotations/groups-gradient-both-canvases.valid.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "annotations-image-file-url",
+      "group": "annotation",
+      "file": "test/fixtures/annotations/image-file-url.valid.cx2",
+      "source": "test/fixtures/annotations/image-file-url.valid.cx2",
+      "background": "#FFFFFF"
+    },
+    {
+      "id": "annotations-nested-groups",
+      "group": "annotation",
+      "file": "test/fixtures/annotations/nested-groups.valid.cx2",
+      "source": "test/fixtures/annotations/nested-groups.valid.cx2",
+      "background": "#FFFFFF"
+    }
+  ]
+}

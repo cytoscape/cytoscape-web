@@ -54,7 +54,9 @@ This layer contains the actual Cytoscape instance, handles the DOM/Canvas, and s
 * `src/features/NetworkPanel/CyjsRenderer/EdgeCreationDialog.tsx`
 
 **Canvas Annotations (Legacy/Custom Rendering):**
-* `src/features/NetworkPanel/CyjsRenderer/annotations/cyjsAnnotationRenderer.js`
+* `src/features/NetworkPanel/CyjsRenderer/annotations/annotationLayers.ts`
+* `src/features/NetworkPanel/CyjsRenderer/annotations/annotationPainter.ts`
+* `src/features/NetworkPanel/CyjsRenderer/annotations/annotationImages.ts`
 * `src/features/NetworkPanel/CyjsRenderer/annotations/CommonFonts.ts`
 * `src/features/NetworkPanel/CyjsRenderer/annotations/JavaLogicalFonts.ts`
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The workspace menu items in the DataMenu provide functionality for saving and loading workspaces to/from NDEx. These menu items enable users to persist their workspace state (networks, apps, service apps, and configuration) to NDEx and restore it later.
+The workspace menu items in the DataMenu provide functionality for saving and loading workspaces to/from NDEx. These menu items enable users to persist their workspace state (networks, the current network and the workspace name) to NDEx and restore it later. Installed apps and service apps are not part of a workspace: they belong to the browser (#1026).
 
 ## Purpose
 
@@ -133,7 +133,7 @@ Dialog component for naming a workspace before saving to NDEx.
 4. User clicks "Open" button
 5. Confirmation dialog appears warning about replacing existing networks
 6. User confirms
-7. Workspace is loaded (database cleared, workspace imported, apps/service apps updated)
+7. Workspace is loaded (database cleared, workspace imported; installed apps are left as they are)
 8. Page reloads to show the loaded workspace
 
 ### Saving a Workspace (New)
@@ -187,13 +187,12 @@ The page reloads after loading a workspace because:
 - Simpler than manually updating all stores
 - Prevents stale state issues
 
-### Why Prefer Store Data for Service Apps?
+### Why Are Apps Not Saved or Loaded with a Workspace?
 
-When loading a workspace, service apps are preferred from the store over fetching because:
-- Faster (no network request needed)
-- Uses already-validated data
-- Works offline
-- Reduces load on service app servers
+Installing an app is a decision the user makes for their browser (#1026):
+- A workspace shared through NDEx is untrusted input, and must not change which code runs in this browser
+- Switching workspaces must not turn apps on or off
+- Save writes no app lists, and Load ignores the lists older workspaces carry
 
 ## Error Handling
 

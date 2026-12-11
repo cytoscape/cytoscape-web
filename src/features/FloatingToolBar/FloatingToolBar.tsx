@@ -1,6 +1,9 @@
 import { Box } from '@mui/material'
 
+import { useAnnotationsReadOnly, useReadOnly } from '../../ReadOnlyContext'
+import { AddAnnotationButton } from './AddAnnotationButton'
 import { ApplyLayoutButton } from './ApplyLayoutButton'
+import { EmbedNetworkButton } from './EmbedNetworkButton'
 import { FitButton } from './FitButton'
 import { OpenInCytoscapeButton } from './OpenInCytoscapeButton'
 import { ShareNetworkButton } from './ShareNetworkButton'
@@ -18,6 +21,10 @@ interface FloatingToolBarProps {
 
   // Target Renderer ID to apply the commands
   rendererId: string
+
+  // Opt-in to render the embed code button (main network canvas only;
+  // omitted on subnetwork panels and manual live demos)
+  showEmbed?: boolean
 }
 
 export const FloatingToolBar = ({
@@ -25,8 +32,14 @@ export const FloatingToolBar = ({
   viewNetworkId,
   networkLabel,
   rendererId,
+  showEmbed = false,
 }: FloatingToolBarProps): JSX.Element => {
   const isCirclePackingRenderer = rendererId === 'circlePacking'
+  // The embed keeps Fit only: a layout edits the network, and the open and
+  // share buttons act on the editor's workspace (the embed has its own link).
+  const readOnly: boolean = useReadOnly()
+  // The Sub Network Viewer draws annotations but does not add them
+  const annotationsReadOnly: boolean = useAnnotationsReadOnly()
   return (
     <Box
       data-testid="floating-toolbar"
@@ -34,8 +47,10 @@ export const FloatingToolBar = ({
         display: 'flex',
         position: 'absolute',
         alignItems: 'center',
-        bottom: '1em',
-        right: '1em',
+        // In embed mode, align directly above the bottom-right 32px pill
+        // (12px inset + 32px pill + 8px gap = 52px).
+        bottom: readOnly ? '52px' : '1em',
+        right: readOnly ? '12px' : '1em',
         zIndex: 1,
         borderRadius: '0.5em',
         backgroundColor: (theme) => theme.palette.background.paper,
@@ -46,20 +61,32 @@ export const FloatingToolBar = ({
         },
       }}
     >
-      <ApplyLayoutButton
-        targetNetworkId={targetNetworkId}
-        disabled={isCirclePackingRenderer}
-        rendererId={rendererId}
-      />
+      {!readOnly && (
+        <ApplyLayoutButton
+          targetNetworkId={targetNetworkId}
+          disabled={isCirclePackingRenderer}
+          rendererId={rendererId}
+        />
+      )}
+      {!annotationsReadOnly && !isCirclePackingRenderer && (
+        <AddAnnotationButton />
+      )}
       <FitButton
         rendererId={rendererId}
         targetNetworkId={viewNetworkId ?? targetNetworkId}
       />
-      <OpenInCytoscapeButton
-        targetNetworkId={targetNetworkId}
-        networkLabel={networkLabel}
-      />
-      <ShareNetworkButton targetNetworkId={targetNetworkId} />
+      {!readOnly && (
+        <OpenInCytoscapeButton
+          targetNetworkId={targetNetworkId}
+          networkLabel={networkLabel}
+        />
+      )}
+      {!readOnly && <ShareNetworkButton targetNetworkId={targetNetworkId} />}
+      {!readOnly && showEmbed && (
+        <EmbedNetworkButton
+          targetNetworkId={targetNetworkId ?? viewNetworkId}
+        />
+      )}
     </Box>
   )
 }

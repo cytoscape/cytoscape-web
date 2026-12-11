@@ -157,6 +157,25 @@ describe('SyncTabs', () => {
     expect(hydrateFromCrossTabChange).not.toHaveBeenCalled()
   })
 
+  // #1060: a shared style restyles networks this tab is not showing, and
+  // every network's binding is kept in memory.
+  it('hydrates shared-style changes for any network', async () => {
+    render(<SyncTabsAction />)
+
+    const changes = [
+      { table: 'cyStyles', type: 2, key: 'style-1', source: OTHER_TAB },
+      {
+        table: 'cyStyleBindings',
+        type: 2,
+        key: 'net-unrelated',
+        source: OTHER_TAB,
+      },
+    ]
+    await emitChanges(changes)
+
+    expect(hydrateFromCrossTabChange).toHaveBeenCalledWith(changes)
+  })
+
   it('unsubscribes the db listener on unmount', async () => {
     const { unmount } = render(<SyncTabsAction />)
     await vi.waitFor(() => expect(changesListener).not.toBeNull())

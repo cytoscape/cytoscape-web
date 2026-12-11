@@ -35,11 +35,11 @@ const valueType2BaseType: Record<
   // case explicitly (#812).
   [VisualPropertyValueTypeName.Color]: null,
   // 'string' (not null) deliberately enables string column → custom graphic
-  // passthrough, which is how image custom graphics are authored: the Vizmapper
-  // has no image authoring UI (the wizard offers pie/donut only) because
-  // Cytoscape Desktop cannot render CX2-carried images at all — it loads
-  // custom-graphic bytes from its own session image pool and never fetches
-  // properties.url. Flipping this to null would remove the Passthrough option
+  // passthrough, which is how a per-node image is authored: the Custom
+  // Graphics dialog sets one image for every node. Cytoscape Desktop cannot
+  // render CX2-carried images at all — it loads custom-graphic bytes from its
+  // own session image pool and never fetches properties.url. Flipping this to
+  // null would remove the Passthrough option
   // for nodeImageChart* VPs entirely — a product decision, not a formatting one.
   // See docs/design/custom-graphics-image/custom-graphics-image-passthrough.md
   [VisualPropertyValueTypeName.CustomGraphic]: 'string',
@@ -50,11 +50,15 @@ const valueType2BaseType: Record<
 // CW-569: continuous mappings are supported on numeric and color VPs
 // (interpolated) as well as discrete-valued VPs such as edge line type and node
 // shape (applied as a step function over the control points).
+// Image/Chart n and Image/Chart Position n step the same way, matching
+// Cytoscape Desktop's Continuous-Discrete editor.
 const CONTINUOUS_DISCRETE_VP_TYPES: Set<VisualPropertyValueTypeName> = new Set([
   VisualPropertyValueTypeName.NodeShape,
   VisualPropertyValueTypeName.EdgeLine,
   VisualPropertyValueTypeName.NodeBorderLine,
   VisualPropertyValueTypeName.EdgeArrowShape,
+  VisualPropertyValueTypeName.CustomGraphic,
+  VisualPropertyValueTypeName.CustomGraphicPosition,
 ])
 
 export const supportsContinuousMapping = (

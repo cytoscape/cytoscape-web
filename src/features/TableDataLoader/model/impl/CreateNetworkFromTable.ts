@@ -181,7 +181,8 @@ const declareColumn = (c: ColumnAssignmentState): TabularColumn => ({
   source: c,
 })
 
-// In a column shared by several spellings, an empty cell means "no value"
+// An empty cell means "no value": it writes nothing, so a typed column never
+// gets NaN, an empty Boolean is not false, and a later row's value is kept
 const isEmptyCell = (value: unknown): boolean =>
   value === undefined || value === null || value === ''
 
@@ -309,13 +310,12 @@ export function createNetworkFromTableData(
       if (
         nodeId === undefined ||
         nodeColumn === undefined ||
-        raw === undefined ||
+        isEmptyCell(raw) ||
         kept === undefined
       ) {
         return
       }
       if (nodeColumnMerge.isMerged(c.name)) {
-        if (isEmptyCell(raw)) return
         assertSameColumnType(kept, declareColumn(c))
         // The node column's own value comes later in the file, so it wins
         if (
@@ -370,8 +370,8 @@ export function createNetworkFromTableData(
       edgeColumnsInFileOrder.forEach((c) => {
         const raw = row[c.name]
         const kept = edgeColumnMerge.keptColumn(c.name) as TabularColumn
+        if (isEmptyCell(raw)) return
         if (edgeColumnMerge.isMerged(c.name)) {
-          if (isEmptyCell(raw)) return
           assertSameColumnType(kept, declareColumn(c))
         }
         setCellValue(

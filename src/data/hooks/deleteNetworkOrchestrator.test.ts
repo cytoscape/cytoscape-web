@@ -7,6 +7,7 @@ import {
   deleteAllNetworksFromAllStores,
   deleteNetworkFromAllStores,
 } from './deleteNetworkOrchestrator'
+import { useAnnotationStore } from './stores/AnnotationStore'
 import { useFilterStore } from './stores/FilterStore'
 
 const deleteNetworkFiltersFromDb = vi.fn()
@@ -88,5 +89,39 @@ describe('network delete cascade: applied workspace filters', () => {
     deleteAllNetworksFromAllStores()
 
     expect(useFilterStore.getState().appliedWorkspaceFilters).toEqual({})
+  })
+})
+
+describe('network delete cascade: annotations', () => {
+  const held = (): string[][] => {
+    const { annotations, sources, detached, selected, arrowNodes } =
+      useAnnotationStore.getState()
+    return [annotations, sources, detached, selected, arrowNodes].map((map) =>
+      Object.keys(map),
+    )
+  }
+
+  beforeEach(() => {
+    deleteNetworkFiltersFromDb.mockReset().mockResolvedValue(undefined)
+    clearFiltersFromDb.mockReset().mockResolvedValue(undefined)
+    for (const id of ['net1', 'net2']) {
+      useAnnotationStore.getState().load(id, [])
+      useAnnotationStore.setState((state) => {
+        state.selected[id] = []
+        state.arrowNodes[id] = {}
+      })
+    }
+  })
+
+  it('drops the annotation list of the deleted network', () => {
+    deleteNetworkFromAllStores('net1')
+
+    expect(held()).toEqual(Array(5).fill(['net2']))
+  })
+
+  it('drops every annotation list when the workspace is emptied', () => {
+    deleteAllNetworksFromAllStores()
+
+    expect(held()).toEqual(Array(5).fill([]))
   })
 })

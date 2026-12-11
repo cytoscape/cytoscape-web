@@ -6,7 +6,7 @@ import { logApp } from '../../../debug'
 import { AppCatalogEntry } from '../../../models/AppModel/AppCatalogEntry'
 import { ManifestSource } from '../../../models/AppModel/ManifestSource'
 import { fetchManifest } from './fetchManifest'
-import { parseManifest } from './parseManifest'
+import { parseManifest } from '@/models/AppModel/impl/parseManifest'
 
 /**
  * Single entry point for all manifest resolution.

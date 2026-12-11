@@ -1,14 +1,15 @@
 import CheckIcon from '@mui/icons-material/Check'
 import DeleteIcon from '@mui/icons-material/Delete'
-import DonutLargeIcon from '@mui/icons-material/DonutLarge'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import GradientIcon from '@mui/icons-material/Gradient'
+import ImageIcon from '@mui/icons-material/Image'
 import KeyboardArrowLeftIcon from '@mui/icons-material/KeyboardArrowLeft'
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight'
 import ListAltIcon from '@mui/icons-material/ListAlt'
 import PaletteIcon from '@mui/icons-material/Palette'
 import PieChartIcon from '@mui/icons-material/PieChart'
 import SettingsIcon from '@mui/icons-material/Settings'
-import ImageIcon from '@mui/icons-material/Image'
+import type { SvgIconComponent } from '@mui/icons-material'
 import {
   Accordion,
   AccordionDetails,
@@ -27,33 +28,34 @@ import {
 import * as React from 'react'
 
 import { CyDialog } from '@/components/CyDialog'
+
 import { IdType } from '../../../../models/IdType'
 import { AttributeName } from '../../../../models/TableModel/AttributeName'
 import { CustomGraphicsType } from '../../../../models/VisualStyleModel'
-import { chartStartAngle } from '../../../../models/VisualStyleModel/impl/customGraphicsImpl'
-import { DEFAULT_CUSTOM_GRAPHICS } from '../../../../models/VisualStyleModel/impl/defaultVisualStyle'
 import { ColorType } from '../../../../models/VisualStyleModel/VisualPropertyValue/ColorType'
-import {
-  CustomGraphicsNameType,
-  isImageCustomGraphicsName,
-} from '../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
-import {
-  PieChartPropertiesType,
-  RingChartPropertiesType,
-} from '../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
+import { CustomGraphicsNameType } from '../../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
+import { KindCards } from './components/KindCards'
 import { AttributesForm } from './Forms/AttributesForm'
 import { ColorsForm } from './Forms/ColorsForm'
-import { PropertiesForm } from './Forms/PropertiesForm'
+import { GradientForm } from './Forms/GradientForm'
 import { ImageForm } from './Forms/ImageForm'
+import { PropertiesForm } from './Forms/PropertiesForm'
+import { ScaleColorsForm } from './Forms/ScaleColorsForm'
 import { useCustomGraphicState } from './hooks/useCustomGraphicState'
 import {
   AUTHORABLE_CUSTOM_GRAPHIC_KINDS,
   CHART_CONSTANTS,
   COLORS,
+  DESKTOP_IMAGE_ADVISORY,
 } from './utils/constants'
-import { isRingChartProperties, isImageProperties } from './utils/typeGuards'
+import {
+  CustomGraphicKind,
+  CustomGraphicKindCategory,
+  kindCategory,
+  takesListColumns,
+  usesColorScale,
+} from './utils/kinds'
 import { CustomGraphicPreview } from './WizardSteps/CustomGraphicPreview'
-import { CustomGraphicKind } from './WizardSteps/SelectTypeStep'
 
 /** Props for the custom graphics dialog */
 interface CustomGraphicDialogProps {
@@ -64,9 +66,102 @@ interface CustomGraphicDialogProps {
   onConfirm: (value: CustomGraphicsType) => void
 }
 
+/** One group of settings: a wizard step for a new graphic, an accordion for an existing one. */
+type Section = 'attributes' | 'colors' | 'properties' | 'gradient' | 'image'
+
+const SECTIONS: Readonly<Record<CustomGraphicKindCategory, Section[]>> = {
+  chart: ['attributes', 'colors', 'properties'],
+  gradient: ['gradient'],
+  image: ['image'],
+}
+
+const SECTION_INFO: Readonly<
+  Record<
+    Section,
+    { step: string; wizardTitle: string; title: string; Icon: SvgIconComponent }
+  >
+> = {
+  attributes: {
+    step: 'Attributes',
+    wizardTitle: 'Select Attributes',
+    title: 'Attributes',
+    Icon: ListAltIcon,
+  },
+  colors: {
+    step: 'Colors',
+    wizardTitle: 'Choose Colors',
+    title: 'Colors',
+    Icon: PaletteIcon,
+  },
+  properties: {
+    step: 'Properties',
+    wizardTitle: 'Chart Properties',
+    title: 'Chart Properties',
+    Icon: SettingsIcon,
+  },
+  gradient: {
+    step: 'Gradient',
+    wizardTitle: 'Gradient',
+    title: 'Gradient',
+    Icon: GradientIcon,
+  },
+  image: {
+    step: 'Image URL',
+    wizardTitle: 'Image URL',
+    title: 'Image URL',
+    Icon: ImageIcon,
+  },
+}
+
+const ATTRIBUTES_HINT = `Select up to ${CHART_CONSTANTS.MAX_SLICES} numeric attributes. Use the arrow buttons to move items between lists. The order in Selected Attributes sets their order in the chart.`
+
+const NO_NUMERIC_COLUMNS_WARNING =
+  'This network has no numeric column in the node table. Charts need numeric data; gradients and images do not.'
+
+const ONLY_LIST_COLUMNS_NOTICE =
+  'The numeric columns in the node table are all lists. Pie and donut charts need a column with one number per node; bar, box, heat map and line charts can draw lists.'
+
+const INLINE_VALUES_COLORS_HINT =
+  'This chart draws values stored in the graphic, not node attributes. Its colors are kept. Add attributes to choose a color per attribute.'
+
+const SectionHeading: React.FC<{
+  Icon: SvgIconComponent
+  title: string
+  variant: 'h6' | 'subtitle1'
+}> = ({ Icon, title, variant }) => (
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Icon color="primary" />
+    <Typography variant={variant} sx={{ fontWeight: 600 }}>
+      {title}
+    </Typography>
+  </Box>
+)
+
+const PreviewHint: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <Box
+    sx={{
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 200,
+      textAlign: 'center',
+      px: 2,
+    }}
+  >
+    <Typography variant="body2" color="text.secondary">
+      {children}
+    </Typography>
+  </Box>
+)
+
 /**
- * Wizard-style custom graphics dialog with 4 steps
- * Follows UX principles: progressive disclosure, immediate feedback
+ * The Custom Graphics dialog. A new graphic is authored through a wizard:
+ * the graphic type, then one step per group of settings. An existing graphic
+ * opens with every group in an accordion. Both show a live preview.
+ *
+ * It authors pie, donut, bar, box, heat map and line charts, linear and
+ * radial gradients, and images. A property the dialog has no control for is
+ * written back unchanged.
  */
 export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
   open,
@@ -80,43 +175,44 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
     selectKind,
     currentProps,
     hasNumericProperties,
+    hasScalarNumericProperties,
+    kindHasData,
+    unknownClass,
+    kindPicked,
+    hasChartData,
+    isComplete,
+    previewSeries,
+    previewLabels,
+    labelColumns,
+    buildValue,
+    updateProperties,
     handleRemoveCharts,
     handleAttributesAndColorsUpdate,
-    handlePropertiesUpdate,
     handleImageUrlUpdate,
   } = useCustomGraphicState({ open, initialValue })
 
-  // Wizard step state
+  const category = kindCategory(kind)
+  const sections = SECTIONS[category]
+  const steps = ['Graphic Type', ...sections.map((s) => SECTION_INFO[s].step)]
+
+  // Wizard step state. Step 0 is the graphic type; step n is sections[n - 1].
   const [activeStep, setActiveStep] = React.useState(0)
-  const steps =
-    kind === CustomGraphicsNameType.Image
-      ? ['Graphic Type', 'Image URL']
-      : ['Graphic Type', 'Attributes', 'Colors', 'Properties']
+  const activeSection: Section | undefined = sections[activeStep - 1]
 
   // Determine if this is a new chart or editing existing
   const isNewChart =
     !initialValue || initialValue.name === CustomGraphicsNameType.None
 
-  // The graphic kinds this dialog offers. Authoring an image from scratch is
-  // withheld (see AUTHORABLE_CUSTOM_GRAPHIC_KINDS for why), but a value that
-  // already IS an image — imported from a CX2, or authored before the
-  // restriction — must stay selectable: otherwise the dialog opens with `kind`
-  // hydrated to image and no card highlighted, and the only way out is clicking
-  // Pie, which silently discards the image.
-  const editingExistingImage =
-    initialValue != null && isImageCustomGraphicsName(initialValue.name)
-  const availableKinds = React.useMemo<readonly CustomGraphicKind[]>(
-    () =>
-      editingExistingImage
-        ? [...AUTHORABLE_CUSTOM_GRAPHIC_KINDS, CustomGraphicsNameType.Image]
-        : AUTHORABLE_CUSTOM_GRAPHIC_KINDS,
-    [editingExistingImage],
-  )
-
-  // Type-safe alias for chart properties — used in chart-guarded JSX blocks
-  // where TypeScript can't correlate `kind` with `currentProps` type.
-  // Safe because useCustomGraphicState guarantees the pairing.
-  const chartProps = currentProps as PieChartPropertiesType
+  const dataColumns: AttributeName[] =
+    category === 'chart' ? (currentProps.cy_dataColumns ?? []) : []
+  const colors: ColorType[] =
+    category === 'chart' ? (currentProps.cy_colors ?? []) : []
+  const colorScheme: string =
+    category === 'chart' ? (currentProps.cy_colorScheme ?? '') : ''
+  const colorScale = usesColorScale(kind, currentProps)
+  const hasColumns = dataColumns.length > 0
+  // A class the dialog does not author has no kind until the user picks one.
+  const awaitingKind = unknownClass !== undefined && !kindPicked
 
   // Reset step when dialog opens/closes
   React.useEffect(() => {
@@ -130,40 +226,34 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
     setActiveStep(0)
   }, [kind])
 
-  // Initialize colors to gray when entering step 3 (Colors) if needed
-  // This is a backup in case user navigates directly or goes back/forward
-  const prevStepRef = React.useRef<number>(0)
-  const chartDataColumnCount = !isImageProperties(currentProps)
-    ? chartProps.cy_dataColumns.length
-    : 0
-  const chartColorScheme = !isImageProperties(currentProps)
-    ? chartProps.cy_colorScheme
-    : ''
+  // A chart with one colour per column and no palette starts the Colors step
+  // gray, so the user sees which colours are still to be chosen.
+  const grayColorsIfUnset = () => {
+    if (colorScale || !hasColumns || colorScheme) return
+    handleAttributesAndColorsUpdate(
+      dataColumns,
+      dataColumns.map(() => COLORS.DEFAULT),
+      '',
+    )
+  }
+
+  // Backup for entering the Colors step by going back from Properties.
+  const prevSectionRef = React.useRef<Section | undefined>(undefined)
   React.useEffect(() => {
-    // Only initialize when first entering step 3 (Colors step)
     if (
-      !isImageProperties(currentProps) &&
-      activeStep === 2 &&
-      prevStepRef.current !== 2 &&
-      chartProps.cy_dataColumns.length > 0 &&
-      !chartProps.cy_colorScheme
+      activeSection === 'colors' &&
+      prevSectionRef.current !== 'colors' &&
+      !colorScale &&
+      hasColumns &&
+      !colorScheme &&
+      (colors.length !== dataColumns.length ||
+        colors.some((color) => color !== COLORS.DEFAULT))
     ) {
-      // Check if colors need to be set to gray
-      const needsGray =
-        chartProps.cy_colors.length !== chartProps.cy_dataColumns.length ||
-        chartProps.cy_colors.some((color) => color !== COLORS.DEFAULT)
-      if (needsGray) {
-        const grayColors = chartProps.cy_dataColumns.map(() => COLORS.DEFAULT)
-        handleAttributesAndColorsUpdate(
-          chartProps.cy_dataColumns,
-          grayColors,
-          '',
-        )
-      }
+      grayColorsIfUnset()
     }
-    prevStepRef.current = activeStep
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs only on entering step 2; prevStepRef guards re-runs
-  }, [activeStep, chartDataColumnCount, chartColorScheme])
+    prevSectionRef.current = activeSection
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs only on entering the Colors step; prevSectionRef guards re-runs
+  }, [activeSection, dataColumns.length, colorScheme])
 
   // Handler to remove graphics and reset to defaults
   const handleRemoveChartsClick = () => {
@@ -173,57 +263,21 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
 
   // Validation for each step
   const isStepValid = (step: number): boolean => {
-    if (kind === CustomGraphicsNameType.Image) {
-      switch (step) {
-        case 0:
-          return true
-        case 1:
-          return (
-            isImageProperties(currentProps) &&
-            currentProps.url.trim().length > 0
-          )
-        default:
-          return false
-      }
-    } else {
-      switch (step) {
-        case 0:
-          return kind !== null && hasNumericProperties
-        case 1:
-        case 2:
-        case 3:
-          return (
-            !isImageProperties(currentProps) &&
-            chartProps.cy_dataColumns.length > 0
-          )
-        default:
-          return false
-      }
+    if (step === 0) {
+      return kindHasData(kind)
     }
+    return step < steps.length && isComplete
   }
 
   // Navigation handlers
   const handleNext = () => {
-    if (isStepValid(activeStep)) {
-      const nextStep = Math.min(activeStep + 1, steps.length - 1)
-      // When moving to Colors step (step 2), initialize colors to gray if no palette
-      // Do this synchronously before state update to prevent flicker
-      if (
-        kind !== CustomGraphicsNameType.Image &&
-        nextStep === 2 &&
-        !isImageProperties(currentProps) &&
-        chartProps.cy_dataColumns.length > 0 &&
-        !chartProps.cy_colorScheme
-      ) {
-        const grayColors = chartProps.cy_dataColumns.map(() => COLORS.DEFAULT)
-        handleAttributesAndColorsUpdate(
-          chartProps.cy_dataColumns,
-          grayColors,
-          '',
-        )
-      }
-      setActiveStep(nextStep)
+    if (!isStepValid(activeStep)) return
+    const nextStep = Math.min(activeStep + 1, steps.length - 1)
+    if (sections[nextStep - 1] === 'colors') {
+      // Synchronously, before the step changes, to prevent flicker
+      grayColorsIfUnset()
     }
+    setActiveStep(nextStep)
   }
 
   const handleBack = () => {
@@ -231,41 +285,185 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
   }
 
   const handleConfirm = () => {
-    if (!isStepValid(steps.length - 1)) return
-    onConfirm({
-      ...DEFAULT_CUSTOM_GRAPHICS,
-      type: kind === CustomGraphicsNameType.Image ? 'image' : 'chart',
-      name: kind,
-      properties: currentProps,
-    } as CustomGraphicsType)
+    if (!isComplete) return
+    onConfirm(buildValue())
   }
 
-  // Wrapper for AttributesForm in compact view
-  const handleAttributesUpdateCompact = (
-    dataColumns: AttributeName[],
-    colors: ColorType[],
-  ) => {
-    handleAttributesAndColorsUpdate(
-      dataColumns,
-      colors,
-      chartProps.cy_colorScheme,
-    )
-  }
-
-  // Handle attributes update (step 2)
-  // Colors are auto-generated here, but can be changed in step 3
+  // AttributesForm proposes one colour per column. A colour scale keeps its
+  // own up / zero / down colours instead.
   const handleAttributesUpdate = (
-    dataColumns: string[],
-    colors: ColorType[],
+    nextColumns: AttributeName[],
+    nextColors: ColorType[],
   ) => {
-    // Preserve colorScheme when updating attributes in step 2
-    // If switching to custom colors, clear the scheme
     handleAttributesAndColorsUpdate(
-      dataColumns,
-      colors,
-      chartProps.cy_colorScheme,
+      nextColumns,
+      colorScale ? colors : nextColors,
+      colorScheme,
     )
   }
+
+  const kindCards = (dense: boolean) => (
+    <KindCards
+      kinds={AUTHORABLE_CUSTOM_GRAPHIC_KINDS}
+      selectedKind={awaitingKind ? undefined : kind}
+      onSelect={selectKind}
+      dense={dense}
+      // An existing chart stays editable even when the table has no column
+      // the kind can draw.
+      isDisabled={(k: CustomGraphicKind) => isNewChart && !kindHasData(k)}
+    />
+  )
+
+  const addAttributesFirst = (wizard: boolean) => (
+    <Alert severity="info" sx={{ mb: 3 }}>
+      <Typography variant="body2">
+        {wizard
+          ? 'Please go back and add attributes first.'
+          : 'Please add attributes first.'}
+      </Typography>
+    </Alert>
+  )
+
+  const renderSection = (section: Section, wizard: boolean) => {
+    switch (section) {
+      case 'image':
+        return (
+          <>
+            <Alert severity="warning" sx={{ mb: 3 }}>
+              <Typography variant="body2">{DESKTOP_IMAGE_ADVISORY}</Typography>
+            </Alert>
+            <ImageForm
+              url={typeof currentProps.url === 'string' ? currentProps.url : ''}
+              onUpdate={handleImageUrlUpdate}
+            />
+          </>
+        )
+      case 'gradient':
+        return (
+          <GradientForm
+            kind={kind}
+            properties={currentProps}
+            onChange={updateProperties}
+          />
+        )
+      case 'attributes':
+        return (
+          <>
+            {(wizard || !hasColumns) && (
+              <Alert severity="info" sx={{ mb: wizard ? 3 : 2 }}>
+                <Typography variant="body2">{ATTRIBUTES_HINT}</Typography>
+              </Alert>
+            )}
+            <AttributesForm
+              dataColumns={dataColumns}
+              colors={colors}
+              colorScheme={colorScheme}
+              currentNetworkId={currentNetworkId}
+              onUpdate={handleAttributesUpdate}
+              hideGuidance={!wizard}
+              includeLists={takesListColumns(kind)}
+            />
+          </>
+        )
+      case 'colors':
+        if (colorScale) {
+          return (
+            <ScaleColorsForm
+              colors={colors}
+              onUpdate={(next) =>
+                handleAttributesAndColorsUpdate(dataColumns, next, 'CUSTOM')
+              }
+            />
+          )
+        }
+        return hasColumns ? (
+          <ColorsForm
+            dataColumns={dataColumns}
+            colors={colors}
+            colorScheme={colorScheme}
+            currentNetworkId={currentNetworkId}
+            onUpdate={handleAttributesAndColorsUpdate}
+            includeLists={takesListColumns(kind)}
+          />
+        ) : hasChartData ? (
+          <Alert severity="info" sx={{ mb: 3 }}>
+            <Typography variant="body2">{INLINE_VALUES_COLORS_HINT}</Typography>
+          </Alert>
+        ) : (
+          addAttributesFirst(wizard)
+        )
+      case 'properties':
+        // Inline `cy_values` are chart data too.
+        return hasChartData ? (
+          <PropertiesForm
+            kind={kind}
+            properties={currentProps}
+            labelColumns={labelColumns}
+            onChange={updateProperties}
+          />
+        ) : (
+          addAttributesFirst(wizard)
+        )
+    }
+  }
+
+  const preview = (wizard: boolean) => (
+    <CustomGraphicPreview
+      kind={kind}
+      properties={currentProps}
+      series={previewSeries}
+      labels={previewLabels}
+      size={200}
+      showLabels={false}
+      useGrayColors={
+        wizard &&
+        category === 'chart' &&
+        !colorScale &&
+        (activeSection === 'attributes' ||
+          (activeSection === 'colors' &&
+            !colorScheme &&
+            (colors.length === 0 ||
+              colors.some((color) => color !== COLORS.DEFAULT))))
+      }
+      showIndices={true}
+    />
+  )
+
+  const previewColumn = (content: React.ReactNode) => (
+    <Box
+      sx={{
+        flex: '1 1 40%',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        p: 3,
+        bgcolor: 'background.default',
+      }}
+    >
+      <Box
+        sx={{
+          width: '100%',
+          maxWidth: 300,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+        }}
+      >
+        <Typography
+          variant="subtitle2"
+          sx={{ mb: 2, fontWeight: 600, color: 'text.secondary' }}
+        >
+          Preview
+        </Typography>
+        {content}
+      </Box>
+    </Box>
+  )
+
+  const confirmTitle = isComplete
+    ? 'Save chart configuration'
+    : 'Complete all required fields to confirm'
 
   return (
     <CyDialog open={open} maxWidth="lg" fullWidth>
@@ -291,717 +489,152 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
       </DialogTitle>
 
       <DialogContent dividers sx={{ p: 0 }}>
-        {isNewChart ? (
-          // Wizard view for new charts
+        <Box sx={{ display: 'flex', gap: 0, height: '100%', minHeight: 500 }}>
+          {/* Left column: the wizard steps, or every section at once */}
           <Box
             sx={{
-              display: 'flex',
-              gap: 0,
-              height: '100%',
-              minHeight: 500,
+              flex: '1 1 60%',
+              overflowY: 'auto',
+              borderRight: 1,
+              borderColor: 'divider',
             }}
           >
-            {/* Left Column: Wizard Steps */}
-            <Box
-              sx={{
-                flex: '1 1 60%',
-                overflowY: 'auto',
-                borderRight: 1,
-                borderColor: 'divider',
-              }}
-            >
-              {/* Step Indicator */}
-              <Box
-                sx={{ p: 3, pb: 2, borderBottom: 1, borderColor: 'divider' }}
-              >
-                <Stepper activeStep={activeStep} alternativeLabel>
-                  {steps.map((label) => (
-                    <Step key={label}>
-                      <StepLabel>{label}</StepLabel>
-                    </Step>
-                  ))}
-                </Stepper>
-              </Box>
-
-              {/* Step Content */}
-              <Box sx={{ p: 3 }}>
-                {/* Step 1: Chart Type */}
-                {activeStep === 0 && (
-                  <Box>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1,
-                        mb: 3,
-                      }}
-                    >
-                      <PieChartIcon color="primary" />
-                      <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                        Choose Graphic Type
-                      </Typography>
-                    </Box>
-                    {!hasNumericProperties && (
-                      <Alert severity="warning" sx={{ mb: 3 }}>
-                        <Typography variant="body2">
-                          This network does not have any numeric properties in
-                          the node table. Pie and donut charts require numeric
-                          data to display values.
-                        </Typography>
-                      </Alert>
-                    )}
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        justifyContent: 'center',
-                        gap: 3,
-                        mt: 4,
-                      }}
-                    >
-                      {availableKinds.map((k) => {
-                        const selected = kind === k
-                        const Icon =
-                          k === CustomGraphicsNameType.PieChart
-                            ? PieChartIcon
-                            : k === CustomGraphicsNameType.RingChart
-                              ? DonutLargeIcon
-                              : ImageIcon
-                        const label =
-                          k === CustomGraphicsNameType.PieChart
-                            ? 'Pie Chart'
-                            : k === CustomGraphicsNameType.RingChart
-                              ? 'Donut Chart'
-                              : 'Image'
-                        const isDisabled =
-                          k !== CustomGraphicsNameType.Image &&
-                          !hasNumericProperties
-                        return (
-                          <Box
-                            key={k}
-                            onClick={() => !isDisabled && selectKind(k)}
-                            sx={{
-                              cursor: !isDisabled ? 'pointer' : 'not-allowed',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              p: 3,
-                              borderRadius: 2,
-                              border: selected ? 2 : 1,
-                              borderColor: selected
-                                ? 'primary.main'
-                                : 'divider',
-                              bgcolor: selected
-                                ? 'action.selected'
-                                : 'background.paper',
-                              minWidth: 160,
-                              transition: 'all 0.2s ease',
-                              opacity: isDisabled ? 0.5 : 1,
-                              '&:hover': !isDisabled
-                                ? {
-                                    borderColor: 'primary.main',
-                                    boxShadow: 2,
-                                    transform: 'translateY(-2px)',
-                                  }
-                                : {},
-                            }}
-                          >
-                            <Icon
-                              sx={{
-                                fontSize: 48,
-                                color: selected
-                                  ? 'primary.main'
-                                  : 'text.secondary',
-                                mb: 1,
-                              }}
-                            />
-                            <Typography
-                              variant="body1"
-                              sx={{
-                                fontWeight: selected ? 600 : 400,
-                                color: selected
-                                  ? 'primary.main'
-                                  : 'text.primary',
-                              }}
-                            >
-                              {label}
-                            </Typography>
-                          </Box>
-                        )
-                      })}
-                    </Box>
-                  </Box>
-                )}
-
-                {/* Step 2: Attributes or Image URL */}
-                {activeStep === 1 && kind === CustomGraphicsNameType.Image && (
-                  <Box>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1,
-                        mb: 3,
-                      }}
-                    >
-                      <ImageIcon color="primary" />
-                      <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                        Image URL
-                      </Typography>
-                    </Box>
-                    <ImageForm
-                      url={
-                        isImageProperties(currentProps) ? currentProps.url : ''
-                      }
-                      onUpdate={handleImageUrlUpdate}
-                    />
-                  </Box>
-                )}
-                {activeStep === 1 && kind !== CustomGraphicsNameType.Image && (
-                  <Box>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1,
-                        mb: 3,
-                      }}
-                    >
-                      <ListAltIcon color="primary" />
-                      <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                        Select Attributes
-                      </Typography>
-                    </Box>
-                    <Alert severity="info" sx={{ mb: 3 }}>
-                      <Typography variant="body2">
-                        {`Select up to ${CHART_CONSTANTS.MAX_SLICES} numeric attributes. Use the arrow buttons to move items between lists. The order in Selected Attributes determines slice order in the chart.`}
-                      </Typography>
-                    </Alert>
-                    <AttributesForm
-                      dataColumns={chartProps.cy_dataColumns}
-                      colors={chartProps.cy_colors}
-                      colorScheme={chartProps.cy_colorScheme}
-                      currentNetworkId={currentNetworkId}
-                      onUpdate={handleAttributesUpdate}
-                      hideGuidance={false}
-                    />
-                  </Box>
-                )}
-
-                {/* Step 3: Colors */}
-                {activeStep === 2 && kind !== CustomGraphicsNameType.Image && (
-                  <Box>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1,
-                        mb: 3,
-                      }}
-                    >
-                      <PaletteIcon color="primary" />
-                      <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                        Choose Colors
-                      </Typography>
-                    </Box>
-                    {chartProps.cy_dataColumns.length === 0 && (
-                      <Alert severity="info" sx={{ mb: 3 }}>
-                        <Typography variant="body2">
-                          Please go back and add attributes first.
-                        </Typography>
-                      </Alert>
-                    )}
-                    {chartProps.cy_dataColumns.length > 0 && (
-                      <ColorsForm
-                        dataColumns={chartProps.cy_dataColumns}
-                        colors={chartProps.cy_colors}
-                        colorScheme={chartProps.cy_colorScheme}
-                        currentNetworkId={currentNetworkId}
-                        onUpdate={handleAttributesAndColorsUpdate}
-                      />
-                    )}
-                  </Box>
-                )}
-
-                {/* Step 4: Properties */}
-                {activeStep === 3 && kind !== CustomGraphicsNameType.Image && (
-                  <Box>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1,
-                        mb: 3,
-                      }}
-                    >
-                      <SettingsIcon color="primary" />
-                      <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                        Chart Properties
-                      </Typography>
-                    </Box>
-                    {chartProps.cy_dataColumns.length === 0 && (
-                      <Alert severity="info" sx={{ mb: 3 }}>
-                        <Typography variant="body2">
-                          Please go back and add attributes first.
-                        </Typography>
-                      </Alert>
-                    )}
-                    {chartProps.cy_dataColumns.length > 0 && (
-                      <PropertiesForm
-                        startAngle={chartStartAngle(chartProps)}
-                        holeSize={
-                          kind === CustomGraphicsNameType.RingChart &&
-                          isRingChartProperties(currentProps)
-                            ? (currentProps as RingChartPropertiesType)
-                                .cy_holeSize
-                            : undefined
-                        }
-                        kind={kind}
-                        onUpdate={handlePropertiesUpdate}
-                      />
-                    )}
-                  </Box>
-                )}
-              </Box>
-            </Box>
-
-            {/* Right Column: Preview */}
-            <Box
-              sx={{
-                flex: '1 1 40%',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                p: 3,
-                bgcolor: 'background.default',
-              }}
-            >
-              <Box
-                sx={{
-                  width: '100%',
-                  maxWidth: 300,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                }}
-              >
-                <Typography
-                  variant="subtitle2"
-                  sx={{ mb: 2, fontWeight: 600, color: 'text.secondary' }}
+            {isNewChart ? (
+              <>
+                <Box
+                  sx={{ p: 3, pb: 2, borderBottom: 1, borderColor: 'divider' }}
                 >
-                  Preview
-                </Typography>
-                {activeStep === 0 ? (
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      minHeight: 200,
-                      textAlign: 'center',
-                      px: 2,
-                    }}
-                  >
-                    <Typography variant="body2" color="text.secondary">
-                      The custom graphic will be previewed as you customize it
-                    </Typography>
-                  </Box>
-                ) : (
-                  <>
-                    <CustomGraphicPreview
-                      kind={kind}
-                      properties={currentProps}
-                      size={200}
-                      showLabels={false}
-                      useGrayColors={
-                        kind !== CustomGraphicsNameType.Image &&
-                        !isImageProperties(currentProps) &&
-                        (activeStep === 1 ||
-                          (activeStep === 2 &&
-                            !chartProps.cy_colorScheme &&
-                            (chartProps.cy_colors.length === 0 ||
-                              chartProps.cy_colors.some(
-                                (color) => color !== COLORS.DEFAULT,
-                              ))))
-                      }
-                      showIndices={
-                        activeStep === 1 || activeStep === 2 || activeStep === 3
-                      }
-                    />
-                    {kind !== CustomGraphicsNameType.Image &&
-                      !isImageProperties(currentProps) &&
-                      chartProps.cy_dataColumns.length === 0 &&
-                      activeStep > 1 && (
-                        <Alert severity="info" sx={{ mt: 3, width: '100%' }}>
-                          Add at least one attribute to create a chart
+                  <Stepper activeStep={activeStep} alternativeLabel>
+                    {steps.map((label) => (
+                      <Step key={label}>
+                        <StepLabel>{label}</StepLabel>
+                      </Step>
+                    ))}
+                  </Stepper>
+                </Box>
+                <Box sx={{ p: 3 }}>
+                  {activeStep === 0 && (
+                    <Box>
+                      <Box sx={{ mb: 3 }}>
+                        <SectionHeading
+                          Icon={PieChartIcon}
+                          title="Choose Graphic Type"
+                          variant="h6"
+                        />
+                      </Box>
+                      {!hasNumericProperties && (
+                        <Alert severity="warning" sx={{ mb: 3 }}>
+                          <Typography variant="body2">
+                            {NO_NUMERIC_COLUMNS_WARNING}
+                          </Typography>
                         </Alert>
                       )}
-                  </>
-                )}
-              </Box>
-            </Box>
-          </Box>
-        ) : (
-          // Compact view for existing charts
-          <Box
-            sx={{
-              display: 'flex',
-              gap: 0,
-              height: '100%',
-              minHeight: 500,
-            }}
-          >
-            {/* Left Column: All Forms */}
-            <Box
-              sx={{
-                flex: '1 1 60%',
-                overflowY: 'auto',
-                borderRight: 1,
-                borderColor: 'divider',
-              }}
-            >
-              <Box sx={{ p: 3 }}>
-                {/* Chart Type Selector */}
-                <Accordion>
-                  <AccordionSummary
-                    expandIcon={<ExpandMoreIcon />}
-                    sx={{
-                      '& .MuiAccordionSummary-content': {
-                        alignItems: 'center',
-                      },
-                    }}
-                  >
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1,
-                      }}
-                    >
-                      <PieChartIcon color="primary" />
-                      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                        Graphic Type
-                      </Typography>
+                      {hasNumericProperties && !hasScalarNumericProperties && (
+                        <Alert
+                          severity="info"
+                          sx={{ mb: 3 }}
+                          data-testid="custom-graphic-only-list-columns"
+                        >
+                          <Typography variant="body2">
+                            {ONLY_LIST_COLUMNS_NOTICE}
+                          </Typography>
+                        </Alert>
+                      )}
+                      {kindCards(false)}
                     </Box>
+                  )}
+                  {activeSection !== undefined && (
+                    <Box>
+                      <Box sx={{ mb: 3 }}>
+                        <SectionHeading
+                          Icon={SECTION_INFO[activeSection].Icon}
+                          title={SECTION_INFO[activeSection].wizardTitle}
+                          variant="h6"
+                        />
+                      </Box>
+                      {renderSection(activeSection, true)}
+                    </Box>
+                  )}
+                </Box>
+              </>
+            ) : (
+              <Box sx={{ p: 3 }}>
+                {unknownClass !== undefined && (
+                  <Alert
+                    severity="info"
+                    sx={{ mb: 2 }}
+                    data-testid="custom-graphic-unknown-class"
+                  >
+                    <Typography variant="body2">
+                      This graphic ({unknownClass}) was made by another app. It
+                      is kept unchanged unless you pick a graphic type to
+                      replace it.
+                    </Typography>
+                  </Alert>
+                )}
+                <Accordion defaultExpanded={unknownClass !== undefined}>
+                  <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                    <SectionHeading
+                      Icon={PieChartIcon}
+                      title="Graphic Type"
+                      variant="subtitle1"
+                    />
                   </AccordionSummary>
-                  <AccordionDetails>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        justifyContent: 'flex-start',
-                        gap: 2,
-                        mt: 2,
-                      }}
-                    >
-                      {availableKinds.map((k) => {
-                        const selected = kind === k
-                        const Icon =
-                          k === CustomGraphicsNameType.PieChart
-                            ? PieChartIcon
-                            : k === CustomGraphicsNameType.RingChart
-                              ? DonutLargeIcon
-                              : ImageIcon
-                        return (
-                          <Box
-                            key={k}
-                            onClick={() => selectKind(k)}
-                            sx={{
-                              cursor: 'pointer',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              p: 2,
-                              borderRadius: 2,
-                              border: selected ? 2 : 1,
-                              borderColor: selected
-                                ? 'primary.main'
-                                : 'grey.300',
-                              bgcolor: selected
-                                ? 'action.selected'
-                                : 'transparent',
-                              '&:hover': { opacity: 0.8 },
-                              minWidth: 120,
-                            }}
-                          >
-                            <Icon sx={{ fontSize: 40, mb: 1 }} />
-                            <Typography fontSize="0.875rem">
-                              {k === CustomGraphicsNameType.PieChart
-                                ? 'Pie Chart'
-                                : k === CustomGraphicsNameType.RingChart
-                                  ? 'Donut Chart'
-                                  : 'Image'}
-                            </Typography>
-                          </Box>
-                        )
-                      })}
-                    </Box>
-                  </AccordionDetails>
+                  <AccordionDetails>{kindCards(true)}</AccordionDetails>
                 </Accordion>
-
-                {/* Image Form Accordion */}
-                {kind === CustomGraphicsNameType.Image && (
-                  <Accordion>
+                {(awaitingKind ? [] : sections).map((section) => (
+                  <Accordion key={section}>
                     <AccordionSummary
                       expandIcon={<ExpandMoreIcon />}
-                      sx={{
-                        '& .MuiAccordionSummary-content': {
-                          alignItems: 'center',
-                        },
-                      }}
+                      data-testid={`custom-graphic-section-${section}`}
                     >
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 1,
-                        }}
-                      >
-                        <ImageIcon color="primary" />
-                        <Typography
-                          variant="subtitle1"
-                          sx={{ fontWeight: 600 }}
-                        >
-                          Image URL
-                        </Typography>
-                      </Box>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                      <ImageForm
-                        url={
-                          isImageProperties(currentProps)
-                            ? currentProps.url
-                            : ''
-                        }
-                        onUpdate={handleImageUrlUpdate}
+                      <SectionHeading
+                        Icon={SECTION_INFO[section].Icon}
+                        title={SECTION_INFO[section].title}
+                        variant="subtitle1"
                       />
-                    </AccordionDetails>
-                  </Accordion>
-                )}
-
-                {/* Attributes Form */}
-                {kind !== CustomGraphicsNameType.Image && (
-                  <Accordion>
-                    <AccordionSummary
-                      expandIcon={<ExpandMoreIcon />}
-                      sx={{
-                        '& .MuiAccordionSummary-content': {
-                          alignItems: 'center',
-                        },
-                      }}
-                    >
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 1,
-                        }}
-                      >
-                        <ListAltIcon color="primary" />
-                        <Typography
-                          variant="subtitle1"
-                          sx={{ fontWeight: 600 }}
-                        >
-                          Attributes
-                        </Typography>
-                      </Box>
                     </AccordionSummary>
                     <AccordionDetails>
-                      {chartProps.cy_dataColumns.length === 0 && (
-                        <Alert severity="info" sx={{ mb: 2 }}>
-                          <Typography variant="body2">
-                            {`Select up to ${CHART_CONSTANTS.MAX_SLICES} numeric attributes. Use the arrow buttons to move items between lists. The order in Selected Attributes determines slice order in the chart.`}
-                          </Typography>
-                        </Alert>
-                      )}
-                      <AttributesForm
-                        dataColumns={chartProps.cy_dataColumns}
-                        colors={chartProps.cy_colors}
-                        colorScheme={chartProps.cy_colorScheme}
-                        currentNetworkId={currentNetworkId}
-                        onUpdate={handleAttributesUpdateCompact}
-                        hideGuidance={true}
-                      />
+                      {renderSection(section, false)}
                     </AccordionDetails>
                   </Accordion>
-                )}
-
-                {/* Colors Form */}
-                {kind !== CustomGraphicsNameType.Image && (
-                  <Accordion>
-                    <AccordionSummary
-                      expandIcon={<ExpandMoreIcon />}
-                      sx={{
-                        '& .MuiAccordionSummary-content': {
-                          alignItems: 'center',
-                        },
-                      }}
-                    >
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 1,
-                        }}
-                      >
-                        <PaletteIcon color="primary" />
-                        <Typography
-                          variant="subtitle1"
-                          sx={{ fontWeight: 600 }}
-                        >
-                          Colors
-                        </Typography>
-                      </Box>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                      {chartProps.cy_dataColumns.length === 0 && (
-                        <Alert severity="info" sx={{ mb: 3 }}>
-                          <Typography variant="body2">
-                            Please add attributes first.
-                          </Typography>
-                        </Alert>
-                      )}
-                      {chartProps.cy_dataColumns.length > 0 && (
-                        <ColorsForm
-                          dataColumns={chartProps.cy_dataColumns}
-                          colors={chartProps.cy_colors}
-                          colorScheme={chartProps.cy_colorScheme}
-                          currentNetworkId={currentNetworkId}
-                          onUpdate={handleAttributesAndColorsUpdate}
-                        />
-                      )}
-                    </AccordionDetails>
-                  </Accordion>
-                )}
-
-                {/* Properties Form */}
-                {kind !== CustomGraphicsNameType.Image && (
-                  <Accordion>
-                    <AccordionSummary
-                      expandIcon={<ExpandMoreIcon />}
-                      sx={{
-                        '& .MuiAccordionSummary-content': {
-                          alignItems: 'center',
-                        },
-                      }}
-                    >
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 1,
-                        }}
-                      >
-                        <SettingsIcon color="primary" />
-                        <Typography
-                          variant="subtitle1"
-                          sx={{ fontWeight: 600 }}
-                        >
-                          Chart Properties
-                        </Typography>
-                      </Box>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                      {chartProps.cy_dataColumns.length === 0 && (
-                        <Alert severity="info" sx={{ mb: 3 }}>
-                          <Typography variant="body2">
-                            Please add attributes first.
-                          </Typography>
-                        </Alert>
-                      )}
-                      {chartProps.cy_dataColumns.length > 0 && (
-                        <PropertiesForm
-                          startAngle={chartStartAngle(chartProps)}
-                          holeSize={
-                            kind === CustomGraphicsNameType.RingChart &&
-                            isRingChartProperties(currentProps)
-                              ? (currentProps as RingChartPropertiesType)
-                                  .cy_holeSize
-                              : undefined
-                          }
-                          kind={kind}
-                          onUpdate={handlePropertiesUpdate}
-                        />
-                      )}
-                    </AccordionDetails>
-                  </Accordion>
-                )}
+                ))}
               </Box>
-            </Box>
-
-            {/* Right Column: Preview */}
-            <Box
-              sx={{
-                flex: '1 1 40%',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                p: 3,
-                bgcolor: 'background.default',
-              }}
-            >
-              <Box
-                sx={{
-                  width: '100%',
-                  maxWidth: 300,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                }}
-              >
-                <Typography
-                  variant="subtitle2"
-                  sx={{ mb: 2, fontWeight: 600, color: 'text.secondary' }}
-                >
-                  Preview
-                </Typography>
-                {kind !== CustomGraphicsNameType.Image &&
-                chartProps.cy_dataColumns.length === 0 ? (
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      minHeight: 200,
-                      textAlign: 'center',
-                      px: 2,
-                    }}
-                  >
-                    <Typography variant="body2" color="text.secondary">
-                      Add attributes to see preview
-                    </Typography>
-                  </Box>
-                ) : kind === CustomGraphicsNameType.Image &&
-                  (!isImageProperties(currentProps) ||
-                    currentProps.url.trim().length === 0) ? (
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      minHeight: 200,
-                      textAlign: 'center',
-                      px: 2,
-                    }}
-                  >
-                    <Typography variant="body2" color="text.secondary">
-                      Add an Image URL to see preview
-                    </Typography>
-                  </Box>
-                ) : (
-                  <CustomGraphicPreview
-                    kind={kind}
-                    properties={currentProps}
-                    size={200}
-                    showLabels={false}
-                    useGrayColors={false}
-                    showIndices={true}
-                  />
-                )}
-              </Box>
-            </Box>
+            )}
           </Box>
-        )}
+
+          {/* Right column: preview */}
+          {previewColumn(
+            isNewChart ? (
+              activeStep === 0 ? (
+                <PreviewHint>
+                  The custom graphic will be previewed as you customize it
+                </PreviewHint>
+              ) : (
+                <>
+                  {preview(true)}
+                  {category === 'chart' &&
+                    !hasColumns &&
+                    activeSection !== 'attributes' && (
+                      <Alert severity="info" sx={{ mt: 3, width: '100%' }}>
+                        Add at least one attribute to create a chart
+                      </Alert>
+                    )}
+                </>
+              )
+            ) : awaitingKind ? (
+              <PreviewHint>
+                Pick a graphic type to replace this graphic
+              </PreviewHint>
+            ) : category === 'chart' && !hasChartData ? (
+              <PreviewHint>Add attributes to see preview</PreviewHint>
+            ) : category === 'image' && !isComplete ? (
+              <PreviewHint>Add an Image URL to see preview</PreviewHint>
+            ) : (
+              preview(false)
+            ),
+          )}
+        </Box>
       </DialogContent>
 
       <DialogActions sx={{ px: 3, py: 2 }}>
@@ -1009,53 +642,32 @@ export const CustomGraphicDialog: React.FC<CustomGraphicDialogProps> = ({
           Cancel
         </Button>
         <Box sx={{ flex: '1 1 auto' }} />
-        {isNewChart ? (
-          <>
-            {activeStep > 0 && (
-              <Button
-                variant="outlined"
-                startIcon={<KeyboardArrowLeftIcon />}
-                onClick={handleBack}
-                sx={{ mr: 1 }}
-              >
-                Back
-              </Button>
-            )}
-            {activeStep < steps.length - 1 ? (
-              <Button
-                variant="contained"
-                endIcon={<KeyboardArrowRightIcon />}
-                onClick={handleNext}
-                disabled={!isStepValid(activeStep)}
-              >
-                Next
-              </Button>
-            ) : (
-              <Button
-                variant="contained"
-                startIcon={<CheckIcon />}
-                onClick={handleConfirm}
-                disabled={!isStepValid(steps.length - 1)}
-                title={
-                  !isStepValid(steps.length - 1)
-                    ? 'Complete all required fields to confirm'
-                    : 'Save chart configuration'
-                }
-              >
-                Confirm
-              </Button>
-            )}
-          </>
+        {isNewChart && activeStep > 0 && (
+          <Button
+            variant="outlined"
+            startIcon={<KeyboardArrowLeftIcon />}
+            onClick={handleBack}
+            sx={{ mr: 1 }}
+          >
+            Back
+          </Button>
+        )}
+        {isNewChart && activeStep < steps.length - 1 ? (
+          <Button
+            variant="contained"
+            endIcon={<KeyboardArrowRightIcon />}
+            onClick={handleNext}
+            disabled={!isStepValid(activeStep)}
+          >
+            Next
+          </Button>
         ) : (
           <Button
             variant="contained"
+            startIcon={isNewChart ? <CheckIcon /> : undefined}
             onClick={handleConfirm}
-            disabled={!isStepValid(steps.length - 1)}
-            title={
-              !isStepValid(steps.length - 1)
-                ? 'Complete all required fields to confirm'
-                : 'Save chart configuration'
-            }
+            disabled={!isComplete}
+            title={confirmTitle}
           >
             Confirm
           </Button>

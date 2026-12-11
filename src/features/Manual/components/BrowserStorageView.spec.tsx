@@ -38,9 +38,12 @@ describe('BrowserStorageView', () => {
     const table = await screen.findByTestId('manual-browser-storage-profile-db')
     expect(within(table).getByText(/cyweb-profile-db/)).toBeTruthy()
     const row = within(table).getByText(
-      'LLM Query provider, endpoint and model',
+      /^LLM Query provider, endpoint and model/,
     ).parentElement
     expect(row?.textContent).toContain('1')
+    // #1026: installed apps have their own store, empty here
+    const apps = within(table).getByText(/^Installed apps/).parentElement
+    expect(apps?.textContent).toContain('0')
     // Counts only: what is stored is never put on the page
     expect(document.body.innerHTML).not.toContain('llm.example.org')
   })

@@ -33,8 +33,10 @@ import {
   VisualPropertyValueTypeName,
 } from '../../models/VisualStyleModel'
 import {
+  AnchorType,
   CustomGraphicsNameType,
   CustomGraphicsTypeType,
+  isImageCustomGraphicsName,
 } from '../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
 import {
   AppCodes,
@@ -270,7 +272,7 @@ const ENUM_VALUES: Partial<Record<string, ReadonlySet<string>>> = {
 }
 
 const POSITION_VALUES = new Set(['center', 'top', 'bottom', 'left', 'right'])
-const ANCHOR_VALUES = new Set(['C', 'N', 'S', 'E', 'W'])
+const ANCHOR_VALUES = new Set<string>(Object.values(AnchorType))
 const JUSTIFICATION_VALUES = new Set(['left', 'center', 'right'])
 const CUSTOM_GRAPHICS_TYPES = new Set<string>(
   Object.values(CustomGraphicsTypeType),
@@ -278,9 +280,101 @@ const CUSTOM_GRAPHICS_TYPES = new Set<string>(
 const CUSTOM_GRAPHICS_NAMES = new Set<string>(
   Object.values(CustomGraphicsNameType),
 )
+const GRADIENT_NAMES = new Set<string>([
+  CustomGraphicsNameType.LinearGradient,
+  CustomGraphicsNameType.RadialGradient,
+])
+const BAR_CHART_TYPES = new Set([
+  'GROUPED',
+  'STACKED',
+  'HEAT_STRIPS',
+  'UP_DOWN',
+])
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+const isFiniteNumber = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v)
+
+const isString = (v: unknown): v is string => typeof v === 'string'
+
+/** Reason an optional array property is malformed, or undefined. */
+function arrayProblem(
+  properties: Record<string, unknown>,
+  key: string,
+  isItem: (item: unknown) => boolean,
+  itemLabel: string,
+): string | undefined {
+  const value = properties[key]
+  if (value === undefined) return undefined
+  return Array.isArray(value) && value.every(isItem)
+    ? undefined
+    : `properties.${key} must be an array of ${itemLabel}`
+}
+
+/**
+ * The `type` a known custom graphics `name` is written with. Desktop writes
+ * gradients with `type: 'chart'`.
+ */
+function expectedCustomGraphicsType(name: string): CustomGraphicsTypeType {
+  if (name === CustomGraphicsNameType.None) return CustomGraphicsTypeType.None
+  return isImageCustomGraphicsName(name)
+    ? CustomGraphicsTypeType.Image
+    : CustomGraphicsTypeType.Chart
+}
+
+/** Property checks for the six chart classes. Every property is optional. */
+function chartPropertiesProblem(
+  name: string,
+  properties: Record<string, unknown>,
+): string | undefined {
+  const problem =
+    arrayProblem(properties, 'cy_dataColumns', isString, 'column names') ??
+    arrayProblem(properties, 'cy_values', isFiniteNumber, 'finite numbers') ??
+    arrayProblem(properties, 'cy_colors', isString, 'colors')
+  if (problem !== undefined) return problem
+  const range = properties.cy_range
+  if (
+    range !== undefined &&
+    !(Array.isArray(range) && range.length === 2 && range.every(isFiniteNumber))
+  ) {
+    return 'properties.cy_range must be a [min, max] pair of finite numbers'
+  }
+  const barType = properties.cy_type
+  if (
+    name === CustomGraphicsNameType.BarChart &&
+    barType !== undefined &&
+    !(typeof barType === 'string' && BAR_CHART_TYPES.has(barType))
+  ) {
+    return `properties.cy_type must be one of: ${[...BAR_CHART_TYPES].join(', ')}`
+  }
+  return undefined
+}
+
+/** Property checks for the two gradient classes. */
+function gradientPropertiesProblem(
+  name: string,
+  properties: Record<string, unknown>,
+): string | undefined {
+  const problem =
+    arrayProblem(
+      properties,
+      'cy_gradientFractions',
+      isFiniteNumber,
+      'finite numbers',
+    ) ?? arrayProblem(properties, 'cy_gradientColors', isString, 'colors')
+  if (problem !== undefined) return problem
+  const center = properties.cy_center
+  if (
+    name === CustomGraphicsNameType.RadialGradient &&
+    center !== undefined &&
+    !(isRecord(center) && isFiniteNumber(center.x) && isFiniteNumber(center.y))
+  ) {
+    return 'properties.cy_center must be an { x, y } pair of finite numbers'
+  }
+  return undefined
 }
 
 /** Structural check for NodeLabelPositionType — returns a reason or undefined */
@@ -307,17 +401,42 @@ function labelPositionProblem(v: unknown): string | undefined {
   return undefined
 }
 
-/** Structural check for CustomGraphicsType — returns a reason or undefined */
+/**
+ * Structural check for CustomGraphicsType — returns a reason or undefined.
+ *
+ * Twelve kinds pass: the six charts, the two gradients, the two image classes,
+ * `none`, and a class this build does not know (one a Desktop app registers).
+ * The model keeps an unknown class unchanged, so a value read from the API can
+ * be written back; only its `type`, `name` and `properties` shape are checked.
+ */
 function customGraphicsProblem(v: unknown): string | undefined {
   if (!isRecord(v)) return 'expected a custom graphics object'
-  if (typeof v.type !== 'string' || !CUSTOM_GRAPHICS_TYPES.has(v.type)) {
+  const { type, name, properties } = v
+  if (typeof type !== 'string' || !CUSTOM_GRAPHICS_TYPES.has(type)) {
     return `type must be one of: ${[...CUSTOM_GRAPHICS_TYPES].join(', ')}`
   }
-  if (typeof v.name !== 'string' || !CUSTOM_GRAPHICS_NAMES.has(v.name)) {
-    return 'unknown custom graphics name'
+  if (typeof name !== 'string' || name === '') {
+    return 'name must be a non-empty string'
   }
-  if (!isRecord(v.properties)) return 'properties must be an object'
-  return undefined
+  if (!isRecord(properties)) return 'properties must be an object'
+  if (!CUSTOM_GRAPHICS_NAMES.has(name)) {
+    return type === CustomGraphicsTypeType.None
+      ? `type 'none' requires name '${CustomGraphicsNameType.None}'`
+      : undefined
+  }
+  const expectedType = expectedCustomGraphicsType(name)
+  if (type !== expectedType) {
+    return `name '${name}' requires type '${expectedType}'`
+  }
+  if (name === CustomGraphicsNameType.None) return undefined
+  if (isImageCustomGraphicsName(name)) {
+    return typeof properties.url === 'string'
+      ? undefined
+      : 'properties.url must be a string'
+  }
+  return GRADIENT_NAMES.has(name)
+    ? gradientPropertiesProblem(name, properties)
+    : chartPropertiesProblem(name, properties)
 }
 
 /** Structural check for CustomGraphicsPositionType */

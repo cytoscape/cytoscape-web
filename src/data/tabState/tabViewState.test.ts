@@ -60,6 +60,19 @@ describe('@/data/tabState/tabViewState', () => {
     )
   })
 
+  it('does not overwrite sessionStorage in embed scope', () => {
+    window.sessionStorage.setItem('cyweb.tab.viewState', 'editor-state')
+    window.history.replaceState(null, '', '/embed/net-1')
+    try {
+      saveTabViewState(uiFixture())
+      expect(window.sessionStorage.getItem('cyweb.tab.viewState')).toBe(
+        'editor-state',
+      )
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
   it('ignores a network view tab stored by an older version', () => {
     window.sessionStorage.setItem(
       'cyweb.tab.viewState',

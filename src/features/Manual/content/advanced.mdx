@@ -62,7 +62,9 @@ Further parameters restore the selection, panels and tabs. The share button
 in the network view (**Share this network (copy URL to clipboard)**) builds
 such an address for the current network and copies it. It works only for a
 network saved to NDEx. It includes the current selection when no more than
-300 nodes or edges are selected.
+300 nodes or edges are selected. See
+[Sharing and Embedding Networks](sharing-and-embedding) for sharing links and
+embedding read-only viewers on other web pages.
 
 For example, this address
 
@@ -115,7 +117,7 @@ network has loaded once, it opens without the key.
 
 `installApp` points at an app's manifest or a service app's address. Cytoscape
 Web fetches each URL and then asks before installing anything: a dialog titled
-**Install into this workspace?** lists the apps. Click **Install** to add them
+**Install in this browser?** lists the apps. Click **Install** to add them
 or **Cancel** to skip.
 
 - An app that loads code into Cytoscape Web is installed only from an
@@ -155,7 +157,7 @@ Choose **Help → Developer → Clear Local Cache**. A dialog titled
 **Clear Local Cache?** asks you to confirm. Click **Clear Cache** to continue.
 
 This deletes everything Cytoscape Web keeps in your browser: every network in
-the workspace, styles, Workspace Styles, filters, installed apps, and your
+the workspace, styles, filters, installed apps, and your
 settings and preferences. Cytoscape Web then reloads as if you were opening it
 for the first time, welcome dialog included. Networks saved to NDEx are not
 affected and can be loaded again, and you stay signed in.
@@ -181,9 +183,14 @@ The **Help → Developer** menu can save and restore everything Cytoscape Web
 keeps in your browser:
 
 - **Export Database Snapshot** downloads it as a JSON file named
-  `cyweb-db-snapshot-<version>-<date>.json`.
-- **Import Database Snapshot...** asks for a snapshot file and replaces all of
-  your local data with its contents. This cannot be undone.
+  `cyweb-db-snapshot-<version>-<date>.json`. Besides your workspace, it
+  includes your installed apps and Service Apps, the LLM Query provider,
+  endpoint and model, and the app catalog you set in **Manage Apps**. It
+  never includes an API key.
+- **Import Database Snapshot...** asks for a snapshot file and replaces your
+  workspace with its contents. This cannot be undone. The apps in the file
+  are added to the ones you have, and its LLM Query and app catalog settings
+  replace yours.
 
 A snapshot is also useful when you report a bug: it lets the developers see
 the workspace that caused the problem.

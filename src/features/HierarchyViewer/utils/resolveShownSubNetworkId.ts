@@ -7,8 +7,7 @@ interface ResolveShownSubNetworkIdParams {
   // undefined while that query has no data
   fetchedNetworkId: IdType | undefined
   hasError: boolean
-  // True while the panel shows loading or rendering progress in place of the
-  // subnetwork
+  // True while the panel shows its loading overlay and status card
   isLoading: boolean
   hasViewModel: boolean
 }
@@ -63,10 +62,10 @@ interface ResolveSubNetworkPanelViewParams {
 /**
  * Decide what SubNetworkPanel renders.
  *
- * The subnetwork is rendered only once it is the one shown for the selected
- * subsystem, so the panel's "Subsystem:" title never sits over a previous
- * subsystem's subnetwork. Anything else still pending, including a query
- * paused while the browser is offline, shows the loading message.
+ * The subnetwork counts as shown only once it is the one fetched for the
+ * selected subsystem. Anything else still pending, including a query paused
+ * while the browser is offline, is `loading` or `processing`: the panel keeps
+ * the previous subnetwork under a dimming overlay with a status card.
  */
 export const resolveSubNetworkPanelView = ({
   isFetching,

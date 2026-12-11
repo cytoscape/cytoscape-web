@@ -469,7 +469,7 @@ test.describe('Hierarchy network view tabs', () => {
 const NETWORK_ROW_STORES = [
   'cyNetworks',
   'cyTables',
-  'cyVisualStyles',
+  'cyStyleBindings',
   'cyNetworkViews',
 ]
 
@@ -689,8 +689,8 @@ test.describe('Selecting a subsystem without a name', () => {
   test('opens the subsystem under its node id', async ({ page }) => {
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
-    // Hold the subnetwork fetch open, so the panel stays on its loading
-    // message, which names the subsystem.
+    // Hold the subnetwork fetch open, so the panel stays loading, with the
+    // subsystem named below the canvas.
     await page.route('**/*ndexbio.org/**', () => {})
 
     await importNetworkFile(
@@ -728,10 +728,16 @@ test.describe('Selecting a subsystem without a name', () => {
     const mainPanel = page.locator(
       '[data-testid="hierarchy-viewer-main-panel"]',
     )
-    await expect(mainPanel.getByText('Loading network data:')).toBeVisible({
-      timeout: 15000,
-    })
-    await expect(mainPanel.getByText('(0)')).toBeVisible()
+    // A status card over the canvas, the subsystem named below it
+    await expect(mainPanel.getByTestId('subnetwork-load-status')).toContainText(
+      'Downloading interactions',
+      { timeout: 15000 },
+    )
+    await expect(
+      mainPanel
+        .getByTestId('subnetwork-panel-loading')
+        .getByText('0', { exact: true }),
+    ).toBeVisible()
     await expect(
       page.getByText('An unexpected error has occurred'),
     ).toHaveCount(0)

@@ -202,6 +202,7 @@ const TableDisplayConfigurationSchema = z.object({
 const VisualEditorPropertiesSchema = z.object({
   nodeSizeLocked: z.boolean(),
   arrowColorMatchesEdge: z.boolean(),
+  nodeCustomGraphicsSizeSync: z.boolean().optional(),
   tableDisplayConfiguration: TableDisplayConfigurationSchema,
 })
 

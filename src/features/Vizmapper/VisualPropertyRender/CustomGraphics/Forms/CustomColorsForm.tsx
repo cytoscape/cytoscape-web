@@ -27,6 +27,8 @@ interface CustomColorsFormProps {
   colors: ColorType[]
   currentNetworkId?: IdType
   onUpdate: (dataColumns: AttributeName[], colors: ColorType[]) => void
+  /** Also offer number list columns, for bar, box and line charts. */
+  includeLists?: boolean
 }
 
 export const CustomColorsForm: React.FC<CustomColorsFormProps> = ({
@@ -34,6 +36,7 @@ export const CustomColorsForm: React.FC<CustomColorsFormProps> = ({
   colors,
   currentNetworkId,
   onUpdate,
+  includeLists = false,
 }) => {
   const tables = useTableStore((s) => s.tables)
   const nodeTable = currentNetworkId
@@ -43,8 +46,12 @@ export const CustomColorsForm: React.FC<CustomColorsFormProps> = ({
   // Available numeric columns
   const availableColumns: string[] = React.useMemo(() => {
     if (!nodeTable?.rows || !nodeTable?.columns) return []
-    return getNumericColumnNames(nodeTable.columns, nodeTable.rows)
-  }, [nodeTable])
+    return getNumericColumnNames(
+      nodeTable.columns,
+      nodeTable.rows,
+      includeLists,
+    )
+  }, [nodeTable, includeLists])
 
   const nextDefaultCol = React.useMemo(() => {
     return availableColumns.find((c) => !dataColumns.includes(c)) || ''

@@ -14,12 +14,9 @@ vi.mock('../../../models/NetworkModel/impl/networkImpl', () => {
     translateCXEdgeId: vi.fn((id: string) => `e${id}`),
     isEdgeId: vi.fn((id: string) => id.startsWith('e')),
     translateEdgeIdToCX: vi.fn((id: string) => id.slice(1)),
-    createFromCyJson: vi.fn(),
     networkModelToImplNetwork: vi.fn(),
-    createCyJSON: vi.fn(),
     addNodeRow: vi.fn(),
     addNodesWithRows: vi.fn(),
-    getInternalNetworkDataStore: vi.fn(),
   }
 })
 

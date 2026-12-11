@@ -116,9 +116,8 @@ export const useTableStore = create(
                   : 'edgeTable'
               ]
 
-            state.tables[networkId][
-              tableType === VisualPropertyGroup.Node ? 'nodeTable' : 'edgeTable'
-            ] = TableImpl.applyValueToElements(
+            // Writes into the draft rows; no per-edit Map copy
+            TableImpl.applyValueToElements(
               tableToUpdate,
               columnName,
               value,
@@ -196,12 +195,8 @@ export const useTableStore = create(
             const tableToModify = table[tableToUpdate]
 
             if (tableToModify != null) {
-              state.tables[networkId][tableToUpdate] = TableImpl.setValue(
-                tableToModify,
-                rowId,
-                column,
-                value,
-              )
+              // Writes into the draft rows; no per-edit Map copy
+              TableImpl.setValue(tableToModify, rowId, column, value)
             }
             return state
           })
@@ -218,10 +213,7 @@ export const useTableStore = create(
             const tableToModify = table[tableToUpdate]
 
             if (tableToModify != null) {
-              state.tables[networkId][tableToUpdate] = TableImpl.setValues(
-                tableToModify,
-                cellEdits,
-              )
+              TableImpl.setValues(tableToModify, cellEdits)
             }
             return state
           })
@@ -243,7 +235,8 @@ export const useTableStore = create(
           networkId: IdType,
           tableType: 'node' | 'edge',
           columnName: AttributeName,
-        ) {
+        ): AttributeName | undefined {
+          let copyName: AttributeName | undefined
           set((state) => {
             const table = state.tables
             const nodeTable = table[networkId]?.nodeTable
@@ -252,15 +245,25 @@ export const useTableStore = create(
               tableType === VisualPropertyGroup.Node ? nodeTable : edgeTable
 
             if (tableToUpdate != null) {
+              const duplicated = TableImpl.duplicateColumn(
+                tableToUpdate,
+                columnName,
+              )
+              // The copy is the one column the table did not have before
+              const before = new Set(tableToUpdate.columns.map((c) => c.name))
+              copyName = duplicated.columns.find(
+                (c) => !before.has(c.name),
+              )?.name
               state.tables[networkId][
                 tableType === VisualPropertyGroup.Node
                   ? 'nodeTable'
                   : 'edgeTable'
-              ] = TableImpl.duplicateColumn(tableToUpdate, columnName)
+              ] = duplicated
             }
 
             return state
           })
+          return copyName
         },
 
         setTable: (networkId: IdType, tableType: TableType, table: Table) => {
@@ -295,18 +298,11 @@ export const useTableStore = create(
               }
             })
 
-            if (nodeTable != null && nodeRowIds.length > 0) {
-              state.tables[networkId].nodeTable = TableImpl.deleteRows(
-                nodeTable,
-                nodeRowIds,
-              )
+            if (nodeTable != null) {
+              TableImpl.deleteRows(nodeTable, nodeRowIds)
             }
-
-            if (edgeTable != null && edgeRowIds.length > 0) {
-              state.tables[networkId].edgeTable = TableImpl.deleteRows(
-                edgeTable,
-                edgeRowIds,
-              )
+            if (edgeTable != null) {
+              TableImpl.deleteRows(edgeTable, edgeRowIds)
             }
 
             return state
@@ -331,9 +327,7 @@ export const useTableStore = create(
                 ? state.tables[networkId].nodeTable
                 : state.tables[networkId].edgeTable
 
-            state.tables[networkId][
-              tableType === TableType.NODE ? 'nodeTable' : 'edgeTable'
-            ] = TableImpl.editRows(table, rows)
+            TableImpl.editRows(table, rows)
 
             return state
           })

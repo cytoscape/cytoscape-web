@@ -11,9 +11,8 @@ import VisualStyleFn, {
   VisualStyle,
 } from '../../../models/VisualStyleModel'
 import { CustomGraphicsNameType } from '../../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
-import { addCyElements } from './cyjsFactoryUtil'
+import { createCyElements } from './cyjsFactoryUtil'
 import {
-  applyViewModel,
   createCyjsDataMapper,
   NodeShapeMapping,
   transformNodeShape,
@@ -178,18 +177,17 @@ describe('node label justification', () => {
       createTable('nodes', []),
       createTable('edges', []),
     )
-    const cy = cytoscape({
-      headless: true,
-      styleEnabled: true,
-      style: createCyjsDataMapper(vs) as any,
-    })
-
-    addCyElements(cy, Object.values(view.nodeViews), [], view.edgeViews)
-    applyViewModel(cy, view, {
+    const { nodes, stylesheet } = createCyElements([], view, vs, {
       nodeSizeLocked: false,
       arrowColorMatchesEdge: false,
       tableDisplayConfiguration: { nodeTable: {}, edgeTable: {} } as any,
     })
+    const cy = cytoscape({
+      headless: true,
+      styleEnabled: true,
+      style: stylesheet as any,
+    })
+    cy.add(nodes)
 
     expect(cy.getElementById('1').style('text-justification')).toBe('left')
     expect(cy.getElementById('2').style('text-justification')).toBe('right')

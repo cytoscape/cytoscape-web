@@ -5,6 +5,7 @@ import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { seedNetworkStyles } from '@/data/hooks/stores/seedNetworkStyles.testing'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import type { IdType } from '@/models/IdType'
 import type { Network } from '@/models/NetworkModel'
@@ -47,9 +48,7 @@ const seed = (
       [SUB]: [viewOf(subnetwork, [], [])],
     },
   })
-  useVisualStyleStore.setState({
-    visualStyles: { [NET]: createVisualStyle(), [SUB]: createVisualStyle() },
-  })
+  seedNetworkStyles({ [NET]: createVisualStyle(), [SUB]: createVisualStyle() })
   useWorkspaceStore.setState((state) => ({
     workspace: {
       ...state.workspace,
