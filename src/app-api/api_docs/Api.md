@@ -1395,7 +1395,7 @@ if (read.success) {
 }
 ```
 
-To make two networks *share* one style rather than copy it, assign the
+To make two networks _share_ one style rather than copy it, assign the
 source's style instead:
 
 ```typescript
@@ -1435,7 +1435,9 @@ from scratch with `setDefault` and `create*Mapping` instead of hand-assembling
 one to pass here.
 
 Keys that are not visual property names are ignored, and `bypassMap` is not
-checked since bypasses are stripped anyway. Property **values** are not
+checked since bypasses are stripped anyway: the stored style gets an empty
+`Map` for every property, so a style that went through `JSON.stringify` (where
+each `Map` becomes `{}`) or omits `bypassMap` is accepted. Property **values** are not
 validated here — per-property validation belongs to `setDefault`, which can say
 which property failed.
 
@@ -1454,9 +1456,9 @@ event cannot dirty a clean network.
 Fires `style:assigned`, then one `style:changed` per property that differs
 between the two styles.
 
-| Error Code | Condition                                  |
-| ---------- | ------------------------------------------ |
-| `APP1`     | `networkId` has no style in memory         |
+| Error Code | Condition                                    |
+| ---------- | -------------------------------------------- |
+| `APP1`     | `networkId` has no style in memory           |
 | `APP15`    | no style of the workspace has that `styleId` |
 
 ### Registry Methods
@@ -1489,11 +1491,11 @@ history, and any network's history that assigns the style, is cleared: an
 assignment of a deleted style cannot be undone. Not undoable. Fires
 `style:assigned` per network moved, then `style:deleted`.
 
-| Error Code | Condition                                                   |
-| ---------- | ----------------------------------------------------------- |
+| Error Code | Condition                                                     |
+| ---------- | ------------------------------------------------------------- |
 | `APP9`     | `name` is not a non-empty string, or `visualStyle` is invalid |
-| `APP15`    | no style of the workspace has that `styleId`                |
-| `APP17`    | `renameStyle` / `deleteStyle` of a built-in style           |
+| `APP15`    | no style of the workspace has that `styleId`                  |
+| `APP17`    | `renameStyle` / `deleteStyle` of a built-in style             |
 
 All methods in this API return `APP1` if the visual style for `networkId` is not found.
 
@@ -3546,27 +3548,27 @@ Source: AnnotationStore subscription (`annotations`, compared per network).
 
 ### Event Dispatch Table
 
-| API Method / Store Mutation                                                                                                | Events Fired                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `networkApi.createNetworkFromEdgeList` / `createNetworkFromNodeList` (addToWorkspace: true)                                | `network:loaded`, `network:created`, `network:switched`                                  |
-| `networkApi.createNetworkFromCx2` (addToWorkspace: true)                                                                   | `network:loaded`, `network:created`                                                      |
-| `networkApi.createNetworkFromCx2` (navigate: true)                                                                         | `network:switched`                                                                       |
-| First switch to a workspace network after a page reload (lazy load)                                                        | `network:switched`, then `network:loaded` once the tables and view land                  |
-| `networkApi.deleteNetwork`                                                                                                 | `network:deleted`; `network:switched` only when deleting the current network             |
-| `networkApi.deleteAllNetworks`                                                                                             | `network:deleted` (×N)                                                                   |
-| `elementApi.createNode` / `createNodes` / `createEdge` / `createEdges` / `deleteNodes` / `deleteEdges`                     | `network:changed`; coordinated table/style/selection mutations may emit their own events |
-| `workspaceApi.switchCurrentNetwork`                                                                                        | `network:switched`                                                                       |
-| `selectionApi.exclusiveSelect` / `additiveSelect` / `additiveDeselect` / `toggleSelected` / `clearSelection`               | `selection:changed`                                                                      |
-| `layoutApi.applyLayout`                                                                                                    | `layout:started`, `layout:completed`                                                     |
+| API Method / Store Mutation                                                                                                | Events Fired                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `networkApi.createNetworkFromEdgeList` / `createNetworkFromNodeList` (addToWorkspace: true)                                | `network:loaded`, `network:created`, `network:switched`                                            |
+| `networkApi.createNetworkFromCx2` (addToWorkspace: true)                                                                   | `network:loaded`, `network:created`                                                                |
+| `networkApi.createNetworkFromCx2` (navigate: true)                                                                         | `network:switched`                                                                                 |
+| First switch to a workspace network after a page reload (lazy load)                                                        | `network:switched`, then `network:loaded` once the tables and view land                            |
+| `networkApi.deleteNetwork`                                                                                                 | `network:deleted`; `network:switched` only when deleting the current network                       |
+| `networkApi.deleteAllNetworks`                                                                                             | `network:deleted` (×N)                                                                             |
+| `elementApi.createNode` / `createNodes` / `createEdge` / `createEdges` / `deleteNodes` / `deleteEdges`                     | `network:changed`; coordinated table/style/selection mutations may emit their own events           |
+| `workspaceApi.switchCurrentNetwork`                                                                                        | `network:switched`                                                                                 |
+| `selectionApi.exclusiveSelect` / `additiveSelect` / `additiveDeselect` / `toggleSelected` / `clearSelection`               | `selection:changed`                                                                                |
+| `layoutApi.applyLayout`                                                                                                    | `layout:started`, `layout:completed`                                                               |
 | `visualStyleApi.setDefault` / `create*Mapping` / `deleteMapping`                                                           | `style:updated` (×per property), then `style:changed` (×per property, per network using the style) |
-| `visualStyleApi.setBypass` / `deleteBypass`                                                                                | `style:changed` (×per property)                                                          |
-| `visualStyleApi.assignStyle`                                                                                               | `style:assigned`, then `style:changed` (×per property differing between the two styles)  |
-| `visualStyleApi.applyVisualStyle`                                                                                          | `style:created`, `style:assigned`, then `style:changed` (×per differing property)        |
-| `visualStyleApi.createStyle` / `duplicateStyle`                                                                            | `style:created`                                                                          |
-| `visualStyleApi.deleteStyle`                                                                                               | `style:assigned` (×per network moved), `style:changed`, then `style:deleted`             |
-| `tableApi.setValue` / `setValues` / `editRows` / `createColumn` / `deleteColumn` / `renameColumn` / `applyValueToElements` | `data:changed`                                                                           |
-| `annotationApi` writes (add, update, delete, reorder, move)                                                                | `annotation:changed`                                                                     |
-| `contextMenuApi.addContextMenuItem` / `removeContextMenuItem`                                                              | _(no events — synchronous store mutation only)_                                          |
+| `visualStyleApi.setBypass` / `deleteBypass`                                                                                | `style:changed` (×per property)                                                                    |
+| `visualStyleApi.assignStyle`                                                                                               | `style:assigned`, then `style:changed` (×per property differing between the two styles)            |
+| `visualStyleApi.applyVisualStyle`                                                                                          | `style:created`, `style:assigned`, then `style:changed` (×per differing property)                  |
+| `visualStyleApi.createStyle` / `duplicateStyle`                                                                            | `style:created`                                                                                    |
+| `visualStyleApi.deleteStyle`                                                                                               | `style:assigned` (×per network moved), `style:changed`, then `style:deleted`                       |
+| `tableApi.setValue` / `setValues` / `editRows` / `createColumn` / `deleteColumn` / `renameColumn` / `applyValueToElements` | `data:changed`                                                                                     |
+| `annotationApi` writes (add, update, delete, reorder, move)                                                                | `annotation:changed`                                                                               |
+| `contextMenuApi.addContextMenuItem` / `removeContextMenuItem`                                                              | _(no events — synchronous store mutation only)_                                                    |
 
 ### Usage Example (React)
 

@@ -87,6 +87,20 @@ describe('splitBypasses / projectEffectiveStyle', () => {
     expect(bypasses).toEqual({})
   })
 
+  it('gives an empty Map to a bypassMap that is missing or not a Map', () => {
+    const plain = JSON.parse(JSON.stringify(createVisualStyle())) as Record<
+      string,
+      any
+    >
+    delete plain.nodeShape.bypassMap
+    const { visualStyle, bypasses } = splitBypasses(plain as VisualStyle)
+    for (const vp of Object.values(visualStyle)) {
+      expect(vp.bypassMap).toBeInstanceOf(Map)
+      expect(vp.bypassMap.size).toBe(0)
+    }
+    expect(bypasses).toEqual({})
+  })
+
   it('round-trips: projecting the split gives the original back', () => {
     const { visualStyle, bypasses } = splitBypasses(bypassed)
     expect(projectEffectiveStyle(visualStyle, bypasses)).toEqual(bypassed)

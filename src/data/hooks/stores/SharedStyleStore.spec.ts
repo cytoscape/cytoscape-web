@@ -495,6 +495,26 @@ describe('SharedStyleStore', () => {
       expect(result.current.styles[id].visualStyle[BG].bypassMap.size).toBe(0)
     })
 
+    it('store an empty Map for a bypassMap that is missing or not a Map', () => {
+      const { result } = setup()
+      // A JSON round trip turns every Map into {}; an app may also omit it
+      const plain = JSON.parse(JSON.stringify(red())) as Record<string, any>
+      delete plain[BG].bypassMap
+      let id = ''
+      act(() => {
+        id = result.current.createStyle('Plain', plain as VisualStyle)
+      })
+      for (const vp of Object.values(result.current.styles[id].visualStyle)) {
+        expect(vp.bypassMap).toBeInstanceOf(Map)
+        expect(vp.bypassMap.size).toBe(0)
+      }
+      // A later CX2 import fingerprints the stored style and must not throw
+      act(() => {
+        result.current.bindNetworkStyle('x', fromCx2(red()))
+      })
+      expect(result.current.bindings.x).toBeDefined()
+    })
+
     it('duplicate under a new name', () => {
       const { result } = setup()
       let copy: string | undefined

@@ -181,7 +181,7 @@ describe('useLoadCyNetwork', () => {
       selectedNodes: [],
       selectedEdges: [],
     } as any
-    const visualStyle = { nodeShape: {} } as any
+    const visualStyle = { nodeShape: { bypassMap: new Map() } } as any
     const undoRedoStack = {
       undoStack: [{ id: 'edit-1' }],
       redoStack: [],
