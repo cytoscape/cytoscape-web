@@ -262,7 +262,7 @@ so an unreadable row is logged and skipped, never repaired.
 - `clearStyleBindingsFromDb()`: delete every binding row (every network removed)
 - `clearMatchingUndoStacksInDb(matches)`: empty the stored undo stacks a
   predicate matches and return their network ids (deleting a style clears the
-  history of networks not loaded in this tab)
+  history of networks not loaded in this tab); a row with no stack is skipped
 - `getNetworkStyleFromDb(networkId)`: the network's effective style (its
   binding projected onto the stored style, a built-in, or Minimal when
   unbound) and a one-entry style set; `getCyNetworkFromDb` uses it

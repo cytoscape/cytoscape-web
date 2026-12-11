@@ -42,6 +42,7 @@ import { getNetworkViewId } from '../hooks/stores/ViewModelStore'
 import {
   clearAppDataFromDb,
   clearAppliedWorkspaceFiltersFromDb,
+  clearMatchingUndoStacksInDb,
   deleteAppliedWorkspaceFiltersFromDb,
   deleteNetworkAppliedWorkspaceFiltersFromDb,
   getAllAppliedWorkspaceFiltersFromDb,
@@ -997,6 +998,26 @@ describe('read-path validation (observe mode)', () => {
     expect(row).toBeDefined()
     expect(validationWarnings(warnSpy).length).toBeGreaterThan(0)
     warnSpy.mockRestore()
+  })
+
+  it('clearMatchingUndoStacksInDb skips a row whose stack is null', async () => {
+    await setupFreshDb()
+    const db = await getDb()
+    await db.undoStacks.put({ id: 'null-stack', undoRedoStack: null } as any)
+    await db.undoStacks.put({
+      id: 'match',
+      undoRedoStack: { undoStack: [{} as any], redoStack: [] },
+    })
+
+    const cleared = await clearMatchingUndoStacksInDb(
+      (stack) => stack.undoStack.length > 0,
+    )
+
+    expect(cleared).toEqual(['match'])
+    expect((await db.undoStacks.get('match'))?.undoRedoStack).toEqual({
+      undoStack: [],
+      redoStack: [],
+    })
   })
 })
 

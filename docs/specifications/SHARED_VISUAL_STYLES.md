@@ -199,11 +199,13 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   deleted, unbound; detected by object identity, since store state is
   immutable, plus a record of ids deleted during the read, which identity
   alone misses for a network bound and unbound again) keeps its in-memory
-  state, and rows read before a `deleteAll()` are dropped. A stored edited built-in replaces an unchanged in-memory one and
-  keeps the built-in's name, and every bound network is re-projected. A binding
-  whose style has no readable row moves to Minimal; the repair is written back
-  only if, in one transaction, the database still has that binding and still
-  lacks that style (`repairStyleBindingInDb`).
+  state, and rows read before a `deleteAll()` are dropped. A stored edited
+  built-in replaces an unchanged in-memory one and keeps the built-in's name,
+  and every bound network is re-projected. A binding whose style has no
+  readable row moves to Minimal; the repair is written back only if, in one
+  transaction, the database still has that binding and still lacks a readable
+  row for that style (`repairStyleBindingInDb`). A row that exists but fails
+  `rowToSharedStyle` counts as missing.
 - **Cross-tab** ([MULTI_TAB_AWARENESS.md](MULTI_TAB_AWARENESS.md)). Both tables
   are workspace-wide in `SyncTabs.tsx`: a style can restyle networks a tab is
   not showing, and every binding is in memory. `cyStyles` is applied before
@@ -359,9 +361,9 @@ the converters, the registry and service apps; the registry stores none.
 them as style dependencies) but are still stored per network; moving them is a
 follow-up. Two networks on one style can therefore draw its charts at
 different sizes, and the style fingerprint ignores these flags when a CX2
-import merges styles. Also left for later: user presets ("Save Style as Preset…", #1070),
-keeping edited built-ins in `cyweb-profile-db` (#1071), and saving styles with
-the NDEx workspace (#1072).
+import merges styles. Also left for later: user presets ("Save Style as
+Preset…", #1070), keeping edited built-ins in `cyweb-profile-db` (#1071), and
+saving styles with the NDEx workspace (#1072).
 
 **Networks opened after their shared style was edited.** Styles enter the
 registry when a network is first opened, and a CX2 import merges only into a

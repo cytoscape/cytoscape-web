@@ -496,6 +496,22 @@ describe('SharedStyleStore persistence', () => {
       )
       expect((await getStyleBindingFromDb('n'))?.styleId).toBe('late')
     })
+
+    it('repairs a binding whose style row is unreadable', async () => {
+      await putStyleBindingToDb({
+        networkId: 'n',
+        styleId: 'corrupt',
+        bypasses: {},
+      })
+      const db = await getDb()
+      await db.cyStyles.put({ id: 'corrupt', name: 'x' } as any)
+      expect(
+        await repairStyleBindingInDb('n', 'corrupt', FALLBACK_STYLE_ID),
+      ).toBe(true)
+      expect((await getStyleBindingFromDb('n'))?.styleId).toBe(
+        FALLBACK_STYLE_ID,
+      )
+    })
   })
 
   describe('rows from another tab', () => {

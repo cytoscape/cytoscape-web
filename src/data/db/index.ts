@@ -1106,7 +1106,7 @@ const hasSharedStyleTables = (): boolean => {
 /**
  * Point a network's binding at `fallbackStyleId` only if, inside one
  * transaction, it still names `missingStyleId` and that style still has no
- * row. Another tab may have written the style, or rebound the network, since
+ * readable row. Another tab may have written the style, or rebound the network, since
  * the binding was found orphaned; then nothing is written. Returns whether it
  * wrote.
  */
@@ -1120,7 +1120,9 @@ export const repairStyleBindingInDb = async (
     if (row === undefined || row.styleId !== missingStyleId) {
       return false
     }
-    if ((await db.cyStyles.get(missingStyleId)) !== undefined) {
+    // A row that fails rowToSharedStyle counts as missing: hydrate skipped it
+    const styleRow = await db.cyStyles.get(missingStyleId)
+    if (styleRow !== undefined && rowToSharedStyle(styleRow).ok) {
       return false
     }
     await db.cyStyleBindings.put({ ...row, styleId: fallbackStyleId })
@@ -1979,7 +1981,8 @@ export const clearMatchingUndoStacksInDb = async (
   const cleared: IdType[] = []
   await db.transaction('rw', db.undoStacks, async () => {
     await db.undoStacks.toCollection().modify((row: UndoRedoStackDB) => {
-      if (row.undoRedoStack !== undefined && matches(row.undoRedoStack)) {
+      // A malformed snapshot can store a null stack; skip it, not throw
+      if (row.undoRedoStack != null && matches(row.undoRedoStack)) {
         row.undoRedoStack = { undoStack: [], redoStack: [] }
         cleared.push(row.id)
       }

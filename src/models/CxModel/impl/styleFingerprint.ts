@@ -31,10 +31,13 @@
  *   has a chart default, mapping or bypass, or when the Size or Position itself
  *   is not the default or has a mapping or bypass. It rounds sizes to one
  *   decimal (`vpToCX`, for Cytoscape Desktop). Those defaults are compared
- *   exactly, for slots the style fills and for slots the incoming network fills
- *   through bypasses (`bypassedChartSlots`, given by the caller). With "Lock
- *   Size to Node" off (`nodeCustomGraphicsSizeSync`, per network) the renderer
- *   draws charts at the Size, so the exact value also decides pixels.
+ *   exactly for slots whose chart the style fills with a default or mapping
+ *   (`populatedChartSlots`) and for slots the incoming network fills through
+ *   bypasses (`bypassedChartSlots`, given by the caller). A chart-less slot
+ *   with a non-default Size or Position is compared through the aspect only,
+ *   so its Size at one-decimal rounding. With "Lock Size to Node" off
+ *   (`nodeCustomGraphicsSizeSync`, per network) the renderer draws charts at
+ *   the Size, so the exact value also decides pixels.
  *
  * Model layer: no React, no Zustand.
  */
