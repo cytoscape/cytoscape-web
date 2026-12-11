@@ -13,7 +13,6 @@ import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummarySt
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
 import {
   bindFallbackStyle,
   bindStyleLike,
@@ -230,13 +229,9 @@ export const networkApi: NetworkApi = {
 
       return ok({
         networkId,
-        // What the network draws with (Minimal), not the model helper's default.
-        cyNetwork: {
-          ...cyNetwork,
-          visualStyle:
-            useVisualStyleStore.getState().visualStyles[networkId] ??
-            cyNetwork.visualStyle,
-        },
+        // A copy of what the network draws with (Minimal), not the model
+        // helper's default: the registry's style is frozen.
+        cyNetwork: withBoundStyle(networkId, cyNetwork),
       })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
@@ -389,12 +384,8 @@ export const networkApi: NetworkApi = {
 
       return ok({
         networkId: newNetworkId,
-        cyNetwork: {
-          ...cyNetwork,
-          visualStyle:
-            useVisualStyleStore.getState().visualStyles[newNetworkId] ??
-            cyNetwork.visualStyle,
-        },
+        // A copy of the shared style: the registry's style is frozen.
+        cyNetwork: withBoundStyle(newNetworkId, cyNetwork),
       })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))

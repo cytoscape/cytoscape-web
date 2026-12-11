@@ -283,7 +283,10 @@ replaced it). A network rebound without an undo entry (a service app's
 `updateNetwork` result that carries another style) has its history cleared the
 same way, before the rebinding (`registerNetworkStyle.ts`); it is kept when the
 result carries the style the network already uses. The CX2 create paths return the `CyNetwork` with the style it
-was bound to (`withBoundStyle`), not the one read from the file.
+was bound to (`withBoundStyle`), not the one read from the file. App API
+`createNetworkFromEdgeList` and `createNetworkFromNodeList` return theirs the
+same way. `withBoundStyle` hands back a copy, so the caller can edit it: the
+registry's style is frozen.
 
 ## 4. CX2
 
