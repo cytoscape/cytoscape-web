@@ -172,8 +172,9 @@ one keeps it at v14 too. While the tables are kept:
   - `getNetworkStyleFromDb` reads a network's style from its legacy
     `cyVisualStyles` row.
   - `useSharedStyleStore` writes each changed network's effective style to
-    that row (`putLegacyNetworkStyleToDb`), as a one-entry style set named
-    after its shared style.
+    that row (`putLegacyNetworkStyleToDb`), as the active entry named after
+    its shared style. The row's other styles stay in it, so the v17 upgrade
+    still migrates them.
   - The shared-style reads return nothing and the shared-style writes store
     nothing.
   - `importDatabaseSnapshot` refuses to run and asks for a reload. The

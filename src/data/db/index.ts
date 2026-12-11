@@ -1245,25 +1245,52 @@ export const clearStyleBindingsFromDb = async (): Promise<void> => {
 
 /**
  * Write a network's effective style, bypasses included, to its legacy
- * `cyVisualStyles` row, as a one-entry style set named after its shared
- * style. Only for a session held at v14 ({@link usesLegacyStyleTable}): the
- * v17 upgrade migrates the row, binding the network to `style.id` again or
- * to the built-in it matches.
+ * `cyVisualStyles` row as the active entry named after its shared style.
+ * Only for a session held at v14 ({@link usesLegacyStyleTable}): the v17
+ * upgrade migrates the row, binding the network to `style.id` again or to
+ * the built-in it matches.
+ *
+ * The row's other entries are kept as stored. The held session never reads
+ * them into memory, so the row is their only copy until the v17 upgrade
+ * migrates them.
  */
 export const putLegacyNetworkStyleToDb = async (
   networkId: IdType,
   style: Pick<SharedStyle, 'id' | 'name' | 'visualStyle'>,
 ): Promise<void> => {
-  await db.table('cyVisualStyles').put({
-    id: networkId,
-    activeStyleId: style.id,
-    styles: {
-      [style.id]: {
+  const table = db.table('cyVisualStyles')
+  await db.transaction('rw', table, async () => {
+    const row: unknown = await table.get(networkId)
+    // A pre-v10 row ({ id, visualStyle }) holds only the active style
+    const kept =
+      typeof row === 'object' &&
+      row !== null &&
+      typeof (row as { styles?: unknown }).styles === 'object' &&
+      (row as { styles?: unknown }).styles !== null
+        ? (row as { styles: Record<IdType, unknown> }).styles
+        : {}
+    const styles: Record<IdType, unknown> = {}
+    for (const [styleId, entry] of Object.entries(kept)) {
+      if (styleId !== style.id) {
+        Object.defineProperty(styles, styleId, {
+          value: entry,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        })
+      }
+    }
+    Object.defineProperty(styles, style.id, {
+      value: {
         id: style.id,
         name: style.name,
         visualStyle: serializeVisualStyle(style.visualStyle),
       },
-    },
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
+    await table.put({ id: networkId, activeStyleId: style.id, styles })
   })
 }
 

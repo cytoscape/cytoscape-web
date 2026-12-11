@@ -1880,6 +1880,64 @@ describe('schema upgrade from v13', () => {
     expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#777777')
   })
 
+  // A held session writes only the network's active style. The row's other
+  // styles exist nowhere else until the v17 upgrade migrates them.
+  it('keeps the inactive styles of a legacy row written in a held session', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(13).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a'],
+    })
+    await old.table('cyVisualStyles').put({
+      id: 'net-a',
+      activeStyleId: 's1',
+      styles: {
+        s1: { id: 's1', name: 'One', visualStyle: legacyStyle('#111111') },
+        s2: { id: 's2', name: 'Two', visualStyle: legacyStyle('#222222') },
+      },
+    })
+    old.close()
+
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      await putLegacyNetworkStyleToDb('net-a', {
+        id: 's1',
+        name: 'One',
+        visualStyle: {
+          ...createVisualStyle(),
+          nodeBackgroundColor: {
+            ...createVisualStyle().nodeBackgroundColor,
+            defaultValue: '#333333',
+          },
+        },
+      })
+      const held = await getNetworkStyleFromDb('net-a')
+      expect(held.visualStyleSet?.activeStyleId).toBe('s1')
+      expect(Object.keys(held.visualStyleSet?.styles ?? {}).sort()).toEqual([
+        's1',
+        's2',
+      ])
+      expect(held.visualStyle.nodeBackgroundColor.defaultValue).toBe('#333333')
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+
+    await initializeDb()
+    const colors = (await getAllSharedStylesFromDb()).map(
+      (style) => style.visualStyle.nodeBackgroundColor.defaultValue,
+    )
+    expect(colors).toContain('#222222')
+    expect(colors).toContain('#333333')
+  })
+
   it('keeps shared-style rows already on disk at the v17 upgrade', async () => {
     ensureDebugNamespace()
     await deleteDb()
