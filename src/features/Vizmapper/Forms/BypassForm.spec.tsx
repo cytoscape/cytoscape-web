@@ -164,6 +164,72 @@ describe('BypassForm with many selected elements', () => {
   })
 })
 
+describe('BypassForm with an element named like the divider row', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('gives the divider a key no element id can take', () => {
+    const elementIds = ['n0', 'divider']
+    const rows = new Map(elementIds.map((id) => [id, { name: `value-${id}` }]))
+    act(() => {
+      useTableStore.setState({
+        tables: {
+          [NETWORK_ID]: {
+            nodeTable: { id: NETWORK_ID, columns, rows },
+            edgeTable: { id: NETWORK_ID, columns, rows: new Map() },
+          },
+        },
+      } as any)
+      useVisualStyleStore.setState({
+        visualStyles: {
+          [NETWORK_ID]: {
+            [NodeVisualPropertyName.NodeLabel]: {
+              name: NodeVisualPropertyName.NodeLabel,
+              mapping: undefined,
+            },
+          },
+        },
+      } as any)
+      useViewModelStore.setState({
+        viewModels: {
+          [NETWORK_ID]: [
+            {
+              id: NETWORK_ID,
+              viewId: NETWORK_ID,
+              selectedNodes: elementIds,
+              selectedEdges: [],
+              nodeViews: {},
+              edgeViews: {},
+            },
+          ],
+        },
+      } as any)
+    })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const visualProperty = {
+      ...fillColor(),
+      bypassMap: new Map([['n0', '#FF0000']]),
+    } as VisualProperty<VisualPropertyValueType>
+
+    render(
+      <BypassForm
+        currentNetworkId={NETWORK_ID}
+        visualProperty={visualProperty}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('bypass-form-view-box'))
+
+    const duplicateKey = consoleError.mock.calls.some((args) =>
+      args.some((a) => String(a).includes('same key')),
+    )
+    expect(duplicateKey).toBe(false)
+    // n0, the divider, then the element with id "divider"
+    expect(realRows(screen.getByTestId(TABLE_TEST_ID))).toHaveLength(3)
+    expect(screen.getByText('value-divider')).toBeTruthy()
+  })
+})
+
 describe('BypassForm clientHeight stub', () => {
   it('is gone after the windowing tests', () => {
     expect(

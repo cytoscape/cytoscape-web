@@ -305,6 +305,8 @@ function BypassFormContent(props: {
   const renderTableRow = (row: BypassTableRow) => {
     if (row.kind === 'divider') {
       return (
+        // Element rows are keyed `element:<id>`, so this key cannot collide
+        // with an element whose id is "divider"
         <TableRow key="divider" sx={{ height: BYPASS_ROW_HEIGHT }}>
           <TableCell colSpan={3} sx={{ py: 0 }}>
             <Divider />
@@ -317,7 +319,7 @@ function BypassFormContent(props: {
     const bypassValue = visualProperty.bypassMap?.get(id) ?? null
     return (
       <TableRow
-        key={id}
+        key={`element:${id}`}
         sx={{
           height: BYPASS_ROW_HEIGHT,
           backgroundColor: elements.get(id) ? 'rgba(233, 242, 249)' : 'inherit',

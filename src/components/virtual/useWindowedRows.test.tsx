@@ -54,7 +54,36 @@ describe('useWindowedRows', () => {
     })
   })
 
-  it('renders every row once the container measures zero height', () => {
+  it('keeps the first rows while a laid-out container measures zero height', () => {
+    const element = document.createElement('div')
+    element.getClientRects = () => [{}] as unknown as DOMRectList
+    const { result } = renderHook(() =>
+      useWindowedRows({ count: 5000, rowHeight: 40 }),
+    )
+    act(() => result.current.containerRef(element))
+    expect(result.current).toMatchObject({
+      start: 0,
+      end: INITIAL_ROWS,
+      bottomSpacer: (5000 - INITIAL_ROWS) * 40,
+    })
+  })
+
+  it('measures again when the row count changes', () => {
+    const element = document.createElement('div')
+    element.getClientRects = () => [{}] as unknown as DOMRectList
+    let height = 0
+    Object.defineProperty(element, 'clientHeight', { get: () => height })
+    const { result, rerender } = renderHook(
+      ({ count }) => useWindowedRows({ count, rowHeight: 40 }),
+      { initialProps: { count: 0 } },
+    )
+    act(() => result.current.containerRef(element))
+    height = 400
+    rerender({ count: 5000 })
+    expect(result.current.end).toBe(18)
+  })
+
+  it('renders every row once a container with no layout box measures zero height', () => {
     const { result } = renderHook(() =>
       useWindowedRows({ count: 5000, rowHeight: 40 }),
     )

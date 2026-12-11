@@ -239,6 +239,35 @@ describe('CheckboxFilter', () => {
         .map((box) => box.closest('label')?.textContent)
       expect(checked).toEqual(selected)
     })
+
+    it('does not mount every option when the list first lays out at 0px', () => {
+      // A browser lays out the empty option list at 0px before the options
+      // fill in. jsdom does no layout: report a laid-out box that is 0px
+      // tall while empty, and has no ResizeObserver to report the 320px.
+      const isList = (el: Element): boolean =>
+        (el as HTMLElement).dataset?.testid === 'checkbox-filter-options'
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(
+        function (this: HTMLElement) {
+          return isList(this) && this.childElementCount > 0 ? 320 : 0
+        },
+      )
+      const realRects = Element.prototype.getClientRects
+      vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(
+        function (this: Element) {
+          return isList(this)
+            ? ([{}] as unknown as DOMRectList)
+            : realRects.call(this)
+        },
+      )
+
+      const { getByTestId } = renderFilterWith(longTable, 'interaction', [])
+
+      const boxes = within(getByTestId('checkbox-filter-options')).getAllByRole(
+        'checkbox',
+      )
+      expect(boxes.length).toBeGreaterThan(0)
+      expect(boxes.length).toBeLessThan(100)
+    })
   })
 
   describe('elements without a value', () => {

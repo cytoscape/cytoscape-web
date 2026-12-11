@@ -10,8 +10,14 @@ import * as React from 'react'
  * inside the `<TableBody>`, so the sticky header and the table semantics
  * survive and the scroll height still covers every row.
  *
- * A container with no measured height (jsdom, or not laid out yet) renders
- * every row.
+ * Before the container is measured, the first `INITIAL_ROWS` rows mount. A
+ * container that is laid out but 0px tall (for example an empty list that is
+ * about to fill) also counts as unmeasured, so filling it mounts
+ * `INITIAL_ROWS`, not every row. Only a container with no layout box at all
+ * (jsdom, or `display: none`) renders every row.
+ *
+ * The container is measured again before paint whenever the row count
+ * changes, so a list that grows from empty is windowed in the same frame.
  */
 export interface WindowedRows {
   /** First row index to mount (inclusive). */
@@ -61,8 +67,9 @@ export const computeWindow = (
 }
 
 /**
- * Rows mounted before the container is measured. The measurement runs in a
- * layout effect, before paint, so this only bounds the first commit.
+ * Rows mounted before the container is measured, or while it is laid out at
+ * 0px. The measurement runs in a layout effect, before paint, so this only
+ * bounds a commit that is measured again before the user sees it.
  */
 export const INITIAL_ROWS = 32
 
@@ -79,23 +86,31 @@ export const useWindowedRows = ({
   const [element, setElement] = React.useState<HTMLElement | null>(null)
   const [viewport, setViewport] = React.useState<Viewport | null>(null)
 
+  const measure = React.useCallback((): void => {
+    if (element === null) {
+      return
+    }
+    const height = element.clientHeight
+    // A laid-out box at 0px has not grown to its rows yet: keep the
+    // INITIAL_ROWS window rather than mounting every row.
+    if (height <= 0 && element.getClientRects().length > 0) {
+      setViewport(null)
+      return
+    }
+    const next = { height, scrollTop: element.scrollTop }
+    setViewport((prev) =>
+      prev !== null &&
+      prev.height === next.height &&
+      prev.scrollTop === next.scrollTop
+        ? prev
+        : next,
+    )
+  }, [element])
+
   React.useLayoutEffect(() => {
     if (element === null) {
       setViewport(null)
       return
-    }
-    const measure = (): void => {
-      const next = {
-        height: element.clientHeight,
-        scrollTop: element.scrollTop,
-      }
-      setViewport((prev) =>
-        prev !== null &&
-        prev.height === next.height &&
-        prev.scrollTop === next.scrollTop
-          ? prev
-          : next,
-      )
     }
     measure()
     element.addEventListener('scroll', measure, { passive: true })
@@ -108,7 +123,13 @@ export const useWindowedRows = ({
       element.removeEventListener('scroll', measure)
       observer?.disconnect()
     }
-  }, [element])
+  }, [element, measure])
+
+  // The rows just committed may have resized the container. ResizeObserver
+  // reports that only after paint, so measure again before it.
+  React.useLayoutEffect(() => {
+    measure()
+  }, [count, measure])
 
   const range = React.useMemo(() => {
     if (viewport === null) {
