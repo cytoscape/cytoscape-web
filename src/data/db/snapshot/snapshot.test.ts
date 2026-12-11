@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Network } from '../../../models/NetworkModel'
@@ -15,7 +16,9 @@ import {
   putSharedStyleToDb,
   getUndoRedoStackFromDb,
   getWorkspaceFromDb,
+  DB_NAME,
   initializeDb,
+  keepAppTablesThisSession,
   ObjectStoreNames,
   putNetworkSummaryToDb,
   putNetworkToDb,
@@ -122,6 +125,67 @@ describe('Database Snapshot Import/Export', () => {
         expect(Array.isArray(snapshot.data[storeName])).toBe(true)
       }
     })
+  })
+
+  // A session held at v14 has no shared-style tables, so a snapshot's styles
+  // have nowhere to go; a replace import would also clear the current data.
+  it('refuses an import in a session held at v14 and keeps the current data', async () => {
+    await putSharedStyleToDb({
+      id: 'style-in',
+      name: 'Incoming',
+      kind: 'workspace',
+      createdAt: 1,
+      visualStyle: createVisualStyle(),
+    })
+    const snapshotJson = await exportDatabaseSnapshot()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      await putWorkspaceToDb({ ...createWorkspace(), id: 'ws-current' })
+
+      await expect(
+        importDatabaseSnapshot(snapshotJson, { clearExisting: true }),
+      ).rejects.toThrow(/reload/i)
+
+      const db = await getDb()
+      expect(await db.workspace.get('ws-current')).toBeDefined()
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  })
+
+  // A session held at v14 keeps its styles in the legacy rows. A snapshot
+  // without them resets every network to Minimal on import.
+  it('exports the legacy style rows in a session held at v14', async () => {
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      const db = await getDb()
+      await db.table('cyVisualStyles').put({
+        id: 'net-a',
+        visualStyle: serializeVisualStyle(createVisualStyle()),
+      })
+      await db.table('cyStyleLibrary').put({ id: 'template-1', name: 'T' })
+
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+
+      expect(snapshot.data.cyVisualStyles.map((row: any) => row.id)).toEqual([
+        'net-a',
+      ])
+      expect(snapshot.data.cyStyleLibrary.map((row: any) => row.id)).toEqual([
+        'template-1',
+      ])
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
   })
 
   describe('importDatabaseSnapshot', () => {

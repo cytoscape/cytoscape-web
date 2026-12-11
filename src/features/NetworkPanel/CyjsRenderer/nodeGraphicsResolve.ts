@@ -31,7 +31,7 @@ const CROSS_ORIGINS = new Set<NodeGraphicsCrossOrigin>([
 const CONTAINMENTS = new Set<NodeGraphicsContainment>(['inside', 'over'])
 
 const DEFAULT_FIT: NodeGraphicsFit = 'contain'
-// Matches computeImageProperties: load from servers without CORS headers at the
+// Matches computeNodeCustomGraphics image slots: load from servers without CORS headers at the
 // cost of tainting the canvas (which excludes the image from PNG export).
 const DEFAULT_CROSS_ORIGIN: NodeGraphicsCrossOrigin = 'null'
 // 'inside' matches Vizmapper image slots, so a pie chart on the same node still

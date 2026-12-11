@@ -21,6 +21,18 @@ Enabling debug mode preserves an existing `localStorage.debug` namespace filter
 under `window.debug`. Disabling it removes those tools and stops structured
 logging while keeping any custom `localStorage.debug` filter intact.
 
+While debug mode is on, a bug badge shows in the toolbar. Click it for the
+debug menu:
+
+| Item     | Choices                                                  | Stored in                                                   |
+| -------- | -------------------------------------------------------- | ----------------------------------------------------------- |
+| Renderer | Automatic (WebGL from `webglMinElements`), WebGL, Canvas | `localStorage` `cyweb.debug.renderer`; Automatic removes it |
+
+A renderer choice recreates the open network's renderer at once. The choice
+applies only while debug mode is on. Turning debug mode off returns every
+network to Automatic without clearing the stored choice; turning it back on
+restores the choice.
+
 ---
 
 ## 2. Debug Namespaces and Log Levels

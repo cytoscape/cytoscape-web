@@ -57,6 +57,45 @@ const bindingOf = (
 ) => result.bindings.find((b) => b.networkId === networkId)
 
 describe('migrateLegacyStyles', () => {
+  it('merges into stored styles by content only and keeps stored bindings', () => {
+    const stored = (id: string, color: string) => ({
+      id,
+      name: id,
+      kind: 'workspace' as const,
+      createdAt: 1,
+      visualStyle: colored(color),
+    })
+    const result = migrateLegacyStyles(
+      [
+        network('a', [
+          { id: 's1', visualStyle: colored('#0000FF') },
+          { id: 'extra', visualStyle: colored('#333333') },
+        ]),
+        network('b', [{ id: 's2', visualStyle: colored('#00FF00') }]),
+        network('c', [{ id: 's1', visualStyle: colored('#0000FF') }]),
+      ],
+      [],
+      {
+        styles: [stored('s1', '#FF0000'), stored('green', '#00FF00')],
+        styleIds: new Set(['s1', 'green', 'unreadable']),
+        boundNetworkIds: new Set(['a']),
+      },
+    )
+    expect(bindingOf(result, 'a')).toBeUndefined()
+    expect(bindingOf(result, 'b')?.styleId).toBe('green')
+    const c = bindingOf(result, 'c')!
+    expect(c.styleId).not.toBe('s1')
+    const ids = result.styles.map((style) => style.id)
+    expect(ids).toContain('extra')
+    expect(ids).toContain(c.styleId)
+    expect(ids).not.toContain('s1')
+    expect(ids).not.toContain('green')
+    expect(
+      result.styles.find((s) => s.id === c.styleId)?.visualStyle[BG]
+        .defaultValue,
+    ).toBe('#0000FF')
+  })
+
   it('merges identical styles across networks, keeping each network’s bypasses', () => {
     const result = migrateLegacyStyles(
       [
@@ -82,6 +121,32 @@ describe('migrateLegacyStyles', () => {
     // The first network's entry came first: its name is kept.
     expect(result.styles[0].name).toBe('Default')
     expect(result.styles[0].visualStyle[BG].bypassMap.size).toBe(0)
+  })
+
+  it('migrates a chart mapping without a fallback', () => {
+    const chart = VisualPropertyName.NodeImageChart1
+    const mapped = VisualStyleImpl.createDiscreteMapping(
+      createVisualStyle(),
+      chart,
+      'type',
+      'string',
+    )
+    const noFallback: VisualStyle = {
+      ...mapped,
+      [chart]: {
+        ...mapped[chart],
+        mapping: { ...mapped[chart].mapping!, defaultValue: undefined as any },
+      },
+    }
+    const result = migrateLegacyStyles(
+      [
+        network('a', [{ visualStyle: noFallback }]),
+        network('b', [{ visualStyle: noFallback }]),
+      ],
+      [],
+    )
+    expect(result.styles).toHaveLength(1)
+    expect(bindingOf(result, 'b')?.styleId).toBe(result.styles[0].id)
   })
 
   it('keeps identical entries of one network apart', () => {

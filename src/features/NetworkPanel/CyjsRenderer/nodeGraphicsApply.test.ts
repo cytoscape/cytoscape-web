@@ -1,3 +1,4 @@
+// @vitest-environment node
 import type { Core } from 'cytoscape'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -77,7 +78,26 @@ describe('applyNodeGraphics', () => {
       'background-image-opacity': 1,
       'background-image-crossorigin': 'null',
       'background-image-containment': 'inside',
+      // Reset over the Vizmapper's per-layer lists
+      'background-width': 'auto',
+      'background-height': 'auto',
+      'background-position-x': '50%',
+      'background-position-y': '50%',
+      'background-offset-x': 0,
+      'background-offset-y': 0,
+      'background-clip': 'node',
     })
+  })
+
+  it('removes every property it set when the hook image goes away', () => {
+    const { cy, nodes } = stubCy()
+
+    applyNodeGraphics(cy, { n1: graphics('https://example.com/a.png') })
+    applyNodeGraphics(cy, {})
+
+    const set = Object.keys(nodes.get('n1')!.style.mock.calls[0][0])
+    const removed = String(nodes.get('n1')!.removeStyle.mock.calls[0][0])
+    expect(removed.split(' ').sort()).toEqual(set.sort())
   })
 
   it('never touches a node absent from both the previous and next overlay', () => {

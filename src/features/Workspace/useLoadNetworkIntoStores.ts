@@ -18,7 +18,6 @@ import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { useLoadCyNetwork } from '../../data/hooks/useLoadCyNetwork'
 import { useLoadNetworkSummaries } from '../../data/hooks/useLoadNetworkSummaries'
 import { applyInitialLayout } from '../../data/hooks/useRegisterNetwork'
-import { CyNetwork } from '../../models'
 import { IdType } from '../../models/IdType'
 import { isHCX } from '../HierarchyViewer/utils/hierarchyUtil'
 import { validateAndRecordHcx } from '../HierarchyViewer/utils/validateAndRecordHcx'
@@ -72,9 +71,13 @@ export const useLoadNetworkIntoStores = (): ((
   return async (networkId, isRemoved) => {
     // Cached summaries/content resolve immediately; the loaders only wait
     // for the auth token when they actually fetch from NDEx (cache miss).
-    const summaryMap = await loadNetworkSummaries([networkId])
+    // From NDEx, the summary and the network download together: the
+    // network loader does not need the summary first.
+    const [summaryMap, cyNetworkData] = await Promise.all([
+      loadNetworkSummaries([networkId]),
+      loadCyNetwork(networkId),
+    ])
     const summary = summaryMap[networkId]
-    const cyNetworkData: CyNetwork = await loadCyNetwork(networkId)
     // The stored bindings must be in memory before binding this network: a
     // deep link can get here before the boot read finishes. If that read
     // failed, binding now could replace a stored binding never seen: fail

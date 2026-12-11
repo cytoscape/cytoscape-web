@@ -11,8 +11,8 @@ import {
 import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
+import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
 import {
   bindFallbackStyle,
   bindStyleLike,
@@ -22,6 +22,7 @@ import {
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { Cx2 } from '../../models/CxModel/Cx2'
 import { createCyNetworkFromCx2 } from '../../models/CxModel/impl'
+import { getNetworkProperties } from '../../models/CxModel/impl/networkProperties'
 import { ColumnTypeConflictError } from '../../models/TableModel/impl/columnNames'
 import { validateCX2 } from '../../models/CxModel/impl/validator'
 import { CyNetwork } from '../../models/CyNetworkModel'
@@ -178,14 +179,14 @@ function assembleCyNetworkFromEdgeList(
 // ── Implementation ────────────────────────────────────────────────────────────
 
 export const networkApi: NetworkApi = {
-  createNetworkFromEdgeList({
-    name,
-    description,
-    edgeList,
-    addToWorkspace = true,
-  }) {
+  createNetworkFromEdgeList(props) {
     try {
-      if (!name || name.trim() === '') {
+      // Destructure inside the try: an untyped caller can pass null.
+      if (props === null || typeof props !== 'object') {
+        return fail(AppCodes.INVALID_INPUT, 'props must be an object')
+      }
+      const { name, description, edgeList, addToWorkspace = true } = props
+      if (typeof name !== 'string' || name.trim() === '') {
         return fail(
           AppCodes.INVALID_INPUT,
           'name is required and must be non-empty',
@@ -228,13 +229,9 @@ export const networkApi: NetworkApi = {
 
       return ok({
         networkId,
-        // What the network draws with (Minimal), not the model helper's default.
-        cyNetwork: {
-          ...cyNetwork,
-          visualStyle:
-            useVisualStyleStore.getState().visualStyles[networkId] ??
-            cyNetwork.visualStyle,
-        },
+        // A copy of what the network draws with (Minimal), not the model
+        // helper's default: the registry's style is frozen.
+        cyNetwork: withBoundStyle(networkId, cyNetwork),
       })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
@@ -387,20 +384,21 @@ export const networkApi: NetworkApi = {
 
       return ok({
         networkId: newNetworkId,
-        cyNetwork: {
-          ...cyNetwork,
-          visualStyle:
-            useVisualStyleStore.getState().visualStyles[newNetworkId] ??
-            cyNetwork.visualStyle,
-        },
+        // A copy of the shared style: the registry's style is frozen.
+        cyNetwork: withBoundStyle(newNetworkId, cyNetwork),
       })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
     }
   },
 
-  createNetworkFromCx2({ cxData, navigate = true, addToWorkspace = true }) {
+  createNetworkFromCx2(props) {
     try {
+      // Destructure inside the try: an untyped caller can pass null.
+      if (props === null || typeof props !== 'object') {
+        return fail(AppCodes.INVALID_INPUT, 'props must be an object')
+      }
+      const { cxData, navigate = true, addToWorkspace = true } = props
       const validation = validateCX2(cxData)
       if (!validation.isValid) {
         return fail(
@@ -410,9 +408,18 @@ export const networkApi: NetworkApi = {
       }
 
       const cyNetwork: CyNetwork = createCyNetworkFromCx2(uuidv4(), cxData)
-      const { network, networkAttributes, nodeTable, edgeTable, networkViews } =
-        cyNetwork
+      const {
+        network,
+        networkAttributes,
+        nodeTable,
+        edgeTable,
+        networkViews,
+        visualStyleOptions,
+      } = cyNetwork
 
+      // Every network attribute becomes a summary property, as on file
+      // import; `__Annotations` was lost here before.
+      const properties = getNetworkProperties(cxData)
       let summary
       if (networkAttributes) {
         const { attributes } = networkAttributes
@@ -423,6 +430,7 @@ export const networkApi: NetworkApi = {
           networkId: network.id,
           name,
           description,
+          properties,
           nodeCount: network.nodes.length,
           edgeCount: network.edges.length,
         })
@@ -431,11 +439,19 @@ export const networkApi: NetworkApi = {
         summary = createNetworkSummary({
           networkId: network.id,
           name: `CX2 Network (${network.id})`,
+          properties,
           nodeCount: network.nodes.length,
           edgeCount: network.edges.length,
         })
       }
       summary.hasLayout = true
+
+      // The renderer reads visualEditorProperties (Lock Size to Node,
+      // custom graphics size sync), so they land before any store that
+      // renders, as on file and URL import.
+      useUiStateStore
+        .getState()
+        .setVisualStyleOptions(network.id, visualStyleOptions)
 
       // Add to 5 core stores
       useNetworkStore.getState().add(network)

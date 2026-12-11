@@ -1,0 +1,227 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "networkAttributes",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 7
+      },
+      {
+        "name": "edges",
+        "elementCount": 2
+      },
+      {
+        "name": "visualProperties",
+        "elementCount": 1
+      },
+      {
+        "name": "nodeBypasses",
+        "elementCount": 6
+      },
+      {
+        "name": "edgeBypasses",
+        "elementCount": 1
+      },
+      {
+        "name": "visualEditorProperties",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": {
+            "d": "string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "render-parity: z order and background"
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": 2,
+        "x": 40,
+        "y": 40
+      },
+      {
+        "id": 3,
+        "x": 80,
+        "y": 80
+      },
+      {
+        "id": 4,
+        "x": 260,
+        "y": 0
+      },
+      {
+        "id": 5,
+        "x": 300,
+        "y": 40
+      },
+      {
+        "id": 6,
+        "x": 260,
+        "y": 200
+      },
+      {
+        "id": 7,
+        "x": 420,
+        "y": 200
+      }
+    ]
+  },
+  {
+    "edges": [
+      {
+        "id": 1,
+        "s": 6,
+        "t": 7
+      },
+      {
+        "id": 2,
+        "s": 1,
+        "t": 6
+      }
+    ]
+  },
+  {
+    "visualProperties": [
+      {
+        "default": {
+          "network": {
+            "NETWORK_BACKGROUND_COLOR": "#1E2A38"
+          },
+          "node": {
+            "NODE_SHAPE": "rectangle",
+            "NODE_WIDTH": 80,
+            "NODE_HEIGHT": 80,
+            "NODE_BACKGROUND_COLOR": "#9ECAE1",
+            "NODE_BACKGROUND_OPACITY": 1,
+            "NODE_BORDER_COLOR": "#000000",
+            "NODE_BORDER_WIDTH": 2,
+            "NODE_BORDER_STYLE": "solid",
+            "NODE_BORDER_OPACITY": 1,
+            "NODE_LABEL": "",
+            "NODE_Z_LOCATION": 0
+          },
+          "edge": {
+            "EDGE_LINE_COLOR": "#A6CEE3",
+            "EDGE_WIDTH": 4,
+            "EDGE_LINE_STYLE": "solid",
+            "EDGE_OPACITY": 1,
+            "EDGE_SOURCE_ARROW_SHAPE": "none",
+            "EDGE_TARGET_ARROW_SHAPE": "none",
+            "EDGE_SOURCE_ARROW_COLOR": "#333333",
+            "EDGE_TARGET_ARROW_COLOR": "#333333",
+            "EDGE_LABEL": "",
+            "EDGE_Z_LOCATION": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "nodeBypasses": [
+      {
+        "id": 1,
+        "v": {
+          "NODE_Z_LOCATION": 3,
+          "NODE_BACKGROUND_COLOR": "#E41A1C"
+        }
+      },
+      {
+        "id": 2,
+        "v": {
+          "NODE_Z_LOCATION": 2,
+          "NODE_BACKGROUND_COLOR": "#377EB8"
+        }
+      },
+      {
+        "id": 3,
+        "v": {
+          "NODE_Z_LOCATION": 1,
+          "NODE_BACKGROUND_COLOR": "#4DAF4A"
+        }
+      },
+      {
+        "id": 4,
+        "v": {
+          "NODE_BACKGROUND_COLOR": "#FF7F00",
+          "NODE_Z_LOCATION": 1
+        }
+      },
+      {
+        "id": 5,
+        "v": {
+          "NODE_BACKGROUND_COLOR": "#FFFF33",
+          "NODE_BACKGROUND_OPACITY": 0.5,
+          "NODE_Z_LOCATION": 2
+        }
+      },
+      {
+        "id": 7,
+        "v": {
+          "NODE_Z_LOCATION": 5,
+          "NODE_BACKGROUND_COLOR": "#984EA3"
+        }
+      }
+    ]
+  },
+  {
+    "edgeBypasses": [
+      {
+        "id": 1,
+        "v": {
+          "EDGE_Z_LOCATION": 3,
+          "EDGE_WIDTH": 8,
+          "EDGE_LINE_COLOR": "#FFFFFF"
+        }
+      }
+    ]
+  },
+  {
+    "visualEditorProperties": [
+      {
+        "properties": {
+          "nodeSizeLocked": false,
+          "arrowColorMatchesEdge": false,
+          "nodeCustomGraphicsSizeSync": false
+        }
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

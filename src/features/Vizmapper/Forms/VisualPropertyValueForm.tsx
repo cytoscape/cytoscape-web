@@ -20,6 +20,10 @@ import {
 import { LockColorCheckbox } from '../VisualPropertyRender/Checkbox'
 import { Color, ColorPicker } from '../VisualPropertyRender/Color'
 import {
+  CustomGraphicPositionPicker,
+  CustomGraphicPositionRender,
+} from '../VisualPropertyRender/CustomGraphicPosition'
+import {
   CustomGraphicPicker,
   CustomGraphicRender,
 } from '../VisualPropertyRender/CustomGraphics'
@@ -132,8 +136,8 @@ const vpType2RenderMap: Record<
     valueRender: CustomGraphicRender,
   },
   customGraphicPosition: {
-    pickerRender: () => <></>,
-    valueRender: () => <></>,
+    pickerRender: CustomGraphicPositionPicker,
+    valueRender: CustomGraphicPositionRender,
   },
 }
 
@@ -188,16 +192,16 @@ export const isOpacityVisualProperty = (vpName: string): boolean =>
 export function VisualPropertyValueRender(
   props: VisualPropertyRenderProps,
 ): React.ReactElement {
-  if (props.vpName.includes('nodeImageChart')) {
-    const customGraphic = props.value as CustomGraphicsType
-    if (
-      customGraphic?.type === CustomGraphicsTypeType.None ||
-      customGraphic == null
-    ) {
-      return <EmptyVisualPropertyViewBox />
-    }
-  }
   if (props.value == null) {
+    return <EmptyVisualPropertyViewBox />
+  }
+  // The three custom graphics properties differ by value type: the graphic
+  // (`customGraphic`), its size (`number`) and its position
+  // (`customGraphicPosition`). Only the graphic has a "none" value.
+  if (
+    props.vpValueType === VisualPropertyValueTypeName.CustomGraphic &&
+    (props.value as CustomGraphicsType).type === CustomGraphicsTypeType.None
+  ) {
     return <EmptyVisualPropertyViewBox />
   }
 
@@ -259,6 +263,10 @@ export function VisualPropertyValueForm(
     return <Box></Box>
   }
 
+  const Picker =
+    vpName2RenderMap[props.visualProperty.name]?.pickerRender ??
+    vpType2RenderMap[props.visualProperty.type]?.pickerRender
+
   return (
     <Box>
       <Tooltip title={props.tooltipText}>
@@ -304,19 +312,23 @@ export function VisualPropertyValueForm(
               msOverflowStyle: 'none',
             }}
           >
-            {(
-              vpName2RenderMap[props.visualProperty.name]?.pickerRender ??
-              vpType2RenderMap[props.visualProperty.type]?.pickerRender ??
-              (() => {})
-            )({
-              onValueChange: (value: VisualPropertyValueType) =>
-                props.onValueChange(value),
-              currentValue: props.currentValue,
-              currentNetworkId: props.currentNetworkId,
-              showCheckbox: props.showCheckbox ?? false,
-              vpName: props.visualProperty.name,
-              closePopover: closePopover,
-            })}
+            {/*
+              Rendered as an element, not called as a function: the picker
+              then owns its state, and the closed Popover unmounts it, so
+              Cancel discards the draft.
+            */}
+            {Picker != null && (
+              <Picker
+                onValueChange={(value: VisualPropertyValueType) =>
+                  props.onValueChange(value)
+                }
+                currentValue={props.currentValue}
+                currentNetworkId={props.currentNetworkId}
+                showCheckbox={props.showCheckbox ?? false}
+                vpName={props.visualProperty.name}
+                closePopover={closePopover}
+              />
+            )}
           </Box>
           {props.showCheckbox && isEdgeLineColor && (
             <Box sx={{ pl: 2 }}>

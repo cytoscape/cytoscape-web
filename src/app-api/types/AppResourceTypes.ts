@@ -527,8 +527,10 @@ export interface ResourceApi {
    * per entry. Entries that fail validation are skipped (logged) but do
    * not block other entries.
    *
-   * Always returns `ok()` — check `result.data.errors.length > 0` to
-   * detect partial failures.
+   * Returns `ok()` for any array — check `result.data.errors.length > 0`
+   * to detect partial failures. An entry that is not an object is reported
+   * there with the id `entries[<index>]`. Fails with `INVALID_INPUT` only
+   * when `entries` is not an array.
    */
   registerAll(entries: RegisterResourceEntry[]): ApiResult<{
     registered: Array<{ resourceId: string }>

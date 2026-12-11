@@ -18,6 +18,7 @@ import {
   getDb,
   ObjectStoreNames,
   type ObjectStoreNames as ObjectStoreNamesType,
+  usesLegacyStyleTable,
 } from '../index'
 import {
   MAX_SNAPSHOT_SIZE_BYTES,
@@ -280,7 +281,13 @@ export const buildDatabaseSnapshot = async (
     // deliberately excluded — they are per-browser change-tracking state,
     // and importing them into another profile corrupts cross-tab sync
     // (REVIEW.md R2-7).
-    const appStoreNames = new Set<string>(Object.values(ObjectStoreNames))
+    // A session held at v14 keeps its styles in the pre-v17 tables; import
+    // migrates them (withLegacyStylesMigrated). At v17 they do not exist.
+    const appStoreNames = new Set<string>([
+      ...Object.values(ObjectStoreNames),
+      'cyVisualStyles',
+      'cyStyleLibrary',
+    ])
     const data: Record<string, any[]> = {}
     for (const table of db.tables) {
       if (!appStoreNames.has(table.name)) {
@@ -619,6 +626,15 @@ export const importDatabaseSnapshot = async (
 
   try {
     const db = await getDb()
+
+    // A session held at v14 has no shared-style tables: the snapshot's
+    // styles and bindings would be dropped, and a replace import would clear
+    // the current data first. Refuse before anything is touched.
+    if (usesLegacyStyleTable()) {
+      throw new Error(
+        'This browser could not finish upgrading its local database. Reload Cytoscape Web and try the import again.',
+      )
+    }
 
     // Parse JSON with size check
     if (snapshotJson.length > MAX_SNAPSHOT_SIZE_BYTES) {

@@ -86,9 +86,9 @@
     mapper reads them, an edit writes false and an import drops them;
   - the exact size and position defaults of every populated chart slot (a
     chart default or mapping in the style). The aspect writes sizes rounded to
-    one decimal for Cytoscape Desktop. Today's renderer sizes charts by the
-    node, so this protects the stored style and its CX2 export, not current
-    pixels.
+    one decimal for Cytoscape Desktop. With "Lock Size to Node" off
+    (`nodeCustomGraphicsSizeSync`) the renderer draws charts at the Size, so
+    the exact value also decides pixels.
 - **The comparison depends on how the style arrives.** When a network is
   bound, chart slots it fills only through bypasses bring their size and
   position defaults into the comparison too (`bypassedChartSlots`), since its
@@ -199,11 +199,13 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   deleted, unbound; detected by object identity, since store state is
   immutable, plus a record of ids deleted during the read, which identity
   alone misses for a network bound and unbound again) keeps its in-memory
-  state, and rows read before a `deleteAll()` are dropped. A stored edited built-in replaces an unchanged in-memory one and
-  keeps the built-in's name, and every bound network is re-projected. A binding
-  whose style has no readable row moves to Minimal; the repair is written back
-  only if, in one transaction, the database still has that binding and still
-  lacks that style (`repairStyleBindingInDb`).
+  state, and rows read before a `deleteAll()` are dropped. A stored edited
+  built-in replaces an unchanged in-memory one and keeps the built-in's name,
+  and every bound network is re-projected. A binding whose style has no
+  readable row moves to Minimal; the repair is written back only if, in one
+  transaction, the database still has that binding and still lacks a readable
+  row for that style (`repairStyleBindingInDb`). A row that exists but fails
+  `rowToSharedStyle` counts as missing.
 - **Cross-tab** ([MULTI_TAB_AWARENESS.md](MULTI_TAB_AWARENESS.md)). Both tables
   are workspace-wide in `SyncTabs.tsx`: a style can restyle networks a tab is
   not showing, and every binding is in memory. `cyStyles` is applied before
@@ -229,7 +231,11 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   viewed. A style written before a visual property existed (the node charts,
   for example) gets that property's default rather than being rejected. A
   row whose active id is not an own entry is skipped; the others still
-  migrate. A legacy table the database never had (the library before v10)
+  migrate. Shared-style rows already on disk (written by a build that had
+  the tables) are kept: a legacy entry merges into a stored style only when
+  the content matches, a clashing id gets a new id, and a network with a
+  stored binding keeps it while its inactive entries still migrate. A legacy
+  table the database never had (the library before v10)
   reads as empty. Stored undo history holding a style switch
   (`SWITCH_STYLE`) is cleared (`clearHistoryWithStyleSwitches`): it names a
   legacy style id, and no build replays the command, so undo would skip it and
@@ -249,7 +255,10 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   the installed apps, `keepAppTablesThisSession`) has no binding table:
   `getNetworkStyleFromDb` reads the network's legacy `cyVisualStyles` row
   instead, `hydrate()` reads the missing tables as empty (nothing stored yet,
-  not a failed read), and the next start migrates it.
+  not a failed read), and the next start migrates it. Unbinding a network
+  deletes its legacy row; deleting every style empties `cyVisualStyles` and
+  `cyStyleLibrary`. A snapshot exported there carries both legacy tables, and
+  import migrates them.
 
 ### 3.2 Where a network's style comes from
 
@@ -283,7 +292,10 @@ replaced it). A network rebound without an undo entry (a service app's
 `updateNetwork` result that carries another style) has its history cleared the
 same way, before the rebinding (`registerNetworkStyle.ts`); it is kept when the
 result carries the style the network already uses. The CX2 create paths return the `CyNetwork` with the style it
-was bound to (`withBoundStyle`), not the one read from the file.
+was bound to (`withBoundStyle`), not the one read from the file. App API
+`createNetworkFromEdgeList` and `createNetworkFromNodeList` return theirs the
+same way. `withBoundStyle` hands back a copy, so the caller can edit it: the
+registry's style is frozen.
 
 ## 4. CX2
 
@@ -351,11 +363,14 @@ the converters, the registry and service apps; the registry stores none.
 
 ## 5. Known limits and follow-ups
 
-`nodeSizeLocked` and `arrowColorMatchesEdge` belong to the style (Desktop keeps
+`nodeSizeLocked`, `arrowColorMatchesEdge` and `nodeCustomGraphicsSizeSync`
+("Lock Size to Node" for custom graphics) belong to the style (Desktop keeps
 them as style dependencies) but are still stored per network; moving them is a
-follow-up. Also left for later: user presets ("Save Style as Preset…", #1070),
-keeping edited built-ins in `cyweb-profile-db` (#1071), and saving styles with
-the NDEx workspace (#1072).
+follow-up. Two networks on one style can therefore draw its charts at
+different sizes, and the style fingerprint ignores these flags when a CX2
+import merges styles. Also left for later: user presets ("Save Style as
+Preset…", #1070), keeping edited built-ins in `cyweb-profile-db` (#1071), and
+saving styles with the NDEx workspace (#1072).
 
 **Networks opened after their shared style was edited.** Styles enter the
 registry when a network is first opened, and a CX2 import merges only into a

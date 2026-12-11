@@ -161,6 +161,52 @@ describe('styleFingerprint', () => {
     )
   })
 
+  // `visualStyleProblem` accepts a chart mapping without a fallback or with a
+  // control point lacking `vpValue`. Fingerprinting it must not throw: every
+  // CX2 import fingerprints the registry styles to find a merge target.
+  it('fingerprints a chart mapping with an undefined fallback', () => {
+    const base = VisualStyleImpl.createDiscreteMapping(
+      createVisualStyle(),
+      VisualPropertyName.NodeImageChart1,
+      'type',
+      ValueTypeName.String,
+    )
+    const vp = base[VisualPropertyName.NodeImageChart1]
+    const style = {
+      ...base,
+      [VisualPropertyName.NodeImageChart1]: {
+        ...vp,
+        mapping: { ...vp.mapping!, defaultValue: undefined as any },
+      },
+    }
+    expect(() => styleFingerprint(style)).not.toThrow()
+  })
+
+  it('fingerprints a continuous chart point without a vpValue', () => {
+    const base = createVisualStyle()
+    const vp = base[VisualPropertyName.NodeImageChart1]
+    const point = { value: 0, inclusive: true } as any
+    const style = {
+      ...base,
+      [VisualPropertyName.NodeImageChart1]: {
+        ...vp,
+        mapping: {
+          type: 'continuous',
+          attribute: 'score',
+          attributeType: ValueTypeName.Double,
+          visualPropertyType: vp.type,
+          defaultValue: vp.defaultValue,
+          min: point,
+          max: { value: 10, inclusive: true } as any,
+          controlPoints: [point],
+          ltMinVpValue: undefined,
+          gtMaxVpValue: undefined,
+        } as any,
+      },
+    }
+    expect(() => styleFingerprint(style)).not.toThrow()
+  })
+
   // For a chart that exists only as a bypass, the style's size and position
   // defaults are what the network's CX2 export writes with it, and the builder
   // omits them once bypasses are stripped (review on #1061).
@@ -186,8 +232,9 @@ describe('styleFingerprint', () => {
     expect(styleFingerprint(sized(30), { bypassedChartSlots: slots })).not.toBe(
       styleFingerprint(sized(80), { bypassedChartSlots: slots }),
     )
-    // For a network without that chart the size changes nothing it draws.
-    expect(styleFingerprint(sized(30))).toBe(styleFingerprint(sized(80)))
+    // The builder writes a non-default Size even for a slot with no chart, so
+    // the CX2 export of the two styles differs without the bypass too.
+    expect(styleFingerprint(sized(30))).not.toBe(styleFingerprint(sized(80)))
   })
 
   // Both continuous mappers anchor on min.vpValue / max.vpValue, which the

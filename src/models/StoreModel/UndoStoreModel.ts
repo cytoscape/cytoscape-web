@@ -22,6 +22,8 @@ export const UndoCommandType = {
   DELETE_COLUMN: 'DELETE_COLUMN',
   MOVE_NODES: 'MOVE_NODES',
   APPLY_LAYOUT: 'APPLY_LAYOUT',
+  // Undo params end with the arrow annotations taken off the deleted nodes
+  // (`DetachedNodeArrow[]`, src/data/edit/nodeArrowTargets.ts).
   DELETE_NODES: 'DELETE_NODES',
   DELETE_EDGES: 'DELETE_EDGES',
   // Selected nodes and edges deleted together (the Delete key): one undo
@@ -43,6 +45,11 @@ export const UndoCommandType = {
   // ids travel, never style content. Replaces SWITCH_STYLE, which pre-v17
   // builds recorded; the v17 upgrade clears history containing it.
   ASSIGN_STYLE: 'ASSIGN_STYLE',
+  // A canvas edit of annotations (move, resize, rotate, delete, reorder):
+  // params are [networkId, AnnotationListPatch]: the patch from the list
+  // after the edit to the one before (undo), and the reverse (redo). An entry
+  // persisted earlier holds the whole `__Annotations` string list instead.
+  SET_ANNOTATIONS: 'SET_ANNOTATIONS',
 } as const
 
 export type UndoCommandType =

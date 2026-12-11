@@ -63,6 +63,7 @@ import { D3TreeNode } from './D3TreeNode'
 import { findSearchMatchedRings } from './searchMatchedRings'
 import { interactionNetworkSource } from './memberNames'
 import { useCenterAnchoredZoom } from './useCenterAnchoredZoom'
+import { useSubsystemPrefetch } from './useSubsystemPrefetch'
 
 interface CirclePackingPanelProps {
   rendererId: string
@@ -128,6 +129,9 @@ export const CirclePackingPanel = ({
   > | null>(null) // Keep the zoom behavior as a state
   const selectedDepthRef = useRef(0) // For keeping track of the selected node's depth in the hierarchy
   const lastZoomLevelRef = useRef(0) // Keep the last zoom level for comparison
+  // Depth the circles and labels currently show; undefined after a redraw
+  // adds circles or labels, which start without a display style
+  const shownDepthRef = useRef<number | undefined>(undefined)
   const updatingNetworkIdRef = useRef<IdType | null>(null) // Track which network is currently being updated
   const hasInitialFitToSelectedLeaves = useRef(false) // Track if we've done initial fit to selected leaves
   const latestBuildRef = useRef(0) // Only the latest layout build may register its view model
@@ -237,11 +241,17 @@ export const CirclePackingPanel = ({
   /**
    * Memoized event handlers to avoid re-attaching on every update
    */
+  const hoverSubsystem = useSubsystemPrefetch(network.id)
+
   const handleCircleMouseEnter = useCallback(
     (e: any, d: d3Hierarchy.HierarchyCircularNode<D3TreeNode>) => {
       setHoveredEnter(d.data)
+      // Download the subsystem a click would open. The root holds every
+      // gene and a leaf is a gene, so neither is worth it.
+      const isSubsystem = d.depth !== 0 && d.height !== 0
+      hoverSubsystem(isSubsystem ? subsystemNodeId(d.data) : undefined)
     },
-    [],
+    [hoverSubsystem],
   )
 
   const handleCircleClick = useCallback(
@@ -296,7 +306,9 @@ export const CirclePackingPanel = ({
    * Update visibility of circles and text elements based on zoom level
    */
   const updateVisibilityForZoom = (maxDepth: number): void => {
-    const circles = d3Selection.selectAll<
+    // Only this panel's elements: another SVG on the page is not ours
+    const svg = d3Selection.select(svgRef.current)
+    const circles = svg.selectAll<
       SVGCircleElement,
       d3Hierarchy.HierarchyCircularNode<D3TreeNode>
     >('circle')
@@ -315,7 +327,7 @@ export const CirclePackingPanel = ({
       }
     })
 
-    const textElements = d3Selection.selectAll<
+    const textElements = svg.selectAll<
       SVGTextElement,
       d3Hierarchy.HierarchyCircularNode<D3TreeNode>
     >('text')
@@ -340,6 +352,7 @@ export const CirclePackingPanel = ({
         return 'none'
       }
     })
+    shownDepthRef.current = maxDepth
   }
 
   /**
@@ -689,7 +702,11 @@ export const CirclePackingPanel = ({
           lastZoomLevelRef.current = selectedDepthRef.current
         } else {
           lastZoomLevelRef.current = maxDepth
-          updateVisibilityForZoomRef.current(maxDepth)
+          // Every zoom frame lands here; restyling every circle and label
+          // only pays when the depth changes
+          if (shownDepthRef.current !== maxDepth) {
+            updateVisibilityForZoomRef.current(maxDepth)
+          }
         }
       })
 
@@ -1201,6 +1218,9 @@ export const CirclePackingPanel = ({
             })
           })
 
+        // New circles and labels show whatever the depth; the next zoom
+        // frame must restyle them
+        shownDepthRef.current = undefined
         updatingNetworkIdRef.current = null
       }
 

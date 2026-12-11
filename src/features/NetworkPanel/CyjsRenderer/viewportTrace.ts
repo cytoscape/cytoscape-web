@@ -191,7 +191,7 @@ export const recordPageEvent = (what: string, detail?: string): void => {
 // ── Cause tracking ────────────────────────────────────────────────────────────
 
 interface InstanceState {
-  /** > 0 while this instance's cy.fit() is on the stack. */
+  /** > 0 while a fit of this instance (traceAsFit) is on the stack. */
   fitDepth: number
   lastWheel: { time: number; ctrlKey: boolean; deltaY: number } | null
   lastZoom: number
@@ -410,6 +410,21 @@ const installPageListeners = (): void => {
 type Fit = Core['fit']
 
 /**
+ * Runs `fit` with this instance's zooms recorded as cause "fit". For a fit
+ * that sets the viewport itself instead of calling cy.fit() (the node-position
+ * fits in framedLoad.ts).
+ */
+export const traceAsFit = <T>(cy: Core, fit: () => T): T => {
+  const state = stateOf(cy)
+  state.fitDepth += 1
+  try {
+    return fit()
+  } finally {
+    state.fitDepth -= 1
+  }
+}
+
+/**
  * Starts recording for one Cytoscape.js instance: marks zooms made inside its
  * `fit()`, notes wheel/pinch events on its container, and records page
  * lifecycle events. Returns a function that removes the instance hooks.
@@ -426,12 +441,7 @@ export const installViewportTrace = (
   const hadOwnFit = Object.prototype.hasOwnProperty.call(target, 'fit')
   const nativeFit = target.fit
   const tracedFit = function tracedFit(this: Core, ...args: Parameters<Fit>) {
-    state.fitDepth += 1
-    try {
-      return nativeFit.apply(cy, args)
-    } finally {
-      state.fitDepth -= 1
-    }
+    return traceAsFit(cy, () => nativeFit.apply(cy, args))
   } as Fit
   target.fit = tracedFit
 

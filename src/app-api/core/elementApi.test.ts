@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // src/app-api/core/elementApi.test.ts
@@ -8,6 +9,7 @@ import {
   deleteEdgesCore,
   deleteNodesCore,
 } from '../../models/CyNetworkModel'
+import NetworkFn from '../../models/NetworkModel'
 import { AppCodes, ElementCodes, StyleCodes } from '../types/ApiResult'
 import { elementApi } from './elementApi'
 
@@ -124,137 +126,6 @@ vi.mock('../../data/hooks/stores/WorkspaceStore', () => ({
   },
 }))
 
-// ── Mock cytoscape.js internal store ──────────────────────────────────────────
-
-const mockCyNodes: any[] = []
-const mockCyEdges: any[] = []
-
-function makeCyCollection(items: any[]) {
-  const col: any = items.slice()
-  col.map = (fn: any) => items.map(fn)
-  col.nodes = () => makeCyCollection(items.filter((i: any) => i._isNode))
-  col.edges = () => makeCyCollection(items.filter((i: any) => !i._isNode))
-  col.roots = () =>
-    makeCyCollection(
-      items.filter(
-        (n: any) =>
-          n._isNode &&
-          !mockCyEdges.some((e: any) => e.target().id() === n.id()),
-      ),
-    )
-  col.leaves = () =>
-    makeCyCollection(
-      items.filter(
-        (n: any) =>
-          n._isNode &&
-          !mockCyEdges.some((e: any) => e.source().id() === n.id()),
-      ),
-    )
-  return col
-}
-
-function makeCyNode(id: string) {
-  const node: any = {
-    _isNode: true,
-    id: () => id,
-    empty: () => false,
-    connectedEdges: () =>
-      makeCyCollection(
-        mockCyEdges.filter(
-          (e: any) => e.source().id() === id || e.target().id() === id,
-        ),
-      ),
-    neighborhood: () => {
-      const neighborEdges = mockCyEdges.filter(
-        (e: any) => e.source().id() === id || e.target().id() === id,
-      )
-      const neighborNodeIds = new Set<string>()
-      neighborEdges.forEach((e: any) => {
-        if (e.source().id() !== id) neighborNodeIds.add(e.source().id())
-        if (e.target().id() !== id) neighborNodeIds.add(e.target().id())
-      })
-      return makeCyCollection(
-        mockCyNodes.filter((n: any) => neighborNodeIds.has(n.id())),
-      )
-    },
-    outgoers: () => {
-      const outEdges = mockCyEdges.filter((e: any) => e.source().id() === id)
-      const outNodeIds = new Set(outEdges.map((e: any) => e.target().id()))
-      return makeCyCollection([
-        ...outEdges,
-        ...mockCyNodes.filter((n: any) => outNodeIds.has(n.id())),
-      ])
-    },
-    incomers: () => {
-      const inEdges = mockCyEdges.filter((e: any) => e.target().id() === id)
-      const inNodeIds = new Set(inEdges.map((e: any) => e.source().id()))
-      return makeCyCollection([
-        ...inEdges,
-        ...mockCyNodes.filter((n: any) => inNodeIds.has(n.id())),
-      ])
-    },
-    successors: () => {
-      const visited = new Set<string>()
-      const queue = [id]
-      const resultNodes: any[] = []
-      while (queue.length > 0) {
-        const curr = queue.shift()!
-        mockCyEdges.forEach((e: any) => {
-          if (e.source().id() === curr && !visited.has(e.target().id())) {
-            visited.add(e.target().id())
-            queue.push(e.target().id())
-            resultNodes.push(
-              mockCyNodes.find((n: any) => n.id() === e.target().id()),
-            )
-          }
-        })
-      }
-      return makeCyCollection(resultNodes)
-    },
-    predecessors: () => {
-      const visited = new Set<string>()
-      const queue = [id]
-      const resultNodes: any[] = []
-      while (queue.length > 0) {
-        const curr = queue.shift()!
-        mockCyEdges.forEach((e: any) => {
-          if (e.target().id() === curr && !visited.has(e.source().id())) {
-            visited.add(e.source().id())
-            queue.push(e.source().id())
-            resultNodes.push(
-              mockCyNodes.find((n: any) => n.id() === e.source().id()),
-            )
-          }
-        })
-      }
-      return makeCyCollection(resultNodes)
-    },
-  }
-  return node
-}
-
-function makeCyEdge(id: string, sourceId: string, targetId: string) {
-  return {
-    _isNode: false,
-    id: () => id,
-    source: () => ({ id: () => sourceId }),
-    target: () => ({ id: () => targetId }),
-  }
-}
-
-const mockCyInstance = {
-  $id: (id: string) => {
-    const found = mockCyNodes.find((n: any) => n.id() === id)
-    return found ?? { empty: () => true }
-  },
-  nodes: () => makeCyCollection(mockCyNodes),
-  edges: () => makeCyCollection(mockCyEdges),
-}
-
-vi.mock('../../models/NetworkModel/impl/networkImpl', () => ({
-  getInternalNetworkDataStore: vi.fn(() => mockCyInstance),
-}))
-
 // ── Mock pure functions ───────────────────────────────────────────────────────
 
 vi.mock('../../models/CyNetworkModel', () => ({
@@ -275,6 +146,19 @@ vi.mock('../../models/CyNetworkModel', () => ({
   }),
 }))
 
+// The arrow annotations taken off deleted nodes (covered against the real
+// stores in data/hooks/deleteUndo.test.tsx)
+const mockFindNodeArrows = vi.fn((..._args: unknown[]): unknown[] => [])
+const mockDetachNodeArrows = vi.fn(
+  (_networkId: unknown, arrows: unknown[]): unknown[] => arrows,
+)
+
+vi.mock('../../data/edit/nodeArrowTargets', () => ({
+  findNodeArrows: (...args: unknown[]) => mockFindNodeArrows(...args),
+  detachNodeArrows: (networkId: unknown, arrows: unknown[]) =>
+    mockDetachNodeArrows(networkId, arrows),
+}))
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function makeNetwork(id: string, nodes: any[] = [], edges: any[] = []) {
@@ -287,8 +171,6 @@ function resetMocks() {
   Object.keys(mockVisualStyles).forEach((k) => delete mockVisualStyles[k])
   Object.keys(mockViewModels).forEach((k) => delete mockViewModels[k])
   Object.keys(mockUndoStacks).forEach((k) => delete mockUndoStacks[k])
-  mockCyNodes.length = 0
-  mockCyEdges.length = 0
   vi.clearAllMocks()
 }
 
@@ -1260,6 +1142,53 @@ describe('elementApi', () => {
         ])
       }
     })
+
+    // The arrows' change of target is part of the delete's undo entry
+    it('finds arrow annotations before deleting, detaches them after, and records them in the undo entry', () => {
+      const found = [
+        { uuid: 'a', nodeId: 'n1', targetNode: '1,2', targetPoint: '1,2' },
+      ]
+      const detached = [...found]
+      mockFindNodeArrows.mockClear()
+      mockDetachNodeArrows.mockClear()
+      mockFindNodeArrows.mockImplementationOnce(() => {
+        expect(deleteNodesCore).not.toHaveBeenCalled()
+        return found
+      })
+      mockDetachNodeArrows.mockImplementationOnce(() => {
+        expect(deleteNodesCore).toHaveBeenCalledTimes(1)
+        return detached
+      })
+      vi.mocked(deleteNodesCore).mockClear()
+      mockUndoActions.setUndoStack.mockClear()
+      mockNetworks.set('net1', makeNetwork('net1', [{ id: 'n1' }], []))
+
+      elementApi.deleteNodes('net1', ['n1', 'ghost'])
+
+      expect(mockFindNodeArrows).toHaveBeenCalledWith('net1', ['n1'])
+      expect(mockDetachNodeArrows).toHaveBeenCalledWith('net1', found)
+      const stack = mockUndoActions.setUndoStack.mock.calls[0][1]
+      expect(stack.at(-1).undoParams[8]).toBe(detached)
+    })
+
+    it('leaves the arrows attached when the node delete throws', () => {
+      mockFindNodeArrows.mockClear()
+      mockDetachNodeArrows.mockClear()
+      mockFindNodeArrows.mockImplementationOnce(() => [
+        { uuid: 'a', nodeId: 'n1', targetNode: '1,2', targetPoint: '1,2' },
+      ])
+      vi.mocked(deleteNodesCore).mockImplementationOnce(() => {
+        throw new Error('boom')
+      })
+      mockUndoActions.setUndoStack.mockClear()
+      mockNetworks.set('net1', makeNetwork('net1', [{ id: 'n1' }], []))
+
+      const result = elementApi.deleteNodes('net1', ['n1'])
+
+      expect(result.success).toBe(false)
+      expect(mockDetachNodeArrows).not.toHaveBeenCalled()
+      expect(mockUndoActions.setUndoStack).not.toHaveBeenCalled()
+    })
   })
 
   // ── deleteEdges ───────────────────────────────────────────────────────────
@@ -1352,18 +1281,10 @@ describe('elementApi', () => {
         { id: 'e2', s: 'B', t: 'C' },
         { id: 'e3', s: 'A', t: 'D' },
       ]
-      mockNetworks.set('net1', makeNetwork('net1', nodes, edges))
-      // Set up cytoscape.js mock graph
-      mockCyNodes.push(
-        makeCyNode('A'),
-        makeCyNode('B'),
-        makeCyNode('C'),
-        makeCyNode('D'),
-      )
-      mockCyEdges.push(
-        makeCyEdge('e1', 'A', 'B'),
-        makeCyEdge('e2', 'B', 'C'),
-        makeCyEdge('e3', 'A', 'D'),
+      // A real Network, so the traversal queries run the real graph code.
+      mockNetworks.set(
+        'net1',
+        NetworkFn.createNetworkFromLists('net1', nodes, edges),
       )
     })
 

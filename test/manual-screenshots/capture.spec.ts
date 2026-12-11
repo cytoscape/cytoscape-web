@@ -82,7 +82,25 @@ const runStep = async (page: Page, step: ScreenshotStep): Promise<void> => {
     return
   }
   if ('click' in step) {
-    await locate(page, step.click).click()
+    await locate(page, step.click).click({
+      position: step.position,
+      modifiers: step.modifiers === undefined ? undefined : [...step.modifiers],
+      button: step.button,
+      clickCount: step.clickCount,
+    })
+    return
+  }
+  if ('drag' in step) {
+    const box = await locate(page, step.drag).boundingBox()
+    if (box === null) throw new Error(`No box for ${JSON.stringify(step)}`)
+    const modifiers = step.modifiers ?? []
+    for (const key of modifiers) await page.keyboard.down(key)
+    await page.mouse.move(box.x + step.from.x, box.y + step.from.y)
+    await page.mouse.down()
+    // In steps, so the editor sees a drag rather than a jump.
+    await page.mouse.move(box.x + step.to.x, box.y + step.to.y, { steps: 10 })
+    await page.mouse.up()
+    for (const key of modifiers) await page.keyboard.up(key)
     return
   }
   if ('hover' in step) {
@@ -342,12 +360,15 @@ for (const sequence of SCREENSHOT_SEQUENCES) {
         sequence.viewport.width - 1,
         sequence.viewport.height - 1,
       )
-      // An open menu closes when its item loses focus, so keep that focus.
+      // An open menu closes when its item loses focus, and a rename or text
+      // field commits and closes, so keep those focused.
       await page.evaluate(() => {
         const active = document.activeElement
         if (
           active instanceof HTMLElement &&
-          active.closest('[role="menu"]') === null
+          active.closest('[role="menu"]') === null &&
+          active.tagName !== 'INPUT' &&
+          active.tagName !== 'TEXTAREA'
         ) {
           active.blur()
         }

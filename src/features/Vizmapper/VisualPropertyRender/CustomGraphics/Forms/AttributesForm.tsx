@@ -32,6 +32,8 @@ interface AttributesFormProps {
   currentNetworkId: IdType
   onUpdate: (dataColumns: AttributeName[], colors: ColorType[]) => void
   hideGuidance?: boolean
+  /** Also offer number list columns, for bar, box, heat map and line charts. */
+  includeLists?: boolean
 }
 
 export const AttributesForm: React.FC<AttributesFormProps> = ({
@@ -39,6 +41,7 @@ export const AttributesForm: React.FC<AttributesFormProps> = ({
   colors,
   currentNetworkId,
   onUpdate,
+  includeLists = false,
 }) => {
   const tables = useTableStore((s) => s.tables)
   const nodeTable = tables[currentNetworkId]?.nodeTable
@@ -46,8 +49,12 @@ export const AttributesForm: React.FC<AttributesFormProps> = ({
   // Get all numeric columns
   const availableColumns: string[] = React.useMemo(() => {
     if (!nodeTable?.rows || !nodeTable?.columns) return []
-    return getNumericColumnNames(nodeTable.columns, nodeTable.rows)
-  }, [nodeTable])
+    return getNumericColumnNames(
+      nodeTable.columns,
+      nodeTable.rows,
+      includeLists,
+    )
+  }, [nodeTable, includeLists])
 
   // Get unselected columns
   const unselectedColumns = React.useMemo(() => {

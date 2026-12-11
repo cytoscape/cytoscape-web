@@ -197,7 +197,8 @@ When another tab re-runs a layout, coordinates can move far enough that a tab
 holding its own pan/zoom is left looking at blank canvas. Each tab handles this
 locally: on hydrated position changes, `isGraphVisible`
 (`src/features/NetworkPanel/CyjsRenderer/viewportRecovery.ts`) checks whether the
-graph's bounding box still intersects the viewport, and only then re-fits.
+graph's bounding box — node positions and annotations — still intersects the
+viewport, and re-fits only when it does not.
 
 This replaced a `FIT_NETWORK` BroadcastChannel message that made peers discard
 their saved viewport so a later effect would incidentally call `cy.fit()`. It

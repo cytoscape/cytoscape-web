@@ -47,6 +47,8 @@ That's it. No imports needed — global augmentations for `window.CyWebApi` and 
 | `WorkspaceApi`                                         | Read, switch, and rename workspace state                                                                     |
 | `ContextMenuApi`                                       | Register custom items in the network context menu                                                            |
 | `PanelApi`                                             | Open a workspace pane and select a tab in it                                                                 |
+| `AnnotationApi`                                        | Read, add, update, delete and reorder network annotations (the `__Annotations` attribute)                    |
+| `AnnotationCodes`                                      | Error code catalog of the annotation write rules                                                             |
 | `AppContextApis`                                       | Per-app API shape passed to `mount()` (extends `CyWebApiType`)                                               |
 | `ResourceApi`                                          | Register panels, menu items, modals, search providers and layout algorithms at runtime                       |
 | `ResourceDeclaration`                                  | Declarative resource entry for `CyAppWithLifecycle.resources`                                                |
@@ -55,7 +57,7 @@ That's it. No imports needed — global augmentations for `window.CyWebApi` and 
 | `ApiResult<T>`                                         | Discriminated union returned by fallible API functions                                                       |
 | `ElementCodes`, `TableCodes`, `StyleCodes`, `AppCodes` | Domain-grouped error code catalogs — each entry is `{ code, severity, message }`                             |
 | `ApiErrorCodeDef`, `ApiErrorSeverity`                  | Supporting types for the error code catalogs                                                                 |
-| `CyWebEvents`                                          | Typed detail shapes for lifecycle, topology, selection, layout, style, and table events                      |
+| `CyWebEvents`                                          | Typed detail shapes for lifecycle, topology, selection, layout, style, table and `annotation:changed` events |
 | Model types                                            | `IdType`, `Network`, `Node`, `Edge`, `Table`, `VisualStyle`, …                                               |
 
 Ambient module declarations for all `cyweb/*` Module Federation remotes are also bundled, so imports
@@ -402,6 +404,7 @@ window.addEventListener('cywebapi:ready', () => {
 | `cyweb/ExportApi`      | `useExportApi()`                                               |
 | `cyweb/WorkspaceApi`   | `useWorkspaceApi()`                                            |
 | `cyweb/PanelApi`       | `usePanelApi()`                                                |
+| `cyweb/AnnotationApi`  | `useAnnotationApi()`                                           |
 | `cyweb/ScopedApi`      | `useScopedApi(networkId?)` — every domain bound to one network |
 | `cyweb/AppDataApi`     | `useAppDataApi()` — `null` outside an app's context            |
 | `cyweb/EventBus`       | `useCyWebEvent(type, handler)`                                 |

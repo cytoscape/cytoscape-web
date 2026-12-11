@@ -1,15 +1,19 @@
 import { act } from '@testing-library/react'
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   closeDb,
+  DB_NAME,
   deleteDb,
   getAllSharedStylesFromDb,
   getAllStyleBindingsFromDb,
   getDb,
+  getNetworkStyleFromDb,
   getSharedStyleFromDb,
   getStyleBindingFromDb,
   initializeDb,
+  keepAppTablesThisSession,
   putSharedStyleToDb,
   putStyleBindingToDb,
   repairStyleBindingInDb,
@@ -65,6 +69,43 @@ describe('SharedStyleStore persistence', () => {
   afterEach(async () => {
     await closeDb()
   })
+
+  // A session held at v14 has no shared-style tables: a network's style goes
+  // to its legacy row, which that session reads and the v17 upgrade migrates
+  it('writes a network style to its legacy row in a session held at v14', async () => {
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      let styleId: string | undefined
+      act(() => {
+        styleId = store().bindNetworkStyle(
+          'net-1',
+          fromCx2(red(), { name: 'Red' }),
+        )
+        store().setBypass('net-1', BG, ['n1'], '#00FF00')
+      })
+      await eventually(async () => {
+        const { visualStyle, visualStyleSet } =
+          await getNetworkStyleFromDb('net-1')
+        expect(visualStyleSet?.activeStyleId).toBe(styleId)
+        expect(visualStyle[BG].defaultValue).toBe('#FF0000')
+        expect(visualStyle[BG].bypassMap.get('n1')).toBe('#00FF00')
+      })
+      act(() => {
+        store().setDefault('net-1', BG, '#123456')
+      })
+      await eventually(async () => {
+        const { visualStyle } = await getNetworkStyleFromDb('net-1')
+        expect(visualStyle[BG].defaultValue).toBe('#123456')
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  }, 5000)
 
   it('writes new styles and bindings through', async () => {
     let styleId: string | undefined
@@ -495,6 +536,22 @@ describe('SharedStyleStore persistence', () => {
         false,
       )
       expect((await getStyleBindingFromDb('n'))?.styleId).toBe('late')
+    })
+
+    it('repairs a binding whose style row is unreadable', async () => {
+      await putStyleBindingToDb({
+        networkId: 'n',
+        styleId: 'corrupt',
+        bypasses: {},
+      })
+      const db = await getDb()
+      await db.cyStyles.put({ id: 'corrupt', name: 'x' } as any)
+      expect(
+        await repairStyleBindingInDb('n', 'corrupt', FALLBACK_STYLE_ID),
+      ).toBe(true)
+      expect((await getStyleBindingFromDb('n'))?.styleId).toBe(
+        FALLBACK_STYLE_ID,
+      )
     })
   })
 

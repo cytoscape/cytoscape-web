@@ -1,0 +1,332 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 9
+      },
+      {
+        "name": "edges",
+        "elementCount": 8
+      },
+      {
+        "name": "visualProperties",
+        "elementCount": 1
+      },
+      {
+        "name": "visualEditorProperties",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "nodes": {
+          "name": {
+            "d": "string"
+          },
+          "anchor": {
+            "d": "string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0,
+        "v": {
+          "name": "NW / SE",
+          "anchor": "NW"
+        }
+      },
+      {
+        "id": 2,
+        "x": 140,
+        "y": 0,
+        "v": {
+          "name": "N / S",
+          "anchor": "N"
+        }
+      },
+      {
+        "id": 3,
+        "x": 280,
+        "y": 0,
+        "v": {
+          "name": "NE / SW",
+          "anchor": "NE"
+        }
+      },
+      {
+        "id": 4,
+        "x": 0,
+        "y": 140,
+        "v": {
+          "name": "W / E",
+          "anchor": "W"
+        }
+      },
+      {
+        "id": 5,
+        "x": 140,
+        "y": 140,
+        "v": {
+          "name": "C / C",
+          "anchor": "C"
+        }
+      },
+      {
+        "id": 6,
+        "x": 280,
+        "y": 140,
+        "v": {
+          "name": "E / W",
+          "anchor": "E"
+        }
+      },
+      {
+        "id": 7,
+        "x": 0,
+        "y": 280,
+        "v": {
+          "name": "SW / NE",
+          "anchor": "SW"
+        }
+      },
+      {
+        "id": 8,
+        "x": 140,
+        "y": 280,
+        "v": {
+          "name": "S / N",
+          "anchor": "S"
+        }
+      },
+      {
+        "id": 9,
+        "x": 280,
+        "y": 280,
+        "v": {
+          "name": "SE / NW",
+          "anchor": "SE"
+        }
+      }
+    ]
+  },
+  {
+    "edges": [
+      {
+        "id": 101,
+        "s": 5,
+        "t": 1
+      },
+      {
+        "id": 102,
+        "s": 5,
+        "t": 2
+      },
+      {
+        "id": 103,
+        "s": 5,
+        "t": 3
+      },
+      {
+        "id": 104,
+        "s": 5,
+        "t": 4
+      },
+      {
+        "id": 105,
+        "s": 5,
+        "t": 6
+      },
+      {
+        "id": 106,
+        "s": 5,
+        "t": 7
+      },
+      {
+        "id": 107,
+        "s": 5,
+        "t": 8
+      },
+      {
+        "id": 108,
+        "s": 5,
+        "t": 9
+      }
+    ]
+  },
+  {
+    "visualProperties": [
+      {
+        "default": {
+          "network": {
+            "NETWORK_BACKGROUND_COLOR": "#FFFFFF"
+          },
+          "node": {
+            "NODE_WIDTH": 40,
+            "NODE_HEIGHT": 30,
+            "NODE_SHAPE": "rectangle",
+            "NODE_BACKGROUND_COLOR": "#4A90D9",
+            "NODE_BORDER_WIDTH": 0,
+            "NODE_LABEL_COLOR": "#FFFFFF",
+            "NODE_LABEL_FONT_SIZE": 9,
+            "NODE_CUSTOMGRAPHICS_1": {
+              "type": "image",
+              "name": "org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics",
+              "properties": {
+                "id": 1,
+                "tag": "bitmap image",
+                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR4nO2UMQ4AEBAE70/3TQ/zKyIakeASWZoptkAxU8iYu5efMwTGQ8nWl6blaZfvewExvN2tBR7A4wIieExACD8LiOHnTyiGxwWEH5IO0AE6QAfoAB2gA3SADiwFfgyBCpJZLwQQcR7eAAAAAElFTkSuQmCC"
+              }
+            },
+            "NODE_CUSTOMGRAPHICS_SIZE_1": 20
+          },
+          "edge": {
+            "EDGE_LINE_COLOR": "#DDDDDD",
+            "EDGE_WIDTH": 1
+          }
+        },
+        "nodeMapping": {
+          "NODE_LABEL": {
+            "type": "PASSTHROUGH",
+            "definition": {
+              "attribute": "name",
+              "type": "string"
+            }
+          },
+          "NODE_CUSTOMGRAPHICS_POSITION_1": {
+            "type": "DISCRETE",
+            "definition": {
+              "attribute": "anchor",
+              "type": "string",
+              "map": [
+                {
+                  "v": "NW",
+                  "vp": {
+                    "JUSTIFICATION": "center",
+                    "MARGIN_X": 0,
+                    "MARGIN_Y": 0,
+                    "ENTITY_ANCHOR": "NW",
+                    "GRAPHICS_ANCHOR": "SE"
+                  }
+                },
+                {
+                  "v": "N",
+                  "vp": {
+                    "JUSTIFICATION": "center",
+                    "MARGIN_X": 0,
+                    "MARGIN_Y": 0,
+                    "ENTITY_ANCHOR": "N",
+                    "GRAPHICS_ANCHOR": "S"
+                  }
+                },
+                {
+                  "v": "NE",
+                  "vp": {
+                    "JUSTIFICATION": "center",
+                    "MARGIN_X": 0,
+                    "MARGIN_Y": 0,
+                    "ENTITY_ANCHOR": "NE",
+                    "GRAPHICS_ANCHOR": "SW"
+                  }
+                },
+                {
+                  "v": "W",
+                  "vp": {
+                    "JUSTIFICATION": "center",
+                    "MARGIN_X": 0,
+                    "MARGIN_Y": 0,
+                    "ENTITY_ANCHOR": "W",
+                    "GRAPHICS_ANCHOR": "E"
+                  }
+                },
+                {
+                  "v": "C",
+                  "vp": {
+                    "JUSTIFICATION": "center",
+                    "MARGIN_X": 0,
+                    "MARGIN_Y": 0,
+                    "ENTITY_ANCHOR": "C",
+                    "GRAPHICS_ANCHOR": "C"
+                  }
+                },
+                {
+                  "v": "E",
+                  "vp": {
+                    "JUSTIFICATION": "center",
+                    "MARGIN_X": 0,
+                    "MARGIN_Y": 0,
+                    "ENTITY_ANCHOR": "E",
+                    "GRAPHICS_ANCHOR": "W"
+                  }
+                },
+                {
+                  "v": "SW",
+                  "vp": {
+                    "JUSTIFICATION": "center",
+                    "MARGIN_X": 0,
+                    "MARGIN_Y": 0,
+                    "ENTITY_ANCHOR": "SW",
+                    "GRAPHICS_ANCHOR": "NE"
+                  }
+                },
+                {
+                  "v": "S",
+                  "vp": {
+                    "JUSTIFICATION": "center",
+                    "MARGIN_X": 0,
+                    "MARGIN_Y": 0,
+                    "ENTITY_ANCHOR": "S",
+                    "GRAPHICS_ANCHOR": "N"
+                  }
+                },
+                {
+                  "v": "SE",
+                  "vp": {
+                    "JUSTIFICATION": "center",
+                    "MARGIN_X": 0,
+                    "MARGIN_Y": 0,
+                    "ENTITY_ANCHOR": "SE",
+                    "GRAPHICS_ANCHOR": "NW"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "visualEditorProperties": [
+      {
+        "properties": {
+          "nodeCustomGraphicsSizeSync": true
+        }
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

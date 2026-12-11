@@ -62,11 +62,46 @@ export interface MigratedStyles {
   readonly bindings: NetworkStyleBinding[]
 }
 
+/**
+ * Shared-style rows already in the database when the migration runs: a build
+ * with the shared-style tables wrote them after the legacy rows. They win over
+ * the legacy rows.
+ */
+export interface ExistingSharedStyles {
+  /** Readable `cyStyles` rows. Legacy entries merge into them by content. */
+  readonly styles: readonly SharedStyle[]
+  /** Every `cyStyles` id, readable or not. A migrated style never reuses one. */
+  readonly styleIds: ReadonlySet<IdType>
+  /** Networks with a `cyStyleBindings` row. Their binding is kept. */
+  readonly boundNetworkIds: ReadonlySet<IdType>
+}
+
+const NO_EXISTING_STYLES: ExistingSharedStyles = {
+  styles: [],
+  styleIds: new Set(),
+  boundNetworkIds: new Set(),
+}
+
+/**
+ * @param existing shared-style rows already stored. A legacy entry merges
+ *   into one only when the content matches; a clashing id gets a new id. A
+ *   network already bound keeps its binding: its active legacy entry is
+ *   older than the bound style and is not migrated. `styles` returns only the
+ *   new styles.
+ */
 export const migrateLegacyStyles = (
   networks: readonly LegacyNetworkStyles[],
   templates: readonly StyleTemplate[],
+  existing: ExistingSharedStyles = NO_EXISTING_STYLES,
 ): MigratedStyles => {
-  const registry: SharedStyle[] = createBuiltinStyles()
+  // A stored built-in row is that built-in as edited: it replaces the original
+  const registry: SharedStyle[] = [
+    ...createBuiltinStyles().filter(
+      (builtin) => !existing.styles.some((style) => style.id === builtin.id),
+    ),
+    ...existing.styles,
+  ]
+  const stored = new Set<SharedStyle>(registry)
   const bindings: NetworkStyleBinding[] = []
   // Row order is creation order; every migrated style predates anything
   // created after the migration (those use Date.now()).
@@ -77,7 +112,9 @@ export const migrateLegacyStyles = (
     name: string,
     visualStyle: SharedStyle['visualStyle'],
   ): SharedStyle => {
-    const taken = registry.some((style) => style.id === preferredId)
+    const taken =
+      existing.styleIds.has(preferredId) ||
+      registry.some((style) => style.id === preferredId)
     const style: SharedStyle = {
       id:
         isReusableStyleId(preferredId) && !taken
@@ -103,10 +140,12 @@ export const migrateLegacyStyles = (
     // the same set must not land on the same style.
     const claimed = new Set<IdType>()
     const active = styleSet.styles[styleSet.activeStyleId]
-    const entries = [
-      active,
-      ...Object.values(styleSet.styles).filter((entry) => entry !== active),
-    ]
+    const inactive = Object.values(styleSet.styles).filter(
+      (entry) => entry !== active,
+    )
+    const entries = existing.boundNetworkIds.has(networkId)
+      ? inactive
+      : [active, ...inactive]
     for (const entry of entries) {
       const isActive = entry === active
       const { visualStyle, bypasses } = splitBypasses(entry.visualStyle)
@@ -140,7 +179,9 @@ export const migrateLegacyStyles = (
   }
 
   return {
-    styles: registry.filter((style) => style.kind === 'workspace'),
+    styles: registry.filter(
+      (style) => style.kind === 'workspace' && !stored.has(style),
+    ),
     bindings,
   }
 }

@@ -7,6 +7,7 @@ The Workspace feature provides the main application workspace that orchestrates 
 ## Architecture
 
 The Workspace is the central orchestrator that:
+
 - Manages panel layout (left, right, bottom)
 - Coordinates network loading and switching
 - Integrates NetworkPanel, TableBrowser, Vizmapper, and other features
@@ -16,6 +17,7 @@ The Workspace is the central orchestrator that:
 ## Component Structure
 
 ### Main Component
+
 - **WorkspaceEditor.tsx**: Main workspace component
   - Allotment-based resizable layout
   - Left panel: NetworkBrowserPanel
@@ -25,7 +27,8 @@ The Workspace is the central orchestrator that:
   - Manages panel states (open/closed)
 
 ### Sub-Panels
-- **NetworkBrowserPanel**: Network list and navigation
+
+- **NetworkBrowserPanel**: Network list and navigation. Tabs: WORKSPACE, STYLE, FILTER, LLM QUERY (hierarchy networks only), ANNOTATIONS (`features/AnnotationPanel`)
 - **SidePanel**: Right-side panel with tabs
 - **NetworkPanel**: Network visualization (lazy loaded)
 - **TableBrowser**: Data table interface (lazy loaded)
@@ -33,6 +36,7 @@ The Workspace is the central orchestrator that:
 ## Behavior
 
 ### Panel Management
+
 - **Left Panel**: Network list
   - Can be opened/closed
   - Resizable width
@@ -50,18 +54,21 @@ The Workspace is the central orchestrator that:
   - Contains TableBrowser
 
 ### Network Loading
+
 - Loads network data on demand
 - Handles network switching
 - Manages loading states
 - Error handling for failed loads
 
 ### Layout Coordination
+
 - Allotment manages panel resizing
 - Panel states persisted in UI state
 - Responsive to window resizing
 - Maintains aspect ratios
 
 ### Lazy Loading
+
 - Heavy components (TableBrowser, NetworkPanel) lazy loaded
 - Improves initial load time
 - Loads on demand when panels open
@@ -80,24 +87,28 @@ The Workspace is the central orchestrator that:
 ## Design Decisions
 
 ### Allotment-Based Layout
+
 - Flexible resizable panels
 - User-controlled layout
 - Maintains proportions
 - Smooth resizing experience
 
 ### Panel State Management
+
 - Open/closed states for each panel
 - Persisted in UI state
 - Restored on app load
 - Keyboard shortcuts for toggling
 
 ### Lazy Loading Strategy
+
 - Improves performance
 - Loads components when needed
 - Reduces initial bundle size
 - Better user experience
 
 ### Centralized Orchestration
+
 - Single component coordinates all features
 - Clear data flow
 - Easier to manage state
@@ -111,4 +122,3 @@ The Workspace is the central orchestrator that:
 - Panel docking/undocking
 - Split view for multiple networks
 - Workspace export/import
-

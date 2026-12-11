@@ -15,7 +15,7 @@ The database uses Dexie (IndexedDB wrapper) with the following object stores
 - **`summaries`**: Network summary metadata (NDEx and local networks)
 - **`cyNetworks`**: Network topology (nodes and edges)
 - **`cyTables`**: Node and edge attribute tables
-- **`cyNetworkViews`**: Network view configurations (camera, selection, decorators)
+- **`cyNetworkViews`**: Network view configurations (camera, selection, decorators). Node positions are stored; per-element computed `values` are written as empty lists and recomputed on render. Older rows that still hold them load unchanged.
 - **`uiState`**: UI panel visibility and layout state
 - **`filters`**: Filter configurations
 - **`opaqueAspects`**: Non-core aspects attached to networks
@@ -167,8 +167,29 @@ one keeps it at v14 too. While the tables are kept:
 - A reset whose delete fails reopens at v14; only a successful delete (nothing
   left to keep) lets the next open use v15.
 - Clear Local Cache deletes them with everything else, as asked.
-- The shared-style tables may not exist yet (#1060): `getNetworkStyleFromDb`
-  reads a network's style from its legacy `cyVisualStyles` row instead.
+- The v14 schema has no shared-style tables (#1060), and opening at v14 does
+  not create them. `usesLegacyStyleTable()` is true for the session:
+  - `getNetworkStyleFromDb` reads a network's style from its legacy
+    `cyVisualStyles` row.
+  - `useSharedStyleStore` writes each changed network's effective style to
+    that row (`putLegacyNetworkStyleToDb`), as the active entry named after
+    its shared style. The row's other styles stay in it, so the v17 upgrade
+    still migrates them.
+  - The shared-style reads return nothing and the shared-style writes store
+    nothing.
+  - The binding deletes (`deleteStyleBindingFromDb`,
+    `deleteStyleBindingsFromDb`, `clearStyleBindingsFromDb`) delete the
+    networks' legacy rows. `clearSharedStylesFromDb` empties
+    `cyVisualStyles` and `cyStyleLibrary`.
+  - `exportDatabaseSnapshot` includes `cyVisualStyles` and `cyStyleLibrary`.
+    Import migrates them as it does a pre-v17 snapshot.
+  - `importDatabaseSnapshot` refuses to run and asks for a reload. The
+    snapshot's styles and bindings would have no table to go to.
+  - The next start's v17 upgrade migrates the legacy rows. It keeps any
+    shared-style row already on disk rather than overwrite it. A legacy
+    entry merges into a stored style only when the content matches. A
+    clashing id gets a new id. A network with a stored binding keeps it, and
+    only its inactive legacy entries migrate.
 
 ### Database Versioning
 
@@ -262,7 +283,7 @@ so an unreadable row is logged and skipped, never repaired.
 - `clearStyleBindingsFromDb()`: delete every binding row (every network removed)
 - `clearMatchingUndoStacksInDb(matches)`: empty the stored undo stacks a
   predicate matches and return their network ids (deleting a style clears the
-  history of networks not loaded in this tab)
+  history of networks not loaded in this tab); a row with no stack is skipped
 - `getNetworkStyleFromDb(networkId)`: the network's effective style (its
   binding projected onto the stored style, a built-in, or Minimal when
   unbound) and a one-entry style set; `getCyNetworkFromDb` uses it

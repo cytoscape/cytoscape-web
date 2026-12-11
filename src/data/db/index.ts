@@ -44,7 +44,9 @@ import {
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
 import { Workspace } from '../../models/WorkspaceModel'
 import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
-import { getNetworkViewId } from '../hooks/stores/ViewModelStore'
+// From the model, not ViewModelStore: importing the store here made every
+// store it imports (AnnotationStore, VisualStyleStore) load inside `db`.
+import { getNetworkViewId } from '../../models/ViewModel/impl/viewModelImpl'
 import {
   migrateLegacyStyleRows,
   readLegacyStyleRow,
@@ -82,6 +84,7 @@ import {
   serializeFilterConfig,
   serializeNetworkView,
   serializeTable,
+  serializeVisualStyle,
 } from './serialization/mapSerialization'
 import {
   deserializeWorkspaceFilter,
@@ -226,8 +229,17 @@ const Keys = {
  */
 export const APP_TABLES_LAST_VERSION = 14
 
+// The v14 schema has no shared-style tables (v16). A session held there
+// writes each network's style to its legacy row, which it reads; the v17
+// upgrade migrates those rows into the shared-style tables.
+const {
+  [ObjectStoreNames.SharedStyles]: _sharedStyles,
+  [ObjectStoreNames.StyleBindings]: _styleBindings,
+  ...KeysBeforeSharedStyles
+} = Keys
+
 const KeysWithAppTables = {
-  ...Keys,
+  ...KeysBeforeSharedStyles,
   // Not dropped at v14: the v17 upgrade migrates them first.
   cyVisualStyles: 'id',
   cyStyleLibrary: 'id',
@@ -302,10 +314,32 @@ const migrateStylesInUpgrade = async (tx: Transaction): Promise<void> => {
       .objectStoreNames
     const legacyRows = async (name: string): Promise<unknown[]> =>
       onDisk.contains(name) ? await tx.table(name).toArray() : []
+    // A row already in a shared-style table was written by this build, after
+    // the legacy row it would replace: keep it. The migration merges into a
+    // stored style only by content and never reuses a stored id, so no
+    // network lands on a style another network edited.
+    const storedStyles = readableStyles(
+      await tx.table(ObjectStoreNames.SharedStyles).toArray(),
+    )
     const { styles, bindings } = migrateLegacyStyleRows(
       await legacyRows('cyVisualStyles'),
       await legacyRows('cyStyleLibrary'),
       networkIds,
+      {
+        styles: storedStyles,
+        styleIds: new Set(
+          (await tx
+            .table(ObjectStoreNames.SharedStyles)
+            .toCollection()
+            .primaryKeys()) as IdType[],
+        ),
+        boundNetworkIds: new Set(
+          (await tx
+            .table(ObjectStoreNames.StyleBindings)
+            .toCollection()
+            .primaryKeys()) as IdType[],
+        ),
+      },
     )
     await tx.table(ObjectStoreNames.SharedStyles).bulkPut(styles)
     await tx.table(ObjectStoreNames.StyleBindings).bulkPut(bindings)
@@ -1059,9 +1093,18 @@ const readableBindings = (rows: unknown[]): NetworkStyleBinding[] => {
   return bindings
 }
 
+/**
+ * Whether this session is held at v14 (startupOpen), whose schema has no
+ * shared-style tables. Its shared-style reads find nothing and its
+ * shared-style writes store nothing; each network's style is read from and
+ * written to its legacy `cyVisualStyles` row instead
+ * ({@link getNetworkStyleFromDb}, {@link putLegacyNetworkStyleToDb}).
+ */
+export const usesLegacyStyleTable = (): boolean => keepAppTables
+
 /** Every readable `cyStyles` row. */
 export const getAllSharedStylesFromDb = async (): Promise<SharedStyle[]> =>
-  readableStyles(await db.cyStyles.toArray())
+  usesLegacyStyleTable() ? [] : readableStyles(await db.cyStyles.toArray())
 
 /**
  * Both shared-style tables, read in ONE transaction. Two separate reads can
@@ -1072,11 +1115,10 @@ export const getSharedStyleTablesFromDb = async (): Promise<{
   styles: SharedStyle[]
   bindings: NetworkStyleBinding[]
 }> => {
-  // A session held at v14 (startupOpen) on a database that predates the
-  // shared-style tables: nothing is stored yet, which is a successful read,
-  // not a failed one. Its networks' styles come from their legacy rows
-  // (getNetworkStyleFromDb).
-  if (keepAppTables && !hasSharedStyleTables()) {
+  // A session held at v14 (startupOpen) has no shared-style tables: nothing
+  // is stored, which is a successful read, not a failed one. Its networks'
+  // styles come from their legacy rows (getNetworkStyleFromDb).
+  if (usesLegacyStyleTable()) {
     return { styles: [], bindings: [] }
   }
   return db.transaction('r', db.cyStyles, db.cyStyleBindings, async () => {
@@ -1091,20 +1133,10 @@ export const getSharedStyleTablesFromDb = async (): Promise<{
   })
 }
 
-/** Whether the open database has the shared-style tables (v16+, or v14+ when created by this build). */
-const hasSharedStyleTables = (): boolean => {
-  const names = db.backendDB()?.objectStoreNames
-  return (
-    names !== undefined &&
-    names.contains(ObjectStoreNames.SharedStyles) &&
-    names.contains(ObjectStoreNames.StyleBindings)
-  )
-}
-
 /**
  * Point a network's binding at `fallbackStyleId` only if, inside one
  * transaction, it still names `missingStyleId` and that style still has no
- * row. Another tab may have written the style, or rebound the network, since
+ * readable row. Another tab may have written the style, or rebound the network, since
  * the binding was found orphaned; then nothing is written. Returns whether it
  * wrote.
  */
@@ -1112,23 +1144,32 @@ export const repairStyleBindingInDb = async (
   networkId: IdType,
   missingStyleId: IdType,
   fallbackStyleId: IdType,
-): Promise<boolean> =>
-  db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
+): Promise<boolean> => {
+  if (usesLegacyStyleTable()) {
+    return false
+  }
+  return db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
     const row = await db.cyStyleBindings.get(networkId)
     if (row === undefined || row.styleId !== missingStyleId) {
       return false
     }
-    if ((await db.cyStyles.get(missingStyleId)) !== undefined) {
+    // A row that fails rowToSharedStyle counts as missing: hydrate skipped it
+    const styleRow = await db.cyStyles.get(missingStyleId)
+    if (styleRow !== undefined && rowToSharedStyle(styleRow).ok) {
       return false
     }
     await db.cyStyleBindings.put({ ...row, styleId: fallbackStyleId })
     return true
   })
+}
 
 /** One `cyStyles` row, or undefined when absent or unreadable. */
 export const getSharedStyleFromDb = async (
   id: IdType,
 ): Promise<SharedStyle | undefined> => {
+  if (usesLegacyStyleTable()) {
+    return undefined
+  }
   const row = await db.cyStyles.get(id)
   if (row === undefined) {
     return undefined
@@ -1144,22 +1185,30 @@ export const getSharedStyleFromDb = async (
 }
 
 export const putSharedStyleToDb = async (style: SharedStyle): Promise<void> => {
+  if (usesLegacyStyleTable()) return
   await db.cyStyles.put(sharedStyleToRow(style))
 }
 
 export const deleteSharedStyleFromDb = async (id: IdType): Promise<void> => {
+  if (usesLegacyStyleTable()) return
   await db.cyStyles.delete(id)
 }
 
 /** Every readable `cyStyleBindings` row. */
 export const getAllStyleBindingsFromDb = async (): Promise<
   NetworkStyleBinding[]
-> => readableBindings(await db.cyStyleBindings.toArray())
+> =>
+  usesLegacyStyleTable()
+    ? []
+    : readableBindings(await db.cyStyleBindings.toArray())
 
 /** One network's binding, or undefined when absent or unreadable. */
 export const getStyleBindingFromDb = async (
   networkId: IdType,
 ): Promise<NetworkStyleBinding | undefined> => {
+  if (usesLegacyStyleTable()) {
+    return undefined
+  }
   const row = await db.cyStyleBindings.get(networkId)
   if (row === undefined) {
     return undefined
@@ -1177,24 +1226,94 @@ export const getStyleBindingFromDb = async (
 export const putStyleBindingToDb = async (
   binding: NetworkStyleBinding,
 ): Promise<void> => {
+  if (usesLegacyStyleTable()) return
   await db.cyStyleBindings.put(bindingToRow(binding))
 }
+
+// In a session held at v14 a network's legacy `cyVisualStyles` row is both
+// its binding and its style: unbinding the network deletes the row.
 
 export const deleteStyleBindingFromDb = async (
   networkId: IdType,
 ): Promise<void> => {
+  if (usesLegacyStyleTable()) {
+    await db.table('cyVisualStyles').delete(networkId)
+    return
+  }
   await db.cyStyleBindings.delete(networkId)
 }
 
 export const deleteStyleBindingsFromDb = async (
   networkIds: readonly IdType[],
 ): Promise<void> => {
+  if (usesLegacyStyleTable()) {
+    await db.table('cyVisualStyles').bulkDelete([...networkIds])
+    return
+  }
   await db.cyStyleBindings.bulkDelete([...networkIds])
 }
 
-/** Delete every binding row (every network removed). Styles stay. */
+/**
+ * Delete every binding row (every network removed). Styles stay, except in a
+ * session held at v14, where every legacy `cyVisualStyles` row goes.
+ */
 export const clearStyleBindingsFromDb = async (): Promise<void> => {
+  if (usesLegacyStyleTable()) {
+    await db.table('cyVisualStyles').clear()
+    return
+  }
   await db.cyStyleBindings.clear()
+}
+
+/**
+ * Write a network's effective style, bypasses included, to its legacy
+ * `cyVisualStyles` row as the active entry named after its shared style.
+ * Only for a session held at v14 ({@link usesLegacyStyleTable}): the v17
+ * upgrade migrates the row, binding the network to `style.id` again or to
+ * the built-in it matches.
+ *
+ * The row's other entries are kept as stored. The held session never reads
+ * them into memory, so the row is their only copy until the v17 upgrade
+ * migrates them.
+ */
+export const putLegacyNetworkStyleToDb = async (
+  networkId: IdType,
+  style: Pick<SharedStyle, 'id' | 'name' | 'visualStyle'>,
+): Promise<void> => {
+  const table = db.table('cyVisualStyles')
+  await db.transaction('rw', table, async () => {
+    const row: unknown = await table.get(networkId)
+    // A pre-v10 row ({ id, visualStyle }) holds only the active style
+    const kept =
+      typeof row === 'object' &&
+      row !== null &&
+      typeof (row as { styles?: unknown }).styles === 'object' &&
+      (row as { styles?: unknown }).styles !== null
+        ? (row as { styles: Record<IdType, unknown> }).styles
+        : {}
+    const styles: Record<IdType, unknown> = {}
+    for (const [styleId, entry] of Object.entries(kept)) {
+      if (styleId !== style.id) {
+        Object.defineProperty(styles, styleId, {
+          value: entry,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        })
+      }
+    }
+    Object.defineProperty(styles, style.id, {
+      value: {
+        id: style.id,
+        name: style.name,
+        visualStyle: serializeVisualStyle(style.visualStyle),
+      },
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
+    await table.put({ id: networkId, activeStyleId: style.id, styles })
+  })
 }
 
 /**
@@ -1208,9 +1327,9 @@ export const clearStyleBindingsFromDb = async (): Promise<void> => {
 export const getNetworkStyleFromDb = async (
   networkId: IdType,
 ): Promise<Pick<CyNetwork, 'visualStyle' | 'visualStyleSet'>> => {
-  if (keepAppTables) {
-    // A session held at v14 (startupOpen) has no binding table yet, and its
-    // styles are still in their legacy rows: read them there
+  if (usesLegacyStyleTable()) {
+    // A session held at v14 (startupOpen) has no binding table, and its
+    // styles are in their legacy rows: read them there
     const legacy = readLegacyStyleRow(
       await db.table('cyVisualStyles').get(networkId),
     )
@@ -1265,8 +1384,21 @@ export const getNetworkStyleFromDb = async (
   }
 }
 
-/** Empty both shared-style tables in one transaction. */
+/**
+ * Empty both shared-style tables in one transaction. In a session held at
+ * v14, empty the legacy `cyVisualStyles` and `cyStyleLibrary` tables instead,
+ * which the v17 upgrade would otherwise migrate back.
+ */
 export const clearSharedStylesFromDb = async (): Promise<void> => {
+  if (usesLegacyStyleTable()) {
+    const styles = db.table('cyVisualStyles')
+    const library = db.table('cyStyleLibrary')
+    await db.transaction('rw', styles, library, async () => {
+      await styles.clear()
+      await library.clear()
+    })
+    return
+  }
   await db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
     await db.cyStyles.clear()
     await db.cyStyleBindings.clear()
@@ -1977,7 +2109,8 @@ export const clearMatchingUndoStacksInDb = async (
   const cleared: IdType[] = []
   await db.transaction('rw', db.undoStacks, async () => {
     await db.undoStacks.toCollection().modify((row: UndoRedoStackDB) => {
-      if (row.undoRedoStack !== undefined && matches(row.undoRedoStack)) {
+      // A malformed snapshot can store a null stack; skip it, not throw
+      if (row.undoRedoStack != null && matches(row.undoRedoStack)) {
         row.undoRedoStack = { undoStack: [], redoStack: [] }
         cleared.push(row.id)
       }

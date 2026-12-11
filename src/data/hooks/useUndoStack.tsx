@@ -6,6 +6,14 @@ import {
 } from '../../app-api/core/elementApi'
 import { markNetworkModified } from '../../app-api/core/undo'
 import { AppConfigContext } from '../../AppConfigContext'
+import {
+  replayAnnotationSnapshot,
+  summaryKeepingAnnotations,
+} from '../edit/annotationEdits'
+import {
+  detachArrowsFromNodes,
+  reattachArrowsToNodes,
+} from '../edit/nodeArrowTargets'
 import { logHistory } from '../../debug'
 import {
   Edge,
@@ -290,6 +298,9 @@ export const useUndoStack = () => {
       // 4. Restore visual style bypasses
       restoreBypasses(networkId, deletedBypasses)
 
+      // 4b. Put arrow annotations back on the restored nodes
+      reattachArrowsToNodes(networkId, params[8])
+
       // 5. Restore network summary counts (get network after restoration)
       const network = useNetworkStore.getState().networks.get(networkId)
       if (network) {
@@ -302,7 +313,10 @@ export const useUndoStack = () => {
 
     const commandMap = {
       [UndoCommandType.SET_NETWORK_SUMMARY]: (params: any[]) => {
-        updateNetworkSummary(params[0], params[1])
+        updateNetworkSummary(
+          params[0],
+          summaryKeepingAnnotations(params[0], params[1]),
+        )
       },
       [UndoCommandType.SET_CELL_VALUE]: (params: any[]) => {
         setCellValue(params[0], params[1], params[2], params[3], params[4])
@@ -544,6 +558,7 @@ export const useUndoStack = () => {
       [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
         assignStyleOrThrow(params[0], params[1])
       },
+      [UndoCommandType.SET_ANNOTATIONS]: replayAnnotationSnapshot,
     }
 
     // Read the LATEST state at execution time — the render-captured
@@ -652,7 +667,10 @@ export const useUndoStack = () => {
 
     const commandMap = {
       [UndoCommandType.SET_NETWORK_SUMMARY]: (params: any[]) => {
-        updateNetworkSummary(params[0], params[1])
+        updateNetworkSummary(
+          params[0],
+          summaryKeepingAnnotations(params[0], params[1]),
+        )
       },
       [UndoCommandType.SET_CELL_VALUE]: (params: any[]) => {
         setCellValue(params[0], params[1], params[2], params[3], params[4])
@@ -767,6 +785,7 @@ export const useUndoStack = () => {
         }
 
         // Use the pure function to delete nodes
+        detachArrowsFromNodes(networkId, nodeIds)
         const { deletedEdges } = deleteNodesCore(
           networkId,
           nodeIds,
@@ -794,6 +813,7 @@ export const useUndoStack = () => {
           deleteEdgesCore(networkId, edgeIds, network, buildEdgeStoreActions())
         }
         if (nodeIds.length > 0) {
+          detachArrowsFromNodes(networkId, nodeIds)
           const { deletedEdges } = deleteNodesCore(
             networkId,
             nodeIds,
@@ -1002,6 +1022,7 @@ export const useUndoStack = () => {
       [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
         assignStyleOrThrow(params[0], params[1])
       },
+      [UndoCommandType.SET_ANNOTATIONS]: replayAnnotationSnapshot,
     }
     // Same latest-state discipline as undoLastEdit (REVIEW.md B4/B5)
     const latestActiveNetworkViewId =

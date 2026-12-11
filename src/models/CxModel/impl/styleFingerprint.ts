@@ -27,13 +27,17 @@
  *   anchors are compared as the mappers read them; the `inclusive` flags of
  *   interior control points, which neither mapper reads, are not.
  * - **Chart size and position of every populated slot.** The builder writes
- *   `nodeImageChartSize<i>` / `nodeImageChartPosition<i>` defaults only when
- *   slot i has a chart default, a mapping or a bypass, and rounds sizes to one
+ *   `nodeImageChartSize<i>` / `nodeImageChartPosition<i>` defaults when slot i
+ *   has a chart default, mapping or bypass, or when the Size or Position itself
+ *   is not the default or has a mapping or bypass. It rounds sizes to one
  *   decimal (`vpToCX`, for Cytoscape Desktop). Those defaults are compared
- *   exactly, for slots the style fills and for slots the incoming network fills
- *   through bypasses (`bypassedChartSlots`, given by the caller). Today's
- *   renderer sizes charts by the node, so this protects the stored style and
- *   what the network's CX2 export writes, not current pixels.
+ *   exactly for slots whose chart the style fills with a default or mapping
+ *   (`populatedChartSlots`) and for slots the incoming network fills through
+ *   bypasses (`bypassedChartSlots`, given by the caller). A chart-less slot
+ *   with a non-default Size or Position is compared through the aspect only,
+ *   so its Size at one-decimal rounding. With "Lock Size to Node" off
+ *   (`nodeCustomGraphicsSizeSync`, per network) the renderer draws charts at
+ *   the Size, so the exact value also decides pixels.
  *
  * Model layer: no React, no Zustand.
  */

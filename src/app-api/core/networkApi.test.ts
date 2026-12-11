@@ -153,7 +153,11 @@ const mockUiStateActions = {
   }),
   deleteNetworkUiState: vi.fn(),
   deleteAllNetworkUiState: vi.fn(),
+  setVisualStyleOptions: vi.fn((id: string, options: any) => {
+    mockVisualStyleOptions[id] = options
+  }),
 }
+const mockVisualStyleOptions: Record<string, any> = {}
 
 const mockFilterActions = {
   deleteNetworkIndex: vi.fn(),
@@ -174,7 +178,10 @@ vi.mock('../../data/hooks/stores/UiStateStore', () => ({
   useUiStateStore: {
     getState: vi.fn(() => ({
       ...mockUiStateActions,
-      ui: { activeNetworkView: mockActiveNetworkView },
+      ui: {
+        activeNetworkView: mockActiveNetworkView,
+        visualStyleOptions: mockVisualStyleOptions,
+      },
     })),
   },
 }))
@@ -267,6 +274,9 @@ function resetMocks() {
   )
   Object.keys(mockTables).forEach((k) => delete mockTables[k])
   Object.keys(mockSummaries).forEach((k) => delete mockSummaries[k])
+  Object.keys(mockVisualStyleOptions).forEach(
+    (k) => delete mockVisualStyleOptions[k],
+  )
   vi.clearAllMocks()
   mockGetViewModel.mockReturnValue(undefined)
   mockValidateCX2.mockReturnValue({ isValid: true, errors: [], warnings: [] })
@@ -299,6 +309,18 @@ describe('networkApi', () => {
         expect(result.data.cyNetwork).toBeDefined()
       }
     })
+
+    it.each([undefined, null])(
+      'returns fail(InvalidInput) when props is %s',
+      (props) => {
+        const result = networkApi.createNetworkFromEdgeList(props as any)
+        expect(result.success).toBe(false)
+        if (!result.success) {
+          expect(result.error.code).toBe(AppCodes.INVALID_INPUT.code)
+        }
+        expect(mockNetworkActions.add).not.toHaveBeenCalled()
+      },
+    )
 
     it('adds to all 5 core stores', () => {
       networkApi.createNetworkFromEdgeList({ name: 'Net', edgeList })
@@ -472,6 +494,131 @@ describe('networkApi', () => {
       })
       expect(mockWorkspaceActions.setCurrentNetworkId).not.toHaveBeenCalled()
     })
+
+    it('keeps network attributes, __Annotations included, as summary properties', () => {
+      const annotations = [
+        'uuid=6723bbfb-39e1-49b5-83a3-b31b33426b53|type=SHAPE|x=1.0',
+      ]
+      const cx2 = [
+        { CXVersion: '2.0', hasFragments: false },
+        {
+          attributeDeclarations: [
+            {
+              networkAttributes: {
+                name: { d: 'string' },
+                __Annotations: { d: 'list_of_string' },
+                score: { d: 'double' },
+              },
+            },
+          ],
+        },
+        {
+          networkAttributes: [
+            { name: 'N', __Annotations: annotations, score: 1.5 },
+          ],
+        },
+      ]
+      networkApi.createNetworkFromCx2({ cxData: cx2 as any })
+      const summary = mockSummaryActions.add.mock.calls[0][1]
+      expect(summary.properties).toEqual([
+        {
+          predicateString: '__Annotations',
+          value: annotations,
+          dataType: 'list_of_string',
+          subNetworkId: null,
+        },
+        {
+          predicateString: 'score',
+          value: 1.5,
+          dataType: 'double',
+          subNetworkId: null,
+        },
+      ])
+    })
+
+    describe('visualEditorProperties', () => {
+      const realCx2 = (extra: unknown[] = []) => [
+        { CXVersion: '2.0', hasFragments: false },
+        {
+          attributeDeclarations: [
+            { nodes: { name: { d: 'string' } }, edges: {} },
+          ],
+        },
+        { nodes: [{ id: 0, v: { name: 'a' }, x: 0, y: 0 }] },
+        { edges: [] },
+        ...extra,
+        { status: [{ error: '', success: true }] },
+      ]
+
+      const useRealConverter = async () => {
+        const actual = await vi.importActual<
+          typeof import('../../models/CxModel/impl')
+        >('../../models/CxModel/impl')
+        mockCreateCyNetworkFromCx2.mockImplementationOnce((id, cx) =>
+          actual.createCyNetworkFromCx2(id, cx),
+        )
+      }
+
+      it('writes the CX2 visualEditorProperties to UiStateStore before the network is added', async () => {
+        await useRealConverter()
+        const cx2 = realCx2([
+          {
+            visualEditorProperties: [
+              {
+                properties: {
+                  nodeSizeLocked: true,
+                  arrowColorMatchesEdge: false,
+                  nodeCustomGraphicsSizeSync: false,
+                },
+              },
+            ],
+          },
+        ])
+        const result = networkApi.createNetworkFromCx2({ cxData: cx2 as any })
+        expect(result.success).toBe(true)
+
+        const props =
+          mockVisualStyleOptions['test-uuid']?.visualEditorProperties
+        expect(props?.nodeSizeLocked).toBe(true)
+        expect(props?.nodeCustomGraphicsSizeSync).toBe(false)
+
+        const setOrder =
+          mockUiStateActions.setVisualStyleOptions.mock.invocationCallOrder[0]
+        expect(setOrder).toBeLessThan(
+          mockNetworkActions.add.mock.invocationCallOrder[0],
+        )
+      })
+
+      it('writes the extractor defaults when the CX2 has no visualEditorProperties', async () => {
+        await useRealConverter()
+        networkApi.createNetworkFromCx2({ cxData: realCx2() as any })
+        const props =
+          mockVisualStyleOptions['test-uuid']?.visualEditorProperties
+        expect(props).toMatchObject({
+          nodeSizeLocked: false,
+          arrowColorMatchesEdge: false,
+          nodeCustomGraphicsSizeSync: true,
+          tableDisplayConfiguration: {
+            nodeTable: {
+              columnConfiguration: [{ attributeName: 'name', visible: true }],
+            },
+            edgeTable: { columnConfiguration: [] },
+          },
+        })
+      })
+    })
+
+    it.each([undefined, null])(
+      'returns fail(InvalidInput) when props is %s',
+      (props) => {
+        const result = networkApi.createNetworkFromCx2(props as any)
+        expect(result.success).toBe(false)
+        if (!result.success) {
+          expect(result.error.code).toBe(AppCodes.INVALID_INPUT.code)
+        }
+        expect(mockCreateCyNetworkFromCx2).not.toHaveBeenCalled()
+      },
+    )
 
     it('returns fail(OperationFailed) when converter throws', () => {
       mockCreateCyNetworkFromCx2.mockImplementationOnce(() => {

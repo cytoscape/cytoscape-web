@@ -18,6 +18,8 @@
 // code addition, since CX2 (a static document format) has no session
 // state to begin with.
 
+import { AnnotationWriteCode } from '../../models/AnnotationModel/AnnotationDiagnostic'
+
 /** Severity of an app API error code, mirroring the CX2 diagnostic model. */
 export type ApiErrorSeverity = 'error' | 'warning'
 
@@ -373,6 +375,43 @@ export const AppCodes = {
     message: (styleId: string, action: string) =>
       `Built-in style "${styleId}" cannot be ${action}`,
   },
+} as const satisfies Record<string, ApiErrorCodeDef>
+
+const annotationCode = <C extends string>(code: C) =>
+  ({
+    code,
+    severity: 'error',
+    message: (detail: string) => detail,
+  }) as const
+
+/**
+ * Annotation write rules (cx2 annotation requirements §9.1). Each `code` is
+ * the model's `AnnotationWriteCode` string; the message is the model's
+ * diagnostic, prefixed `input <n>: ` for a batch entry.
+ * @see src/app-api/api_docs/ErrorCodes.md#annotationcodes
+ */
+export const AnnotationCodes = {
+  UNKNOWN_TYPE: annotationCode(AnnotationWriteCode.UnknownType),
+  IMMUTABLE_FIELD: annotationCode(AnnotationWriteCode.ImmutableField),
+  UUID_COLLISION: annotationCode(AnnotationWriteCode.UuidCollision),
+  MALFORMED_UUID: annotationCode(AnnotationWriteCode.MalformedUuid),
+  INVALID_CANVAS: annotationCode(AnnotationWriteCode.InvalidCanvas),
+  MISSING_REQUIRED_FIELD: annotationCode(
+    AnnotationWriteCode.MissingRequiredField,
+  ),
+  FIELD_TYPE_MISMATCH: annotationCode(AnnotationWriteCode.FieldTypeMismatch),
+  MISSING_ARROW_TARGET: annotationCode(AnnotationWriteCode.MissingArrowTarget),
+  AMBIGUOUS_ARROW_TARGET: annotationCode(
+    AnnotationWriteCode.AmbiguousArrowTarget,
+  ),
+  UNRESOLVED_REFERENCE: annotationCode(AnnotationWriteCode.UnresolvedReference),
+  NOT_FOUND: annotationCode(AnnotationWriteCode.NotFound),
+  INVALID_INDEX: annotationCode(AnnotationWriteCode.InvalidIndex),
+  MALFORMED_DECLARATION: annotationCode(
+    AnnotationWriteCode.MalformedDeclaration,
+  ),
+  PARSE_FAILURE: annotationCode(AnnotationWriteCode.ParseFailure),
+  READ_ONLY: annotationCode(AnnotationWriteCode.ReadOnly),
 } as const satisfies Record<string, ApiErrorCodeDef>
 
 /**

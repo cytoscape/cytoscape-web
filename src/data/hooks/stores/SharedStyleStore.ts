@@ -69,9 +69,11 @@ import {
   clearStyleBindingsFromDb,
   deleteStyleBindingsFromDb,
   getSharedStyleTablesFromDb,
+  putLegacyNetworkStyleToDb,
   putSharedStyleToDb,
   putStyleBindingToDb,
   repairStyleBindingInDb,
+  usesLegacyStyleTable,
 } from '../../db'
 import { isHydrating } from './hydrationContext'
 import { useWorkspaceStore } from './WorkspaceStore'
@@ -178,6 +180,42 @@ const persist = (what: string, write: () => Promise<void>): void => {
   }
 }
 
+/**
+ * Write each network's effective style to its legacy row, for a session held
+ * at v14 (usesLegacyStyleTable): that schema has no shared-style tables.
+ */
+const writeLegacyStyles = async (
+  networkIds: readonly IdType[],
+): Promise<void> => {
+  const { bindings, styles, visualStyles } = useSharedStyleStore.getState()
+  for (const networkId of networkIds) {
+    const binding = own(bindings, networkId)
+    const visualStyle = own(visualStyles, networkId)
+    if (binding === undefined || visualStyle === undefined) {
+      continue
+    }
+    const style = own(styles, binding.styleId) ?? styles[FALLBACK_STYLE_ID]
+    await putLegacyNetworkStyleToDb(networkId, {
+      id: style.id,
+      name: style.name,
+      visualStyle,
+    })
+  }
+}
+
+/** The networks drawn with a style, as writeStyle redraws them. */
+const networksDrawnWith = (styleId: IdType): IdType[] => {
+  const { bindings, styles } = useSharedStyleStore.getState()
+  return Object.values(bindings)
+    .filter(
+      (binding) =>
+        binding.styleId === styleId ||
+        (styleId === FALLBACK_STYLE_ID &&
+          own(styles, binding.styleId) === undefined),
+    )
+    .map((binding) => binding.networkId)
+}
+
 /** A built-in is stored only while it differs from its original. */
 /**
  * Write a style the store just set, unless it is no longer the registry's
@@ -195,11 +233,14 @@ const persistStyle = (style: SharedStyle): void => {
   ) {
     return
   }
-  if (style.kind === 'builtin' && isBuiltinUnchanged(style)) {
-    persist(`style ${style.id}`, () => deleteSharedStyleFromDb(style.id))
-  } else {
-    persist(`style ${style.id}`, () => putSharedStyleToDb(style))
-  }
+  persist(`style ${style.id}`, () => {
+    if (usesLegacyStyleTable()) {
+      return writeLegacyStyles(networksDrawnWith(style.id))
+    }
+    return style.kind === 'builtin' && isBuiltinUnchanged(style)
+      ? deleteSharedStyleFromDb(style.id)
+      : putSharedStyleToDb(style)
+  })
 }
 
 const persistStyleDeletion = (styleId: IdType): void =>
@@ -220,7 +261,11 @@ const persistBinding = (binding: NetworkStyleBinding): void => {
   ) {
     return
   }
-  persist(`binding of ${binding.networkId}`, () => putStyleBindingToDb(binding))
+  persist(`binding of ${binding.networkId}`, () =>
+    usesLegacyStyleTable()
+      ? writeLegacyStyles([binding.networkId])
+      : putStyleBindingToDb(binding),
+  )
 }
 
 const persistBindingDeletion = (networkId: IdType): void =>

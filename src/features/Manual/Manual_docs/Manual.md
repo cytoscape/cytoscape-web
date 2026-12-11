@@ -236,16 +236,36 @@ Sequences:
 | `merge` | Merging Networks › Basic Operations | 7 |
 | `column-filter` | Filters › Select Nodes with a Column Filter | 7 |
 | `styles-tutorial` | Styles › Creating a Basic Style with Discrete and Continuous Mappings | 10 |
+| `custom-graphic-slot` | Styles › Charts and Images on Nodes | 3 |
+| `node-chart` | Styles › Charts | 6 |
+| `chart-type` | Styles › Charts (change the type) | 3 |
+| `chart-bypass` | Styles › Charts (only some nodes) | 4 |
+| `chart-remove` | Styles › Charts (remove a graphic) | 2 |
+| `node-gradient` | Styles › Gradients | 5 |
+| `graphic-size-position` | Styles › Size and Position | 5 |
+| `graphic-mapping` | Styles › Mappings | 4 |
 | `node-images` | Styles › Images | 4 |
 | `share-style` | Styles › Use One Style on Two Networks | 6 |
 | `embed-network` | Sharing and Embedding Networks › Using the Embed Dialog | 5 |
+| `add-annotation` | Annotations › Add an Annotation | 3 |
+| `annotations-tab-select` | Annotations › Select and Rename in the Annotations Tab | 5 |
+| `annotations-tab-group` | Annotations › Group and Ungroup | 4 |
+| `annotations-tab-arrange` | Annotations › Reorder, Move and Remove in the Annotations Tab | 5 |
+| `select-annotations` | Annotations › Select Annotations | 4 |
+| `move-annotation` | Annotations › Move, Resize and Rotate | 4 |
+| `edit-annotation` | Annotations › Edit Text and Style | 4 |
+| `modify-annotations` | Annotations › Restyle Several Annotations | 3 |
+| `remove-annotation` | Annotations › Remove an Annotation | 3 |
+| `copy-annotations` | Annotations › Copy, Paste and Duplicate | 4 |
+| `annotation-menu` | Annotations › Use the Right-Click Menu | 3 |
 
 Recipe steps (`ScreenshotStep`):
 
 | Step | Does |
 | --- | --- |
 | `importNetwork` | Data → Import → Network from File..., upload a repo file, wait for its name and the renderer |
-| `click`, `hover`, `waitFor` | Act on a target: `testid`, `role` + `name`, `text`, `label` (exact `aria-label`), or `selector` (a Playwright selector, for elements with neither, such as a Style panel row's boxes). Role targets include elements an open popover hides from assistive technology. |
+| `click`, `hover`, `waitFor` | Act on a target: `testid`, `role` + `name`, `text`, `label` (exact `aria-label`), or `selector` (a Playwright selector, for elements with neither, such as a Style panel row's boxes). Role targets include elements an open popover hides from assistive technology. `click` takes an optional `position` in pixels from the target's top-left corner: a point on the network canvas. It also takes `modifiers` (held keys), `button: 'right'` and `clickCount: 2`. |
+| `drag` | Press at `from` and release at `to`, in pixels from a target's top-left corner, holding `modifiers`: move, resize or rotate an annotation, or Shift-drag a selection rectangle |
 | `upload` | Set the file of the `<input type="file">` inside a target |
 | `press` | Press a key |
 | `fill` | Replace a field's text |
@@ -255,7 +275,12 @@ Recipe steps (`ScreenshotStep`):
 Before each capture the pointer moves to the bottom-right corner, so no
 hover tooltip shows. Before a sequence frame the focused element also loses
 focus, so no focus ring shows, unless it is inside an open menu, which would
-close.
+close, or is a text field, which would commit and close.
+
+Canvas points in the annotation sequences are fixed pixels on the
+annotated pathway at a 1280×800 viewport (`AT_NOTE` and the others in
+`recipes.ts`). A change to the fixture, the fit or the panel sizes moves
+them: check the frames after recapturing.
 
 A page may hold several sequences, each once.
 
@@ -263,6 +288,13 @@ Fixtures written by a script keep the script beside them:
 `screenshots/fixtures/make-egfr-images.mjs` writes `egfr-images.cx2`, whose
 `image` column holds SVG icons as base64 `data:` URIs, so the `node-images`
 capture loads no image from another site.
+`make-annotated-pathway.mjs` writes `annotated-pathway.cx2`, a pathway with
+Desktop annotations in `__Annotations`. The view fits the nodes, not the
+annotations, so its shapes stay inside the nodes' box.
+`gal-expression.cx2` is hand-written: nine galFiltered nodes with three
+expression columns and no custom graphics, for the Custom Graphics
+sequences. Those sequences click the fit button after the import, because
+the first fit runs before the 80px node size applies.
 
 | Task | How |
 | --- | --- |

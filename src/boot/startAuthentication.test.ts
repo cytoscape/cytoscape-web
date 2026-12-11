@@ -8,7 +8,9 @@ import {
 import { resetBootMetricsForTesting } from './metrics/bootMarks'
 import {
   AUTH_INIT_TIMEOUT_MS,
+  resolveBootAuthentication,
   startAuthentication,
+  UNAUTHENTICATED,
 } from './startAuthentication'
 
 const deferred = <T>() => {
@@ -260,5 +262,48 @@ describe('startAuthentication SSO check per host', () => {
     onHost('http://localhost:5500')
 
     expect(initOptionsFor()).toEqual({ checkLoginIframe: false })
+  })
+})
+
+describe('resolveBootAuthentication', () => {
+  beforeEach(() => {
+    // Earlier tests leave the store flag false; the gate itself is reset.
+    useCredentialStore.getState().completeAuthInitialization()
+  })
+
+  const options = () => ({
+    keycloak: makeKeycloak(new Promise(() => {})),
+    checkUserVerification: vi.fn(),
+    urlBaseName: '/',
+  })
+
+  it.each([
+    ['Keycloak is disabled', { isEmbed: false, keycloakEnabled: false }],
+    ['the page is an embed', { isEmbed: true, keycloakEnabled: true }],
+  ])(
+    'starts signed out without touching Keycloak when %s',
+    async (_, flags) => {
+      const opts = options()
+      const source = resolveBootAuthentication({ ...opts, ...flags })
+
+      expect(opts.keycloak.init).not.toHaveBeenCalled()
+      expect(source.get()).toEqual(UNAUTHENTICATED)
+      // The token gate never closes, so credentialed requests go out at once
+      // and anonymously instead of waiting on an SSO check that never runs.
+      expect(useCredentialStore.getState().authInitialized).toBe(true)
+      await expect(useCredentialStore.getState().getToken()).resolves.toBe('')
+    },
+  )
+
+  it('runs the SSO check when Keycloak is enabled outside an embed', () => {
+    const opts = options()
+    const source = resolveBootAuthentication({
+      ...opts,
+      isEmbed: false,
+      keycloakEnabled: true,
+    })
+
+    expect(opts.keycloak.init).toHaveBeenCalledOnce()
+    expect(source.get()).toBeNull()
   })
 })

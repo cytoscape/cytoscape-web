@@ -42,6 +42,11 @@ import { getNetworkViewId } from '../hooks/stores/ViewModelStore'
 import {
   clearAppDataFromDb,
   clearAppliedWorkspaceFiltersFromDb,
+  clearMatchingUndoStacksInDb,
+  clearSharedStylesFromDb,
+  clearStyleBindingsFromDb,
+  deleteStyleBindingFromDb,
+  deleteStyleBindingsFromDb,
   deleteAppliedWorkspaceFiltersFromDb,
   deleteNetworkAppliedWorkspaceFiltersFromDb,
   getAllAppliedWorkspaceFiltersFromDb,
@@ -83,6 +88,7 @@ import {
   getSharedStyleTablesFromDb,
   getStyleBindingFromDb,
   keepAppTablesThisSession,
+  putLegacyNetworkStyleToDb,
   putSharedStyleToDb,
   putStyleBindingToDb,
   getAllFilterConfigsFromDb,
@@ -120,6 +126,7 @@ import {
   serializeNetworkView,
   serializeVisualStyle,
 } from './serialization/mapSerialization'
+import { bindingToRow } from './serialization/sharedStyleRows'
 
 const ensureDebugNamespace = () => {
   ;(window as any).debug = {}
@@ -142,7 +149,7 @@ const createNetworkView = (viewId: string, color: string): NetworkView => {
     selectedNodes: [],
     selectedEdges: [],
     values: new Map([
-      [NetworkVisualPropertyName.NetworkBackgroundColor, '#fff'],
+      [NetworkVisualPropertyName.NetworkBackgroundColor, color],
     ]),
   }
 }
@@ -416,8 +423,8 @@ describe('CyDB regressions', () => {
     const deserializedView = viewListWithDeserialization[0]
     expect(deserializedView.nodeViews.n1.values instanceof Map).toBe(true)
     expect(
-      deserializedView.nodeViews.n1.values.get(
-        NodeVisualPropertyName.NodeBackgroundColor,
+      deserializedView.values.get(
+        NetworkVisualPropertyName.NetworkBackgroundColor,
       ),
     ).toBe('#ff0000') // This works correctly after deserialization
   })
@@ -440,10 +447,10 @@ describe('CyDB regressions', () => {
     expect(storedView.viewId).toBeDefined()
     const nodeKey = Object.keys(storedView.nodeViews)[0]
     expect(storedView.nodeViews[nodeKey].values).toBeInstanceOf(Map)
+    // Per-element values are computed on render and not stored
+    expect(storedView.nodeViews[nodeKey].values.size).toBe(0)
     expect(
-      storedView.nodeViews[nodeKey].values.get(
-        NodeVisualPropertyName.NodeBackgroundColor,
-      ),
+      storedView.values.get(NetworkVisualPropertyName.NetworkBackgroundColor),
     ).toBe('#123456')
 
     const updatedView = createNetworkView(storedView.id, '#abcdef')
@@ -454,10 +461,9 @@ describe('CyDB regressions', () => {
     const updatedViews = await getNetworkViewsFromDb(networkId)
     expect(updatedViews).toHaveLength(1)
     const updatedViewStored = updatedViews![0]
-    const updatedNodeKey = Object.keys(updatedViewStored.nodeViews)[0]
     expect(
-      updatedViewStored.nodeViews[updatedNodeKey].values.get(
-        NodeVisualPropertyName.NodeBackgroundColor,
+      updatedViewStored.values.get(
+        NetworkVisualPropertyName.NetworkBackgroundColor,
       ),
     ).toBe('#abcdef')
   })
@@ -998,6 +1004,26 @@ describe('read-path validation (observe mode)', () => {
     expect(row).toBeDefined()
     expect(validationWarnings(warnSpy).length).toBeGreaterThan(0)
     warnSpy.mockRestore()
+  })
+
+  it('clearMatchingUndoStacksInDb skips a row whose stack is null', async () => {
+    await setupFreshDb()
+    const db = await getDb()
+    await db.undoStacks.put({ id: 'null-stack', undoRedoStack: null } as any)
+    await db.undoStacks.put({
+      id: 'match',
+      undoRedoStack: { undoStack: [{} as any], redoStack: [] },
+    })
+
+    const cleared = await clearMatchingUndoStacksInDb(
+      (stack) => stack.undoStack.length > 0,
+    )
+
+    expect(cleared).toEqual(['match'])
+    expect((await db.undoStacks.get('match'))?.undoRedoStack).toEqual({
+      undoStack: [],
+      redoStack: [],
+    })
   })
 })
 
@@ -1776,6 +1802,286 @@ describe('schema upgrade from v13', () => {
       await closeDb()
       await keepAppTablesThisSession(false)
     }
+  })
+
+  // A v13 database whose app move failed opens at v14. Creating the shared
+  // style tables there sends this session's style writes to tables the
+  // session does not read, and the v17 upgrade later overwrites them.
+  it('creates no shared-style tables when a v13 database is held at v14', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(13).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    old.close()
+
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      const stores = await storeNamesOnDisk()
+      expect(stores).toContain('cyVisualStyles')
+      expect(stores).not.toContain('cyStyles')
+      expect(stores).not.toContain('cyStyleBindings')
+      // Shared-table writes in a held session store nothing and do not throw
+      await putSharedStyleToDb({
+        id: 'style-x',
+        name: 'X',
+        kind: 'workspace',
+        visualStyle: createVisualStyle(),
+        createdAt: 1,
+      })
+      await putStyleBindingToDb({
+        networkId: 'net-a',
+        styleId: 'style-x',
+        bypasses: {},
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  })
+
+  it('migrates a style written in a held session at the v17 upgrade', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(13).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a'],
+    })
+    old.close()
+
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      await putLegacyNetworkStyleToDb('net-a', {
+        id: 'style-a',
+        name: 'Mine',
+        visualStyle: {
+          ...createVisualStyle(),
+          nodeBackgroundColor: {
+            ...createVisualStyle().nodeBackgroundColor,
+            defaultValue: '#777777',
+          },
+        },
+      })
+      const held = await getNetworkStyleFromDb('net-a')
+      expect(held.visualStyle.nodeBackgroundColor.defaultValue).toBe('#777777')
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+
+    await initializeDb()
+    expect((await getStyleBindingFromDb('net-a'))?.styleId).toBe('style-a')
+    const { visualStyle } = await getNetworkStyleFromDb('net-a')
+    expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#777777')
+  })
+
+  // A held session keeps each network's style in its legacy row, so the
+  // binding and style deletes must remove that row, or the style survives.
+  it('removes the legacy style rows on a binding or style delete in a session held at v14', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    const colorOf = async (networkId: string) =>
+      (await getNetworkStyleFromDb(networkId)).visualStyle.nodeBackgroundColor
+        .defaultValue
+    const putAll = async (ids: string[]) => {
+      for (const id of ids) {
+        await putLegacyNetworkStyleToDb(id, {
+          id: `style-${id}`,
+          name: id,
+          visualStyle: {
+            ...createVisualStyle(),
+            nodeBackgroundColor: {
+              ...createVisualStyle().nodeBackgroundColor,
+              defaultValue: '#777777',
+            },
+          },
+        })
+      }
+    }
+    try {
+      await initializeDb()
+      const db = await getDb()
+      // A network with no legacy row reads as Minimal
+      const minimal = await colorOf('no-row')
+      expect(minimal).not.toBe('#777777')
+      await putAll(['net-a', 'net-b', 'net-c'])
+      expect(await colorOf('net-a')).toBe('#777777')
+
+      await deleteStyleBindingFromDb('net-a')
+      expect(await colorOf('net-a')).toBe(minimal)
+      expect(await colorOf('net-b')).toBe('#777777')
+
+      await deleteStyleBindingsFromDb(['net-b'])
+      expect(await colorOf('net-b')).toBe(minimal)
+      expect(await colorOf('net-c')).toBe('#777777')
+
+      await clearStyleBindingsFromDb()
+      expect(await db.table('cyVisualStyles').count()).toBe(0)
+
+      await putAll(['net-a'])
+      await db.table('cyStyleLibrary').put({ id: 'template-1', name: 'T' })
+      await clearSharedStylesFromDb()
+      expect(await db.table('cyVisualStyles').count()).toBe(0)
+      expect(await db.table('cyStyleLibrary').count()).toBe(0)
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  })
+
+  // A held session writes only the network's active style. The row's other
+  // styles exist nowhere else until the v17 upgrade migrates them.
+  it('keeps the inactive styles of a legacy row written in a held session', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(13).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a'],
+    })
+    await old.table('cyVisualStyles').put({
+      id: 'net-a',
+      activeStyleId: 's1',
+      styles: {
+        s1: { id: 's1', name: 'One', visualStyle: legacyStyle('#111111') },
+        s2: { id: 's2', name: 'Two', visualStyle: legacyStyle('#222222') },
+      },
+    })
+    old.close()
+
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      await putLegacyNetworkStyleToDb('net-a', {
+        id: 's1',
+        name: 'One',
+        visualStyle: {
+          ...createVisualStyle(),
+          nodeBackgroundColor: {
+            ...createVisualStyle().nodeBackgroundColor,
+            defaultValue: '#333333',
+          },
+        },
+      })
+      const held = await getNetworkStyleFromDb('net-a')
+      expect(held.visualStyleSet?.activeStyleId).toBe('s1')
+      expect(Object.keys(held.visualStyleSet?.styles ?? {}).sort()).toEqual([
+        's1',
+        's2',
+      ])
+      expect(held.visualStyle.nodeBackgroundColor.defaultValue).toBe('#333333')
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+
+    await initializeDb()
+    const colors = (await getAllSharedStylesFromDb()).map(
+      (style) => style.visualStyle.nodeBackgroundColor.defaultValue,
+    )
+    expect(colors).toContain('#222222')
+    expect(colors).toContain('#333333')
+  })
+
+  it('keeps shared-style rows already on disk at the v17 upgrade', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(14).stores({
+      workspace: 'id',
+      cyVisualStyles: 'id',
+      cyStyles: 'id',
+      cyStyleBindings: 'id',
+    })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a'],
+    })
+    await old.table('cyVisualStyles').put({
+      id: 'net-a',
+      visualStyle: legacyStyle('#111111'),
+    })
+    await old.table('cyStyleBindings').put(
+      bindingToRow({
+        networkId: 'net-a',
+        styleId: FALLBACK_STYLE_ID,
+        bypasses: {},
+      }),
+    )
+    old.close()
+
+    await initializeDb()
+
+    expect((await getStyleBindingFromDb('net-a'))?.styleId).toBe(
+      FALLBACK_STYLE_ID,
+    )
+  })
+
+  it('never binds a network to an existing style whose content differs at the v17 upgrade', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(14).stores({
+      workspace: 'id',
+      cyVisualStyles: 'id',
+      cyStyles: 'id',
+      cyStyleBindings: 'id',
+    })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a', 'net-b'],
+    })
+    const blue = (id: string) => ({
+      id,
+      activeStyleId: id,
+      styles: { [id]: { id, name: id, visualStyle: legacyStyle('#0000ff') } },
+    })
+    await old.table('cyVisualStyles').bulkPut([
+      { ...blue('s1'), id: 'net-a' },
+      { ...blue('s2'), id: 'net-b' },
+    ])
+    // net-a edited s1 to red in a build that had the shared-style tables
+    await old.table('cyStyles').put({
+      id: 's1',
+      name: 's1',
+      kind: 'workspace',
+      createdAt: 1,
+      visualStyle: legacyStyle('#ff0000'),
+    })
+    await old
+      .table('cyStyleBindings')
+      .put(bindingToRow({ networkId: 'net-a', styleId: 's1', bypasses: {} }))
+    old.close()
+
+    await initializeDb()
+
+    const styleA = await getNetworkStyleFromDb('net-a')
+    const styleB = await getNetworkStyleFromDb('net-b')
+    expect(styleA.visualStyle.nodeBackgroundColor.defaultValue).toBe('#ff0000')
+    expect(styleB.visualStyle.nodeBackgroundColor.defaultValue).toBe('#0000ff')
+    expect((await getStyleBindingFromDb('net-b'))?.styleId).not.toBe('s1')
   })
 
   it('creates no old style tables in a new database', async () => {

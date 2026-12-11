@@ -179,6 +179,12 @@ export const LayoutMenu = (): JSX.Element => {
     setOpenDialog(open)
   }
 
+  // G6 layouts run in a worker, so the network can be deleted during a run.
+  const hasNetwork = (networkId: IdType): boolean =>
+    useNetworkStore.getState().networks.has(networkId)
+
+  // Writes to targetNetworkId as it was when the layout started, even if the
+  // user switched networks during the run.
   const afterLayout = (positionMap: Map<IdType, [number, number]>): void => {
     const prevPositions = new Map<IdType, [number, number]>()
 
@@ -295,6 +301,7 @@ export const LayoutMenu = (): JSX.Element => {
               afterLayout,
               startLayout,
               setIsRunning,
+              hasNetwork,
             })
           },
         }
@@ -337,6 +344,7 @@ export const LayoutMenu = (): JSX.Element => {
                     afterLayout,
                     startLayout,
                     setIsRunning,
+                    hasNetwork,
                   })
                 }}
               />
@@ -408,6 +416,7 @@ export const LayoutMenu = (): JSX.Element => {
                 afterLayout,
                 startLayout,
                 setIsRunning,
+                hasNetwork,
               })
             }}
           />

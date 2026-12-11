@@ -1,0 +1,87 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "networkAttributes",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": {
+            "d": "string"
+          },
+          "__Annotations": {
+            "d": "list_of_string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "Annotations: arrows, groups, parent key",
+        "__Annotations": [
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=8b4bb3c2-de08-440a-81bb-a601e1835bbb|lineThickness=0.37945586|zoom=0.30833361109153595|lineColor=-16777216|targetType=4|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=d2de169e-9e85-421a-9020-b61344ae9984|targetSize=1.0|sourceType=5|targetPoint=654.0894989688769,250.59247202194527|name=Arrow 2|x=630.9626816744627|y=188.7071561034086|z=4|sourceSize=1.0",
+          "parent=9b56efc5-3700-4065-9ce4-b3147c485cd4|canvas=background|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=61363d27-7409-4374-a98e-ee8275903820|fontFamily=Arial|name=Hypothetical proteins|x=630.9626816744627|y=-1173.4537789732194|z=1|fontSize=11|text=Hypothetical proteins",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=997fa67f-6c14-45f9-8b21-9c5a7a94d6e7|fontFamily=Arial|name=beta-lactamase|x=650.4221236041288|y=516.2744285861215|z=1|fontSize=13|text=beta-lactamase",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=03ebe6c9-3f8c-405a-a191-814a008a1f3b|fontFamily=Arial|name=Exonuclease/Transposase|x=-922.5494323772156|y=-528.0489549726267|z=13|fontSize=13|text=Exonuclease/Transposase",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=2e12c6a2-53ce-4bf5-ba12-004baca345bf|fontFamily=Arial|name=Helicase|x=-886.8737888394943|y=-959.3999177468922|z=14|fontSize=13|text=Helicase",
+          "edgeThickness=1.0|parent=9b56efc5-3700-4065-9ce4-b3147c485cd4|canvas=background|fillOpacity=100.0|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=c42155e4-6f2f-4c9c-8618-84dd487ddf1e|fillColor=-6710887|shapeType=ELLIPSE|edgeColor=-6710887|edgeOpacity=100.0|name=Shape 2|x=553.1249139557982|width=18.447428361484548|y=-1089.129530611333|z=2|height=17.902739916622004",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=8c9d9431-ddb1-46a4-b8d6-20468341ed57|fontFamily=Arial|name=Type I toxin-antitoxin Hok|x=-186.33387937151414|y=166.00447385213147|z=3|fontSize=13|text=Type I toxin-antitoxin Hok",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=4fd421df-334f-45cd-8a89-f5b7cce60f4b|fontFamily=Arial|name=Transcriptional Regulator|x=154.20635439764288|y=-1481.5616095262662|z=17|fontSize=13|text=Transcriptional Regulator",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=87039408-62a4-460f-a466-9f49515229c8|fontFamily=Arial|name=Methyltransferase|x=-494.441709924561|y=-1831.8315642602563|z=16|fontSize=13|text=Methyltransferase",
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=8c9d9431-ddb1-46a4-b8d6-20468341ed57|lineThickness=0.37945586|zoom=0.30833361109153595|lineColor=-16777216|targetType=4|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=c474a28b-0d16-4809-8439-954dccc94ca9|targetSize=1.0|sourceType=5|targetPoint=-15.392863408029589,240.7471431634613|name=Arrow 3|x=-114.98259229607172|y=178.97743513857554|z=2|sourceSize=1.0",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=4165929f-2dda-4a0d-8430-16fae794f8d7|fontFamily=Arial|name=MFS transporter|x=747.7193332524594|y=20.058659379635596|z=6|fontSize=13|text=MFS transporter",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=0f7f324b-05f6-4d74-9f5b-f059694e9580|fontFamily=Arial|name=Tellurium Resistance|x=617.9897203880187|y=-1653.4533465716504|z=18|fontSize=11|text=Tellurium Resistance",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=4870eae1-3bd6-486b-b730-68bfbf508bba|fontFamily=Arial|name=CRISPR|x=76.36858667897842|y=-761.5622581286201|z=11|fontSize=13|text=CRISPR",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=9e0cb777-addc-4dd6-bd83-c751fb130497|fontFamily=Arial|name=Endonuclease|x=-458.7660663868398|y=-1449.1292063101562|z=15|fontSize=13|text=Endonuclease",
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=d6fa1c47-b999-47b7-ad5d-cc439d0efbcc|lineThickness=0.37945586|zoom=0.30833361109153595|lineColor=-16777216|targetType=4|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=98eaddca-4989-4f9b-8d9c-8c2efecedb9a|targetSize=1.0|sourceType=5|targetPoint=-145.84347078294172,32.76457102798859|name=Arrow 1|x=-205.79332130118027|y=-73.99530994708397|z=7|sourceSize=1.0",
+          "edgeThickness=1.0|parent=9b56efc5-3700-4065-9ce4-b3147c485cd4|canvas=background|fillOpacity=100.0|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=02b080f1-9e9e-45e0-b261-1bf2688ebdae|shapeType=ROUNDEDRECTANGLE|edgeColor=-10066330|edgeOpacity=100.0|name=Shape 3|x=501.23306881002196|width=177.4964542613488|y=-1225.3456241189958|z=4|height=76.18440351691474",
+          "parent=9b56efc5-3700-4065-9ce4-b3147c485cd4|canvas=background|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=1f33053c-2e79-4b92-b461-aa00965d89c1|fontFamily=Arial|name=Genes with Annotation|x=640.6924026392958|y=-1063.1836080384448|z=0|fontSize=11|text=Genes with Annotation",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=05f6d452-08e2-44ba-8bcc-6f5f3ea055e9|fontFamily=Arial|name=Frimbrial Protein|x=-254.44192612534556|y=-751.832537163787|z=12|fontSize=13|text=Frimbrial Protein",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=d6fa1c47-b999-47b7-ad5d-cc439d0efbcc|fontFamily=Arial|name=Error Prone DNA polymerase|x=-286.87432934145573|y=-83.72503091191702|z=8|fontSize=13|text=Error Prone DNA polymerase",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=8b4bb3c2-de08-440a-81bb-a601e1835bbb|fontFamily=Arial|name=Type II Toxin-antitoxin ParD|x=556.3681542774093|y=175.73419481696453|z=5|fontSize=13|text=Type II Toxin-antitoxin ParD",
+          "canvas=foreground|name=Group 1|x=501.23306881002196|y=-1225.3456241189958|zoom=0.30833361109153595|z=19|type=org.cytoscape.view.presentation.annotations.GroupAnnotation|uuid=9b56efc5-3700-4065-9ce4-b3147c485cd4|memberUUIDs=61363d27-7409-4374-a98e-ee8275903820,c42155e4-6f2f-4c9c-8618-84dd487ddf1e,02b080f1-9e9e-45e0-b261-1bf2688ebdae,1f33053c-2e79-4b92-b461-aa00965d89c1,43c012eb-2536-4ee6-b6b4-408e30bf5e1c",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=1a796c20-1097-4e3c-a471-7e8ed6804260|fontFamily=Arial|name=Two Component System|x=410.4223398049134|y=-116.15743412802722|z=9|fontSize=13|text=Two Component System",
+          "canvas=foreground|color=-16777216|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.TextAnnotation|fontStyle=0|uuid=bf434fc5-1670-48e5-a120-d73576562664|fontFamily=Arial|name=Transglycosylase|x=540.1519526693542|y=-761.5622581286201|z=10|fontSize=13|text=Transglycosylase",
+          "targetColor=-16777216|canvas=foreground|sourceAnnotation=997fa67f-6c14-45f9-8b21-9c5a7a94d6e7|lineThickness=0.37945586|zoom=0.30833361109153595|lineColor=-16777216|targetType=4|type=org.cytoscape.view.presentation.annotations.ArrowAnnotation|uuid=dd6e6009-24a5-4ca6-8fac-4cd20d4b03d2|targetSize=1.0|sourceType=5|targetPoint=638.0908395738405,520.1083495229426|name=Arrow 4|x=630.9626816744627|y=513.0311882645105|z=0|sourceSize=1.0",
+          "edgeThickness=1.0|parent=9b56efc5-3700-4065-9ce4-b3147c485cd4|canvas=background|fillOpacity=100.0|zoom=0.30833361109153595|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=43c012eb-2536-4ee6-b6b4-408e30bf5e1c|fillColor=-39271|shapeType=ELLIPSE|edgeColor=-39271|edgeOpacity=100.0|name=Shape 1|x=546.6384333125762|width=17.902739916622004|y=-1189.6699805812746|z=3|height=17.902739916622004"
+        ]
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 0,
+        "x": -707.9359056835248,
+        "y": 28.008895874023438
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

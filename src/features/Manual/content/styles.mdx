@@ -71,10 +71,14 @@ published recommendations for scientific and cartographic color, such as
 
 ### Continuous Mappings on Shapes and Line Types
 
-**Shape**, **Border Line Type**, **Line Type** and the arrow shapes can
-also take a continuous mapping. The form shows a track with handles above
-a number axis. Each handle has a value (a shape or a line type) and a
-threshold. A node or edge gets the value of the last handle whose threshold
+**Shape**, **Border Line Type**, **Line Type**, the arrow shapes, and each
+**Image/Chart** and **Image/Chart Position** row can also take a continuous
+mapping. The form shows a track with handles above a number axis. Each
+handle has a value (a shape, a line type, a graphic or a position) and a
+threshold. Click a handle's value to change it: a graphic opens the
+**Custom Graphics** dialog, a position opens the Position editor. A new
+continuous mapping on these rows starts with every handle at the row's
+default. A node or edge gets the value of the last handle whose threshold
 its column value has reached. Values do not blend between handles.
 
 - Click the track, or click **New Handle**, to add a handle.
@@ -100,32 +104,228 @@ a message lists the types it found. Cytoscape Web draws them as solid lines.
 
 ## Charts and Images on Nodes
 
-The last row of the **NODES** tab, **Image/Chart 1**, draws a chart or an
-image inside each node. The graphic always scales to the node's size.
+The **Custom Graphics** section closes the **NODES** tab. Each of its
+**Image/Chart** rows draws a chart, a gradient or an image on every node.
 
-### Pie and Donut Charts
+A node has nine Image/Chart slots. Cytoscape Web draws every slot, stacked in
+slot order: slot 9 is on top. The section lists **Image/Chart 1** and every
+slot that already has a graphic. Click **Add Custom Graphic Slot** to list
+the next slot, up to nine. A slot you add and leave empty is not listed the
+next time you open the tab.
 
-A pie or donut chart shows several numeric columns of a node as slices.
+To stack a second graphic on a node that has one:
 
-1. Click the **Image/Chart 1** Default box. The **Custom Graphics** dialog
-   opens.
-2. Choose **Pie Chart** or **Donut Chart**, then click **Next**.
+<Steps sequence="custom-graphic-slot">
+
+1. Click **Add Custom Graphic Slot**, below the last **Image/Chart** row.
+2. The section lists **Image/Chart 2**. Click its Default box.
+3. Make the graphic, as in [Charts](#charts) or [Gradients](#gradients), and
+   click **Confirm**. Each node draws **Image/Chart 2** over
+   **Image/Chart 1**.
+
+</Steps>
+
+When more than 1,000 nodes have a chart, charts are not drawn, and a warning
+says so. Nodes without a chart do not count toward the 1,000. Images, gradients, and the first pie or donut centered on the node
+with up to 16 slices still draw.
+
+### Charts
+
+A chart shows several numeric columns of a node.
+
+| Chart                          | Draws                                                                                                                                   |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Pie Chart**, **Donut Chart** | One slice per column.                                                                                                                   |
+| **Bar Chart**                  | One bar per column: **Grouped**, **Stacked**, **Heat Strips** (bars colored by value) or **Up-Down** (one color above zero, one below). |
+| **Box Chart**                  | The median, quartiles and outliers of the columns' values.                                                                              |
+| **Heat Map**                   | One cell per column, colored by value.                                                                                                  |
+| **Line Chart**                 | One line through the columns' values.                                                                                                   |
+
+<Steps sequence="node-chart">
+
+1. Click the Default box of an **Image/Chart** row. The **Custom Graphics**
+   dialog opens.
+2. Choose a chart type, then click **Next**.
 3. Move up to 16 numeric columns to **Selected Attributes**. Their order sets
-   the order of the slices. Click **Next**.
-4. Choose a color for each slice. Click **Next**.
-5. Set **Start Angle (degrees)**, where the first slice begins. For a donut,
-   also set **Hole Size**, from 0 (no hole) to 1 (all hole).
-6. Click **Confirm**.
+   their order in the chart. Bar, box, heat map and line charts also list
+   number list columns (integer, double or long lists). Each list column
+   draws as its own series: a box chart draws one box per list. Click
+   **Next**.
+4. Choose the colors. Most charts take one color per column. A heat map, heat
+   strips and up-down bars take three: **Up**, **Zero** and **Down**. Click
+   **Next**.
+5. Set the chart's properties: **Start Angle (degrees)** and **Hole Size**
+   for a pie or donut, **Bar Type** and **Separation** for bars, **Line
+   Width** for lines, **Orientation** and the axes for the others. Bar, box
+   and line charts also have labels:
+   - **Show values** labels each bar or point.
+   - **Item Label Column** names a string list column whose entries replace
+     the values as labels, in order. **None** shows the values.
+   - **Item Label Font Size** sets the size of those labels.
+   - **Domain Labels Column** names a string list column whose entries label
+     the categories. They show when **Show category axis** is on.
+   - **Domain Label Position** turns the category labels: **Standard**,
+     **Up 45°**, **Down 45°**, **Up 90°** or **Down 90°**.
+6. Click **Confirm**. Every node draws the chart.
 
-To turn an existing pie into a donut, or a donut into a pie, open the dialog
-and choose the other chart type. The selected attributes, their colors and
-palette, and the start angle carry over, so you don't have to set them again.
-The donut's **Hole Size** is kept separately.
+</Steps>
 
-The chart types are grayed out when the node table has no numeric columns.
+The preview on the right draws a bar, box, heat map or line chart with the
+first node's values and labels. A pie or donut preview shows equal slices.
+
+A chart from a Cytoscape Desktop file keeps the labels it was saved with.
+Bar and line charts show value labels and category labels, and bar, box and
+line charts show the numbers of their value axis. Labels sit inside the
+node's edges. A box chart draws no value labels.
+
+A heat map's color scale spans the lowest to the highest value of the selected
+columns across all nodes, so the same color means the same value on every
+node. Bar, box and line charts share one value axis across all nodes the same
+way, so a taller bar means a larger value on every node. Bar and line axes
+start at zero.
+
+To change an existing chart's type:
+
+<Steps sequence="chart-type">
+
+1. Click the Default box of the chart's **Image/Chart** row. The dialog lists
+   the chart's settings in sections.
+2. Open **Graphic Type** and choose the other type.
+3. Click **Confirm**.
+
+</Steps>
+
+The selected attributes, their colors and palette carry over; between a
+pie and a donut the start angle does too. The donut's **Hole Size** is kept
+separately. A pie or donut drops number list columns and their colors; if
+no attribute is left, **Confirm** stays grayed out. Settings the dialog has no control for, such as those Cytoscape
+Desktop wrote, are kept as they are.
+
+A chart can carry its own values instead of reading columns, when an app or a
+Cytoscape Desktop file set them. Its **Chart Properties** stay editable and
+**Confirm** keeps the values.
+
+A graphic made by a Cytoscape Desktop app that this dialog cannot draw shows
+its type name in the Default box. The dialog says it is kept unchanged.
+**Confirm** stays off until you pick a graphic type to replace it; **Cancel**
+keeps it.
+
+The chart types are grayed out when the node table has no numeric columns
+and no number list columns. When every numeric column is a list, only pie and
+donut are grayed out: they need one number per node.
+
 To chart only some nodes, select them and use the Bypass box instead of the
-Default box. To remove a chart, open the dialog again and click the red
-**Remove custom graphic** button at the top right.
+Default box:
+
+<Steps sequence="chart-bypass">
+
+1. Select the nodes.
+2. Click the Bypass box of an **Image/Chart** row.
+3. Click the value box after **Apply the bypass value to all selected
+   nodes**. The **Custom Graphics** dialog opens.
+4. Make the chart as in steps 2 to 6 above, then click **Close**. Only the
+   selected nodes draw the chart.
+
+</Steps>
+
+To remove a graphic:
+
+<Steps sequence="chart-remove">
+
+1. Click the Default box of the graphic's **Image/Chart** row.
+2. Click the red **Remove custom graphic** button at the top right. The
+   dialog closes and the nodes no longer draw the graphic.
+
+</Steps>
+
+### Gradients
+
+A **Linear Gradient** or **Radial Gradient** fills the node with a blend of
+colors. Gradients need no columns.
+
+<Steps sequence="node-gradient">
+
+1. Click the Default box of an **Image/Chart** row.
+2. Choose **Linear Gradient** or **Radial Gradient**, then click **Next**.
+3. Set each color stop: its color and its **Position**, from 0 (start) to 1
+   (end). Click **Add stop** for another.
+4. For a linear gradient, set **Angle (degrees)**: 0 runs left to right, 90
+   bottom to top. For a radial gradient, set **Center X**, **Center Y** and
+   **Radius**.
+5. Click **Confirm**.
+
+</Steps>
+
+### Size and Position
+
+**Lock Size to Node**, at the top of the section, applies to all nine slots.
+While it is checked, each graphic is drawn at the node's size, and the
+**Image/Chart Size** rows are grayed out. Uncheck it to give each graphic its
+own size.
+
+Click the arrow at the right of an **Image/Chart** row to show its
+**Image/Chart Size** and **Image/Chart Position** rows.
+
+- **Image/Chart Size** is the graphic's width and height.
+- **Image/Chart Position** places the graphic. Pick a **Node anchor** and a
+  **Graphic anchor** from the two grids of nine points: the graphic moves so
+  that the two points meet. **X offset** and **Y offset** move it further.
+  With node anchor top right and graphic anchor bottom left, the graphic sits
+  outside the node, corner to corner. **Justification** is grayed out: it
+  has no effect on a graphic, and its value is kept for Cytoscape Desktop.
+  The row's small grid fills the node anchor and outlines the graphic anchor.
+- Position does not move a **Linear Gradient** or a **Radial Gradient**: a
+  gradient is always centered on the node, as in Cytoscape Desktop. Its Size
+  still applies. The Position editor shows a note when the slot holds a
+  gradient.
+
+To place a chart outside its node, corner to corner:
+
+<Steps sequence="graphic-size-position">
+
+1. Uncheck **Lock Size to Node**, at the top of the **Custom Graphics**
+   section.
+2. Click the arrow at the right of the chart's **Image/Chart** row.
+3. The **Image/Chart Size** and **Image/Chart Position** rows show. Click
+   the Default box of **Image/Chart Position**.
+4. In the Position editor, click the top right point of **Node anchor** and
+   the bottom left point of **Graphic anchor**.
+5. Click **Confirm**. The chart's bottom left corner meets the node's top
+   right corner.
+
+</Steps>
+
+### Mappings
+
+An **Image/Chart** row takes a discrete, passthrough or continuous mapping.
+An **Image/Chart Position** row takes a discrete or continuous mapping: no
+column holds a position, so it has no passthrough. A continuous mapping steps
+from one value to the next at each threshold, as described in
+[Continuous Mappings on Shapes and Line Types](#continuous-mappings-on-shapes-and-line-types).
+For example, map **Image/Chart 2** from **BetweennessCentrality** to show a
+different image on the most central nodes.
+
+To give the nodes with one column value their own graphic:
+
+<Steps sequence="graphic-mapping">
+
+1. Click the **Mapping** box of an **Image/Chart** row.
+2. Choose the **Column** and **discrete** as the **Mapping Type**. The form
+   lists each value of the column.
+3. Click the value box of a row. The **Custom Graphics** dialog opens. Make
+   the graphic and click **Confirm**.
+4. Click **Close**. The nodes with that value draw the graphic.
+
+</Steps>
+
+A passthrough mapping also reads a chart or gradient from a String column
+written by Cytoscape Desktop. Each cell holds the class name, a colon, and the
+settings as JSON, for example
+`org.cytoscape.BarChart:{"cy_dataColumns":["a","b"],"cy_colors":["#1f77b4","#ff7f0e"]}`.
+The classes are `BarChart`, `BoxChart`, `HeatMapChart`, `LineChart`,
+`PieChart`, `RingChart`, `LinearGradient` and `RadialGradient`. A cell with
+another class, or with settings that are not valid JSON, shows the slot's
+default.
 
 ### Images
 
@@ -139,21 +339,23 @@ with or without a `data:` prefix. Then map the column onto
 1. Open the network. Its node table needs the image column; here it is
    **image**, holding base64 image data.
 2. In the **STYLE** tab, open **NODES** and click the **Mapping** box of
-   **Image/Chart 1**, the last row.
+   **Image/Chart 1**, in the **Custom Graphics** section at the bottom.
 3. Choose the image column as the **Column** and **passthrough** as the
    **Mapping Type**.
 4. Click **Close**. Each node shows its own image.
 
 </Steps>
 
-The **Custom Graphics** dialog cannot create a new image graphic. It edits
-only an image the network already has, for example from an imported CX2
-file. There, choose **URL** to enter a web address, or **Upload** to use a
-PNG, JPEG, SVG, GIF or WebP file of up to 2 MB. An uploaded image is stored
-in the network itself.
+To put the same image on every node, choose **Image** in the **Custom
+Graphics** dialog. Choose **URL** to enter a web address, or **Upload** to
+use a PNG, JPEG, SVG, GIF or WebP file of up to 2 MB. An uploaded image is
+stored in the network itself.
 
 Cytoscape Desktop does not show images from a CX2 file, because it loads
-images from its own image library. Downloading such a network shows a warning.
+images from its own image library. Downloading such a network shows a warning,
+and an **Image/Chart** row that holds an image, or maps one from a column,
+shows an info icon saying so. Desktop draws charts and gradients, so rows that
+hold only those show no icon.
 
 ## Styles and Networks
 

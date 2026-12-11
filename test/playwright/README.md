@@ -72,6 +72,7 @@ or removing a spec.
 - **`toolbar-menu.spec.ts`** — Toolbar Menus (5 tests)
 - **`undo-redo.spec.ts`** — Undo and Redo (1 test)
 - **`url-import.spec.ts`** — URL Network Import (1 test)
+- **`webgl-renderer.spec.ts`** — WebGL renderer: load, hover, select and PNG export with `webglMinElements` lowered to 1; Chromium only (1 test)
 - **`workspace-persistence.spec.ts`** — Workspace Persistence (1 test)
 
 ## Running Tests

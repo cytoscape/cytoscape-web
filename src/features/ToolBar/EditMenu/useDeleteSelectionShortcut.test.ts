@@ -15,6 +15,13 @@ vi.mock('@/data/edit/deleteSelection', () => ({
     deleteSelectedElements(networkId),
 }))
 
+const deleteSelectedAnnotations = vi.fn()
+
+vi.mock('@/data/edit/annotationEdits', () => ({
+  deleteSelectedAnnotations: (networkId: string) =>
+    deleteSelectedAnnotations(networkId),
+}))
+
 const keydown = (init: KeyboardEventInit): KeyboardEvent =>
   new KeyboardEvent('keydown', { cancelable: true, ...init })
 
@@ -50,6 +57,8 @@ describe('useDeleteSelectionShortcut', () => {
   beforeEach(() => {
     deleteSelectedElements.mockReset()
     deleteSelectedElements.mockReturnValue(true)
+    deleteSelectedAnnotations.mockReset()
+    deleteSelectedAnnotations.mockReturnValue(false)
     useWorkspaceStore.setState((state) => {
       state.workspace.currentNetworkId = NET
     })
@@ -73,6 +82,15 @@ describe('useDeleteSelectionShortcut', () => {
     unmount()
     press()
     expect(deleteSelectedElements).toHaveBeenCalledTimes(2)
+  })
+
+  it('deletes selected annotations instead of nodes and edges when any are selected', () => {
+    deleteSelectedAnnotations.mockReturnValue(true)
+    renderHook(() => useDeleteSelectionShortcut())
+
+    expect(press().defaultPrevented).toBe(true)
+    expect(deleteSelectedAnnotations).toHaveBeenCalledWith(NET)
+    expect(deleteSelectedElements).not.toHaveBeenCalled()
   })
 
   it('takes the key even when nothing was deleted, so Backspace never means Back', () => {
