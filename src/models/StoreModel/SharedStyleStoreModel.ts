@@ -164,7 +164,11 @@ export interface SharedStyleAction {
    */
   resetBuiltinStyle: (styleId: IdType) => boolean
 
-  /** Drop every workspace style and binding; built-ins return to original. */
+  /**
+   * Drop every workspace style and binding; built-ins return to original in
+   * memory. Clears `cyweb-db` only: the edited built-ins stored in
+   * `cyweb-profile-db` are browser-level and stay (#1071).
+   */
   deleteAll: () => void
 }
 

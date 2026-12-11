@@ -12,6 +12,7 @@ import { logDb, registerDebugTool } from '../../../debug'
 import { InstalledApp } from '../../../models/AppModel/InstalledApp'
 import { parseInstalledApps } from '../../../models/AppModel/impl/installedAppRecord'
 import { Network } from '../../../models/NetworkModel'
+import { SharedStyle } from '../../../models/VisualStyleModel'
 import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   getDatabaseVersion,
@@ -35,8 +36,16 @@ import {
   getProfileSetting,
   putInstalledApps,
   putProfileSetting,
+  putProfileStyles,
   readInstalledApps,
+  readProfileStyles,
 } from '../profileDb'
+import { announceProfileStyleChange } from '../profileStyleChannel'
+import {
+  rowToSharedStyle,
+  SharedStyleRow,
+  sharedStyleToRow,
+} from '../serialization/sharedStyleRows'
 
 /**
  * Snapshot format version (REVIEW.md R2-14).
@@ -106,6 +115,8 @@ export interface ImportResult {
   importedInstalledApps?: number
   /** Keys of the profile settings the import saved */
   importedSettings?: string[]
+  /** Edited built-in styles merged into the profile database (#1071) */
+  importedProfileStyles?: number
   skippedCounts?: Record<ObjectStoreNamesType, number>
   errors?: string[]
 }
@@ -150,6 +161,12 @@ export interface DatabaseSnapshot {
      * Snapshot lists them; crash reports and the debug state export do not.
      */
     settings?: Record<string, unknown>
+    /**
+     * Edited built-in styles (presets), as `cyStyles`-shaped rows (#1071).
+     * They moved out of `cyweb-db` with this release, and a backup of the
+     * workspace should still bring back the look of its networks.
+     */
+    styles?: SharedStyleRow[]
   }
 }
 
@@ -340,6 +357,14 @@ export const profileSection = async (
       error,
     )
   }
+  try {
+    profile.styles = (await readProfileStyles()).map(sharedStyleToRow)
+  } catch (error) {
+    logDb.warn(
+      '[exportDatabaseSnapshot] Cannot read edited styles from the profile database; leaving them out',
+      error,
+    )
+  }
   const settings: Record<string, unknown> = {}
   for (const { key, parse } of settingsToExport) {
     // getProfileSetting never rejects: an unreadable setting is not saved.
@@ -407,6 +432,41 @@ export const profileSettingsOfSnapshot = (
     settings[key] = value
   }
   return settings
+}
+
+/**
+ * The edited built-in styles (presets) a snapshot carries in
+ * `profile.styles`, checked like stored rows (`rowToSharedStyle`) after
+ * sanitizing. An unreadable row, or one that is not a preset, is skipped
+ * and logged.
+ */
+export const profileStylesOfSnapshot = (
+  snapshot: DatabaseSnapshot,
+): SharedStyle[] => {
+  const profile: unknown = (snapshot as { profile?: unknown }).profile
+  const rows: unknown =
+    typeof profile === 'object' && profile !== null
+      ? (profile as { styles?: unknown }).styles
+      : undefined
+  if (!Array.isArray(rows)) {
+    return []
+  }
+  const styles: SharedStyle[] = []
+  for (const row of rows) {
+    const result = rowToSharedStyle(sanitizeRecord(row))
+    if (!result.ok) {
+      logDb.warn(
+        `[importDatabaseSnapshot] Skipping an unreadable style: ${result.reason}`,
+      )
+    } else if (result.value.kind !== 'builtin') {
+      logDb.warn(
+        `[importDatabaseSnapshot] Skipping style ${result.value.id}: only presets go to the profile database`,
+      )
+    } else {
+      styles.push(result.value)
+    }
+  }
+  return styles
 }
 
 /**
@@ -677,6 +737,7 @@ export const importDatabaseSnapshot = async (
       objectStores === undefined
         ? {
             installed: installedAppsOfSnapshot(snapshot),
+            styles: profileStylesOfSnapshot(snapshot),
             settings:
               profileSettings.length > 0
                 ? profileSettingsOfSnapshot(snapshot, profileSettings)
@@ -893,6 +954,25 @@ export const importDatabaseSnapshot = async (
       }
     }
 
+    // Edited built-in styles belong to the profile database too (#1071). They
+    // are merged: the snapshot's version of a preset replaces this browser's,
+    // and a preset the snapshot does not carry keeps its edits.
+    let importedProfileStyles: number | undefined
+    if (profileImport !== undefined && profileImport.styles.length > 0) {
+      const { styles } = profileImport
+      try {
+        await putProfileStyles(styles)
+        importedProfileStyles = styles.length
+        // Only the importing tab reloads: the others re-read these presets
+        // (review on #1077). Announced after the write, so they find it.
+        styles.forEach((style) => announceProfileStyleChange(style.id))
+      } catch (profileError) {
+        errors.push(
+          `Styles: ${profileError instanceof Error ? profileError.message : String(profileError)}`,
+        )
+      }
+    }
+
     // Settings the caller listed, each validated by its own parse. Saved
     // over the current value; one the snapshot lacks is left as it is.
     const importedSettings: string[] = []
@@ -914,6 +994,7 @@ export const importDatabaseSnapshot = async (
       importedCounts: importedCounts as Record<ObjectStoreNamesType, number>,
       ...(importedInstalledApps !== undefined && { importedInstalledApps }),
       ...(importedSettings.length > 0 && { importedSettings }),
+      ...(importedProfileStyles !== undefined && { importedProfileStyles }),
       ...(Object.keys(skippedCounts).length > 0 && { skippedCounts }),
       ...(errors.length > 0 && { errors }),
     }

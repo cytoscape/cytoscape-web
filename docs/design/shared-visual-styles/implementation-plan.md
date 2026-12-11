@@ -402,7 +402,8 @@ warning.
   nothing.
 - Load Workspace deletes `cyweb-db`, so edited built-ins reset when another
   workspace is opened. Moving edited built-ins to `cyweb-profile-db` is the
-  later feature (#1071); the manual says so until then.
+  later feature (#1071); the manual says so until then. (Done in #1071: see
+  SHARED_VISUAL_STYLES.md §3.1.)
 
 ## 6. UI
 

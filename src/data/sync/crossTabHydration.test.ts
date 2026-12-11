@@ -376,5 +376,32 @@ describe('@/data/sync/crossTabHydration', () => {
         FALLBACK_STYLE_ID,
       )
     })
+
+    // #1071: edited built-ins live in cyweb-profile-db. A built-in row in
+    // cyStyles is a leftover a peer deletes at boot, or one an older tab
+    // wrote; neither may change, or reset, this tab's built-in.
+    it('ignores a built-in row in cyStyles, written or deleted', async () => {
+      useSharedStyleStore.getState().bindNetworkStyle('net-5')
+      useSharedStyleStore
+        .getState()
+        .setDefault('net-5', VisualPropertyName.NodeBackgroundColor, '#ABCDEF')
+      vi.mocked(getSharedStyleFromDb).mockResolvedValueOnce({
+        ...peerStyle('#000000'),
+        id: FALLBACK_STYLE_ID,
+        kind: 'builtin',
+      })
+
+      await hydrateFromCrossTabChange([
+        { type: 2, table: 'cyStyles', key: FALLBACK_STYLE_ID },
+      ])
+      await hydrateFromCrossTabChange([
+        { type: 3, table: 'cyStyles', key: FALLBACK_STYLE_ID },
+      ])
+
+      expect(
+        useSharedStyleStore.getState().styles[FALLBACK_STYLE_ID].visualStyle
+          .nodeBackgroundColor.defaultValue,
+      ).toBe('#ABCDEF')
+    })
   })
 })

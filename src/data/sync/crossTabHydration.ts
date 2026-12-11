@@ -31,6 +31,7 @@ import {
   reportHydrationBatchSuccess,
 } from './crossTabSyncHealth'
 import type { NetworkView } from '@/models/ViewModel'
+import { isBuiltinStyleId } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 
 /**
  * Mirrors dexie-observable's `DatabaseChangeType`. Declared locally rather than
@@ -247,7 +248,13 @@ const prepareChange = async (
 
     // Shared styles (#1060). A deletion is applied as one; a row that is gone
     // or unreadable on a create or update is skipped, like the other tables.
+    // Edited built-ins live in cyweb-profile-db and reach peers through
+    // profileStyleSync (#1071): a built-in row here is a leftover being
+    // deleted, or an older tab's write, and never changes this tab's built-in.
     case 'cyStyles': {
+      if (isBuiltinStyleId(key)) {
+        return null
+      }
       if (type === ChangeType.DELETED) {
         return () =>
           useSharedStyleStore.getState().applyStoredStyle(key, undefined)

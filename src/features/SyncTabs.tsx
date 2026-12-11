@@ -16,6 +16,7 @@ import {
   onCrossTabSyncFailed,
   reportSyncListenerFailure,
 } from '@/data/sync/crossTabSyncHealth'
+import { startProfileStyleSync } from '@/data/sync/profileStyleSync'
 
 /**
  * Tables holding workspace-wide state, relevant to a tab whatever network it is
@@ -200,6 +201,11 @@ export const SyncTabsAction = (): ReactElement => {
       }
     }
   }, [])
+
+  // Edited built-in styles live in cyweb-profile-db, which dexie-observable
+  // does not track: their changes arrive on a BroadcastChannel of their own
+  // (#1071, see profileStyleSync.ts).
+  useEffect(() => startProfileStyleSync(), [])
 
   // Another tab's Clear Local Cache or Load Workspace is handled for the
   // whole document by the boot (`src/boot/databaseResetListener.ts`), so the

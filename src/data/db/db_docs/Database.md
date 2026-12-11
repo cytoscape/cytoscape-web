@@ -24,7 +24,7 @@ The database uses Dexie (IndexedDB wrapper) with the following object stores
 - **`appData`**: Data apps save through the app API (from v12)
 - **`workspaceFilters`**: The FILTER tab's filters (from v13)
 - **`appliedWorkspaceFilters`**: The workspace filter last applied to each network (from v14)
-- **`cyStyles`**: Shared visual styles, one row per style (from v16, #1060)
+- **`cyStyles`**: Shared visual styles, one row per workspace style (from v16, #1060). Edited built-in styles are in the profile database (#1071).
 - **`cyStyleBindings`**: Which shared style each network uses, with its bypasses (from v16, #1060)
 
 v17 migrated and dropped the per-network `cyVisualStyles` rows and the
@@ -69,7 +69,7 @@ shared across scopes. They are per-browser preferences, not workspace data.
 ### Profile Database
 
 `profileDb.ts` holds a second database, for what belongs to this browser
-rather than to a workspace (#705, #849, #1026):
+rather than to a workspace (#705, #849, #1026, #1071):
 
 | Scope    | Database                  |
 | -------- | ------------------------- |
@@ -80,27 +80,37 @@ rather than to a workspace (#705, #849, #1026):
   Load Workspace leaves it alone (`deleteDb.test.ts` guards this). Clear Local
   Cache (`clearLocalCache.ts`: Help › Developer, the Error page and the
   boot-failure shell) deletes it with every other Cytoscape Web database.
-- **Schema.** Version 2. `settings` is a key/value store (`{ key, value }`): a
+- **Schema.** Version 3. `settings` is a key/value store (`{ key, value }`): a
   new setting is a new key and needs no version bump. `installedApps` (added in
-  version 2, #1026) holds installed apps, keyed by `[type+id]`. A new store
-  needs a new version number: version 1 is on disk in every browser that ran
-  v1.1.1 or a `development` deploy since #849, and Dexie 3 does not add a
-  store to a version a browser already has (`profileDb.test.ts` guards the
-  upgrade).
+  version 2, #1026) holds installed apps, keyed by `[type+id]`. `styles`
+  (added in version 3, #1071) holds edited built-in styles, one `cyStyles`-shaped
+  row per preset id, only while the preset differs from its original; rows
+  are read with `rowToSharedStyle`, and a row that is not a preset is skipped.
+  A new store needs a new version number: version 1 is on disk in every
+  browser that ran v1.1.1 or a `development` deploy since #849, version 2 in
+  every `development` deploy since #1026, and Dexie 3 does not add a store to
+  a version a browser already has (`profileDb.test.ts` guards the upgrades).
 - **API.** `getProfileSetting(key)` returns `unknown`, or `undefined` when the
   setting is missing or the database cannot be read. Callers validate what
   they get: a stored row can be edited by the user and outlives the build
   that wrote it. `putProfileSetting` and `deleteProfileSetting` reject on
   failure.
 - **Not part of boot.** It opens on first use and a failure is never fatal.
-  `openDatabaseForStartup`, the boot error shell, `lifecycle.ts` and
-  `SyncTabs` know nothing about it. There is no cross-tab sync.
+  `openDatabaseForStartup`, the boot error shell and `lifecycle.ts` know
+  nothing about it. The style store's `hydrate()` reads its `styles`; a
+  failed read leaves the built-ins as they ship.
+- **Cross-tab sync for styles only.** dexie-observable does not track this
+  database. Edited built-ins reach other tabs through a BroadcastChannel hint
+  (`profileStyleChannel.ts`, applied by `src/data/sync/profileStyleSync.ts`,
+  started from `SyncTabs`). Settings and installed apps have no cross-tab
+  sync.
 - **`addons: []`.** `dexie-observable` registers itself globally when
   `index.ts` loads. Without the opt-out, this database would get `_changes`
   and `_syncNodes` stores and have every write tracked.
 - **Not written through `scheduleWrite`.** `suspendWritesUntilReload()` is
   global and a workspace reset flips it.
-- **In snapshots: installed apps always, settings only when listed.** A
+- **In snapshots: installed apps and edited built-in styles always, settings
+  only when listed.** A
   snapshot carries the settings its caller lists, each validated by its
   owner (`profile.settings`, see the snapshot docs): the user's own Export
   Database Snapshot lists the LLM Query options and the catalog source; crash
@@ -110,7 +120,9 @@ rather than to a workspace (#705, #849, #1026):
   profile's `installedApps` rows under `profile.installedApps`, and import
   merges them (adds or updates, never removes). A snapshot made before #1026
   has them in `workspace[].installedApps` and `serviceApps`: import converts
-  those, and writes neither back into `cyweb-db`.
+  those, and writes neither back into `cyweb-db`. Edited built-in styles
+  used to be `cyStyles` rows, so a snapshot carries them under
+  `profile.styles`, and import merges them the same way (#1071).
 - **No secrets.** IndexedDB is plaintext on disk, readable by every script in
   the origin, with no expiry. API keys stay in sessionStorage (see
   `src/features/LLMQuery/LLMQuery_docs/LLMQuery.md`).
@@ -270,8 +282,9 @@ these tables. Rows are converted and checked in
 so an unreadable row is logged and skipped, never repaired.
 
 - `cyStyles` row: `{ id, name, kind, createdAt, visualStyle }` (Maps as entry
-  lists). A built-in has a row only while its content differs from the
-  original.
+  lists), workspace styles only. An edited built-in has the same row shape in
+  the profile database's `styles` store instead (#1071); a built-in row left
+  here by a development build is ignored and deleted by `hydrate()`.
 - `cyStyleBindings` row: `{ id: networkId, styleId, bypasses }`, bypasses as
   `[visualPropertyName, [[elementId, value], …]]`.
 - `getAllSharedStylesFromDb()` / `getSharedStyleFromDb(id)`
@@ -285,8 +298,9 @@ so an unreadable row is logged and skipped, never repaired.
   predicate matches and return their network ids (deleting a style clears the
   history of networks not loaded in this tab); a row with no stack is skipped
 - `getNetworkStyleFromDb(networkId)`: the network's effective style (its
-  binding projected onto the stored style, a built-in, or Minimal when
-  unbound) and a one-entry style set; `getCyNetworkFromDb` uses it
+  binding projected onto the stored style, a built-in with its edits from the
+  profile database, or Minimal when unbound) and a one-entry style set;
+  `getCyNetworkFromDb` uses it
 
 **The v17 upgrade** reads the workspace's `networkIds`, the old
 `cyVisualStyles` rows and the `cyStyleLibrary` templates inside the upgrade

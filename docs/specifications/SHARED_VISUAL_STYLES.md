@@ -26,8 +26,10 @@
 - **Kinds.** `builtin`: the presets shipped with the app (Minimal, Directed,
   High Contrast, Dark, Big Labels, Outline, Box, Blueprint), shown under
   **Presets**. Their names never change and they cannot be deleted; their
-  property values can be edited, and reset to the original. `workspace`: every
-  other style.
+  property values can be edited, and reset to the original. An edited built-in
+  belongs to the browser, not the workspace: it is stored in
+  `cyweb-profile-db` and survives **Open Workspace from NDEx** (§3.1, #1071).
+  `workspace`: every other style.
 - **Fallback style** — `FALLBACK_STYLE_ID` = the built-in **Minimal**. A network
   imported from a source with no style (SIF, a table, an edge list, a CX2
   without `visualProperties`) is bound to it, and so is every network whose
@@ -116,7 +118,7 @@
   root's style are not networks the user sees.
 - An edited built-in can be reset to the original (**Reset to Original**,
   `resetBuiltinStyle`, after a confirmation; not undoable). `isBuiltinEdited`
-  enables it.
+  enables it. The reset deletes its profile row, and other tabs reset it too.
 
 ## 3. Store
 
@@ -171,12 +173,25 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
 - **Reading a network.** `getCyNetworkFromDb` reads no style table of its own:
   `getNetworkStyleFromDb` projects the network's binding onto its stored style
   (or the built-in, or Minimal when the network has no binding) and returns it
-  with a one-entry style set.
+  with a one-entry style set. A built-in's edits are read from the profile
+  database (an unreadable profile gives the original), never from `cyStyles`.
 - **Write-through.** Every action writes the rows it changed after updating the
   store: an edit writes one style row however many networks use the style; a
-  bypass edit writes one binding row. A **built-in** has a row only while its
-  content differs from the original (`isEqual`); editing it back, or Reset,
-  deletes the row.
+  bypass edit writes one binding row.
+- **Built-ins live in `cyweb-profile-db`** (#1071), in its `styles` store
+  (`readProfileStyles`, `putProfileStyle`, `deleteProfileStyle` in
+  `profileDb.ts`; same row shape and checks as `cyStyles`). **Open Workspace
+  from NDEx** deletes `cyweb-db` but never the profile database, so an edited
+  built-in keeps its edits; only Clear Local Cache removes them. A built-in has
+  a row only while its content differs from the original
+  (`isSameVisualStyle`); editing it back, or Reset, deletes the row. Each write
+  or delete is followed by a hint to the other tabs (Cross-tab, below). A
+  session held at v14 also writes the networks' legacy rows, which keep their
+  look if the profile write fails. `cyStyles` holds workspace styles only:
+  built-in rows there were written by development builds between #1060 and
+  #1071 (production never had them); `hydrate()` ignores and deletes them,
+  with no migration. `deleteAll()` clears `cyweb-db` only and leaves the
+  profile rows.
 - **Reading is checked.** A database snapshot import can put anything in these
   tables, so `serialization/sharedStyleRows.ts` checks every field (safe ids,
   known kind, a built-in kind only on a built-in id, a complete visual style,
@@ -199,9 +214,11 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   deleted, unbound; detected by object identity, since store state is
   immutable, plus a record of ids deleted during the read, which identity
   alone misses for a network bound and unbound again) keeps its in-memory
-  state, and rows read before a `deleteAll()` are dropped. A stored edited
-  built-in replaces an unchanged in-memory one and keeps the built-in's name,
-  and every bound network is re-projected. A binding whose style has no
+  state, and rows read before a `deleteAll()` are dropped. It reads the edited
+  built-ins from the profile database alongside; that read failing is logged
+  and leaves the originals, never failing boot. A stored edited built-in
+  replaces an unchanged in-memory one and keeps the built-in's name, and every
+  bound network is re-projected. A binding whose style has no
   readable row moves to Minimal; the repair is written back only if, in one
   transaction, the database still has that binding and still lacks a readable
   row for that style (`repairStyleBindingInDb`). A row that exists but fails
@@ -212,11 +229,25 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   `cyStyleBindings` in a batch. A binding that arrives before its style (in an
   earlier batch) keeps the peer's style id and is drawn with Minimal until the
   style lands, which re-projects it; meanwhile it follows Minimal's changes,
-  and style edits on it are ignored. A peer's built-in row never renames the
-  built-in.
-  `applyStoredStyle` / `applyStoredBinding` never write; a deleted built-in row
-  means the built-in was reset, and a deleted workspace style moves its
-  networks to Minimal, as the peer's binding rows will.
+  and style edits on it are ignored. A built-in row in `cyStyles` is ignored,
+  written or deleted.
+  `applyStoredStyle` / `applyStoredBinding` never write; a deleted workspace
+  style moves its networks to Minimal, as the peer's binding rows will.
+  Edited built-ins are in the profile database, which dexie-observable does
+  not track. After each write the tab posts the built-in's id on a
+  BroadcastChannel (`profileStyleChannel.ts`, one per profile database);
+  `profileStyleSync.ts`, started by `SyncTabs.tsx`, reads that row again and
+  applies it with `applyStoredStyle` (no row: reset to the original). The
+  message is only a hint: payloads are checked, and the row is what is
+  applied. Messages that arrive before boot has read the stored styles wait
+  for the cross-tab sync gate. BroadcastChannel has no replay, so a tab shown
+  again reads every built-in and applies those that differ. Reads run one at a
+  time, and notifications for a built-in whose read has not started join it.
+  A row read is not applied when this tab edited that built-in after the
+  notification arrived (object identity, as in `hydrate()`; entries the sync
+  applied itself do not count): the local edit is newer and already written
+  over the row. A snapshot import announces each preset it writes. A peer's row never
+  renames a built-in.
 - **Migration** (DB v17). The upgrade reads the workspace's `networkIds`, the
   old `cyVisualStyles` rows and the `cyStyleLibrary` templates
   (`legacyStyleRows.ts`, which checks every row), runs `migrateLegacyStyles`,
@@ -368,9 +399,9 @@ the converters, the registry and service apps; the registry stores none.
 them as style dependencies) but are still stored per network; moving them is a
 follow-up. Two networks on one style can therefore draw its charts at
 different sizes, and the style fingerprint ignores these flags when a CX2
-import merges styles. Also left for later: user presets ("Save Style as
-Preset…", #1070), keeping edited built-ins in `cyweb-profile-db` (#1071), and
-saving styles with the NDEx workspace (#1072).
+import merges styles. Also left for later: favorite styles ("Add to
+Favorites", #1070), which will be stored in the same profile `styles` store
+as edited built-ins, and saving styles with the NDEx workspace (#1072).
 
 **Networks opened after their shared style was edited.** Styles enter the
 registry when a network is first opened, and a CX2 import merges only into a

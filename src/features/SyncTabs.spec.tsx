@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getDb } from '../data/db'
+import { PROFILE_STYLE_CHANNEL } from '../data/db/profileStyleChannel'
 import { useMessageStore } from '@/data/hooks/stores/MessageStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { getTabId } from '@/data/tabState/tabId'
@@ -96,12 +97,15 @@ describe('SyncTabs', () => {
     vi.unstubAllGlobals()
   })
 
-  it('opens no BroadcastChannel — db sync rides on db.on(changes)', () => {
+  it('opens no BroadcastChannel for cyweb-db — its sync rides on db.on(changes)', () => {
     render(<SyncTabsAction />)
 
     // Database resets from other tabs are heard by the boot's document-wide
-    // listener (`listenForDatabaseReset`), not here.
-    expect(channels).toHaveLength(0)
+    // listener (`listenForDatabaseReset`), not here. The one channel is for
+    // edited built-in styles, which live in cyweb-profile-db (#1071).
+    expect(channels.map((channel) => channel.name)).toEqual([
+      PROFILE_STYLE_CHANNEL,
+    ])
   })
 
   it('hydrates changes written by another tab', async () => {
