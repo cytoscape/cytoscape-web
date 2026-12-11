@@ -13,7 +13,11 @@ import {
 import { MappingFunctionType } from '@/models/VisualStyleModel/VisualMappingFunction'
 import { VisualPropertyGroup } from '@/models/VisualStyleModel/VisualPropertyGroup'
 
-import { DISCRETE_ROW_HEIGHT, DiscreteMappingForm } from './DiscreteMappingForm'
+import {
+  DISCRETE_ROW_HEIGHT,
+  DiscreteMappingForm,
+  rowKey,
+} from './DiscreteMappingForm'
 
 vi.mock('@/data/hooks/useUndoStack', () => ({
   useUndoStack: () => ({ postEdit: vi.fn() }),
@@ -85,9 +89,13 @@ describe('DiscreteMappingForm with many values', () => {
     })
   })
 
+  // jsdom defines clientHeight on Element.prototype, so the stub is usually an
+  // own property of HTMLElement.prototype that must be removed, not restored.
   afterEach(() => {
     if (original !== undefined) {
       Object.defineProperty(HTMLElement.prototype, 'clientHeight', original)
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, 'clientHeight')
     }
   })
 
@@ -129,8 +137,64 @@ describe('DiscreteMappingForm with many values', () => {
   })
 })
 
+describe('DiscreteMappingForm clientHeight stub', () => {
+  it('is gone after the windowing tests', () => {
+    expect(
+      Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight'),
+    ).toBeUndefined()
+  })
+})
+
+describe('DiscreteMappingForm row keys', () => {
+  it('differ for list values that stringify alike', () => {
+    expect(rowKey(['a,b'])).not.toBe(rowKey(['a', 'b']))
+    expect(rowKey(1)).not.toBe(rowKey('1'))
+    expect(rowKey(['1'])).not.toBe(rowKey([1]))
+  })
+
+  it('renders list values without duplicate React keys', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    act(() => {
+      useTableStore.setState({
+        tables: {
+          [NETWORK_ID]: {
+            nodeTable: { id: NETWORK_ID, columns: [], rows: new Map() },
+            edgeTable: { id: NETWORK_ID, columns: [], rows: new Map() },
+          },
+        },
+      } as any)
+    })
+    const vp = fillColor()
+    render(
+      <DiscreteMappingForm
+        currentNetworkId={NETWORK_ID}
+        visualProperty={
+          {
+            ...vp,
+            mapping: {
+              ...(vp.mapping as any),
+              vpValueMap: new Map([
+                [['a,b'], '#FF0000'],
+                [['a', 'b'], '#00FF00'],
+              ]),
+            },
+          } as VisualProperty<VisualPropertyValueType>
+        }
+      />,
+    )
+    const duplicateKeyWarnings = errors.mock.calls.filter((args) =>
+      args.some((a) => String(a).includes('same key')),
+    )
+    errors.mockRestore()
+
+    expect(duplicateKeyWarnings).toEqual([])
+    expect(realRows(screen.getByTestId(TABLE_TEST_ID))).toHaveLength(2)
+  })
+})
+
 describe('DiscreteMappingForm search field', () => {
   const VALUES = ['alpha', 'Beta', 'gamma', 'ALPHABET']
+  const OTHER_NETWORK_ID: IdType = 'discrete-form-other-network'
   const SEARCH_TEST_ID = 'discrete-mapping-search'
   const COUNT_TEST_ID = 'discrete-mapping-filter-count'
 
@@ -151,6 +215,17 @@ describe('DiscreteMappingForm search field', () => {
               rows,
             },
             edgeTable: { id: NETWORK_ID, columns: [], rows: new Map() },
+          },
+          [OTHER_NETWORK_ID]: {
+            nodeTable: {
+              id: OTHER_NETWORK_ID,
+              columns,
+              rows: new Map([
+                ['m0', { name: 'alpine' }],
+                ['m1', { name: 'delta' }],
+              ]),
+            },
+            edgeTable: { id: OTHER_NETWORK_ID, columns: [], rows: new Map() },
           },
         },
       } as any)
@@ -320,6 +395,22 @@ describe('DiscreteMappingForm search field', () => {
 
     expect(search().value).toBe('')
     expect(rowLabels()).toEqual(VALUES)
+    expect(screen.queryByTestId(COUNT_TEST_ID)).toBeNull()
+  })
+
+  it('resets the filter when the network changes and the column name does not', () => {
+    const vp = fillColor()
+    const { rerender } = renderForm(vp)
+    typeSearch('alp')
+    rerender(
+      <DiscreteMappingForm
+        currentNetworkId={OTHER_NETWORK_ID}
+        visualProperty={vp}
+      />,
+    )
+
+    expect(search().value).toBe('')
+    expect(rowLabels()).toEqual(['alpine', 'delta'])
     expect(screen.queryByTestId(COUNT_TEST_ID)).toBeNull()
   })
 })

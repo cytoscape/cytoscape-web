@@ -54,8 +54,15 @@ interface DiscreteRow {
   warning?: string
 }
 
-// Distinguishes the number 1 from the string '1'.
-const rowKey = (key: ValueType): string => `${typeof key}:${String(key)}`
+/**
+ * React key of one value row. The type prefix tells the number 1 from the
+ * string '1'. List values use JSON, because String() joins items with commas
+ * and maps ['a,b'] and ['a', 'b'] to the same text.
+ */
+export const rowKey = (key: ValueType): string =>
+  Array.isArray(key)
+    ? `list:${JSON.stringify(key)}`
+    : `${typeof key}:${String(key)}`
 
 /** Case-insensitive substring match of a row value against the search text. */
 const matchesSearch = (key: ValueType, query: string): boolean =>
@@ -124,14 +131,19 @@ export function DiscreteMappingForm(props: {
     return [...inColumn, ...notInColumn]
   }, [group, attribute, vpValueMap, table])
 
-  // The search text belongs to one column. The form stays mounted across
-  // column changes, so a new mapped column replaces the state with an empty
-  // field; switching back does not restore the old text.
-  const [search, setSearch] = React.useState({ attribute, text: '' })
-  if (search.attribute !== attribute) {
-    setSearch({ attribute, text: '' })
+  // The search text belongs to one column of one network. The form stays
+  // mounted across column and network changes, so a new column or network
+  // replaces the state with an empty field; switching back does not restore
+  // the old text. Two networks can share a column name, so the network id is
+  // part of the owner.
+  const networkId = props.currentNetworkId
+  const [search, setSearch] = React.useState({ networkId, attribute, text: '' })
+  const ownsSearch =
+    search.networkId === networkId && search.attribute === attribute
+  if (!ownsSearch) {
+    setSearch({ networkId, attribute, text: '' })
   }
-  const searchText = search.attribute === attribute ? search.text : ''
+  const searchText = ownsSearch ? search.text : ''
   const query = searchText.trim().toLowerCase()
   const filtering = query !== ''
 
@@ -165,7 +177,7 @@ export function DiscreteMappingForm(props: {
 
   // Bulk actions act on the selection, so a row the filter hides leaves it.
   const changeSearch = (text: string): void => {
-    setSearch({ attribute, text })
+    setSearch({ networkId, attribute, text })
     const nextQuery = text.trim().toLowerCase()
     if (nextQuery !== '' && selectedDiscreteMappingEntries.size > 0) {
       setSelectedDiscreteMappingEntries(

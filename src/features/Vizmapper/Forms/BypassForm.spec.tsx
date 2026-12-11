@@ -108,9 +108,13 @@ describe('BypassForm with many selected elements', () => {
     })
   })
 
+  // jsdom defines clientHeight on Element.prototype, so the stub is usually an
+  // own property of HTMLElement.prototype that must be removed, not restored.
   afterEach(() => {
     if (original !== undefined) {
       Object.defineProperty(HTMLElement.prototype, 'clientHeight', original)
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, 'clientHeight')
     }
   })
 
@@ -138,5 +142,32 @@ describe('BypassForm with many selected elements', () => {
 
     expect(screen.getByText(`value-${COUNT - 1}`)).toBeTruthy()
     expect(realRows(table).length).toBeLessThan(100)
+  })
+
+  it('does not re-sort when one bypass is removed', () => {
+    act(() => {
+      useVisualStyleStore.setState({ deleteBypass: vi.fn() } as any)
+    })
+    const table = openForm()
+    const compare = vi.spyOn(String.prototype, 'localeCompare')
+
+    fireEvent.click(screen.getByTestId('bypass-form-delete-button-n0'))
+    const calls = compare.mock.calls.length
+    compare.mockRestore()
+
+    expect(calls).toBe(0)
+    expect(
+      (screen.getByTestId('bypass-form-delete-button-n0') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+    expect(realRows(table)[0].textContent).toContain('value-0')
+  })
+})
+
+describe('BypassForm clientHeight stub', () => {
+  it('is gone after the windowing tests', () => {
+    expect(
+      Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight'),
+    ).toBeUndefined()
   })
 })

@@ -83,12 +83,12 @@ const DIVIDER_ROW: BypassTableRow = { kind: 'divider' }
  * last. Each label is computed once, not once per comparison.
  */
 const sortedRows = (
-  elements: Map<string, boolean>,
+  ids: readonly IdType[],
   hasBypass: boolean,
   table: DataTable,
   column: string,
 ): BypassTableRow[] => {
-  const rows = Array.from(elements.keys(), (id) => ({
+  const rows = ids.map((id) => ({
     kind: 'element' as const,
     id,
     label: getKeybyAttribute(table.rows.get(id)?.[column] ?? '').toString(),
@@ -99,6 +99,30 @@ const sortedRows = (
     if (b.label === '' && a.label !== '') return -1
     return a.label.localeCompare(b.label)
   })
+}
+
+/**
+ * The keys of `elements` as an array that keeps its identity while the keys
+ * and their order stay the same. A bypass edit replaces the map but only
+ * flips one value, so memos keyed on this array skip the re-sort.
+ */
+const useElementIds = (elements: Map<IdType, boolean>): readonly IdType[] => {
+  const idsRef = React.useRef<readonly IdType[]>([])
+  const previous = idsRef.current
+  let same = previous.length === elements.size
+  if (same) {
+    let i = 0
+    for (const id of elements.keys()) {
+      if (id !== previous[i++]) {
+        same = false
+        break
+      }
+    }
+  }
+  if (!same) {
+    idsRef.current = Array.from(elements.keys())
+  }
+  return idsRef.current
 }
 
 function BypassFormContent(props: {
@@ -245,20 +269,18 @@ function BypassFormContent(props: {
       </Typography>
     </>
   )
+  // Keyed on the id lists, not the maps: a single bypass edit replaces a map
+  // without changing which elements it holds.
+  const withBypassIds = useElementIds(elementsWithBypass)
+  const withoutBypassIds = useElementIds(elementsWithoutBypass)
   const withBypassRows = React.useMemo(
-    () =>
-      sortedRows(elementsWithBypass, true, selectedElementTable, eleNameByCol),
-    [elementsWithBypass, selectedElementTable, eleNameByCol],
+    () => sortedRows(withBypassIds, true, selectedElementTable, eleNameByCol),
+    [withBypassIds, selectedElementTable, eleNameByCol],
   )
   const withoutBypassRows = React.useMemo(
     () =>
-      sortedRows(
-        elementsWithoutBypass,
-        false,
-        selectedElementTable,
-        eleNameByCol,
-      ),
-    [elementsWithoutBypass, selectedElementTable, eleNameByCol],
+      sortedRows(withoutBypassIds, false, selectedElementTable, eleNameByCol),
+    [withoutBypassIds, selectedElementTable, eleNameByCol],
   )
   // Elements with a bypass first, then a divider row, then the rest.
   const tableRows: BypassTableRow[] = React.useMemo(

@@ -50,9 +50,9 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 - A search field above the table filters rows by case-insensitive substring of the value. While a filter is active the form shows "N of M values".
 - Bulk actions apply to the filtered rows only. Select all selects the matching rows, and typing a filter drops selected rows it hides.
 - Mapped values set while filtered persist after the filter clears. Clearing the field restores every row.
-- The search text belongs to one column. Changing the mapped column clears it, and switching back does not restore it. The form stays mounted across column changes, so the reset happens during render.
+- The search text belongs to one column of one network. Changing the mapped column or the current network clears it, and switching back does not restore it. Two networks can share a column name, so the network id is part of the owner. The form stays mounted across both changes, so the reset happens during render.
 - Updates propagate via `setDiscreteMappingValue` and are recorded for undo/redo.
-- The value table is windowed (see [Windowed tables](#windowed-tables)). The value list and each missing key's warning tooltip text are memoized. Rows are keyed by value, not index.
+- The value table is windowed (see [Windowed tables](#windowed-tables)). The value list and each missing key's warning tooltip text are memoized. Rows are keyed by value, not index: `rowKey` prefixes the value type, so `1` and `'1'` differ, and writes list values as JSON, so `['a,b']` and `['a', 'b']` differ.
 
 ### Continuous Mapping
 
@@ -66,7 +66,7 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 
 - Adds per-element overrides (by ID or selection) that take precedence over mapping/defaults.
 - Provides remove-all and per-entry deletion.
-- The details table is windowed (see [Windowed tables](#windowed-tables)). Each element's label is computed once, and the sort reruns only when the element set or the label column changes. The divider between the two sections is one fixed-height row.
+- The details table is windowed (see [Windowed tables](#windowed-tables)). Each element's label is computed once, and the sort reruns only when the element set, its order, or the label column changes. Setting or removing one bypass replaces the element map but keeps its keys, so `useElementIds` returns the same id array and the sort memo does not rerun. The divider between the two sections is one fixed-height row.
 
 ### Windowed tables
 
@@ -74,7 +74,7 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 - Spacer rows (`SpacerRow`) inside the `<TableBody>` stand in for the unmounted rows. The sticky header and table semantics stay intact, and the scroll height covers every row.
 - Every row has one fixed height (`DISCRETE_ROW_HEIGHT`, `BYPASS_ROW_HEIGHT`). Long values truncate with an ellipsis; the full value is in the cell's `title`.
 - Before the container is measured, the hook mounts the first 32 rows. A container that measures zero height (jsdom, or not laid out) renders every row.
-- `DiscreteMappingForm.spec.tsx` and `BypassForm.spec.tsx` render 5,000 values and assert fewer than 100 mounted rows and a reachable last value.
+- `DiscreteMappingForm.spec.tsx` and `BypassForm.spec.tsx` render 5,000 values and assert fewer than 100 mounted rows and a reachable last value. They stub `clientHeight` on `HTMLElement.prototype`; jsdom defines it on `Element.prototype`, so `afterEach` deletes the stub rather than restoring a descriptor.
 
 ## Integration Points
 
