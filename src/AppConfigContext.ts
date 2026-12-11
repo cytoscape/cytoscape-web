@@ -23,7 +23,7 @@ export interface AppConfig {
    * Omitted (or missing `url`, `realm` or `clientId`): sign-in is off and the
    * app boots signed out — see `isKeycloakEnabled` in `src/boot/keycloak.ts`.
    */
-  keycloakConfig?: KeycloakConfig
+  keycloakConfig?: Partial<KeycloakConfig>
   maxNetworkElementsThreshold: number
   maxEdgeCountThreshold: number
   maxNetworkFileSize: number

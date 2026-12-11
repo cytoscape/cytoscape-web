@@ -158,6 +158,9 @@ the same outcome as the embed:
   disabled as for any signed-out user.
 - `LoginButton` does not call `login()`. Its tooltip reads "Sign-in is
   disabled for this instance".
+- The built `index.html` has no preconnect to the Keycloak origin.
+  `bootPreconnectOrigins()` (`src/boot/keycloakSettings.ts`) applies the same
+  rule at build time.
 
 Use it to run more than one local instance at once. The NDEx Keycloak accepts
 only `http://localhost:5500`, so a second worktree serves on another port with
