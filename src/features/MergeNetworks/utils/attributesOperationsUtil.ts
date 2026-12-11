@@ -353,6 +353,10 @@ export function mergeAttributes(
     if (!Object.prototype.hasOwnProperty.call(mergedRow, key)) {
       mergedRow[key] = value
     } else if (Array.isArray(mergedRow[key]) && Array.isArray(value)) {
+      // An empty list adds nothing and has no item type to compare
+      if (value.length === 0) {
+        return
+      }
       if (
         (mergedRow[key] as ListOfValueType).every(
           (item) => typeof item === typeof value[0],
