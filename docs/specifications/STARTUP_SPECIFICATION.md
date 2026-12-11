@@ -154,8 +154,12 @@ the same outcome as the embed:
   Keycloak error is logged.
 - The token gate never closes. `getToken()` resolves at once with `''`.
 - The `KeycloakContext` client is unconfigured and never initialized. Its
-  `authenticated` is undefined, so the NDEx save and load menu items stay
-  disabled as for any signed-out user.
+  `authenticated` is undefined, so the Data menu treats the user as signed out:
+  - "Open Network(s) from NDEx..." still works. It searches and opens public
+    networks anonymously; `LoadFromNdexDialog.tsx` sends a token only when
+    signed in, and hides the "only mine" checkbox.
+  - "Open Workspace from NDEx...", "Save Network to NDEx", "Save Copy to
+    NDEx", "Save Workspace" and "Save Workspace As..." stay disabled.
 - `LoginButton` does not call `login()`. Its tooltip reads "Sign-in is
   disabled for this instance".
 - The built `index.html` has no preconnect to the Keycloak origin.
