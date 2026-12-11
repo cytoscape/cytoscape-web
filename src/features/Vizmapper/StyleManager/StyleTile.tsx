@@ -1,6 +1,7 @@
 import BrokenImageIcon from '@mui/icons-material/BrokenImage'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
+import StarIcon from '@mui/icons-material/Star'
 import {
   Box,
   CircularProgress,
@@ -41,6 +42,8 @@ export interface StyleTileProps {
    * "Used by N networks" on hover; none when no network uses it.
    */
   usageCount?: number
+  /** A favorite (#1070): a star on the thumbnail. */
+  favorite?: boolean
   testId: string
 }
 
@@ -96,6 +99,7 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
     onClick,
     actions,
     usageCount,
+    favorite,
     testId,
   } = props
 
@@ -211,6 +215,26 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
             >
               {usageCount}
             </Box>
+          </Tooltip>
+        )}
+        {favorite === true && (
+          // Bottom-left: the other corners hold the check badge, the menu
+          // button and the usage count
+          <Tooltip title="Favorite">
+            <StarIcon
+              fontSize="small"
+              data-testid={`${testId}-favorite-star`}
+              aria-label="Favorite"
+              sx={{
+                position: 'absolute',
+                bottom: 4,
+                left: 4,
+                color: 'warning.main',
+                backgroundColor: 'background.paper',
+                borderRadius: '50%',
+                p: '1px',
+              }}
+            />
           </Tooltip>
         )}
       </Box>
