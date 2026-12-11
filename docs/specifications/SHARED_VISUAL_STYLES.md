@@ -30,6 +30,17 @@
   belongs to the browser, not the workspace: it is stored in
   `cyweb-profile-db` and survives **Open Workspace from NDEx** (§3.1, #1071).
   `workspace`: every other style.
+- **Favorites** (#1070). A workspace style the user marks with **Add to
+  Favorites** carries `favorite: true` (`isFavoriteStyle`); it is not a third
+  kind, so the App API's `StyleInfo.kind` is unchanged (the App API does not
+  expose favorites yet). The flag is toggled in place by `setFavorite`:
+  nothing is copied, no name is asked for, and its networks keep it.
+  **Remove from Favorites** makes it a plain workspace style again. A favorite
+  is renamed, edited and deleted like any workspace style. It belongs to the
+  browser: it is stored in `cyweb-profile-db` and survives Open Workspace from
+  NDEx. Built-ins are never favorites. The picker lists favorites in their own
+  **Favorites** section, between the workspace styles and **Presets**, with a
+  star; the style bar shows a star after a favorite's name.
 - **Fallback style** — `FALLBACK_STYLE_ID` = the built-in **Minimal**. A network
   imported from a source with no style (SIF, a table, an edge list, a CX2
   without `visualProperties`) is bound to it, and so is every network whose
@@ -109,8 +120,9 @@
   removing networks (Data → Remove Current Network / Remove All Networks, and
   the WORKSPACE row's Remove) offers **Also remove … no other network uses**,
   unchecked: workspace styles whose only workspace networks are the ones being
-  removed (`getStylesOnlyUsedBy`), never a built-in or a style that was
-  already unused (`useRemoveUnusedStylesOption`). The App API's
+  removed (`getStylesOnlyUsedBy`), never a built-in, a favorite or a style
+  that was already unused (`useRemoveUnusedStylesOption`); `deleteUnusedStyles`
+  skips favorites too. The App API's
   `deleteNetwork` keeps every style.
 - **Usage counts** (the picker's badges, the "Used by N networks — changes
   apply to all" notice, the delete and reset confirmations) count workspace
@@ -137,7 +149,7 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
 - Actions: `bindNetworkStyle`, `registerStyle`, `bindNetworkLike`,
   `unbindNetwork`, `assignStyle`, `createStyle`, `duplicateStyle`,
   `renameStyle`, `deleteStyle`, `deleteUnusedStyles`, `resetBuiltinStyle`,
-  `deleteAll`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
+  `setFavorite`, `deleteAll`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
   `applyStoredStyle` and `applyStoredBinding` for persistence and sync.
 - **Undo.** Assigning a style posts the `ASSIGN_STYLE` undo command
   (`Use style "…"`, params `[networkId, styleId]`, ids only), replayed
@@ -192,6 +204,20 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   #1071 (production never had them); `hydrate()` ignores and deletes them,
   with no migration. `deleteAll()` clears `cyweb-db` only and leaves the
   profile rows.
+- **Favorites live in `cyweb-profile-db` too** (#1070), in the same `styles`
+  store; plain workspace styles stay in `cyStyles`. A favorite's edits and
+  renames are written there and announced like a built-in's. Becoming, or
+  ceasing to be, a favorite moves the row between the two databases: the new
+  row is written first, then the old one deleted, then the other tabs are
+  told. A move cut short leaves both rows; the profile row wins (`hydrate()`,
+  `getStoredStyle`) and `hydrate()` deletes the `cyStyles` copy, so nothing is
+  lost either way. Deleting a favorite deletes both rows. `hydrate()` reads
+  favorites before the `cyStyles` rows, so a favorite keeps its name and a
+  workspace style with the same name is renamed (`uniqueRegistryStyleName`)
+  and saved. `getStoredStyle(id)` (`src/data/db/index.ts`) reads a style
+  wherever it is kept: a built-in from the profile or as it ships, any other
+  style from the profile before `cyStyles`; `getNetworkStyleFromDb` and both
+  cross-tab paths use it.
 - **Reading is checked.** A database snapshot import can put anything in these
   tables, so `serialization/sharedStyleRows.ts` checks every field (safe ids,
   known kind, a built-in kind only on a built-in id, a complete visual style,
@@ -230,18 +256,25 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   earlier batch) keeps the peer's style id and is drawn with Minimal until the
   style lands, which re-projects it; meanwhile it follows Minimal's changes,
   and style edits on it are ignored. A built-in row in `cyStyles` is ignored,
-  written or deleted.
+  written or deleted. A deleted `cyStyles` row of any other style is resolved
+  with `getStoredStyle`: a style that just became a favorite moved to the
+  profile database, and is not deleted here.
   `applyStoredStyle` / `applyStoredBinding` never write; a deleted workspace
   style moves its networks to Minimal, as the peer's binding rows will.
-  Edited built-ins are in the profile database, which dexie-observable does
-  not track. After each write the tab posts the built-in's id on a
-  BroadcastChannel (`profileStyleChannel.ts`, one per profile database);
-  `profileStyleSync.ts`, started by `SyncTabs.tsx`, reads that row again and
-  applies it with `applyStoredStyle` (no row: reset to the original). The
+  Edited built-ins and favorites are in the profile database, which
+  dexie-observable does not track. After each write the tab posts the style's
+  id on a BroadcastChannel (`profileStyleChannel.ts`, one per profile
+  database); `profileStyleSync.ts`, started by `SyncTabs.tsx`, reads the style
+  again with `getStoredStyle` and applies it with `applyStoredStyle`: a
+  built-in with no row resets to the original, a favorite no longer in the
+  profile is read back from `cyStyles`, and a style stored nowhere is deleted
+  (its networks move to Minimal). The
   message is only a hint: payloads are checked, and the row is what is
   applied. Messages that arrive before boot has read the stored styles wait
   for the cross-tab sync gate. BroadcastChannel has no replay, so a tab shown
-  again reads every built-in and applies those that differ. Reads run one at a
+  again reads every built-in and favorite and applies those that differ;
+  a favorite here that the profile no longer has is re-read where it is
+  kept now. Reads run one at a
   time, and notifications for a built-in whose read has not started join it.
   A row read is not applied when this tab edited that built-in after the
   notification arrived (object identity, as in `hydrate()`; entries the sync
@@ -399,9 +432,9 @@ the converters, the registry and service apps; the registry stores none.
 them as style dependencies) but are still stored per network; moving them is a
 follow-up. Two networks on one style can therefore draw its charts at
 different sizes, and the style fingerprint ignores these flags when a CX2
-import merges styles. Also left for later: favorite styles ("Add to
-Favorites", #1070), which will be stored in the same profile `styles` store
-as edited built-ins, and saving styles with the NDEx workspace (#1072).
+import merges styles. Also left for later: saving styles, favorites
+included, with the NDEx workspace (#1072), and exposing favorites in the App
+API.
 
 **Networks opened after their shared style was edited.** Styles enter the
 registry when a network is first opened, and a CX2 import merges only into a

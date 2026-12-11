@@ -637,8 +637,9 @@ with the NDEx workspace (#1072).
 ## 11. Out of scope
 
 - **Save Style as Preset…** and **Remove from Presets** (user presets, saved to
-  the profile): #1070.
+  the profile): #1070. (Done in #1070 as **Favorites**, a flag on a workspace
+  style: see SHARED_VISUAL_STYLES.md §1.)
 - Moving edited built-ins and user presets to `cyweb-profile-db` (only those;
-  other styles stay with the workspace): #1071.
+  other styles stay with the workspace): #1071. (Done.)
 - Writing styles into the NDEx workspace document: #1072.
 - Style-scoped undo: #1073, low priority.

@@ -24,7 +24,7 @@ The database uses Dexie (IndexedDB wrapper) with the following object stores
 - **`appData`**: Data apps save through the app API (from v12)
 - **`workspaceFilters`**: The FILTER tab's filters (from v13)
 - **`appliedWorkspaceFilters`**: The workspace filter last applied to each network (from v14)
-- **`cyStyles`**: Shared visual styles, one row per workspace style (from v16, #1060). Edited built-in styles are in the profile database (#1071).
+- **`cyStyles`**: Shared visual styles, one row per plain workspace style (from v16, #1060). Edited built-in styles (#1071) and favorite styles (#1070) are in the profile database.
 - **`cyStyleBindings`**: Which shared style each network uses, with its bypasses (from v16, #1060)
 
 v17 migrated and dropped the per-network `cyVisualStyles` rows and the
@@ -83,9 +83,11 @@ rather than to a workspace (#705, #849, #1026, #1071):
 - **Schema.** Version 3. `settings` is a key/value store (`{ key, value }`): a
   new setting is a new key and needs no version bump. `installedApps` (added in
   version 2, #1026) holds installed apps, keyed by `[type+id]`. `styles`
-  (added in version 3, #1071) holds edited built-in styles, one `cyStyles`-shaped
-  row per preset id, only while the preset differs from its original; rows
-  are read with `rowToSharedStyle`, and a row that is not a preset is skipped.
+  (added in version 3, #1071) holds one `cyStyles`-shaped row per style id:
+  edited built-in styles, only while the preset differs from its original,
+  and favorite styles (#1070, `favorite: true`). Rows are read with
+  `rowToSharedStyle`; a row that is neither is skipped, and writing one is
+  refused (`isProfileStyle`).
   A new store needs a new version number: version 1 is on disk in every
   browser that ran v1.1.1 or a `development` deploy since #849, version 2 in
   every `development` deploy since #1026, and Dexie 3 does not add a store to
@@ -98,9 +100,11 @@ rather than to a workspace (#705, #849, #1026, #1071):
 - **Not part of boot.** It opens on first use and a failure is never fatal.
   `openDatabaseForStartup`, the boot error shell and `lifecycle.ts` know
   nothing about it. The style store's `hydrate()` reads its `styles`; a
-  failed read leaves the built-ins as they ship.
+  failed read leaves the built-ins as they ship and the favorites missing for
+  that session.
 - **Cross-tab sync for styles only.** dexie-observable does not track this
-  database. Edited built-ins reach other tabs through a BroadcastChannel hint
+  database. Edited built-ins and favorites reach other tabs through a
+  BroadcastChannel hint
   (`profileStyleChannel.ts`, applied by `src/data/sync/profileStyleSync.ts`,
   started from `SyncTabs`). Settings and installed apps have no cross-tab
   sync.
@@ -109,7 +113,7 @@ rather than to a workspace (#705, #849, #1026, #1071):
   and `_syncNodes` stores and have every write tracked.
 - **Not written through `scheduleWrite`.** `suspendWritesUntilReload()` is
   global and a workspace reset flips it.
-- **In snapshots: installed apps and edited built-in styles always, settings
+- **In snapshots: installed apps, edited built-in styles and favorites always, settings
   only when listed.** A
   snapshot carries the settings its caller lists, each validated by its
   owner (`profile.settings`, see the snapshot docs): the user's own Export
@@ -121,7 +125,7 @@ rather than to a workspace (#705, #849, #1026, #1071):
   merges them (adds or updates, never removes). A snapshot made before #1026
   has them in `workspace[].installedApps` and `serviceApps`: import converts
   those, and writes neither back into `cyweb-db`. Edited built-in styles
-  used to be `cyStyles` rows, so a snapshot carries them under
+  and favorites are styles too, so a snapshot carries them under
   `profile.styles`, and import merges them the same way (#1071).
 - **No secrets.** IndexedDB is plaintext on disk, readable by every script in
   the origin, with no expiry. API keys stay in sessionStorage (see
@@ -282,11 +286,15 @@ these tables. Rows are converted and checked in
 so an unreadable row is logged and skipped, never repaired.
 
 - `cyStyles` row: `{ id, name, kind, createdAt, visualStyle }` (Maps as entry
-  lists), workspace styles only. An edited built-in has the same row shape in
+  lists), plain workspace styles only. A favorite (#1070) and an edited
+  built-in have the same row shape in
   the profile database's `styles` store instead (#1071); a built-in row left
   here by a development build is ignored and deleted by `hydrate()`.
 - `cyStyleBindings` row: `{ id: networkId, styleId, bypasses }`, bypasses as
   `[visualPropertyName, [[elementId, value], …]]`.
+- `getStoredStyle(id)`: a style wherever it is kept: a built-in from the
+  profile database or as it ships, any other style from the profile database
+  (favorite) before `cyStyles`; undefined when stored nowhere
 - `getAllSharedStylesFromDb()` / `getSharedStyleFromDb(id)`
 - `putSharedStyleToDb(style)` / `deleteSharedStyleFromDb(id)`
 - `getAllStyleBindingsFromDb()` / `getStyleBindingFromDb(networkId)`
