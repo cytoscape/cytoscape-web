@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 
 import {
+  hasSeenDesktopPermissionNotice,
+  subscribeDesktopPermissionNoticeSeen,
+} from '../../data/hooks/useCytoscapeDesktopPermissionNotice'
+import {
   FeatureAvailabilityState,
   initialState,
 } from './FeatureAvailabilityContext'
@@ -29,6 +33,7 @@ const POLLING_INTERVAL_MS = 5000
  */
 export const useFeatureAvailabilityPolling = (): FeatureAvailabilityState => {
   const [state, setState] = useState<FeatureAvailabilityState>(initialState)
+  const [noticeSeen, setNoticeSeen] = useState(hasSeenDesktopPermissionNotice)
 
   /**
    * Polls the Cytoscape Desktop endpoint to check availability.
@@ -64,15 +69,19 @@ export const useFeatureAvailabilityPolling = (): FeatureAvailabilityState => {
     const isSafari =
       userAgent.includes('safari') && !userAgent.includes('chrome')
 
-    setState((prev) => ({ ...prev, isSafari }))
-
     // Skip polling if Safari (feature not supported)
     if (isSafari) {
+      setState({ isSafari: true, isCyDeskAvailable: false })
       return
+    }
+
+    if (!noticeSeen) {
+      return subscribeDesktopPermissionNoticeSeen(() => setNoticeSeen(true))
     }
 
     // Start polling for Cytoscape Desktop availability
     const abortController = new AbortController()
+    void pollCytoscapeDesktopAvailability(abortController)
     const intervalId = setInterval(() => {
       void pollCytoscapeDesktopAvailability(abortController)
     }, POLLING_INTERVAL_MS)
@@ -82,7 +91,7 @@ export const useFeatureAvailabilityPolling = (): FeatureAvailabilityState => {
       clearInterval(intervalId)
       abortController.abort()
     }
-  }, [])
+  }, [noticeSeen])
 
   return state
 }
