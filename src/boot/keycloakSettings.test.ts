@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest'
 import {
   bootPreconnectOrigins,
   completeKeycloakConfig,
+  incompleteKeycloakConfigWarning,
   isKeycloakDisabledFlag,
+  missingKeycloakFields,
 } from './keycloakSettings'
 
 const settings = {
@@ -20,6 +22,50 @@ describe('isKeycloakDisabledFlag', () => {
     expect(isKeycloakDisabledFlag(undefined)).toBe(false)
     expect(isKeycloakDisabledFlag('')).toBe(false)
     expect(isKeycloakDisabledFlag('0')).toBe(false)
+  })
+
+  it('ignores case and surrounding spaces', () => {
+    expect(isKeycloakDisabledFlag('TRUE')).toBe(true)
+    expect(isKeycloakDisabledFlag(' 1 ')).toBe(true)
+    expect(isKeycloakDisabledFlag('False')).toBe(false)
+  })
+})
+
+describe('missingKeycloakFields', () => {
+  it('is empty for complete settings', () => {
+    expect(missingKeycloakFields(settings)).toEqual([])
+  })
+
+  it('names each missing or empty field', () => {
+    expect(missingKeycloakFields({ url: settings.url, realm: '' })).toEqual([
+      'realm',
+      'clientId',
+    ])
+  })
+})
+
+describe('incompleteKeycloakConfigWarning', () => {
+  it('names the missing fields of a present but incomplete config', () => {
+    expect(
+      incompleteKeycloakConfigWarning(
+        { url: settings.url, clientID: 'x' } as never,
+        '',
+      ),
+    ).toBe(
+      'keycloakConfig in config.json lacks realm, clientId; sign-in is off',
+    )
+  })
+
+  it('stays silent for a complete or absent config', () => {
+    expect(incompleteKeycloakConfigWarning(settings, '')).toBeUndefined()
+    expect(incompleteKeycloakConfigWarning(undefined, '')).toBeUndefined()
+    expect(incompleteKeycloakConfigWarning(null, '')).toBeUndefined()
+  })
+
+  it('stays silent when the disable flag is set', () => {
+    expect(
+      incompleteKeycloakConfigWarning({ url: settings.url }, '1'),
+    ).toBeUndefined()
   })
 })
 

@@ -4,7 +4,12 @@ import { createContext } from 'react'
 
 import appConfig from '../assets/config.json'
 import { getNDExBaseUrl } from '../data/external-api/ndex/config'
-import { completeKeycloakConfig, KeycloakSettings } from './keycloakSettings'
+import { logStartup } from '../debug'
+import {
+  completeKeycloakConfig,
+  incompleteKeycloakConfigWarning,
+  KeycloakSettings,
+} from './keycloakSettings'
 
 export const KeycloakContext = createContext<Keycloak>(new Keycloak())
 
@@ -67,6 +72,11 @@ export const initializeKeycloak = () => {
     import.meta.env.VITE_DISABLE_KEYCLOAK,
   )
   const enabled = settings !== undefined
+  const warning = incompleteKeycloakConfigWarning(
+    bundledConfig.keycloakConfig,
+    import.meta.env.VITE_DISABLE_KEYCLOAK,
+  )
+  if (warning) logStartup.warn('[boot]: ' + warning)
 
   // Disabled: an unconfigured client that is never initialized. Its
   // `authenticated` stays undefined, so every consumer reads it as signed out.

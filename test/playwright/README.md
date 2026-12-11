@@ -89,6 +89,11 @@ Because of that, **port 5500 must be free**: if you have a dev server running
 there, the run fails with "already used" rather than silently testing whatever
 that server happens to be serving.
 
+**Unset `VITE_DISABLE_KEYCLOAK` before a run.** The build reads it from the
+shell and from `.env` files, so a value exported for a second local instance
+builds an app with sign-in off. See
+`docs/specifications/STARTUP_SPECIFICATION.md` §2.4.1.
+
 To run against the dev server instead of a build — HMR, unminified code, readable
 stack traces, and a server on 5500 reused as-is — set `E2E_DEV`:
 

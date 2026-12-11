@@ -144,8 +144,10 @@ harmless even when `database` aborts into the error shell. Therefore:
 
 `isKeycloakEnabled()` (`src/boot/keycloak.ts`) returns false when either holds:
 
-- `VITE_DISABLE_KEYCLOAK` is `1` or `true`.
+- `VITE_DISABLE_KEYCLOAK` is `1` or `true` (any case).
 - `config.json` omits `keycloakConfig`, or it lacks `url`, `realm` or `clientId`.
+  A present but incomplete `keycloakConfig` logs a `logStartup` warning that
+  names the missing fields, since it is most likely a typo.
 
 When it is false, `resolveBootAuthentication()` returns `signedOutResolution()`,
 the same outcome as the embed:
