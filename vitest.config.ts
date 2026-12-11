@@ -16,6 +16,10 @@ export default defineConfig(async () => {
       environment: 'jsdom',
       // Worker threads spawn faster than the default child-process forks.
       pool: 'threads',
+      // Node >= 25 defines a global `localStorage` that is undefined without
+      // --localstorage-file, and Vitest then keeps it instead of jsdom's.
+      // Node 24 accepts the flag too.
+      execArgv: ['--no-experimental-webstorage'],
       // The remote-app fixture's runtime plugin is real federation logic the
       // e2e suite depends on, so its unit tests run with the app's. So do
       // the render-parity scripts, which CI evaluation builds on, and the
