@@ -28,7 +28,6 @@ export const fetchUrlCx = async (
     const contentLength = response.headers.get('Content-Length')
 
     if (contentLength && parseInt(contentLength, 10) > maxSize) {
-      // Example: 10MB limit
       throw new Error('CX network too large')
     }
 

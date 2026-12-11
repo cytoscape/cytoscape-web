@@ -47,7 +47,8 @@ this address opens it in Cytoscape Web:
 https://web.cytoscape.org/?import=http://localhost:8080/xyz/mytempresult.cx2
 ```
 
-- The network must be 10 MB or smaller.
+- The network must be 10 MB or smaller by default. A deployment sets its own
+  limit with `maxUrlImportFileSize` in `config.json`.
 - The server must allow requests from Cytoscape Web's address (CORS), or the
   browser blocks the download.
 - Repeat the parameter to import several networks:

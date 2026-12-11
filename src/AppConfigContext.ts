@@ -29,7 +29,8 @@ export interface AppConfig {
   maxNetworkFileSize: number
   /**
    * Largest CX2 file, in bytes, that a `?import=<url>` link may load
-   * (runUrlImports). Kept separate from, and below, `maxNetworkFileSize`.
+   * (runUrlImports). Defaults to 10 MB. Independent of `maxNetworkFileSize`:
+   * neither limit bounds the other.
    */
   maxUrlImportFileSize: number
   /**
