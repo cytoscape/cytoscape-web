@@ -52,7 +52,7 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 - Mapped values set while filtered persist after the filter clears. Clearing the field restores every row.
 - The search text belongs to one column of one network. Changing the mapped column or the current network clears it, and switching back does not restore it. Two networks can share a column name, so the network id is part of the owner. The form stays mounted across both changes, so the reset happens during render.
 - Updates propagate via `setDiscreteMappingValue` and are recorded for undo/redo.
-- The value table is windowed (see [Windowed tables](#windowed-tables)). The value list and each missing key's warning tooltip text are memoized. Rows are keyed by value, not index: `rowKey` prefixes the value type, so `1` and `'1'` differ, and writes list values as JSON, so `['a,b']` and `['a', 'b']` differ.
+- The value table is windowed (see [Windowed tables](#windowed-tables)). The value list and each missing key's warning tooltip text are memoized. Rows are keyed by value, not index: `rowKey` prefixes the value type, so `1` and `'1'` differ, and writes list values as JSON, so `['a,b']` and `['a', 'b']` differ. The value list holds one row per `rowKey`. `columnValueSet` keeps list values by reference, so two nodes with equal-content lists yield two values; the form merges them, and a mapping key with the same contents joins that row. The row keeps the mapping key, because `vpValueMap` looks lists up by reference. It is in the column when any value with its `rowKey` is.
 
 ### Continuous Mapping
 

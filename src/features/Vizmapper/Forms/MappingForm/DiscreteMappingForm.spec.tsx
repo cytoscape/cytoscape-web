@@ -190,6 +190,53 @@ describe('DiscreteMappingForm row keys', () => {
     expect(duplicateKeyWarnings).toEqual([])
     expect(realRows(screen.getByTestId(TABLE_TEST_ID))).toHaveLength(2)
   })
+
+  it('renders one row for equal-content list values from separate arrays', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    act(() => {
+      useTableStore.setState({
+        tables: {
+          [NETWORK_ID]: {
+            nodeTable: {
+              id: NETWORK_ID,
+              columns: [{ name: 'tags', type: ValueTypeName.ListString }],
+              rows: new Map([
+                ['n1', { tags: ['x', 'y'] }],
+                ['n2', { tags: ['x', 'y'] }],
+              ]),
+            },
+            edgeTable: { id: NETWORK_ID, columns: [], rows: new Map() },
+          },
+        },
+      } as any)
+    })
+    const vp = fillColor()
+    render(
+      <DiscreteMappingForm
+        currentNetworkId={NETWORK_ID}
+        visualProperty={
+          {
+            ...vp,
+            mapping: {
+              ...(vp.mapping as any),
+              attribute: 'tags',
+              vpValueMap: new Map([[['x', 'y'], '#FF0000']]),
+            },
+          } as VisualProperty<VisualPropertyValueType>
+        }
+      />,
+    )
+    const duplicateKeyWarnings = errors.mock.calls.filter((args) =>
+      args.some((a) => String(a).includes('same key')),
+    )
+    errors.mockRestore()
+
+    const table = screen.getByTestId(TABLE_TEST_ID)
+    expect(duplicateKeyWarnings).toEqual([])
+    expect(realRows(table)).toHaveLength(1)
+    // The row is in the column, so it carries no missing-value warning.
+    expect(table.querySelector('[data-testid="WarningAmberIcon"]')).toBeNull()
+  })
 })
 
 describe('DiscreteMappingForm search field', () => {

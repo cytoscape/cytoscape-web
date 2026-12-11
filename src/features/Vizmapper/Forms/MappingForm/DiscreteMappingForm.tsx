@@ -105,7 +105,10 @@ export function DiscreteMappingForm(props: {
   const vpValueMap = mapping?.vpValueMap
 
   // Column values first, then mapping keys the column no longer holds. Each
-  // missing key carries its warning text.
+  // missing key carries its warning text. Rows are deduped by rowKey:
+  // columnValueSet keeps list values by reference, so equal-content arrays
+  // from different rows arrive as separate values. A mapping key wins over
+  // an equal column value, because vpValueMap looks lists up by reference.
   const elementsToRender: DiscreteRow[] = React.useMemo(() => {
     if (group === VisualPropertyGroup.Network) {
       return []
@@ -113,12 +116,24 @@ export function DiscreteMappingForm(props: {
     // all values found in the mapped column
     const networkAttributeValues: Set<ValueType> =
       table === undefined ? new Set() : columnValueSet(table, attribute)
-    const mappingKeys = Array.from(vpValueMap?.keys() ?? [])
-    const allKeys = new Set([...mappingKeys, ...networkAttributeValues])
+    const columnRowKeys = new Set<string>()
+    for (const value of networkAttributeValues) {
+      columnRowKeys.add(rowKey(value))
+    }
+    const allKeys = new Map<string, ValueType>()
+    for (const key of [
+      ...(vpValueMap?.keys() ?? []),
+      ...networkAttributeValues,
+    ]) {
+      const k = rowKey(key)
+      if (!allKeys.has(k)) {
+        allKeys.set(k, key)
+      }
+    }
     const inColumn: DiscreteRow[] = []
     const notInColumn: DiscreteRow[] = []
-    for (const key of allKeys) {
-      if (networkAttributeValues.has(key)) {
+    for (const [k, key] of allKeys) {
+      if (columnRowKeys.has(k)) {
         inColumn.push({ key, inColumn: true })
       } else {
         notInColumn.push({
