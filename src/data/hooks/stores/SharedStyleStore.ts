@@ -11,9 +11,11 @@
  *
  * Persistence is write-through: every action writes the rows it changed to
  * `cyStyles` / `cyStyleBindings` after updating the store, except while another
- * tab's change is being applied (`isHydrating`). A built-in style has a row only
- * while its content differs from the original. `hydrate()` loads the tables
- * once; `applyStoredStyle` / `applyStoredBinding` apply a peer tab's rows.
+ * tab's change is being applied (`isHydrating`). A built-in style (preset) is
+ * browser-level, not workspace data: it has a row in `cyweb-profile-db` only
+ * while its content differs from the original (#1071), and other tabs hear of
+ * it through `profileStyleChannel`. `hydrate()` loads the tables once;
+ * `applyStoredStyle` / `applyStoredBinding` apply a peer tab's rows.
  *
  * Every action computes its result from the current, frozen state OUTSIDE the
  * Immer producer and writes plain objects into it. The setters in
@@ -75,6 +77,12 @@ import {
   repairStyleBindingInDb,
   usesLegacyStyleTable,
 } from '../../db'
+import {
+  deleteProfileStyle,
+  putProfileStyle,
+  readProfileStyles,
+} from '../../db/profileDb'
+import { announceProfileStyleChange } from '../../db/profileStyleChannel'
 import { isHydrating } from './hydrationContext'
 import { useWorkspaceStore } from './WorkspaceStore'
 
@@ -216,7 +224,41 @@ const networksDrawnWith = (styleId: IdType): IdType[] => {
     .map((binding) => binding.networkId)
 }
 
-/** A built-in is stored only while it differs from its original. */
+/**
+ * Write an edited built-in to the profile database, or delete its row once it
+ * is back to the original, then tell the other tabs (#1071). In a session
+ * held at v14 the networks' legacy rows are written too: they keep the look
+ * if the profile write fails, and that session reads its networks from them.
+ */
+const writeBuiltin = async (style: SharedStyle): Promise<void> => {
+  const legacy = usesLegacyStyleTable()
+    ? writeLegacyStyles(networksDrawnWith(style.id))
+    : Promise.resolve()
+  const profile = (
+    isBuiltinUnchanged(style)
+      ? deleteProfileStyle(style.id)
+      : putProfileStyle(style)
+  ).then(() => announceProfileStyleChange(style.id))
+  await Promise.all([legacy, profile])
+}
+
+/**
+ * The edited built-ins stored in the profile database, or none when it cannot
+ * be read: the built-ins then keep their original look for this session,
+ * which never fails the boot read.
+ */
+const readStoredBuiltins = async (): Promise<SharedStyle[]> => {
+  try {
+    return await readProfileStyles()
+  } catch (e) {
+    logStore.warn(
+      `[${STORE_LABEL}]: Could not read the edited built-in styles; using the originals`,
+      e,
+    )
+    return []
+  }
+}
+
 /**
  * Write a style the store just set, unless it is no longer the registry's
  * entry: the update notifies subscribers synchronously, and one that renames
@@ -234,12 +276,13 @@ const persistStyle = (style: SharedStyle): void => {
     return
   }
   persist(`style ${style.id}`, () => {
+    if (style.kind === 'builtin') {
+      return writeBuiltin(style)
+    }
     if (usesLegacyStyleTable()) {
       return writeLegacyStyles(networksDrawnWith(style.id))
     }
-    return style.kind === 'builtin' && isBuiltinUnchanged(style)
-      ? deleteSharedStyleFromDb(style.id)
-      : putSharedStyleToDb(style)
+    return putSharedStyleToDb(style)
   })
 }
 
@@ -583,8 +626,12 @@ export const useSharedStyleStore = create(
       }
       deletedDuringRead = deleted
       let stored: Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>
+      let storedBuiltins: SharedStyle[]
       try {
-        stored = await getSharedStyleTablesFromDb()
+        ;[stored, storedBuiltins] = await Promise.all([
+          getSharedStyleTablesFromDb(),
+          readStoredBuiltins(),
+        ])
       } catch (e) {
         // Never fails the boot step that calls it. The store keeps what it
         // has, and initialized stays false so a later call can retry.
@@ -617,18 +664,29 @@ export const useSharedStyleStore = create(
         own(current.bindings, id) !== own(before.bindings, id)
 
       const styles: Record<IdType, SharedStyle> = { ...current.styles }
+      // Built-in rows in cyStyles were written by development builds between
+      // #1060 and #1071. Edited built-ins live in the profile database now:
+      // those rows are ignored, and deleted below.
+      const leftoverBuiltinRows: IdType[] = []
       for (const row of stored.styles) {
-        if (styleTouched(row.id)) {
+        if (row.kind === 'builtin') {
+          leftoverBuiltinRows.push(row.id)
           continue
         }
-        const local = own(styles, row.id)
-        if (row.kind === 'builtin') {
-          if (local !== undefined && isBuiltinUnchanged(local)) {
-            // A built-in's name never changes, whatever the row says.
-            styles[row.id] = { ...row, name: local.name }
-          }
-        } else if (local === undefined) {
+        if (!styleTouched(row.id) && own(styles, row.id) === undefined) {
           styles[row.id] = row
+        }
+      }
+      for (const row of storedBuiltins) {
+        const local = own(styles, row.id)
+        if (
+          !styleTouched(row.id) &&
+          local !== undefined &&
+          local.kind === 'builtin' &&
+          isBuiltinUnchanged(local)
+        ) {
+          // A built-in's name never changes, whatever the row says.
+          styles[row.id] = { ...row, name: local.name }
         }
       }
 
@@ -670,6 +728,14 @@ export const useSharedStyleStore = create(
         state.initialized = true
       })
       if (!isHydrating()) {
+        for (const styleId of leftoverBuiltinRows) {
+          void deleteSharedStyleFromDb(styleId).catch((e) => {
+            logStore.error(
+              `[${STORE_LABEL}]: Failed to delete the old row of built-in ${styleId}`,
+              e,
+            )
+          })
+        }
         for (const orphan of orphans) {
           void repairStyleBindingInDb(
             orphan.networkId,
@@ -1091,6 +1157,8 @@ export const useSharedStyleStore = create(
 
       deleteAll: () => {
         clearCount += 1
+        // Clears cyweb-db only. Edited built-ins are browser-level, stored in
+        // cyweb-profile-db (#1071), and stay there.
         set((state) => {
           state.styles = builtinRecord()
           state.bindings = {}
