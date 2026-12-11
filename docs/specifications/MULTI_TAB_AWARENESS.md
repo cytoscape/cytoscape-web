@@ -54,8 +54,9 @@ it with `applyStoredStyle` under `setHydrating`, so nothing echoes back. The
 message carries no data, only which preset to re-read. To make up for the
 missing replay, a tab that becomes visible reads every preset again and
 applies those that differ from memory; messages that arrive before boot has
-read the stored styles wait for the gate (§2.4). A row is not applied when
-this tab changed that preset while the read was in flight: the local edit is
+read the stored styles wait for the gate (§2.4). Reads run one at a time, so
+two for one preset cannot finish out of order. A row is not applied when this
+tab edited that preset after the notification arrived: the local edit is
 newer, and already written over the row.
 
 ### 2.2 Origin tagging

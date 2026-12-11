@@ -44,6 +44,10 @@ export const startProfileStyleSync = (): (() => void) => {
       : undefined
   }
 
+  // Entries this sync applied itself, so a later check can tell them from
+  // this tab's own edits.
+  const applied = new WeakSet<SharedStyle>()
+
   /** Apply one preset's stored state: its row, or none (reset). */
   const apply = (styleId: IdType, stored: SharedStyle | undefined): void => {
     setHydrating(true)
@@ -52,14 +56,45 @@ export const startProfileStyleSync = (): (() => void) => {
     } finally {
       setHydrating(false)
     }
+    const entry = entryOf(styleId)
+    if (entry !== undefined) {
+      applied.add(entry)
+    }
   }
 
-  // A preset this tab changed while a read was in flight is newer than the
-  // row read: this tab has written it over that row already. Applying the row
-  // would revert memory while the database keeps the edit (review on #1077).
-  // Object identity detects the change, as hydrate() does.
-  const applyPeerChange = async (styleId: IdType): Promise<void> => {
-    const before = entryOf(styleId)
+  /**
+   * Whether this tab has edited a preset since `before` was captured. Its
+   * edit is newer than a row read meanwhile, and already written over that
+   * row: applying the row would revert memory while the database keeps the
+   * edit (review on #1077). An entry this sync applied is not an edit.
+   */
+  const editedLocallySince = (
+    styleId: IdType,
+    before: SharedStyle | undefined,
+  ): boolean => {
+    const now = entryOf(styleId)
+    return now !== before && (now === undefined || !applied.has(now))
+  }
+
+  // Reads run one at a time, peer changes and catch-ups alike (review on
+  // #1077): two reads of one preset in flight together could finish in either
+  // order. Each read compares against the entry seen when its notification
+  // arrived, so a local edit made while it waits in the queue still counts. A
+  // notification for a preset whose read has not started joins that read and
+  // moves its starting point forward: the read will see the newest row.
+  // Every task catches its own errors, so the chain never rejects.
+  let queue: Promise<void> = Promise.resolve()
+  const waiting = new Map<IdType, SharedStyle | undefined>()
+  const enqueue = (task: () => Promise<void>): void => {
+    queue = queue.then(task)
+  }
+
+  const readAndApply = async (styleId: IdType): Promise<void> => {
+    const before = waiting.get(styleId)
+    waiting.delete(styleId)
+    if (stopped) {
+      return
+    }
     let stored: SharedStyle | undefined
     try {
       stored = await readProfileStyle(styleId)
@@ -70,20 +105,32 @@ export const startProfileStyleSync = (): (() => void) => {
       )
       return
     }
-    if (!stopped && entryOf(styleId) === before) {
+    if (!stopped && !editedLocallySince(styleId, before)) {
       apply(styleId, stored)
+    }
+  }
+
+  const applyPeerChange = (styleId: IdType): void => {
+    const queued = waiting.has(styleId)
+    waiting.set(styleId, entryOf(styleId))
+    if (!queued) {
+      enqueue(() => readAndApply(styleId))
     }
   }
 
   const releasePending = (): void => {
     const ids = [...pending]
     pending.clear()
-    ids.forEach((styleId) => void applyPeerChange(styleId))
+    ids.forEach(applyPeerChange)
   }
 
   /** Read every preset again and apply those that differ from memory. */
-  const catchUp = async (): Promise<void> => {
-    const before = useSharedStyleStore.getState().styles
+  const catchUp = async (
+    before: Record<IdType, SharedStyle>,
+  ): Promise<void> => {
+    if (stopped) {
+      return
+    }
     let stored: SharedStyle[]
     try {
       stored = await readProfileStyles()
@@ -96,7 +143,10 @@ export const startProfileStyleSync = (): (() => void) => {
     }
     const byId = new Map(stored.map((style) => [style.id, style]))
     for (const local of Object.values(useSharedStyleStore.getState().styles)) {
-      if (local.kind !== 'builtin' || local !== before[local.id]) {
+      if (
+        local.kind !== 'builtin' ||
+        editedLocallySince(local.id, before[local.id])
+      ) {
         continue
       }
       const row = byId.get(local.id)
@@ -112,7 +162,7 @@ export const startProfileStyleSync = (): (() => void) => {
 
   const unsubscribe = subscribeToProfileStyleChanges((styleId) => {
     if (isCrossTabSyncReady()) {
-      void applyPeerChange(styleId)
+      applyPeerChange(styleId)
     } else {
       pending.add(styleId)
     }
@@ -121,7 +171,8 @@ export const startProfileStyleSync = (): (() => void) => {
 
   const onVisibilityChange = (): void => {
     if (document.visibilityState === 'visible' && isCrossTabSyncReady()) {
-      void catchUp()
+      const before = useSharedStyleStore.getState().styles
+      enqueue(() => catchUp(before))
     }
   }
   document.addEventListener('visibilitychange', onVisibilityChange)
@@ -129,6 +180,7 @@ export const startProfileStyleSync = (): (() => void) => {
   return () => {
     stopped = true
     pending.clear()
+    waiting.clear()
     unsubscribe()
     unsubscribeGate()
     document.removeEventListener('visibilitychange', onVisibilityChange)

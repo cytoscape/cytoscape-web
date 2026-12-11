@@ -157,6 +157,61 @@ describe('profile style sync', () => {
     expect(colorOf()).toBe('#ABCDEF')
   })
 
+  // Review on #1077: two reads in flight at once both saw the same entry, so
+  // applying the older one made the newer one look stale and dropped it
+  it('applies the latest row when notifications overlap', async () => {
+    markCrossTabSyncReady()
+    stop = startProfileStyleSync()
+    const reads: Array<(style: SharedStyle) => void> = []
+    vi.mocked(readProfileStyle).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          reads.push(resolve)
+        }),
+    )
+
+    peerChange(FALLBACK_STYLE_ID)
+    await flush()
+    // The first read is in flight; the second waits for it
+    peerChange(FALLBACK_STYLE_ID)
+    await flush()
+    expect(reads).toHaveLength(1)
+
+    reads[0](edited('#111111'))
+    await flush()
+    expect(colorOf()).toBe('#111111')
+    expect(reads).toHaveLength(2)
+
+    reads[1](edited('#222222'))
+    await flush()
+    expect(colorOf()).toBe('#222222')
+  })
+
+  it('reads a preset once for notifications that pile up while it waits', async () => {
+    markCrossTabSyncReady()
+    stop = startProfileStyleSync()
+    const reads: Array<(style: SharedStyle) => void> = []
+    vi.mocked(readProfileStyle).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          reads.push(resolve)
+        }),
+    )
+
+    peerChange(FALLBACK_STYLE_ID)
+    await flush()
+    peerChange(FALLBACK_STYLE_ID)
+    peerChange(FALLBACK_STYLE_ID)
+    peerChange(FALLBACK_STYLE_ID)
+    reads[0](edited('#111111'))
+    await flush()
+    reads[1]?.(edited('#333333'))
+    await flush()
+
+    expect(reads).toHaveLength(2)
+    expect(colorOf()).toBe('#333333')
+  })
+
   // Boot has not read the stored styles yet: a change applied now would be
   // overwritten, or overwrite them
   it('holds peer changes until the tab is ready for sync', async () => {

@@ -241,10 +241,12 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   message is only a hint: payloads are checked, and the row is what is
   applied. Messages that arrive before boot has read the stored styles wait
   for the cross-tab sync gate. BroadcastChannel has no replay, so a tab shown
-  again reads every built-in and applies those that differ. A row read is not
-  applied when this tab changed that built-in while the read was in flight
-  (object identity, as in `hydrate()`): the local edit is newer and already
-  written over the row. A snapshot import announces each preset it writes. A peer's row never
+  again reads every built-in and applies those that differ. Reads run one at a
+  time, and notifications for a built-in whose read has not started join it.
+  A row read is not applied when this tab edited that built-in after the
+  notification arrived (object identity, as in `hydrate()`; entries the sync
+  applied itself do not count): the local edit is newer and already written
+  over the row. A snapshot import announces each preset it writes. A peer's row never
   renames a built-in.
 - **Migration** (DB v17). The upgrade reads the workspace's `networkIds`, the
   old `cyVisualStyles` rows and the `cyStyleLibrary` templates
