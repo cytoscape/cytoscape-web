@@ -1,0 +1,27 @@
+name: PR review label
+
+# CodeRabbit reviews only pull requests labelled cr-review
+# (.coderabbit.yaml). A pull request from a branch of this repository gets
+# the label on open. This uses pull_request, not pull_request_target:
+# GitHub blocks pull_request_target on public repositories unless an
+# Actions policy allows it, and a same-repository pull_request already
+# receives a write token.
+on:
+  pull_request:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  add-cr-review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Add cr-review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR" --repo "$REPO" --add-label cr-review
