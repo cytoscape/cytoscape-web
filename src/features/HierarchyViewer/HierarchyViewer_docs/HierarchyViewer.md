@@ -193,6 +193,7 @@ Provides filtering capabilities for interaction networks.
 - Visibility toggle (on/off switch, stored on the filter config)
 - Checkbox filter with select all/clear functionality
 - Options are the column's distinct values, sorted by type (numbers numerically, `false` before `true`). Elements with a null, absent or blank-string value (`isMissingValue`; clearing a string cell in the table browser writes `''`) share one last option, labelled with a muted, italic `N/A` and stored as `null` in the range (`DiscreteFilterValue`); Select All checks it too
+- The option list scrolls on its own past 320px; Select All stays above it. Rows have one fixed height (36px, long labels end in an ellipsis), and `useWindowedRows` (`src/components/virtual/`) mounts only the visible rows, so a high-cardinality column does not mount thousands of checkboxes. Checked state is looked up in a `Set` built from the range
 - Visual mapping integration (colors from visual styles)
 - Visibility-based filtering (uses visual style bypass maps to control element visibility)
 - URL parameter synchronization

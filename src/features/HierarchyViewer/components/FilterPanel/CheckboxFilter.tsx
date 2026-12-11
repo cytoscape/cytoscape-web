@@ -1,7 +1,9 @@
 import { Box, Checkbox, FormControlLabel, FormGroup } from '@mui/material'
 import Tooltip from '@mui/material/Tooltip'
-import { ReactNode, useCallback, useEffect, useState } from 'react'
+import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+
+import { useWindowedRows } from '@/components/virtual/useWindowedRows'
 
 import { isWorkspaceFilterShown } from '../../../../data/filter/applyWorkspaceFilter'
 import { useFilterStore } from '../../../../data/hooks/stores/FilterStore'
@@ -31,6 +33,13 @@ import { VisibilityType } from '../../../../models/VisualStyleModel/VisualProper
 import { formatValueText } from '../../utils/attributeValueDisplay'
 import { getAllDiscreteValues } from '../../utils/filterUtil'
 import { NoValueLabel } from '../PropertyPanel/AttributeValue'
+
+// Fixed option row height in px: the 24px checkbox icon plus its 6px
+// vertical padding. The windowing hook needs one height for every row.
+const OPTION_ROW_HEIGHT = 36
+// The option list scrolls on its own past this height, so a long list does
+// not grow the whole panel
+const OPTION_LIST_MAX_HEIGHT = 320
 
 interface CheckboxFilterProps {
   // The network to be filtered
@@ -254,6 +263,16 @@ export const CheckboxFilter = ({
     removeFilter,
   ])
 
+  // One lookup structure per range, so checking each row is O(1)
+  const selectedSet = useMemo(
+    () => new Set<DiscreteFilterValue>(currentSelectedOptions.values),
+    [currentSelectedOptions.values],
+  )
+
+  const { start, end, topSpacer, bottomSpacer, containerRef } = useWindowedRows(
+    { count: allOptions.length, rowHeight: OPTION_ROW_HEIGHT },
+  )
+
   const isAllSelected: boolean =
     allOptions.length > 0 &&
     currentSelectedOptions.values.length === allOptions.length
@@ -287,56 +306,97 @@ export const CheckboxFilter = ({
           }
           label={isAllSelected ? 'Deselect All' : 'Select All'}
         />
-        {allOptions.map((option: DiscreteFilterValue) => {
-          const color: string | undefined =
-            option === null ? undefined : (colorMap.get(option) as string)
-          // Criteria in the filterWidgets aspect are strings, whatever the
-          // column type. React renders nothing for a boolean, so the label is
-          // always text; the null option (no value) gets a placeholder.
-          const label: ReactNode =
-            option === null ? (
-              <NoValueLabel />
-            ) : (
-              (name2label.get(String(option)) ?? formatValueText(option) ?? '')
-            )
+        <Box
+          ref={containerRef}
+          data-testid="checkbox-filter-options"
+          sx={{
+            maxHeight: OPTION_LIST_MAX_HEIGHT,
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          {topSpacer > 0 && (
+            <Box aria-hidden={true} sx={{ flexShrink: 0, height: topSpacer }} />
+          )}
+          {allOptions.slice(start, end).map((option: DiscreteFilterValue) => {
+            const color: string | undefined =
+              option === null ? undefined : (colorMap.get(option) as string)
+            // Criteria in the filterWidgets aspect are strings, whatever the
+            // column type. React renders nothing for a boolean, so the label
+            // is always text; the null option (no value) gets a placeholder.
+            const label: ReactNode =
+              option === null ? (
+                <NoValueLabel />
+              ) : (
+                (name2label.get(String(option)) ??
+                formatValueText(option) ??
+                '')
+              )
 
-          return (
-            <FormControlLabel
-              key={`${typeof option}:${String(option)}`}
-              sx={{ m: 0 }}
-              control={
-                <Checkbox
-                  data-testid={
-                    option === null
-                      ? 'checkbox-filter-option-no-value'
-                      : `checkbox-filter-option-${String(option)}`
-                  }
-                  disabled={!enableFilter}
-                  checked={currentSelectedOptions.values.includes(option)}
-                  onChange={() => handleToggle(option)}
-                  sx={{ py: 0.75 }}
-                />
-              }
-              label={
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                  <Box
-                    sx={{
-                      width: '1em',
-                      height: '1em',
-                      backgroundColor: color ?? 'transparent',
-                      border: (theme) =>
-                        `1px solid ${theme.palette.text.secondary}`,
-                      opacity: enableFilter ? 1.0 : 0.2,
-                      borderRadius: '50%',
-                      mr: 0.5,
-                    }}
+            return (
+              <FormControlLabel
+                key={`${typeof option}:${String(option)}`}
+                sx={{
+                  m: 0,
+                  flexShrink: 0,
+                  height: OPTION_ROW_HEIGHT,
+                  minWidth: 0,
+                  '& .MuiFormControlLabel-label': {
+                    minWidth: 0,
+                    overflow: 'hidden',
+                  },
+                }}
+                control={
+                  <Checkbox
+                    data-testid={
+                      option === null
+                        ? 'checkbox-filter-option-no-value'
+                        : `checkbox-filter-option-${String(option)}`
+                    }
+                    disabled={!enableFilter}
+                    checked={selectedSet.has(option)}
+                    onChange={() => handleToggle(option)}
+                    sx={{ py: 0.75 }}
                   />
-                  {label}
-                </Box>
-              }
+                }
+                label={
+                  <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                    <Box
+                      sx={{
+                        flexShrink: 0,
+                        width: '1em',
+                        height: '1em',
+                        backgroundColor: color ?? 'transparent',
+                        border: (theme) =>
+                          `1px solid ${theme.palette.text.secondary}`,
+                        opacity: enableFilter ? 1.0 : 0.2,
+                        borderRadius: '50%',
+                        mr: 0.5,
+                      }}
+                    />
+                    <Box
+                      component="span"
+                      sx={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {label}
+                    </Box>
+                  </Box>
+                }
+              />
+            )
+          })}
+          {bottomSpacer > 0 && (
+            <Box
+              aria-hidden={true}
+              sx={{ flexShrink: 0, height: bottomSpacer }}
             />
-          )
-        })}
+          )}
+        </Box>
       </FormGroup>
     </Tooltip>
   )
