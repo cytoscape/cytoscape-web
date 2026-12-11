@@ -180,7 +180,10 @@ one keeps it at v14 too. While the tables are kept:
   - `importDatabaseSnapshot` refuses to run and asks for a reload. The
     snapshot's styles and bindings would have no table to go to.
   - The next start's v17 upgrade migrates the legacy rows. It keeps any
-    shared-style row already on disk rather than overwrite it.
+    shared-style row already on disk rather than overwrite it. A legacy
+    entry merges into a stored style only when the content matches. A
+    clashing id gets a new id. A network with a stored binding keeps it, and
+    only its inactive legacy entries migrate.
 
 ### Database Versioning
 

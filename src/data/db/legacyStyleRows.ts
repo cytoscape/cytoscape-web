@@ -35,6 +35,7 @@ import {
   StyleBindingRow,
 } from './serialization/sharedStyleRows'
 import {
+  ExistingSharedStyles,
   LegacyNetworkStyles,
   migrateLegacyStyles,
 } from './sharedStyleMigration'
@@ -176,6 +177,7 @@ export const migrateLegacyStyleRows = (
   styleRows: readonly unknown[],
   templateRows: readonly unknown[],
   workspaceNetworkIds: ReadonlySet<IdType>,
+  existing?: ExistingSharedStyles,
 ): { styles: SharedStyleRow[]; bindings: StyleBindingRow[] } => {
   const networks = styleRows
     .map(readLegacyStyleRow)
@@ -186,7 +188,11 @@ export const migrateLegacyStyleRows = (
   const templates = templateRows
     .map(readLegacyTemplateRow)
     .filter((template): template is StyleTemplate => template !== undefined)
-  const { styles, bindings } = migrateLegacyStyles(networks, templates)
+  const { styles, bindings } = migrateLegacyStyles(
+    networks,
+    templates,
+    existing,
+  )
   return {
     styles: styles.map(sharedStyleToRow),
     bindings: bindings.map(bindingToRow),

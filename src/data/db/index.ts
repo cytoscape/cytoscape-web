@@ -314,28 +314,35 @@ const migrateStylesInUpgrade = async (tx: Transaction): Promise<void> => {
       .objectStoreNames
     const legacyRows = async (name: string): Promise<unknown[]> =>
       onDisk.contains(name) ? await tx.table(name).toArray() : []
+    // A row already in a shared-style table was written by this build, after
+    // the legacy row it would replace: keep it. The migration merges into a
+    // stored style only by content and never reuses a stored id, so no
+    // network lands on a style another network edited.
+    const storedStyles = readableStyles(
+      await tx.table(ObjectStoreNames.SharedStyles).toArray(),
+    )
     const { styles, bindings } = migrateLegacyStyleRows(
       await legacyRows('cyVisualStyles'),
       await legacyRows('cyStyleLibrary'),
       networkIds,
+      {
+        styles: storedStyles,
+        styleIds: new Set(
+          (await tx
+            .table(ObjectStoreNames.SharedStyles)
+            .toCollection()
+            .primaryKeys()) as IdType[],
+        ),
+        boundNetworkIds: new Set(
+          (await tx
+            .table(ObjectStoreNames.StyleBindings)
+            .toCollection()
+            .primaryKeys()) as IdType[],
+        ),
+      },
     )
-    // A row already in a shared-style table was written by this build, after
-    // the legacy row it would replace: keep it
-    const absent = async <T extends { id: IdType }>(
-      name: string,
-      rows: T[],
-    ): Promise<T[]> => {
-      const existing = new Set(
-        (await tx.table(name).toCollection().primaryKeys()) as IdType[],
-      )
-      return rows.filter((row) => !existing.has(row.id))
-    }
-    await tx
-      .table(ObjectStoreNames.SharedStyles)
-      .bulkPut(await absent(ObjectStoreNames.SharedStyles, styles))
-    await tx
-      .table(ObjectStoreNames.StyleBindings)
-      .bulkPut(await absent(ObjectStoreNames.StyleBindings, bindings))
+    await tx.table(ObjectStoreNames.SharedStyles).bulkPut(styles)
+    await tx.table(ObjectStoreNames.StyleBindings).bulkPut(bindings)
     // History holding a pre-v17 style switch cannot be replayed safely
     // (clearHistoryWithStyleSwitches); the rest is kept
     if (onDisk.contains(ObjectStoreNames.UndoStacks)) {

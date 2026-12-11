@@ -231,7 +231,11 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   viewed. A style written before a visual property existed (the node charts,
   for example) gets that property's default rather than being rejected. A
   row whose active id is not an own entry is skipped; the others still
-  migrate. A legacy table the database never had (the library before v10)
+  migrate. Shared-style rows already on disk (written by a build that had
+  the tables) are kept: a legacy entry merges into a stored style only when
+  the content matches, a clashing id gets a new id, and a network with a
+  stored binding keeps it while its inactive entries still migrate. A legacy
+  table the database never had (the library before v10)
   reads as empty. Stored undo history holding a style switch
   (`SWITCH_STYLE`) is cleared (`clearHistoryWithStyleSwitches`): it names a
   legacy style id, and no build replays the command, so undo would skip it and

@@ -1975,6 +1975,54 @@ describe('schema upgrade from v13', () => {
     )
   })
 
+  it('never binds a network to an existing style whose content differs at the v17 upgrade', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(14).stores({
+      workspace: 'id',
+      cyVisualStyles: 'id',
+      cyStyles: 'id',
+      cyStyleBindings: 'id',
+    })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a', 'net-b'],
+    })
+    const blue = (id: string) => ({
+      id,
+      activeStyleId: id,
+      styles: { [id]: { id, name: id, visualStyle: legacyStyle('#0000ff') } },
+    })
+    await old.table('cyVisualStyles').bulkPut([
+      { ...blue('s1'), id: 'net-a' },
+      { ...blue('s2'), id: 'net-b' },
+    ])
+    // net-a edited s1 to red in a build that had the shared-style tables
+    await old.table('cyStyles').put({
+      id: 's1',
+      name: 's1',
+      kind: 'workspace',
+      createdAt: 1,
+      visualStyle: legacyStyle('#ff0000'),
+    })
+    await old
+      .table('cyStyleBindings')
+      .put(bindingToRow({ networkId: 'net-a', styleId: 's1', bypasses: {} }))
+    old.close()
+
+    await initializeDb()
+
+    const styleA = await getNetworkStyleFromDb('net-a')
+    const styleB = await getNetworkStyleFromDb('net-b')
+    expect(styleA.visualStyle.nodeBackgroundColor.defaultValue).toBe('#ff0000')
+    expect(styleB.visualStyle.nodeBackgroundColor.defaultValue).toBe('#0000ff')
+    expect((await getStyleBindingFromDb('net-b'))?.styleId).not.toBe('s1')
+  })
+
   it('creates no old style tables in a new database', async () => {
     ensureDebugNamespace()
     await deleteDb()
