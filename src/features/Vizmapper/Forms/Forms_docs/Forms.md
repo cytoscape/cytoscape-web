@@ -3,6 +3,7 @@
 ## Overview
 
 The `Vizmapper/Forms` feature provides the editable UI for configuring visual properties and their mapping functions. It lets users:
+
 - Set default values for visual properties
 - Configure Discrete, Continuous, and Passthrough mappings
 - Inspect and edit values via popovers (color pickers, number inputs, etc.)
@@ -29,6 +30,7 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 ## Behavior
 
 ### Value Editing Lifecycle
+
 1. User opens an editor (popover/dialog) from a VP row.
 2. `VisualPropertyValueForm` renders the appropriate input (number, color, string, boolean, etc.)
 3. Edits are confirmed or cancelled:
@@ -36,17 +38,24 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
    - Cancel → local state reset; no store updates
 
 ### Column and Mapping Type
+
 - A column or mapping type that `typesCanBeMapped` rejects for the other selection is disabled, with a tooltip naming the conflict.
 - The current column and mapping type stay enabled even when rejected. A CX2 file can carry a mapping the form would not offer, such as a passthrough from an integer column onto a color, and the form shows it instead of opening blank (#831).
 - Every option is a direct `MenuItem` child of its `Select`. MUI matches the `Select` value against those children's `value` props, so an option wrapped in a `Tooltip` leaves the current value unmatched.
 
 ### Discrete Mapping
+
 - Builds the value list from the selected column and existing mapping keys.
 - Allows multi-select operations (select all/none); batch delete of mapping entries.
+- A search field above the table filters rows by case-insensitive substring of the value. While a filter is active the form shows "N of M values".
+- Bulk actions apply to the filtered rows only. Select all selects the matching rows, and typing a filter drops selected rows it hides.
+- Mapped values set while filtered persist after the filter clears. Clearing the field restores every row.
+- The search text belongs to one column. Changing the mapped column clears it, and switching back does not restore it. The form stays mounted across column changes, so the reset happens during render.
 - Updates propagate via `setDiscreteMappingValue` and are recorded for undo/redo.
 - The value table is windowed (see [Windowed tables](#windowed-tables)). The value list and each missing key's warning tooltip text are memoized. Rows are keyed by value, not index.
 
 ### Continuous Mapping
+
 - Validates attribute types (only numeric types are eligible).
 - Supports min/max editing and control point manipulation (add/remove/drag).
 - Dragging a handle moves its control point to the value under the pointer. In the number form a handle moves on both axes (attribute and visual property value) and stays inside the chart; its end handles move up and down only. In the color and discrete forms an inner handle moves along the gradient and stays on it; the end handles do not move.
@@ -54,11 +63,13 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 - Numeric mappings display a line chart; color mappings display a gradient and color editors.
 
 ### Bypass
+
 - Adds per-element overrides (by ID or selection) that take precedence over mapping/defaults.
 - Provides remove-all and per-entry deletion.
 - The details table is windowed (see [Windowed tables](#windowed-tables)). Each element's label is computed once, and the sort reruns only when the element set or the label column changes. The divider between the two sections is one fixed-height row.
 
 ### Windowed tables
+
 - `useWindowedRows` (`src/components/virtual/useWindowedRows.tsx`) mounts only the rows in view plus 8 rows of overscan. A high-cardinality column (for example `name`) maps to thousands of rows, each with a `Tooltip` and a value form.
 - Spacer rows (`SpacerRow`) inside the `<TableBody>` stand in for the unmounted rows. The sticky header and table semantics stay intact, and the scroll height covers every row.
 - Every row has one fixed height (`DISCRETE_ROW_HEIGHT`, `BYPASS_ROW_HEIGHT`). Long values truncate with an ellipsis; the full value is in the cell's `title`.
@@ -66,17 +77,19 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 - `DiscreteMappingForm.spec.tsx` and `BypassForm.spec.tsx` render 5,000 values and assert fewer than 100 mounted rows and a reachable last value.
 
 ## Integration Points
+
 - **VisualStyleStore**: Reads/writes visual property defaults and mappings.
 - **TableStore**: Supplies columns, types, and values for mapping selection.
 - **ViewModelStore**: Provides selection context for bypass operations.
 - **UndoStore**: Records changes (set/delete mapping entries, bypass edits) for undo/redo.
 
 ## Design Decisions
+
 - **Single entry point per VP**: `VisualPropertyValueForm` centralizes type-to-editor dispatch for consistency.
 - **Column-driven mapping**: Mapping forms are driven by actual table metadata/values to prevent invalid choices.
 - **Explicit confirm/cancel**: Prevents accidental writes; enables clean undoable operations.
 
 ## Future Improvements
-- In-form search/filter for DiscreteMappingForm with large value sets.
+
 - Keyboard shortcuts for common actions (add point, delete mapping entry).
 - Preview panel showing immediate visual impact on sample elements.

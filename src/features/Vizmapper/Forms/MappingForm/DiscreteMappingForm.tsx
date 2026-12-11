@@ -12,7 +12,9 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TextField,
   Tooltip,
+  Typography,
 } from '@mui/material'
 import * as React from 'react'
 
@@ -54,6 +56,10 @@ interface DiscreteRow {
 
 // Distinguishes the number 1 from the string '1'.
 const rowKey = (key: ValueType): string => `${typeof key}:${String(key)}`
+
+/** Case-insensitive substring match of a row value against the search text. */
+const matchesSearch = (key: ValueType, query: string): boolean =>
+  String(key).toLowerCase().includes(query)
 
 export function DiscreteMappingForm(props: {
   currentNetworkId: IdType
@@ -118,16 +124,62 @@ export function DiscreteMappingForm(props: {
     return [...inColumn, ...notInColumn]
   }, [group, attribute, vpValueMap, table])
 
+  // The search text belongs to one column. The form stays mounted across
+  // column changes, so a new mapped column replaces the state with an empty
+  // field; switching back does not restore the old text.
+  const [search, setSearch] = React.useState({ attribute, text: '' })
+  if (search.attribute !== attribute) {
+    setSearch({ attribute, text: '' })
+  }
+  const searchText = search.attribute === attribute ? search.text : ''
+  const query = searchText.trim().toLowerCase()
+  const filtering = query !== ''
+
+  const visibleRows: DiscreteRow[] = React.useMemo(
+    () =>
+      filtering
+        ? elementsToRender.filter((row) => matchesSearch(row.key, query))
+        : elementsToRender,
+    [elementsToRender, filtering, query],
+  )
+
   const {
     start,
     end,
     topSpacer,
     bottomSpacer,
-    containerRef: tableRef,
+    containerRef: windowRef,
   } = useWindowedRows({
-    count: elementsToRender.length,
+    count: visibleRows.length,
     rowHeight: DISCRETE_ROW_HEIGHT,
   })
+
+  const tableElement = React.useRef<HTMLElement | null>(null)
+  const tableRef = React.useCallback(
+    (element: HTMLElement | null) => {
+      tableElement.current = element
+      windowRef(element)
+    },
+    [windowRef],
+  )
+
+  // Bulk actions act on the selection, so a row the filter hides leaves it.
+  const changeSearch = (text: string): void => {
+    setSearch({ attribute, text })
+    const nextQuery = text.trim().toLowerCase()
+    if (nextQuery !== '' && selectedDiscreteMappingEntries.size > 0) {
+      setSelectedDiscreteMappingEntries(
+        new Set(
+          Array.from(selectedDiscreteMappingEntries).filter((key) =>
+            matchesSearch(key as ValueType, nextQuery),
+          ),
+        ),
+      )
+    }
+    if (tableElement.current !== null) {
+      tableElement.current.scrollTop = 0
+    }
+  }
 
   const toggleSelected = (key: ValueType, selected: boolean): void => {
     const nextDiscreteMappingEntries = new Set(selectedDiscreteMappingEntries)
@@ -144,10 +196,40 @@ export function DiscreteMappingForm(props: {
   }
 
   const allSelected =
-    elementsToRender.length === selectedDiscreteMappingEntries.size
+    visibleRows.length > 0 &&
+    visibleRows.every((row) => selectedDiscreteMappingEntries.has(row.key))
   const someSelected = selectedDiscreteMappingEntries.size > 0
   return (
     <Box>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          mb: 1,
+          width: '460px',
+        }}
+      >
+        <TextField
+          data-testid="discrete-mapping-search"
+          size="small"
+          placeholder="Search values"
+          value={searchText}
+          onChange={(e) => changeSearch(e.target.value)}
+          inputProps={{ 'aria-label': 'Search values' }}
+          sx={{ flex: 1 }}
+        />
+        {filtering && (
+          <Typography
+            data-testid="discrete-mapping-filter-count"
+            variant="body2"
+            color="text.secondary"
+            sx={{ whiteSpace: 'nowrap' }}
+          >
+            {`${visibleRows.length} of ${elementsToRender.length} values`}
+          </Typography>
+        )}
+      </Box>
       <TableContainer
         ref={tableRef}
         data-testid="discrete-mapping-table"
@@ -166,7 +248,7 @@ export function DiscreteMappingForm(props: {
                       setSelectedDiscreteMappingEntries(new Set())
                     } else {
                       setSelectedDiscreteMappingEntries(
-                        new Set(elementsToRender.map((e) => e.key)),
+                        new Set(visibleRows.map((e) => e.key)),
                       )
                     }
                   }}
@@ -197,97 +279,61 @@ export function DiscreteMappingForm(props: {
           </TableHead>
           <TableBody>
             <SpacerRow height={topSpacer} colSpan={4} />
-            {elementsToRender
-              .slice(start, end)
-              .map(({ key, inColumn, warning }) => {
-                const value = mapping?.vpValueMap?.get(key) ?? null
-                const selected = selectedDiscreteMappingEntries.has(key)
-                return (
-                  <TableRow
-                    key={rowKey(key)}
-                    hover={true}
-                    selected={false}
-                    sx={{ height: DISCRETE_ROW_HEIGHT }}
+            {visibleRows.slice(start, end).map(({ key, inColumn, warning }) => {
+              const value = mapping?.vpValueMap?.get(key) ?? null
+              const selected = selectedDiscreteMappingEntries.has(key)
+              return (
+                <TableRow
+                  key={rowKey(key)}
+                  hover={true}
+                  selected={false}
+                  sx={{ height: DISCRETE_ROW_HEIGHT }}
+                >
+                  <TableCell
+                    sx={{ maxWidth: '55px', py: 0 }}
+                    padding="checkbox"
                   >
-                    <TableCell
-                      sx={{ maxWidth: '55px', py: 0 }}
-                      padding="checkbox"
-                    >
-                      <Checkbox
-                        data-testid={`discrete-mapping-checkbox-${key}`}
-                        onClick={() => toggleSelected(key, selected)}
-                        checked={selected}
-                      />
-                    </TableCell>
-                    <TableCell sx={{ maxWidth: '205px', py: 0 }}>
-                      <Box
-                        sx={{
-                          maxWidth: '220px',
-                          display: 'flex',
-                          alignItems: 'center',
-                        }}
-                      >
-                        {!inColumn && (
-                          <Tooltip title={warning}>
-                            <WarningAmberIcon
-                              sx={{ color: '#f0ad4e', mr: 1 }}
-                            />
-                          </Tooltip>
-                        )}
-                        <Box title={String(key)} sx={ELLIPSIS}>
-                          {`${key}`}
-                        </Box>
-                      </Box>
-                    </TableCell>
-                    <TableCell
-                      align="center"
+                    <Checkbox
+                      data-testid={`discrete-mapping-checkbox-${key}`}
+                      onClick={() => toggleSelected(key, selected)}
+                      checked={selected}
+                    />
+                  </TableCell>
+                  <TableCell sx={{ maxWidth: '205px', py: 0 }}>
+                    <Box
                       sx={{
-                        minWidth: '100px',
-                        py: 0,
+                        maxWidth: '220px',
+                        display: 'flex',
+                        alignItems: 'center',
                       }}
                     >
-                      <Box display="flex" justifyContent="center">
-                        <VisualPropertyValueForm
-                          visualProperty={props.visualProperty}
-                          currentValue={value}
-                          currentNetworkId={props.currentNetworkId}
-                          onValueChange={(newValue) => {
-                            const prevMap = mapping?.vpValueMap ?? new Map()
-                            postEdit(
-                              UndoCommandType.SET_DISCRETE_VALUE,
-                              'Set discrete value',
-                              [
-                                props.currentNetworkId,
-                                props.visualProperty.name,
-                                [key],
-                                prevMap.get(key),
-                              ],
-                              [
-                                props.currentNetworkId,
-                                props.visualProperty.name,
-                                [key],
-                                newValue,
-                              ],
-                            )
-                            setDiscreteMappingValue(
-                              props.currentNetworkId,
-                              props.visualProperty.name,
-                              [key],
-                              newValue,
-                            )
-                          }}
-                        />
+                      {!inColumn && (
+                        <Tooltip title={warning}>
+                          <WarningAmberIcon sx={{ color: '#f0ad4e', mr: 1 }} />
+                        </Tooltip>
+                      )}
+                      <Box title={String(key)} sx={ELLIPSIS}>
+                        {`${key}`}
                       </Box>
-                    </TableCell>
-                    <TableCell sx={{ maxWidth: '85px', py: 0 }} align="center">
-                      <IconButton
-                        data-testid={`discrete-mapping-delete-button-${key}`}
-                        disabled={value == null}
-                        onClick={() => {
+                    </Box>
+                  </TableCell>
+                  <TableCell
+                    align="center"
+                    sx={{
+                      minWidth: '100px',
+                      py: 0,
+                    }}
+                  >
+                    <Box display="flex" justifyContent="center">
+                      <VisualPropertyValueForm
+                        visualProperty={props.visualProperty}
+                        currentValue={value}
+                        currentNetworkId={props.currentNetworkId}
+                        onValueChange={(newValue) => {
                           const prevMap = mapping?.vpValueMap ?? new Map()
                           postEdit(
-                            UndoCommandType.DELETE_DISCRETE_VALUE,
-                            'Delete discrete value',
+                            UndoCommandType.SET_DISCRETE_VALUE,
+                            'Set discrete value',
                             [
                               props.currentNetworkId,
                               props.visualProperty.name,
@@ -298,22 +344,54 @@ export function DiscreteMappingForm(props: {
                               props.currentNetworkId,
                               props.visualProperty.name,
                               [key],
-                              mapping?.vpValueMap?.get(key),
+                              newValue,
                             ],
                           )
-                          deleteDiscreteMappingValue(
+                          setDiscreteMappingValue(
                             props.currentNetworkId,
                             props.visualProperty.name,
                             [key],
+                            newValue,
                           )
                         }}
-                      >
-                        <DeleteIcon />
-                      </IconButton>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
+                      />
+                    </Box>
+                  </TableCell>
+                  <TableCell sx={{ maxWidth: '85px', py: 0 }} align="center">
+                    <IconButton
+                      data-testid={`discrete-mapping-delete-button-${key}`}
+                      disabled={value == null}
+                      onClick={() => {
+                        const prevMap = mapping?.vpValueMap ?? new Map()
+                        postEdit(
+                          UndoCommandType.DELETE_DISCRETE_VALUE,
+                          'Delete discrete value',
+                          [
+                            props.currentNetworkId,
+                            props.visualProperty.name,
+                            [key],
+                            prevMap.get(key),
+                          ],
+                          [
+                            props.currentNetworkId,
+                            props.visualProperty.name,
+                            [key],
+                            mapping?.vpValueMap?.get(key),
+                          ],
+                        )
+                        deleteDiscreteMappingValue(
+                          props.currentNetworkId,
+                          props.visualProperty.name,
+                          [key],
+                        )
+                      }}
+                    >
+                      <DeleteIcon />
+                    </IconButton>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
             <SpacerRow height={bottomSpacer} colSpan={4} />
           </TableBody>
         </Table>

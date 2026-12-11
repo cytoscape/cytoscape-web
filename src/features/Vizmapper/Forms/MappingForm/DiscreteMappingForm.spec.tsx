@@ -128,3 +128,198 @@ describe('DiscreteMappingForm with many values', () => {
     expect(realRows(table).length).toBeLessThan(100)
   })
 })
+
+describe('DiscreteMappingForm search field', () => {
+  const VALUES = ['alpha', 'Beta', 'gamma', 'ALPHABET']
+  const SEARCH_TEST_ID = 'discrete-mapping-search'
+  const COUNT_TEST_ID = 'discrete-mapping-filter-count'
+
+  beforeEach(() => {
+    const rows = new Map<IdType, Record<string, string>>(
+      VALUES.map((name, i) => [`n${i}`, { name, kind: `k${i % 2}` }]),
+    )
+    act(() => {
+      useTableStore.setState({
+        tables: {
+          [NETWORK_ID]: {
+            nodeTable: {
+              id: NETWORK_ID,
+              columns: [
+                ...columns,
+                { name: 'kind', type: ValueTypeName.String },
+              ],
+              rows,
+            },
+            edgeTable: { id: NETWORK_ID, columns: [], rows: new Map() },
+          },
+        },
+      } as any)
+    })
+  })
+
+  const search = (): HTMLInputElement =>
+    screen
+      .getByTestId(SEARCH_TEST_ID)
+      .querySelector('input') as HTMLInputElement
+
+  const typeSearch = (text: string): void => {
+    fireEvent.change(search(), { target: { value: text } })
+  }
+
+  const rowLabels = (): string[] =>
+    realRows(screen.getByTestId(TABLE_TEST_ID)).map(
+      (r) => r.querySelectorAll('td')[1].textContent ?? '',
+    )
+
+  const isChecked = (key: string): boolean =>
+    (
+      screen
+        .getByTestId(`discrete-mapping-checkbox-${key}`)
+        .querySelector('input') as HTMLInputElement
+    ).checked
+
+  const renderForm = (vp = fillColor()) =>
+    render(
+      <DiscreteMappingForm currentNetworkId={NETWORK_ID} visualProperty={vp} />,
+    )
+
+  it('filters rows by case-insensitive substring', () => {
+    renderForm()
+    expect(rowLabels()).toEqual(VALUES)
+
+    typeSearch('ALP')
+
+    expect(rowLabels()).toEqual(['alpha', 'ALPHABET'])
+  })
+
+  it('shows "N of M values" only while a filter is active', () => {
+    renderForm()
+    expect(screen.queryByTestId(COUNT_TEST_ID)).toBeNull()
+
+    typeSearch('a')
+    expect(screen.getByTestId(COUNT_TEST_ID).textContent).toBe('4 of 4 values')
+
+    typeSearch('et')
+    expect(screen.getByTestId(COUNT_TEST_ID).textContent).toBe('2 of 4 values')
+  })
+
+  it('select all with an active filter selects only the matching rows', () => {
+    renderForm()
+    typeSearch('alp')
+    fireEvent.click(
+      screen
+        .getByTestId('discrete-mapping-select-all-checkbox')
+        .querySelector('input') as HTMLInputElement,
+    )
+    expect(isChecked('alpha')).toBe(true)
+    expect(isChecked('ALPHABET')).toBe(true)
+
+    typeSearch('')
+
+    expect(isChecked('alpha')).toBe(true)
+    expect(isChecked('ALPHABET')).toBe(true)
+    expect(isChecked('Beta')).toBe(false)
+    expect(isChecked('gamma')).toBe(false)
+  })
+
+  it('drops selected rows that a new filter hides', () => {
+    renderForm()
+    fireEvent.click(
+      screen
+        .getByTestId('discrete-mapping-select-all-checkbox')
+        .querySelector('input') as HTMLInputElement,
+    )
+    typeSearch('gam')
+    typeSearch('')
+
+    expect(isChecked('gamma')).toBe(true)
+    expect(isChecked('alpha')).toBe(false)
+  })
+
+  it('clearing the field restores every row', () => {
+    renderForm()
+    typeSearch('bet')
+    expect(rowLabels()).toEqual(['Beta', 'ALPHABET'])
+
+    typeSearch('')
+
+    expect(rowLabels()).toEqual(VALUES)
+    expect(screen.queryByTestId(COUNT_TEST_ID)).toBeNull()
+  })
+
+  it('keeps mapped values after the filter clears', () => {
+    const vp = fillColor()
+    const { rerender } = renderForm(vp)
+    typeSearch('gam')
+    const mapping = vp.mapping as any
+    rerender(
+      <DiscreteMappingForm
+        currentNetworkId={NETWORK_ID}
+        visualProperty={
+          {
+            ...vp,
+            mapping: {
+              ...mapping,
+              vpValueMap: new Map([['gamma', '#FF0000']]),
+            },
+          } as VisualProperty<VisualPropertyValueType>
+        }
+      />,
+    )
+    expect(search().value).toBe('gam')
+
+    typeSearch('')
+
+    expect([...rowLabels()].sort()).toEqual([...VALUES].sort())
+    expect(
+      (
+        screen.getByTestId(
+          'discrete-mapping-delete-button-gamma',
+        ) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false)
+  })
+
+  it('resets the filter when the mapped column changes', () => {
+    const vp = fillColor()
+    const { rerender } = renderForm(vp)
+    typeSearch('alp')
+    rerender(
+      <DiscreteMappingForm
+        currentNetworkId={NETWORK_ID}
+        visualProperty={
+          {
+            ...vp,
+            mapping: { ...(vp.mapping as any), attribute: 'kind' },
+          } as VisualProperty<VisualPropertyValueType>
+        }
+      />,
+    )
+
+    expect(search().value).toBe('')
+    expect(rowLabels()).toEqual(['k0', 'k1'])
+  })
+
+  it('does not restore the old filter when the column changes back', () => {
+    const vp = fillColor()
+    const { rerender } = renderForm(vp)
+    typeSearch('alp')
+    const withAttribute = (attribute: string) => (
+      <DiscreteMappingForm
+        currentNetworkId={NETWORK_ID}
+        visualProperty={
+          {
+            ...vp,
+            mapping: { ...(vp.mapping as any), attribute },
+          } as VisualProperty<VisualPropertyValueType>
+        }
+      />
+    )
+    rerender(withAttribute('kind'))
+    rerender(withAttribute('name'))
+
+    expect(search().value).toBe('')
+    expect(rowLabels()).toEqual(VALUES)
+    expect(screen.queryByTestId(COUNT_TEST_ID)).toBeNull()
+  })
+})
