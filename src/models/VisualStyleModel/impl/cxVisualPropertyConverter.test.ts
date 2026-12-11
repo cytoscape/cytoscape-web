@@ -63,6 +63,11 @@ describe('cxVisualPropertyConverter', () => {
       expect((result as any).FONT_FAMILY).toBe('sans-serif')
     })
 
+    it('writes a missing custom graphics value unchanged', () => {
+      expect(vpToCX('nodeImageChart1', undefined as any)).toBeUndefined()
+      expect(vpToCX('nodeImageChart9', null as any)).toBeNull()
+    })
+
     it('should pass through non-font values', () => {
       const result = vpToCX('nodeBackgroundColor', '#FF0000')
 

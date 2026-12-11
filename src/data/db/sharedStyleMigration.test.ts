@@ -84,6 +84,32 @@ describe('migrateLegacyStyles', () => {
     expect(result.styles[0].visualStyle[BG].bypassMap.size).toBe(0)
   })
 
+  it('migrates a chart mapping without a fallback', () => {
+    const chart = VisualPropertyName.NodeImageChart1
+    const mapped = VisualStyleImpl.createDiscreteMapping(
+      createVisualStyle(),
+      chart,
+      'type',
+      'string',
+    )
+    const noFallback: VisualStyle = {
+      ...mapped,
+      [chart]: {
+        ...mapped[chart],
+        mapping: { ...mapped[chart].mapping!, defaultValue: undefined as any },
+      },
+    }
+    const result = migrateLegacyStyles(
+      [
+        network('a', [{ visualStyle: noFallback }]),
+        network('b', [{ visualStyle: noFallback }]),
+      ],
+      [],
+    )
+    expect(result.styles).toHaveLength(1)
+    expect(bindingOf(result, 'b')?.styleId).toBe(result.styles[0].id)
+  })
+
   it('keeps identical entries of one network apart', () => {
     const result = migrateLegacyStyles(
       [

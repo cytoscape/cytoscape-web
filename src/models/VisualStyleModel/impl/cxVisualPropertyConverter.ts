@@ -205,6 +205,12 @@ export const vpToCX = (
     if (isNoneCustomGraphic(vpValue)) {
       return nullCustomGraphicsCx()
     }
+    // A missing or non-object value (a mapping without a fallback, a control
+    // point without `vpValue`) is written unchanged rather than throwing: the
+    // style fingerprint and the CX2 export both pass such values through here.
+    if (typeof vpValue !== 'object' || vpValue === null) {
+      return vpValue as CXVisualPropertyValue
+    }
     const cg = vpValue as CustomGraphicsType
     if (cg.type === 'image' && isImageCustomGraphicsName(cg.name)) {
       const imgProps = customGraphicsProperties(
