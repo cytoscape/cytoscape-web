@@ -30,6 +30,7 @@ vi.mock(import('@/data/db'), async (importOriginal) => ({
   getStoredStyle: vi.fn(),
 }))
 vi.mock('@/data/db/profileDb', () => ({
+  PROFILE_DB_NAME: 'cyweb-profile-db',
   readProfileStyle: vi.fn(),
   readProfileStyles: vi.fn(),
   putProfileStyle: vi.fn(() => Promise.resolve()),
@@ -244,6 +245,8 @@ describe('profile style sync', () => {
         useSharedStyleStore.getState().assignStyle('net-1', 'preset-dark')
         useSharedStyleStore.getState().setDefault('net-1', BG, '#ABCDEF')
       })
+      // The local edit's own write runs once its style write lock is free
+      await flush()
       vi.mocked(putProfileStyle).mockClear()
       vi.mocked(readProfileStyles).mockResolvedValueOnce([edited('#123456')])
 

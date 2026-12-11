@@ -1139,6 +1139,35 @@ describe('Database Snapshot Import/Export', () => {
       expect(announceProfileStyleChange).toHaveBeenCalledWith('my-favorite')
     })
 
+    // Review on #1083: names are unique, case-insensitively
+    it('renames an imported favorite whose name a favorite here has', async () => {
+      const favorite = (id: string, name: string): SharedStyle => ({
+        ...edited(FALLBACK_STYLE_ID, '#123456'),
+        id,
+        name,
+        kind: 'workspace',
+        favorite: true,
+        createdAt: 9,
+      })
+      await putProfileStyle(favorite('mine', 'Lab'))
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          styles: [
+            sharedStyleToRow(favorite('theirs', 'lab')),
+            // Same id as one here: replaced, so its name is not a clash
+            sharedStyleToRow(favorite('mine', 'Lab')),
+          ],
+        },
+      })
+
+      await importDatabaseSnapshot(snapshotJson)
+
+      expect((await readProfileStyle('mine'))?.name).toBe('Lab')
+      expect((await readProfileStyle('theirs'))?.name).toBe('lab 2')
+    })
+
     it('skips unreadable rows and styles that are neither presets nor favorites', async () => {
       const snapshotJson = JSON.stringify({
         metadata,

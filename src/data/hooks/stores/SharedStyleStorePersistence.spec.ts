@@ -323,6 +323,30 @@ describe('SharedStyleStore persistence', () => {
       expect(announceProfileStyleChange).toHaveBeenCalledWith(id)
     })
 
+    // Review on #1083: the two moves' writes interleaved (profile put,
+    // cyStyles put, cyStyles delete, profile delete) and left neither row
+    it('keeps the style stored when it is added and removed in quick succession', async () => {
+      let id = ''
+      act(() => {
+        id = store().createStyle('Mine', red())
+      })
+      await eventually(async () => {
+        expect(await getSharedStyleFromDb(id)).toBeDefined()
+      })
+      act(() => {
+        store().setFavorite(id, true)
+        store().setFavorite(id, false)
+      })
+      await eventually(async () => {
+        expect(await readProfileStyle(id)).toBeUndefined()
+        expect(await getSharedStyleFromDb(id)).toBeDefined()
+      })
+      // And it stays that way once every write has landed
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(await getSharedStyleFromDb(id)).toBeDefined()
+      expect(await readProfileStyle(id)).toBeUndefined()
+    })
+
     it('writes edits and renames of a favorite to the profile', async () => {
       const id = await favoriteOf()
       act(() => {
@@ -574,6 +598,80 @@ describe('SharedStyleStore persistence', () => {
       )
       await eventually(async () => {
         expect(await getSharedStyleFromDb('stored-1')).toBeUndefined()
+      })
+    })
+
+    // Review on #1083: with the profile unreadable, a favorite's networks
+    // looked orphaned, and the repair rebound them to Minimal for good
+    it('keeps bindings to a favorite when the profile cannot be read', async () => {
+      await putProfileStyle(storedStyle({ id: 'fav-1', favorite: true }))
+      await putStyleBindingToDb({
+        networkId: 'net-1',
+        styleId: 'fav-1',
+        bypasses: {},
+      })
+      vi.mocked(readProfileStyles).mockRejectedValueOnce(
+        new Error('profile database unavailable'),
+      )
+      await act(async () => {
+        await store().hydrate()
+      })
+
+      expect(store().bindings['net-1'].styleId).toBe('fav-1')
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect((await getStyleBindingFromDb('net-1'))?.styleId).toBe('fav-1')
+    })
+
+    it('repairs no binding whose style the profile has after all', async () => {
+      // Written by another tab after this tab's read
+      await putProfileStyle(storedStyle({ id: 'fav-1', favorite: true }))
+      await putStyleBindingToDb({
+        networkId: 'net-1',
+        styleId: 'fav-1',
+        bypasses: {},
+      })
+      vi.mocked(readProfileStyles).mockResolvedValueOnce([])
+      await act(async () => {
+        await store().hydrate()
+      })
+
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect((await getStyleBindingFromDb('net-1'))?.styleId).toBe('fav-1')
+    })
+
+    // Review on #1083: both rows can belong to a Remove from Favorites still
+    // in progress in another tab; once it finishes, cyStyles holds the only
+    // copy
+    it('keeps a cyStyles copy once the profile no longer has the favorite', async () => {
+      await putSharedStyleToDb(storedStyle())
+      vi.mocked(readProfileStyles).mockResolvedValueOnce([
+        storedStyle({ favorite: true }),
+      ])
+      await act(async () => {
+        await store().hydrate()
+      })
+
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(await getSharedStyleFromDb('stored-1')).toBeDefined()
+    })
+
+    // Review on #1083: a snapshot import can bring a favorite named like one
+    // already here; names are unique, case-insensitively
+    it('renames a favorite whose name an older favorite has, and saves it', async () => {
+      await putProfileStyle(
+        storedStyle({ id: 'newer', name: 'lab', favorite: true, createdAt: 9 }),
+      )
+      await putProfileStyle(
+        storedStyle({ id: 'older', name: 'Lab', favorite: true, createdAt: 1 }),
+      )
+      await act(async () => {
+        await store().hydrate()
+      })
+
+      expect(store().styles.older.name).toBe('Lab')
+      expect(store().styles.newer.name).toBe('lab 2')
+      await eventually(async () => {
+        expect((await readProfileStyle('newer'))?.name).toBe('lab 2')
       })
     })
 
@@ -886,6 +984,48 @@ describe('SharedStyleStore persistence', () => {
 
     it('reads nothing for a style stored nowhere', async () => {
       expect(await getStoredStyle('gone')).toBeUndefined()
+    })
+
+    // Review on #1083: an unreadable profile is not a deletion. Reading
+    // nothing would make callers delete the favorite and rebind its networks.
+    describe('when the profile cannot be read', () => {
+      const unreadable = () =>
+        vi
+          .mocked(readProfileStyle)
+          .mockRejectedValueOnce(new Error('profile database unavailable'))
+
+      it('fails for a style with no cyStyles copy', async () => {
+        await putProfileStyle(favorite)
+        unreadable()
+
+        await expect(getStoredStyle('fav-1')).rejects.toThrow()
+      })
+
+      it('reads a cyStyles copy when there is one', async () => {
+        await putSharedStyleToDb({ ...favorite, favorite: undefined })
+        unreadable()
+
+        expect((await getStoredStyle('fav-1'))?.name).toBe('Favorite')
+      })
+
+      it('reads a built-in as it ships', async () => {
+        unreadable()
+
+        expect((await getStoredStyle(FALLBACK_STYLE_ID))?.name).toBe('Minimal')
+      })
+
+      it('lets a network read fall back to Minimal, without failing', async () => {
+        await putProfileStyle(favorite)
+        await putStyleBindingToDb({
+          networkId: 'net-1',
+          styleId: 'fav-1',
+          bypasses: {},
+        })
+        unreadable()
+
+        const { visualStyleSet } = await getNetworkStyleFromDb('net-1')
+        expect(visualStyleSet?.activeStyleId).toBe(FALLBACK_STYLE_ID)
+      })
     })
   })
 

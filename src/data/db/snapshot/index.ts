@@ -11,8 +11,14 @@ import packageJson from '../../../../package.json'
 import { logDb, registerDebugTool } from '../../../debug'
 import { InstalledApp } from '../../../models/AppModel/InstalledApp'
 import { parseInstalledApps } from '../../../models/AppModel/impl/installedAppRecord'
+import { IdType } from '../../../models/IdType'
 import { Network } from '../../../models/NetworkModel'
 import { SharedStyle } from '../../../models/VisualStyleModel'
+import {
+  createBuiltinStyles,
+  isFavoriteStyle,
+  uniqueRegistryStyleName,
+} from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   getDatabaseVersion,
@@ -468,6 +474,52 @@ export const profileStylesOfSnapshot = (
     }
   }
   return styles
+}
+
+/**
+ * The imported styles, with each favorite renamed when a style already in
+ * the profile database (another id) or a built-in has its name, compared
+ * case-insensitively as the registry does (review on #1083). A row with the
+ * same id replaces the one here, so its name is not a clash. When the profile
+ * database cannot be read, the names are kept: the next boot's `hydrate()`
+ * resolves any clash the same way.
+ */
+const withUniqueFavoriteNames = async (
+  styles: readonly SharedStyle[],
+): Promise<SharedStyle[]> => {
+  let stored: SharedStyle[]
+  try {
+    stored = await readProfileStyles()
+  } catch {
+    return [...styles]
+  }
+  const importedIds = new Set(styles.map((style) => style.id))
+  const storedIds = new Set(stored.map((style) => style.id))
+  const taken: SharedStyle[] = [
+    ...createBuiltinStyles(),
+    ...stored.filter((style) => !importedIds.has(style.id)),
+  ]
+  const named = new Map<IdType, SharedStyle>()
+  const claim = (style: SharedStyle): void => {
+    if (!isFavoriteStyle(style)) {
+      named.set(style.id, style)
+      return
+    }
+    const name = uniqueRegistryStyleName(
+      style.name,
+      taken,
+      style.name,
+      style.id,
+    )
+    const result = name === style.name ? style : { ...style, name }
+    taken.push(result)
+    named.set(style.id, result)
+  }
+  // Rows replacing a style already here keep their claim to its name ahead
+  // of new ones
+  styles.filter((style) => storedIds.has(style.id)).forEach(claim)
+  styles.filter((style) => !storedIds.has(style.id)).forEach(claim)
+  return styles.map((style) => named.get(style.id) ?? style)
 }
 
 /**
@@ -960,8 +1012,8 @@ export const importDatabaseSnapshot = async (
     // replaces this browser's, and one the snapshot does not carry is kept.
     let importedProfileStyles: number | undefined
     if (profileImport !== undefined && profileImport.styles.length > 0) {
-      const { styles } = profileImport
       try {
+        const styles = await withUniqueFavoriteNames(profileImport.styles)
         await putProfileStyles(styles)
         importedProfileStyles = styles.length
         // Only the importing tab reloads: the others re-read these presets

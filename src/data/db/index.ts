@@ -1327,6 +1327,11 @@ export const putLegacyNetworkStyleToDb = async (
  *   short has both rows: the profile one wins, as in `hydrate()`;
  * - undefined when it is stored nowhere (deleted, or never stored).
  *
+ * An unreadable profile database is not a deletion (review on #1083): a
+ * built-in then reads as it ships and another style from its `cyStyles` copy,
+ * and with no copy this rejects, so a caller never deletes a favorite it
+ * could not read.
+ *
  * A built-in's name never changes, whatever its row says.
  */
 export const getStoredStyle = async (
@@ -1334,9 +1339,11 @@ export const getStoredStyle = async (
 ): Promise<SharedStyle | undefined> => {
   const builtin = getBuiltinStyle(styleId)
   let profile: SharedStyle | undefined
+  let profileError: unknown
   try {
     profile = await readProfileStyle(styleId)
   } catch (e) {
+    profileError = e
     logDb.warn(
       `[getStoredStyle] Could not read ${styleId} from the profile database`,
       e,
@@ -1345,7 +1352,14 @@ export const getStoredStyle = async (
   if (builtin !== undefined) {
     return profile === undefined ? builtin : { ...profile, name: builtin.name }
   }
-  return profile ?? (await getSharedStyleFromDb(styleId))
+  if (profile !== undefined) {
+    return profile
+  }
+  const copy = await getSharedStyleFromDb(styleId)
+  if (copy === undefined && profileError !== undefined) {
+    throw profileError
+  }
+  return copy
 }
 
 /**
@@ -1389,11 +1403,19 @@ export const getNetworkStyleFromDb = async (
     }
   }
   const binding = await getStyleBindingFromDb(networkId)
+  // A style that cannot be read now (an unreadable profile database) is drawn
+  // with Minimal here; the binding itself is kept, and memory, which the
+  // loader prefers, still names its style.
+  const readable = async (styleId: IdType) => {
+    try {
+      return await getStoredStyle(styleId)
+    } catch {
+      return undefined
+    }
+  }
   const style =
-    (binding === undefined
-      ? undefined
-      : await getStoredStyle(binding.styleId)) ??
-    (await getStoredStyle(FALLBACK_STYLE_ID))!
+    (binding === undefined ? undefined : await readable(binding.styleId)) ??
+    (await readable(FALLBACK_STYLE_ID))!
   // Bypasses belong to the network, whichever style it ends up drawn with.
   const visualStyle = projectEffectiveStyle(
     style.visualStyle,

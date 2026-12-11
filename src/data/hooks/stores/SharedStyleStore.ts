@@ -82,9 +82,11 @@ import {
 import {
   deleteProfileStyle,
   putProfileStyle,
+  readProfileStyle,
   readProfileStyles,
 } from '../../db/profileDb'
 import { announceProfileStyleChange } from '../../db/profileStyleChannel'
+import { withStyleWriteLock } from '../../db/styleWriteLock'
 import { isHydrating } from './hydrationContext'
 import { useWorkspaceStore } from './WorkspaceStore'
 
@@ -191,6 +193,16 @@ const persist = (what: string, write: () => Promise<void>): void => {
 }
 
 /**
+ * {@link persist} a write of one style, after every earlier write of that
+ * style has finished (`withStyleWriteLock`, review on #1083): a style's rows
+ * can span two databases with no shared transaction, and two overlapping
+ * writes (a move to Favorites and back, say) could otherwise delete each
+ * other's rows.
+ */
+const persistStyleWrite = (styleId: IdType, write: () => Promise<void>): void =>
+  persist(`style ${styleId}`, () => withStyleWriteLock(styleId, write))
+
+/**
  * Write each network's effective style to its legacy row, for a session held
  * at v14 (usesLegacyStyleTable): that schema has no shared-style tables.
  */
@@ -285,15 +297,28 @@ const moveFavoriteRow = async (style: SharedStyle): Promise<void> => {
  * the favorites are missing for this session, which never fails the boot
  * read.
  */
-const readProfileRows = async (): Promise<SharedStyle[]> => {
+const readProfileRows = async (): Promise<{
+  styles: SharedStyle[]
+  /** False when the read failed: a style missing from `styles` may exist. */
+  readable: boolean
+}> => {
   try {
-    return await readProfileStyles()
+    return { styles: await readProfileStyles(), readable: true }
   } catch (e) {
     logStore.warn(
       `[${STORE_LABEL}]: Could not read the edited built-ins and favorites from the profile database`,
       e,
     )
-    return []
+    return { styles: [], readable: false }
+  }
+}
+
+/** Whether the profile database has a row for a style; unreadable counts as yes. */
+const profileMayHave = async (styleId: IdType): Promise<boolean> => {
+  try {
+    return (await readProfileStyle(styleId)) !== undefined
+  } catch {
+    return true
   }
 }
 
@@ -313,7 +338,7 @@ const persistStyle = (style: SharedStyle): void => {
   ) {
     return
   }
-  persist(`style ${style.id}`, () => {
+  persistStyleWrite(style.id, () => {
     if (style.kind === 'builtin') {
       return writeBuiltin(style)
     }
@@ -328,7 +353,7 @@ const persistStyle = (style: SharedStyle): void => {
 }
 
 const persistStyleDeletion = (styleId: IdType, wasFavorite = false): void =>
-  persist(`style ${styleId}`, async () => {
+  persistStyleWrite(styleId, async () => {
     if (!wasFavorite) {
       return deleteSharedStyleFromDb(styleId)
     }
@@ -681,9 +706,9 @@ export const useSharedStyleStore = create(
       }
       deletedDuringRead = deleted
       let stored: Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>
-      let storedInProfile: SharedStyle[]
+      let profile: Awaited<ReturnType<typeof readProfileRows>>
       try {
-        ;[stored, storedInProfile] = await Promise.all([
+        ;[stored, profile] = await Promise.all([
           getSharedStyleTablesFromDb(),
           readProfileRows(),
         ])
@@ -723,23 +748,46 @@ export const useSharedStyleStore = create(
       // #1060 and #1071. Edited built-ins live in the profile database now:
       // those rows are ignored, and deleted below.
       const leftoverBuiltinRows: IdType[] = []
+      // Styles renamed here because another has their name; saved below
+      const renamed: SharedStyle[] = []
+      /** The row, under a name no style read so far has. */
+      const withUniqueName = (row: SharedStyle): SharedStyle => {
+        const others = Object.values(styles)
+        if (!isStyleNameTaken(row.name, others, row.id)) {
+          return row
+        }
+        const unique = {
+          ...row,
+          name: uniqueRegistryStyleName(row.name, others, row.name, row.id),
+        }
+        renamed.push(unique)
+        return unique
+      }
+
       // Favorites (#1070) come first and keep their names: they belong to
       // the browser, and a workspace style read after one may have to yield.
+      // Among themselves (a snapshot import can bring a clashing one, review
+      // on #1083) the oldest keeps its name; the order is fixed, so every tab
+      // that reads the same rows names them the same way.
       const favoriteIds = new Set<IdType>()
-      for (const row of storedInProfile) {
-        if (!isFavoriteStyle(row)) {
-          continue
-        }
+      const favoriteRows = profile.styles
+        .filter(isFavoriteStyle)
+        .sort((a, b) =>
+          a.createdAt !== b.createdAt
+            ? a.createdAt - b.createdAt
+            : a.id < b.id
+              ? -1
+              : 1,
+        )
+      for (const row of favoriteRows) {
         favoriteIds.add(row.id)
         if (!styleTouched(row.id) && own(styles, row.id) === undefined) {
-          styles[row.id] = row
+          styles[row.id] = withUniqueName(row)
         }
       }
       // A cyStyles copy of a favorite is what a cut-short move between the
       // databases leaves: the profile row wins, and the copy is deleted.
       const favoriteCopies: IdType[] = []
-      // Workspace styles renamed because a favorite has their name
-      const renamed: SharedStyle[] = []
       for (const row of stored.styles) {
         if (row.kind === 'builtin') {
           leftoverBuiltinRows.push(row.id)
@@ -752,19 +800,9 @@ export const useSharedStyleStore = create(
         if (styleTouched(row.id) || own(styles, row.id) !== undefined) {
           continue
         }
-        const others = Object.values(styles)
-        if (isStyleNameTaken(row.name, others, row.id)) {
-          const unique = {
-            ...row,
-            name: uniqueRegistryStyleName(row.name, others, row.name, row.id),
-          }
-          renamed.push(unique)
-          styles[row.id] = unique
-        } else {
-          styles[row.id] = row
-        }
+        styles[row.id] = withUniqueName(row)
       }
-      for (const row of storedInProfile) {
+      for (const row of profile.styles) {
         const local = own(styles, row.id)
         if (
           row.kind === 'builtin' &&
@@ -779,7 +817,10 @@ export const useSharedStyleStore = create(
       }
 
       // Bindings whose style has no readable row are orphans: they move to
-      // the fallback, written back only if the database still agrees.
+      // the fallback, written back only if the database still agrees. With
+      // the profile database unreadable, a missing style may be a favorite
+      // stored there (review on #1083): its bindings keep their style id,
+      // drawn with the fallback until it is read, and nothing is repaired.
       const bindings: Record<IdType, NetworkStyleBinding> = {
         ...current.bindings,
       }
@@ -791,7 +832,7 @@ export const useSharedStyleStore = create(
         ) {
           continue
         }
-        if (own(styles, row.styleId) !== undefined) {
+        if (own(styles, row.styleId) !== undefined || !profile.readable) {
           bindings[row.networkId] = row
         } else {
           logStore.warn(
@@ -824,8 +865,24 @@ export const useSharedStyleStore = create(
             )
           })
         }
+        // Under the style's write lock, checked again first (review on
+        // #1083): both rows can belong to a Remove from Favorites still in
+        // progress in another tab, and once it finishes the cyStyles row is
+        // the only copy. Delete it only while the profile still has the
+        // favorite and this tab still holds it as one.
         for (const styleId of favoriteCopies) {
-          void deleteSharedStyleFromDb(styleId).catch((e) => {
+          void withStyleWriteLock(styleId, async () => {
+            const local = own(get().styles, styleId)
+            const stored = await readProfileStyle(styleId)
+            if (
+              local !== undefined &&
+              isFavoriteStyle(local) &&
+              stored !== undefined &&
+              isFavoriteStyle(stored)
+            ) {
+              await deleteSharedStyleFromDb(styleId)
+            }
+          }).catch((e) => {
             logStore.error(
               `[${STORE_LABEL}]: Failed to delete the cyStyles copy of favorite ${styleId}`,
               e,
@@ -833,12 +890,18 @@ export const useSharedStyleStore = create(
           })
         }
         renamed.forEach(persistStyle)
+        // repairStyleBindingInDb checks cyStyles only: confirm, under the
+        // style's write lock, that the profile database lacks it too
         for (const orphan of orphans) {
-          void repairStyleBindingInDb(
-            orphan.networkId,
-            orphan.styleId,
-            FALLBACK_STYLE_ID,
-          ).catch((e) => {
+          void withStyleWriteLock(orphan.styleId, async () => {
+            if (!(await profileMayHave(orphan.styleId))) {
+              await repairStyleBindingInDb(
+                orphan.networkId,
+                orphan.styleId,
+                FALLBACK_STYLE_ID,
+              )
+            }
+          }).catch((e) => {
             logStore.error(
               `[${STORE_LABEL}]: Failed to repair the binding of ${orphan.networkId}`,
               e,
@@ -1257,7 +1320,7 @@ export const useSharedStyleStore = create(
           state.styles[styleId] = next
         })
         if (useSharedStyleStore.getState().styles[styleId] === next) {
-          persist(`style ${styleId}`, () => moveFavoriteRow(next))
+          persistStyleWrite(styleId, () => moveFavoriteRow(next))
         }
         return true
       },

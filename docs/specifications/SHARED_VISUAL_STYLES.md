@@ -218,6 +218,28 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   wherever it is kept: a built-in from the profile or as it ships, any other
   style from the profile before `cyStyles`; `getNetworkStyleFromDb` and both
   cross-tab paths use it.
+- **Safety of favorites' storage** (review on #1083).
+  - Every write of a style (edit, rename, move, delete, a boot cleanup or
+    repair) runs under its write lock (`withStyleWriteLock`,
+    `src/data/db/styleWriteLock.ts`): Web Locks, shared by every tab of the
+    origin, where the browser has them; a per-tab queue elsewhere. Two
+    overlapping moves can no longer delete each other's rows.
+  - An unreadable profile database is not a deletion. `getStoredStyle`
+    rejects for a non-built-in with no `cyStyles` copy, so the cross-tab
+    paths skip it instead of deleting the style; `getNetworkStyleFromDb`
+    then draws the network with Minimal without changing its binding.
+    `hydrate()` keeps every binding whose style it could not find (drawn with
+    Minimal, style id unchanged) and repairs none.
+  - A binding repair and the deletion of a favorite's `cyStyles` copy happen
+    under the style's lock, after checking again: the repair only when the
+    profile database lacks the style too; the deletion only while the profile
+    still holds the favorite and this tab still has it as one.
+  - Favorite names are unique like any other. `hydrate()` adds favorites
+    oldest first (`createdAt`, then id), renaming a later one whose name is
+    taken and saving the rename, so every tab names them alike. Snapshot
+    import renames an incoming favorite whose name a style already in the
+    profile database (another id) or a built-in has; a row replacing one
+    here keeps its claim first.
 - **Reading is checked.** A database snapshot import can put anything in these
   tables, so `serialization/sharedStyleRows.ts` checks every field (safe ids,
   known kind, a built-in kind only on a built-in id, a complete visual style,
