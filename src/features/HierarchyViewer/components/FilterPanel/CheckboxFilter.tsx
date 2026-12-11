@@ -333,6 +333,10 @@ export const CheckboxFilter = ({
                 formatValueText(option) ??
                 '')
               )
+            // The ellipsis can hide part of a long label; the native title
+            // shows the full text on hover. The no-value option is short.
+            const fullText: string | undefined =
+              typeof label === 'string' && label !== '' ? label : undefined
 
             return (
               <FormControlLabel
@@ -377,6 +381,7 @@ export const CheckboxFilter = ({
                     />
                     <Box
                       component="span"
+                      title={fullText}
                       sx={{
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',

@@ -194,6 +194,20 @@ describe('CheckboxFilter', () => {
     ).toHaveProperty('textContent', 'true')
   })
 
+  it('shows the full text of a long option label on hover', () => {
+    const long = 'a very long interaction name '.repeat(6).trim()
+    const longTable = {
+      id: networkId,
+      columns: [{ name: 'interaction', type: 'string' }],
+      rows: new Map([['e1', { interaction: long }]]),
+    } as unknown as Table
+
+    const { getByTestId } = renderFilterWith(longTable, 'interaction', [long])
+
+    const label = getByTestId(`checkbox-filter-option-${long}`).closest('label')
+    expect(label?.querySelector(`[title="${long}"]`)).not.toBeNull()
+  })
+
   describe('a long option list', () => {
     const optionCount = 5000
     const optionName = (i: number): string => `v${String(i).padStart(4, '0')}`
