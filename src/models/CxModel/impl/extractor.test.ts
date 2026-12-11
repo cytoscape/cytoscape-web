@@ -548,6 +548,59 @@ describe('extractor', () => {
       ).toHaveLength(2)
     })
 
+    // Duplicate Network reads a CX2 built from the stores, whose arrays are
+    // frozen: adding the missing columns in place threw (#1075).
+    it('should add the columns the configuration does not name without changing the input', () => {
+      const nodeColumns = Object.freeze([
+        Object.freeze({ attributeName: 'score', visible: false }),
+      ])
+      const edgeColumns = Object.freeze([])
+      const cx2 = [
+        { CXVersion: '2.0' },
+        {
+          attributeDeclarations: [
+            {
+              nodes: { name: { d: 'string' }, score: { d: 'double' } },
+              edges: { weight: { d: 'double' } },
+              networkAttributes: {},
+            },
+          ],
+        },
+        {
+          visualEditorProperties: [
+            {
+              properties: {
+                nodeSizeLocked: false,
+                arrowColorMatchesEdge: false,
+                tableDisplayConfiguration: Object.freeze({
+                  nodeTable: Object.freeze({
+                    columnConfiguration: nodeColumns,
+                  }),
+                  edgeTable: Object.freeze({
+                    columnConfiguration: edgeColumns,
+                  }),
+                }),
+              },
+            },
+          ],
+        },
+        { status: [{ success: true }] },
+      ] as unknown as Cx2
+
+      const { tableDisplayConfiguration } =
+        getVisualEditorProperties(cx2).visualEditorProperties
+
+      expect(tableDisplayConfiguration.nodeTable.columnConfiguration).toEqual([
+        { attributeName: 'score', visible: false },
+        { attributeName: 'name', visible: true },
+      ])
+      expect(tableDisplayConfiguration.edgeTable.columnConfiguration).toEqual([
+        { attributeName: 'weight', visible: true },
+      ])
+      expect(nodeColumns).toHaveLength(1)
+      expect(edgeColumns).toHaveLength(0)
+    })
+
     it('should return default visual editor properties when aspect is missing', () => {
       const cx2: Cx2 = [
         { CXVersion: '2.0' },

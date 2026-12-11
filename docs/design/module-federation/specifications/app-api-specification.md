@@ -327,7 +327,7 @@ const useElementApi: () => ElementApi // React hook — returns elementApi from 
 - **`getNode` / `getEdge`**: Read attributes and topology/view data from the relevant stores. Missing elements return `GL1` or `GL2`; a missing network returns `APP1`.
 - **`createNode` / `createEdge`**: Coordinate `NetworkStore`, `TableStore`, `ViewModelStore`, `VisualStyleStore`, `NetworkSummaryStore`, and `UndoStore`. They reject an `id` key in the attribute payload (`N3`/`E6`) and return the complete created element data with its ID.
 - **`deleteNodes` / `deleteEdges`**: Return complete deleted element snapshots as well as counts, allowing callers to retain removed data without pre-reading it.
-- **Graph reads**: `getEdges` provides all edge endpoints in one call; the traversal methods wrap the headless Cytoscape.js core and return JSON-serializable arrays.
+- **Graph reads**: `getEdges` provides all edge endpoints in one call; the traversal methods wrap the `NetworkFn` graph queries (`networkImpl.ts`) and return JSON-serializable arrays.
 - **`moveEdge`**: Atomically updates an edge's endpoints while preserving its ID and associated data. Invalid edge/node IDs return `GL2`/`GL1`. See [§ 3.1.1](#311-moveedge--detailed-implementation-design).
 
 #### 1.5.2 Network API
@@ -560,6 +560,15 @@ interface TableApi {
     value: ValueType,
     elementIds?: IdType[],
   ): ApiResult
+
+  // --- Table Browser ---
+  // Scrolls the Table Browser to the column when it shows this table now;
+  // otherwise does nothing and returns ok (#1042)
+  scrollToColumn(
+    networkId: IdType,
+    tableType: AppTableType,
+    columnName: string,
+  ): ApiResult
 }
 
 const useTableApi: () => TableApi // React hook — returns tableApi from core/
@@ -571,7 +580,7 @@ const useTableApi: () => TableApi // React hook — returns tableApi from core/
 
 - **Reads**: `getValue`/`getRow` validate element existence (`GL1`/`GL2`). `getTable` returns selected rows plus schema; `getColumns` returns schema without materializing rows.
 - **TSV I/O**: Export supports column filtering and optional type headers. Import merges only provided cells, creates missing columns, skips unmatched element keys, and returns those keys in `skippedRows`.
-- **Schema writes**: Reject reserved, null-default, and duplicate columns (`FK1`, `FK2`, `A8`, `A6`, `AC6`). Column create/rename/delete also updates Table Browser display configuration and dependent visual-style mappings.
+- **Schema writes**: Reject reserved, null-default, and duplicate columns (`FK1`, `FK2`, `A8`, `A6`, `AC6`). Column rename/delete also updates the Table Browser display configuration, and create/rename/delete update dependent visual-style mappings. A created column is not added to the display configuration: the Table Browser lists every table column, new ones last (#1039).
 - **Value writes**: Validate target elements and declared column value types before mutation (`GL1`, `GL2`, `A1`).
 
 #### 1.5.5 Visual Style API
@@ -1410,7 +1419,9 @@ The bypass loss is structurally unrecoverable: the current app API has no `getBy
 
 ##### Internal Mechanism: Cytoscape.js `edge.move()`
 
-The internal graph storage is a headless Cytoscape.js `Core` instance inside `NetworkImpl` (`src/models/NetworkModel/impl/networkImpl.ts`). Cytoscape.js natively supports `edge.move({ source?, target? })`, which atomically changes an edge's endpoints while preserving its identity (ID, data, classes). This is the correct primitive to use.
+> Since #997 `NetworkImpl` (`src/models/NetworkModel/impl/networkImpl.ts`) stores topology in plain Maps with per-node incoming and outgoing edge-id sets, not in Cytoscape.js. `NetworkFn.moveEdge` replaces the edge's endpoints in place, keeps its ID and its position in `network.edges`, and throws on a missing edge, source or target. The design below records the original Cytoscape.js implementation.
+
+The internal graph storage was a headless Cytoscape.js `Core` instance inside `NetworkImpl` (`src/models/NetworkModel/impl/networkImpl.ts`). Cytoscape.js natively supports `edge.move({ source?, target? })`, which atomically changes an edge's endpoints while preserving its identity (ID, data, classes). This is the correct primitive to use.
 
 **The `Edge` interface is `readonly`:**
 
@@ -1836,8 +1847,9 @@ describe('moveEdge', () => {
 | `setValues(networkId, tableType, cellEdits)`                                 | `TableStore.setValues(networkId, tableType, cellEdits)`                                | Map app API `CellEdit` → store `CellEdit` (`{row→id, column, value}`)                       | Void → `ok()`            | Table missing → `NetworkNotFound`. Catch → `OperationFailed`                      |
 | `editRows(networkId, tableType, rows)`                                       | `TableStore.editRows(networkId, tableType, rows)`                                      | Convert app API `Record<IdType, Record<...>>` → store `Map<IdType, Record<...>>` internally | Void → `ok()`            | Table missing → `NetworkNotFound`. Catch → `OperationFailed`                      |
 | `applyValueToElements(networkId, tableType, columnName, value, elementIds?)` | `TableStore.applyValueToElements(networkId, tableType, columnName, value, elementIds)` | Pass directly. `undefined` elementIds → apply to all                                        | Void → `ok()`            | Table missing → `NetworkNotFound`. Catch → `OperationFailed`                      |
+| `scrollToColumn(networkId, tableType, columnName)` | `TableScrollStore.requestScrollToColumn({ networkId, tableType, columnName })`, recorded only while the Table Browser shows that table | Pass directly | Void → `ok()`, also when nothing is recorded | Table missing → `NetworkNotFound`. Column missing → `ColumnNotFound`. Bad argument → `InvalidInput` |
 
-**Stores involved (1):** `TableStore` only.
+**Stores involved (2):** `TableStore`; `TableScrollStore` for `scrollToColumn`.
 
 **App API validation pattern:** The app API checks `tables[networkId]` existence before every operation. The internal store methods have **inconsistent null-safety** (some fail silently, some throw on undefined) — the app API normalizes this into consistent `NetworkNotFound` errors.
 

@@ -60,6 +60,7 @@ or removing a spec.
 - **`local-file-import.spec.ts`** — Local Network File Import (1 test)
 - **`network-download.spec.ts`** — Network Download (1 test)
 - **`network-property-menu.spec.ts`** — Network summary overflow menu (10 tests)
+- **`new-empty-network.spec.ts`** — New Network > Empty (3 tests)
 - **`onboarding-flow.spec.ts`** — first-run onboarding (3 tests)
 - **`onboarding-tour-anchors.spec.ts`** — onboarding tour anchors (2 tests)
 - **`remote-app-load.spec.ts`** — host loads a real federated remote (3 tests)
@@ -71,6 +72,7 @@ or removing a spec.
 - **`toolbar-menu.spec.ts`** — Toolbar Menus (5 tests)
 - **`undo-redo.spec.ts`** — Undo and Redo (1 test)
 - **`url-import.spec.ts`** — URL Network Import (1 test)
+- **`webgl-renderer.spec.ts`** — WebGL renderer: load, hover, select and PNG export with `webglMinElements` lowered to 1; Chromium only (1 test)
 - **`workspace-persistence.spec.ts`** — Workspace Persistence (1 test)
 
 ## Running Tests
@@ -88,6 +90,11 @@ the new code.
 Because of that, **port 5500 must be free**: if you have a dev server running
 there, the run fails with "already used" rather than silently testing whatever
 that server happens to be serving.
+
+**Unset `VITE_DISABLE_KEYCLOAK` before a run.** The build reads it from the
+shell and from `.env` files, so a value exported for a second local instance
+builds an app with sign-in off. See
+`docs/specifications/STARTUP_SPECIFICATION.md` §2.4.1.
 
 To run against the dev server instead of a build — HMR, unminified code, readable
 stack traces, and a server on 5500 reused as-is — set `E2E_DEV`:

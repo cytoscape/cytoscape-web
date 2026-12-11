@@ -7,22 +7,23 @@ this document is the map of the directory and the reasoning behind its shape.
 
 ## Directory
 
-| Path                                                 | Role                                                                 |
-| ---------------------------------------------------- | -------------------------------------------------------------------- |
-| `bootstrap.tsx`                                      | Entry. Wires phases together and renders. Deliberately thin.         |
-| `bootPhases.ts`                                      | The pipeline: every phase, its user-facing message, which are fatal. |
-| `runBoot.ts`                                         | The phase runner — timing, error classification, abort handling.     |
-| `bootState.ts`                                       | What the boot shell displays. Module-scope observable, not Zustand.  |
-| `bootError.ts`                                       | Maps a thrown value to actionable copy; per-phase classifiers.       |
-| `startAuthentication.ts`                             | Keycloak silent SSO. Started, never awaited.                         |
-| `openDatabasePhase.ts`                               | The DB gate, its error copy, and the database-reset recovery.        |
-| `shell/`                                             | The boot shell: one markup source, plain-DOM and React renderers.    |
-| `shell/bootShellActions.ts`                          | Click dispatch for error-shell recovery buttons; arm-then-confirm.   |
-| `metrics/`                                           | User Timing marks and the dev boot report.                           |
-| `steps/`                                             | The AppShell half of the boot, one file per step.                    |
-| `keycloak.ts`, `tabManager.ts`, `googleAnalytics.ts` | Integrations the boot sets up.                                       |
-| `tabId.ts`                                           | This tab's id. Lazy — the DB layer stamps it on every transaction.   |
-| `AppBootstrap.tsx`                                   | First React component; swaps in the email-verification modal.        |
+| Path                                                                        | Role                                                                 |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `bootstrap.tsx`                                                             | Entry. Wires phases together and renders. Deliberately thin.         |
+| `bootPhases.ts`                                                             | The pipeline: every phase, its user-facing message, which are fatal. |
+| `runBoot.ts`                                                                | The phase runner — timing, error classification, abort handling.     |
+| `bootState.ts`                                                              | What the boot shell displays. Module-scope observable, not Zustand.  |
+| `bootError.ts`                                                              | Maps a thrown value to actionable copy; per-phase classifiers.       |
+| `startAuthentication.ts`                                                    | Keycloak silent SSO. Started, never awaited.                         |
+| `openDatabasePhase.ts`                                                      | The DB gate, its error copy, and the database-reset recovery.        |
+| `shell/`                                                                    | The boot shell: one markup source, plain-DOM and React renderers.    |
+| `shell/bootShellActions.ts`                                                 | Click dispatch for error-shell recovery buttons; arm-then-confirm.   |
+| `metrics/`                                                                  | User Timing marks and the dev boot report.                           |
+| `steps/`                                                                    | The AppShell half of the boot, one file per step.                    |
+| `keycloak.ts`, `keycloakSettings.ts`, `tabManager.ts`, `googleAnalytics.ts` | Integrations the boot sets up.                                       |
+| `tabId.ts`                                                                  | This tab's id. Lazy — the DB layer stamps it on every transaction.   |
+| `AppBootstrap.tsx`                                                          | First React component; swaps in the email-verification modal.        |
+| `benchLimits.ts`                                                            | Size limits the full-app benchmark raises; users keep `config.json`. |
 
 ## Sequence
 
@@ -36,9 +37,11 @@ index.html
                  ├─ markBoot('init-exec')                      [init-exec]
                  ├─ createRoot(#root)
                  ├─ phase RUNTIME    enableMapSet, debug, share-link key, tabManager, reset listener
-                 ├─ startAuthentication()  ← not awaited; overlaps the DB open
-                 │    └─ releaseTokenGate()  ← on SSO settle, any time later  [auth-settled]
+                 ├─ resolveBootAuthentication()  ← signed out at once for embed / Keycloak disabled
+                 │    └─ startAuthentication()  ← not awaited; overlaps the DB open
+                 │         └─ releaseTokenGate()  ← on SSO settle, any time later  [auth-settled]
                  ├─ phase DATABASE   openDatabaseForStartup()   ← the gate; fatal
+                 │    └─ moveAppsBeforeUpgrade()  ← apps of a pre-v15 cyweb-db → profile DB (#1026)
                  ├─ root.render(<AppBootstrap/>)                [react-render]
                  └─ runOnIdle(analytics)  ← gtag deferred off the boot path
                       └─ <App/>  (prefetched chunk)
@@ -55,6 +58,35 @@ index.html
                                           └─ <WorkspaceEditor/>          [workspace-editor-mounted]
                                                                           → publishBootReport()
 ```
+
+The embed (`/embed/*`, `currentDbScope() === 'embed'`) takes a shorter path.
+`bootstrap.tsx` skips the host descriptor, `window.CyWebApi`, the tab manager,
+the SSO check (`signedOutResolution()` instead) and analytics. `AppBootstrap`
+skips the Cytoscape Desktop poller, and `App` skips the onboarding tour and the
+cookie banner. DATABASE opens an in-memory database. The route renders
+`EmbedRoute`, never `AppShell`:
+
+```text
+<EmbedRoute/>
+  └─ runEmbedBoot()     NDEx summary (with ?accesskey=), size check,
+  │                     one-network workspace
+  └─ useLoadNetworkIntoStores()   the editor's own network loader
+  └─ applyEmbedSelection()        URL selection, Cell View focus
+  └─ <EmbedViewer/>     toolbar, NetworkPanel, Sub Network Viewer
+```
+
+An instance with Keycloak disabled skips the SSO check, and its build drops the
+Keycloak preconnect from `index.html` (`bootPreconnectOrigins()`,
+`keycloakSettings.ts`).
+`isKeycloakEnabled()` (`keycloak.ts`) is false for `VITE_DISABLE_KEYCLOAK` set to
+`1` or `true` (any case), or a `config.json` without a complete `keycloakConfig`.
+A present but incomplete `keycloakConfig` also logs a `logStartup` warning
+naming the missing fields. `bootstrap.tsx` then
+gets `signedOutResolution()`, so no silent-check-sso iframe loads and the token
+gate never closes. `LoginButton` stays a signed-out placeholder and never calls
+`login()`. This lets a second local server run on a port the NDEx Keycloak does
+not accept, such as `VITE_DISABLE_KEYCLOAK=1 npx vite --port 5501 --strictPort`.
+See STARTUP_SPECIFICATION.md §2.4.1.
 
 ## Why it is shaped this way
 

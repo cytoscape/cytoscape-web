@@ -70,22 +70,44 @@ export interface CyWebEvents {
   'layout:completed': { networkId: IdType; algorithm: string }
 
   /**
-   * Fired when a visual style property changes on any network.
-   * `property` is the `VisualPropertyName` string (e.g., `'NODE_BACKGROUND_COLOR'`).
+   * Fired when what a network draws with changes, one event per visual
+   * property: an edit of its style (styles are shared, so every network
+   * using the style gets one), a bypass, or another style assigned.
+   * `property` is the `VisualPropertyName` string (e.g., `'nodeBackgroundColor'`).
    */
   'style:changed': { networkId: IdType; property: string }
 
   /**
-   * Fired when a network's ACTIVE named style changes — the Vizmapper's
-   * style picker, `visualStyleApi.applyVisualStyle`, an undone switch, or
-   * deleting the active style. One event per switch, ahead of the
-   * `style:changed` burst the replacement causes.
+   * Fired when a network is assigned another style: the Styles dialog,
+   * `visualStyleApi.assignStyle` / `applyVisualStyle`, an undone
+   * assignment, or deleting the style it used (it moves to Minimal). One
+   * event per assignment, ahead of the `style:changed` burst it causes.
+   * Replaces `style:switched` (#1060).
    */
-  'style:switched': {
+  'style:assigned': {
     networkId: IdType
     styleId: IdType
     previousStyleId: IdType
   }
+
+  /**
+   * Fired once per changed visual property when a style's content changes,
+   * whichever network the edit came through (or another tab, or a reset).
+   * A rename is not reported here. Each network using the style also gets
+   * `style:changed`.
+   */
+  'style:updated': { styleId: IdType; property: string }
+
+  /** Fired when a style is added to the workspace. */
+  'style:created': { styleId: IdType }
+
+  /**
+   * Fired when a style is deleted. `reassignedNetworkIds` are the workspace
+   * networks that used it and now use Minimal (each also gets
+   * `style:assigned`, before this event). Resetting the workspace deletes
+   * every workspace style.
+   */
+  'style:deleted': { styleId: IdType; reassignedNetworkIds: IdType[] }
 
   /**
    * Fired when table data is written to a network's node or edge table.
@@ -100,6 +122,20 @@ export interface CyWebEvents {
     rowIds: IdType[]
     addedColumns: string[]
     removedColumns: string[]
+  }
+
+  /**
+   * Fired when a network's annotations change: an app API write, an edit
+   * on the canvas, or a list read again because the network summary's
+   * `__Annotations` was replaced (an NDEx reload). `updatedIds` includes
+   * annotations whose `z` was rewritten by a z-order or canvas move.
+   * Not fired the first time a network's annotations are read.
+   */
+  'annotation:changed': {
+    networkId: IdType
+    addedIds: string[]
+    updatedIds: string[]
+    removedIds: string[]
   }
 }
 

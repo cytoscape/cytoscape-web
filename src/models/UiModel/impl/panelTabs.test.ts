@@ -29,11 +29,12 @@ const panel = (
 ): RegisteredAppResource => ({ id, appId, slot: 'right-panel', ...overrides })
 
 describe('listLeftPanelTabs', () => {
-  it('lists workspace, style and filter, in strip order', () => {
+  it('lists workspace, style, filter and annotations, in strip order', () => {
     expect(listLeftPanelTabs(false).map((t) => [t.tabId, t.index])).toEqual([
       ['workspace', 0],
       ['style', 1],
       ['filter', 2],
+      ['annotations', 4],
     ])
   })
 
@@ -43,6 +44,7 @@ describe('listLeftPanelTabs', () => {
       ['style', 1],
       ['filter', 2],
       ['llm-query', 3],
+      ['annotations', 4],
     ])
   })
 })

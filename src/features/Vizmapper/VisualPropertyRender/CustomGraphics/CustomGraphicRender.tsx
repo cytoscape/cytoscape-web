@@ -9,6 +9,7 @@ import {
 import { PieChartRender as PieChartRenderComponent } from './PieChartRender'
 import { RingChartRender as RingChartRenderComponent } from './RingChartRender'
 import { CHART_CONSTANTS } from './utils/constants'
+import { kindOfName, previewSvgUrl } from './utils/kinds'
 import {
   isImageProperties,
   isPieChartProperties,
@@ -60,6 +61,33 @@ export function CustomGraphicRender(props: {
   // If no custom graphic or it's None type, show empty state
   if (!value || value.name === CustomGraphicsNameType.None) {
     return <Box sx={{ p: 1, textAlign: 'center' }}></Box>
+  }
+
+  // A class the dialog does not author, such as a Desktop app's chart or
+  // NullCustomGraphics: name it, so the slot does not look empty
+  if (kindOfName(value.name) === undefined) {
+    const shortName = value.name.split('.').pop() ?? value.name
+    return (
+      <Box
+        data-testid="custom-graphic-render-unknown"
+        title={value.name}
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          width: '100%',
+          height: '100%',
+          overflow: 'hidden',
+          fontSize: 9,
+          lineHeight: 1.1,
+          textAlign: 'center',
+          wordBreak: 'break-all',
+          color: 'text.secondary',
+        }}
+      >
+        {shortName}
+      </Box>
+    )
   }
 
   // Check if properties exist and are populated (not empty object)
@@ -137,6 +165,39 @@ export function CustomGraphicRender(props: {
         return <ImageRender url={imageProperties.url} />
       }
     }
+  }
+
+  // Bar, box, heat map and line charts, and gradients: the SVG the renderer
+  // draws, with sample values in place of a node's
+  const svgUrl =
+    value.name === CustomGraphicsNameType.PieChart ||
+    value.name === CustomGraphicsNameType.RingChart
+      ? undefined
+      : previewSvgUrl(
+          value.name,
+          value.properties as Record<string, unknown>,
+          CHART_CONSTANTS.SIZES.VIEWBOX,
+        )
+  if (svgUrl !== undefined) {
+    return (
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          width: '100%',
+          height: '100%',
+        }}
+      >
+        <img
+          data-testid="custom-graphic-render-svg"
+          src={svgUrl}
+          alt="Custom Graphic"
+          width={CHART_CONSTANTS.SIZES.VIEWBOX}
+          height={CHART_CONSTANTS.SIZES.VIEWBOX}
+        />
+      </Box>
+    )
   }
 
   // Fallback for other types

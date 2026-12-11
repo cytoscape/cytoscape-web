@@ -57,29 +57,40 @@ export interface ExampleStoreState {
   items: Map<IdType, ExampleItem>
 }
 
+// Writes into state.items in place. The store passes an Immer draft.
 export const add = (
   state: ExampleStoreState,
   item: ExampleItem,
 ): ExampleStoreState => {
-  const newItems = new Map(state.items)
-  newItems.set(item.id, item)
-  return { ...state, items: newItems }
+  state.items.set(item.id, item)
+  return state
 }
 
 export const deleteItem = (
   state: ExampleStoreState,
   id: IdType,
 ): ExampleStoreState => {
-  const newItems = new Map(state.items)
-  newItems.delete(id)
-  return { ...state, items: newItems }
+  state.items.delete(id)
+  return state
 }
 ```
 
 **Rules:**
 - Pure TypeScript functions only — no React, no Zustand
-- Accept state as first parameter, return new state
-- Never mutate the input state
+- Accept state as first parameter and return it
+- Keyed writes (`set`, `delete` on a Map, one key of a Record) go into the
+  given collection in place. The store passes an Immer draft, so the write
+  stays immutable to readers.
+- Never copy a collection to change one entry. `new Map(draft.items)` or
+  `{ ...draft.records }` reads every entry through the draft, so Immer
+  proxies and finalizes all N entries on each edit. One cell edit then
+  costs O(rows).
+- Replace the entry object, not its fields: `map.set(id, { ...row, [k]: v })`.
+  A row read before the edit keeps its old values.
+- Look ids up in a `Set`, never `Array.includes` inside a loop over
+  elements or rows
+- Functions that rebuild every entry anyway (add or delete a column) may
+  return a new collection
 
 ### 3. Choose the Middleware Tier
 
@@ -177,8 +188,7 @@ export const useExampleStore = create(
 
     add: (item: ExampleItem) => {
       set((state) => {
-        const newState = ExampleStoreImpl.add(state, item)
-        state.items = newState.items
+        ExampleStoreImpl.add(state, item) // writes into the draft
         // Async DB persistence (fire-and-forget)
         void putItemToDb(item)
           .then(() => {
@@ -193,8 +203,7 @@ export const useExampleStore = create(
 
     delete: (id: IdType) => {
       set((state) => {
-        const newState = ExampleStoreImpl.deleteItem(state, id)
-        state.items = newState.items
+        ExampleStoreImpl.deleteItem(state, id)
         void deleteItemFromDb(id)
         return state
       })

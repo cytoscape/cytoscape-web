@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import { AppCatalogEntry } from '../../../models/AppModel/AppCatalogEntry'
 import { AppStatus } from '../../../models/AppModel/AppStatus'
-import { AppSource, InstalledApp } from '../../../models/AppModel/InstalledApp'
+import {
+  AppSource,
+  InstalledClientApp,
+} from '../../../models/AppModel/InstalledApp'
 import { composeCatalog } from './composeCatalog'
 
 const entry = (id: string, version = '1.0.0'): AppCatalogEntry => ({
@@ -16,7 +19,9 @@ const installed = (
   id: string,
   source: AppSource,
   version = '2.0.0',
-): InstalledApp => ({
+): InstalledClientApp => ({
+  type: 'client',
+  id,
   entry: entry(id, version),
   status: AppStatus.Inactive,
   source,
@@ -128,7 +133,7 @@ describe('composeCatalog', () => {
       })
 
       it('takes the manifest entry over a newer install this host cannot run', () => {
-        const unrunnable: InstalledApp = {
+        const unrunnable: InstalledClientApp = {
           ...installed('hello', 'appstore', '3.0.0'),
           entry: needsFutureHost(entry('hello', '3.0.0')),
         }

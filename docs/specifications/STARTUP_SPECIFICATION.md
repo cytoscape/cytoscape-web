@@ -37,6 +37,13 @@ counter-example to the contract above.
 | `intents`   | `steps/runInstallIntents.ts`                                    | no      | —                      |
 | `route`     | `steps/runAppShellBoot.ts`                                      | no      | —                      |
 
+The embed route (`/embed/*`) does not mount `AppShell`, so the last six
+phases never run there. `runtime` skips the tab manager, `auth` is not
+started (the frame stays signed out), analytics never loads, and
+`database` opens an in-memory database. The embed then runs
+`steps/runEmbedBoot.ts`: the NDEx summary, the size check, and a workspace
+holding only that network (`EMBED_MODE_SPECIFICATION.md`).
+
 Adding a stage means adding a row and a `runPhase` call — not following `auth`'s
 example, which exists only because it is never awaited. Do not add bare `await`s
 to the boot path: that is how the pre-existing pipeline became untimed and
@@ -124,6 +131,53 @@ harmless even when `database` aborts into the error shell. Therefore:
   logged out for the whole session.
 - No watchdog on `localhost`/`127.0.0.1`: a developer pointing at a local
   Keycloak should see it hang rather than have it silently downgrade.
+- The SSO check runs on every deployed host and, locally, only on the dev
+  server at exactly `http://localhost:5500` — the one local origin the NDEx
+  Keycloak accepts as a redirect. Without it a login lasts only until the
+  next reload. `127.0.0.1`, other ports (including a dev server started with
+  an explicit `--port`, which `strictPort` does not prevent), and a production
+  build served locally (`vite preview`, used by e2e) skip it: keycloak-js puts
+  no timeout on the silent-check iframe, so a rejected redirect there would
+  keep the token gate shut with no watchdog to open it.
+
+### 2.4.1 Keycloak can be disabled
+
+`isKeycloakEnabled()` (`src/boot/keycloak.ts`) returns false when either holds:
+
+- `VITE_DISABLE_KEYCLOAK` is `1` or `true` (any case).
+- `config.json` omits `keycloakConfig`, or it lacks `url`, `realm` or `clientId`.
+  A present but incomplete `keycloakConfig` logs a `logStartup` warning that
+  names the missing fields, since it is most likely a typo.
+
+When it is false, `resolveBootAuthentication()` returns `signedOutResolution()`,
+the same outcome as the embed:
+
+- `keycloak.init` never runs, so no silent-check-sso iframe loads and no
+  Keycloak error is logged.
+- The token gate never closes. `getToken()` resolves at once with `''`.
+- The `KeycloakContext` client is unconfigured and never initialized. Its
+  `authenticated` is undefined, so the Data menu treats the user as signed out:
+  - "Open Network(s) from NDEx..." still works. It searches and opens public
+    networks anonymously; `LoadFromNdexDialog.tsx` sends a token only when
+    signed in, and hides the "only mine" checkbox.
+  - "Open Workspace from NDEx...", "Save Network to NDEx", "Save Copy to
+    NDEx", "Save Workspace" and "Save Workspace As..." stay disabled.
+- `LoginButton` does not call `login()`. Its tooltip reads "Sign-in is
+  disabled for this instance".
+- The built `index.html` has no preconnect to the Keycloak origin.
+  `bootPreconnectOrigins()` (`src/boot/keycloakSettings.ts`) applies the same
+  rule at build time.
+
+Use it to run more than one local instance at once. The NDEx Keycloak accepts
+only `http://localhost:5500`, so a second worktree serves on another port with
+the flag set:
+
+```bash
+VITE_DISABLE_KEYCLOAK=1 npx vite --port 5501 --strictPort
+```
+
+A production build reads the flag at build time:
+`VITE_DISABLE_KEYCLOAK=1 npm run build`, then `npx vite preview --port 5502`.
 
 ### 2.5 Only boot-critical work runs before render
 

@@ -86,7 +86,7 @@ describe('runInstallIntents — localhost apps', () => {
     )
   })
 
-  // D-2 on the deep-link path: the committed dev1 value reaching production.
+  // The deep-link path: the committed dev1 value reaching production.
   it('refuses when the opt-in names a different deployment', async () => {
     serveFrom('https://web.cytoscape.org')
 

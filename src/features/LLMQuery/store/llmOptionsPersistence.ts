@@ -98,6 +98,20 @@ const toStoredOptions = (options: LLMQueryOptions): StoredLLMQueryOptions => {
 }
 
 /**
+ * A stored or imported row, rebuilt in the form `saveLLMQueryOptions` writes,
+ * or undefined when it is not valid options. Database snapshots carry the
+ * options in this form (`snapshotProfileSettings.ts`). Only the three option
+ * fields survive: a row that picked up an `apiKey` loses it here, so a key
+ * never travels in a snapshot.
+ */
+export const storedLLMQueryOptionsRow = (
+  raw: unknown,
+): StoredLLMQueryOptions | undefined => {
+  const options = parseLLMQueryOptions(raw)
+  return options === undefined ? undefined : toStoredOptions(options)
+}
+
+/**
  * The remembered options, or undefined when there are none to use. Rejects
  * when the database cannot be read: options that may exist are not the same
  * as no options, and the store must not forget a key because of a failed read.

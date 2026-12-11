@@ -489,9 +489,26 @@ describe('normalizeNdexSummaries', () => {
 
       const result = normalizeNdexSummaries([summary])
 
-      // Should return empty array for invalid JSON
-      expect(result[0].properties[0].value).toEqual([])
-      expect(Array.isArray(result[0].properties[0].value)).toBe(true)
+      // A list_of_string that is not JSON is one element, kept as read
+      expect(result[0].properties[0].value).toEqual(['not valid json'])
+    })
+
+    it('keeps a single unencoded __Annotations string instead of dropping it', () => {
+      const annotation =
+        'canvas=foreground|type=org.cytoscape.view.presentation.annotations.TextAnnotation|uuid=4ae2f8f2-1bd8-4444-8eb4-bdf6fb96fd3f|name=A, B|x=1.0|y=2.0|z=0|text=A, B'
+      const summary = createBaseSummary()
+      summary.properties = [
+        {
+          subNetworkId: null,
+          value: annotation,
+          predicateString: '__Annotations',
+          dataType: ValueTypeName.ListString,
+        },
+      ]
+
+      const result = normalizeNdexSummaries([summary])
+
+      expect(result[0].properties[0].value).toEqual([annotation])
     })
 
     it('should handle non-array JSON for list types', () => {
@@ -519,10 +536,10 @@ describe('normalizeNdexSummaries', () => {
 
       const result = normalizeNdexSummaries([summary])
 
-      // Should return empty array when parsed JSON is not an array
-      expect(result[0].properties[0].value).toEqual([])
-      expect(result[0].properties[1].value).toEqual([])
-      expect(result[0].properties[2].value).toEqual([])
+      // JSON that is not an array keeps the value as read, never []
+      expect(result[0].properties[0].value).toEqual(['{"key": "value"}'])
+      expect(result[0].properties[1].value).toBe('"just a string"')
+      expect(result[0].properties[2].value).toBe('123')
     })
   })
 

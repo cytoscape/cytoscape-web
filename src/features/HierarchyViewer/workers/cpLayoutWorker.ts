@@ -1,13 +1,14 @@
 import { IdType } from '../../../models'
 import { applyCpLayout } from '../utils/hierarchyUtil'
 
-// Set up the worker context
+// One worker serves every subnetwork a Sub Network Viewer opens
+// (cpLayoutWorkerClient.ts), one message at a time
 self.onmessage = (event) => {
   const { cpViewModel, subsystemNodeId, networkId, nodeTable, nodeViews } =
     event.data
 
   try {
-    // Execute the heavy layoput calculation
+    const start = performance.now()
     const positions: Map<IdType, [number, number]> = applyCpLayout(
       cpViewModel,
       subsystemNodeId,
@@ -16,10 +17,11 @@ self.onmessage = (event) => {
       nodeViews,
     )
 
-    // Send back the result
     self.postMessage({
       success: true,
       positions: Array.from(positions.entries()),
+      // Time in applyCpLayout alone, without the worker's start and messages
+      computeMs: performance.now() - start,
     })
   } catch (error) {
     self.postMessage({

@@ -3,7 +3,16 @@ import { AppLoadFailure } from '../../AppModel/AppLoadFailure'
 import { AppLoadState, SettableAppLoadState } from '../../AppModel/AppLoadState'
 import { AppStatus } from '../../AppModel/AppStatus'
 import { CyApp } from '../../AppModel/CyApp'
-import { AppSource } from '../../AppModel/InstalledApp'
+import {
+  AppSource,
+  InstalledApp,
+  InstalledClientApp,
+} from '../../AppModel/InstalledApp'
+import {
+  clientApps,
+  serviceApps as serviceRecords,
+  toServiceApp,
+} from '../../AppModel/impl/installedAppRecord'
 import { ManifestSource } from '../../AppModel/ManifestSource'
 import { parameterKeys } from '../../AppModel/impl/parameters'
 import { ServiceApp } from '../../AppModel/ServiceApp'
@@ -34,6 +43,8 @@ const toStoredApp = (app: CyApp): CyApp => {
 export interface AppState {
   apps: Record<string, CyApp>
   serviceApps: Record<string, ServiceApp>
+  installedClientApps: Record<string, InstalledClientApp>
+  installedAppsReadOnly: boolean
   currentTask?: ServiceAppTask
   catalog: Record<string, AppCatalogEntry>
   catalogSources: Record<string, AppSource>
@@ -45,31 +56,58 @@ export interface AppState {
 }
 
 /**
- * Seed the session apps map with the given records and restore service apps.
+ * Seed the session apps map with the given records.
  *
- * Apps are seeded from `workspace.installedApps` (the durable status source,
- * §8.4), not the deprecated global `apps` IndexedDB store.
+ * The caller builds them from the installed client apps (the durable status
+ * source, kept in the profile database since #1026) and the core apps.
  */
-export const restore = (
-  state: AppState,
-  apps: CyApp[],
-  serviceApps: ServiceApp[],
-): AppState => {
+export const restore = (state: AppState, apps: CyApp[]): AppState => {
   const newApps = { ...state.apps }
   apps.forEach((app) => {
     newApps[app.id] = toStoredApp(app)
   })
 
-  const newServiceApps = { ...state.serviceApps }
-  serviceApps.forEach((serviceApp) => {
-    newServiceApps[serviceApp.url] = serviceApp
-  })
-
   return {
     ...state,
     apps: newApps,
-    serviceApps: newServiceApps,
   }
+}
+
+/**
+ * Replace the session copy of the installed apps with the records read from
+ * the profile database: client records by id, service apps by URL.
+ */
+export const setInstalledApps = (
+  state: AppState,
+  records: readonly InstalledApp[],
+): AppState => {
+  // Object.fromEntries defines each key as an own property, so an app id
+  // like `__proto__` is an ordinary key rather than the prototype setter.
+  const installedClientApps: Record<string, InstalledClientApp> =
+    Object.fromEntries(clientApps(records).map((record) => [record.id, record]))
+  const serviceApps: Record<string, ServiceApp> = Object.fromEntries(
+    serviceRecords(records).map((record) => [record.id, toServiceApp(record)]),
+  )
+  return { ...state, installedClientApps, serviceApps }
+}
+
+/** Add or replace one installed client app record. */
+export const putInstalledClientApp = (
+  state: AppState,
+  record: InstalledClientApp,
+): AppState => ({
+  ...state,
+  installedClientApps: { ...state.installedClientApps, [record.id]: record },
+})
+
+/** Remove one installed client app record. */
+export const removeInstalledClientApp = (
+  state: AppState,
+  id: string,
+): AppState => {
+  const installedClientApps = { ...state.installedClientApps }
+  delete installedClientApps[id]
+  return { ...state, installedClientApps }
 }
 
 /**

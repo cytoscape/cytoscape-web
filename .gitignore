@@ -35,6 +35,8 @@ yarn.lock
 *.njsproj
 *.sln
 *.sw?
+# Large CX2 fixtures scripts/bench-full-app.mjs downloads on first use
+/test/fixtures/large/
 /test-results/
 /playwright-report/
 /playwright/.cache/

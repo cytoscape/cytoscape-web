@@ -23,6 +23,7 @@ HierarchyViewer/
 │   │   ├── CirclePackingPanel.tsx       # D3.js-based circle packing renderer
 │   │   ├── CirclePackingRenderer.tsx    # The Cell View `Renderer`, lazy-loads the panel
 │   │   ├── memberNames.ts               # Protein-name lookup for member ids
+│   │   ├── useSubsystemPrefetch.ts      # Download a hovered subsystem's network
 │   │   └── ...
 │   ├── SubNetworkPanel.tsx              # Interaction network viewer
 │   ├── FilterPanel/                     # Network filtering controls
@@ -98,7 +99,8 @@ A D3.js-based visualization component that renders hierarchical structures as ne
 
 **Key Features:**
 
-- Zoom-based visibility control (shows labels at appropriate zoom levels)
+- Zoom-based visibility control (shows labels at appropriate zoom levels). Every zoom frame computes the depth to show, but circles and labels are restyled only when that depth changes, and only those in this panel's SVG
+- Hover prefetch: resting the pointer on a subsystem circle for 150 ms (`SUBSYSTEM_PREFETCH_DELAY_MS`) starts downloading the network a click would open (`useSubsystemPrefetch`, `prefetchSubnetworkCx2`). Not for the root, which holds every gene and which the pointer crosses on its way to any circle, nor for genes
 - Interactive selection (click subsystems to view interactions, click leaf nodes to select)
 - Multi-selection support for leaf nodes (stores selected leaves as an array)
 - Search state integration (expands all when search is active)
@@ -118,15 +120,54 @@ Displays the interaction network associated with a selected subsystem.
 
 - Fetches interaction network data via NDEx query API using the `HCX::interactionNetworkUUID` from the HCX network
 - Registers fetched networks to the global network store
-- Applies circle packing layout positioning to nodes based on hierarchy positions
+- Places nodes at their leaf circles' centres in the Cell View (`applyCpLayout` in
+  `hierarchyUtil.ts`, run in `cpLayoutWorker.ts`). A node matches a leaf by name
+  first. A node no name matches, matches a protein ring by member id: MuSIC's
+  `HCX::members` are numeric ids, and the interconnect query returns nodes with
+  those ids and gene-symbol names. Padded members (`'0189'`) match node `189`
+- Initial layout:
+  - A subsystem with `HCX::interactionNetworkUUID` never runs the preferred layout.
+  - An interconnect query result whose every node has a Cell View position opens on
+    those positions, grouped by circle. No preferred layout runs, so no
+    "Applying layout..." overlay covers the canvas; the renderer's framed-load card
+    shows edge progress. Any layout still runs from the toolbar.
+  - An interconnect query result with a node the Cell View does not place runs the
+    preferred layout (G6 gForce by default) through `runInitialLayoutWhenIdle`.
 - Handles filter configuration from interaction network aspects (not from HCX network)
 - Synchronizes selection between hierarchy and interaction network
-- Shows processing progress during network loading and registration
+- Draws the interaction network's annotations. The subnetwork has no summary, so its
+  `__Annotations` are loaded into `AnnotationStore`, which `CyjsRenderer` paints from
+- Loading state: the panel is not replaced while a subnetwork downloads and
+  registers. The previous subnetwork stays on screen under a dimming overlay
+  (`subnetwork-loading-overlay`) that takes the clicks; on first open the canvas is
+  empty. A lower-left card (`subnetwork-load-status`), styled like the renderer's
+  `cyjs-load-progress`, names the stage:
+  - "Downloading interactions…" while the query fetches
+    ("Waiting for a network connection…" while it is paused offline)
+  - "Placing nodes…" while the Cell View positions are computed
+  - "Applying layout…" while the preferred layout runs
+    Once the subnetwork is registered, the renderer's framed-load card shows edge
+    progress. A failed fetch or render still replaces the panel with a message.
+    The panel's test id is `subnetwork-panel-loading` while loading and
+    `subnetwork-panel` once the selected subsystem's subnetwork is shown.
+- The Cell View model (`CirclePackingType` view of the hierarchy) is read from
+  `ViewModelStore` when a subnetwork registers, so data that arrives before the
+  panel's first re-render still gets Cell View positions.
+- Registration does not yield between its steps. One `cpLayoutWorker` per panel
+  (`cpLayoutWorkerClient.ts`) serves every subnetwork; it starts when the panel
+  mounts, so its start overlaps the first download. It is terminated on unmount once
+  any pending run has its positions.
+- A worker error rejects the runs in flight and discards the worker; the next
+  run starts a new one. A run whose `postMessage` throws (a `DataCloneError`)
+  rejects alone: it is never queued, and the worker keeps serving the runs in
+  flight. A rejected run places the nodes with `applyCpLayout` on
+  the main thread, so the subnetwork still opens on its Cell View positions.
 - Displays error messages for failed network loads
 
 **Key Features:**
 
 - Async network fetching with React Query
+- Reuses a download the Cell View started on hover (`prefetchSubnetworkCx2` in `subnetworkQueryUtil.ts`): the last 4, each for 60 s and once, and only under the access token it was fetched with. A click after login, logout or a token refresh downloads again, so it never opens a network fetched with the other credential. A failed prefetch is downloaded again. Only the download is prefetched; converting a network that may never be opened would block the page
 - Progress tracking during network registration
 - Web Worker support for layout calculations (with fallback)
 - Filter configuration extraction from interaction network's `filterWidgets` opaque aspect
@@ -359,7 +400,7 @@ The HierarchyViewer integrates with the following stores and services:
 
 8. **Zoom-Based Visibility**: Dynamically shows/hides labels and circles based on zoom level to improve readability and performance.
 
-9. **Progress Tracking**: Provides detailed progress information during network loading and registration to improve user experience.
+9. **Loading Status**: A status card over the previous subnetwork names the loading stage; the renderer's framed-load card follows for edges.
 
 10. **URL Parameter Integration**: Synchronizes filter state with URL parameters for shareable filter configurations.
 
@@ -372,6 +413,7 @@ The HierarchyViewer integrates with the following stores and services:
    - `HCX::interactionNetworkHost` (optional)
 
    `useHierarchyViewerManager`, always mounted in `WorkspaceEditor`, does the same check to register the Cell View renderer, which brings the Tree View and Cell View tabs. It registers it for a hierarchy whose edges all have one interaction type (#630) and removes it otherwise, whichever tab the right panel shows: `MainPanel` is unmounted while an app tab is selected (#946).
+
 2. **Hierarchy Building**: CirclePackingPanel builds D3 hierarchy from network data using nodes with `HCX::members` attributes, once the network summary has loaded, and looks protein names up in the interaction network named by `HCX::interactionNetworkUUID` / `HCX::interactionNetworkHost`
 3. **Subsystem Selection**: User selects subsystem in Circle Packing view
 4. **Query Generation**: MainPanel extracts member nodes from `HCX::members` attribute and interaction network UUID from `HCX::interactionNetworkUUID`

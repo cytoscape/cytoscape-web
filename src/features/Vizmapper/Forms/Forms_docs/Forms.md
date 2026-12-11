@@ -21,7 +21,7 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
   - `ContinuousMappingForm`:
     - `ContinuousNumberMappingForm`: Numeric control points, min/max, and a line chart for number-based mappings.
     - `ContinuousColorMappingForm`: Control points and color gradient editor; supports swatches and color pickers.
-    - `ContinuousDiscreteMappingForm`: Fallback when value types are neither numeric nor color.
+    - `ContinuousDiscreteMappingForm`: Fallback when value types are neither numeric nor color. Each region is a step value. Shapes, line types, arrow shapes, custom graphics and custom graphic positions use it. A custom graphic region opens `CustomGraphicDialog`; a position region opens the Position editor (both through `VisualPropertyValueForm`).
 
 - **Support Components**
   - `VisualPropertyViewBox`: Compact view to display current VP value/state.

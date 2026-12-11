@@ -18,7 +18,6 @@ import {
   isCatalogEntryAllowed,
   runsOnThisHost,
 } from '../../../features/AppManager/install/installGate'
-import { migrateLegacyApps } from '../../../features/AppManager/install/migrateLegacyApps'
 import { loadRemoteApp } from '../../../features/AppManager/loader/loadRemoteApp'
 import { composeCatalog } from '../../../features/AppManager/manifest/composeCatalog'
 import { obtainCatalogEntries } from '../../../features/AppManager/manifest/obtainCatalogEntries'
@@ -27,18 +26,31 @@ import { AppLoadFailure } from '../../../models/AppModel/AppLoadFailure'
 import { AppStatus } from '../../../models/AppModel/AppStatus'
 import { AppInstallOutcome } from '../../../models/AppModel/AppVersionChange'
 import { CyApp } from '../../../models/AppModel/CyApp'
+import {
+  InstalledApp,
+  InstalledAppType,
+  InstalledClientApp,
+} from '../../../models/AppModel/InstalledApp'
 import { appLoadFailureToast } from '../../../models/AppModel/impl/appLoadFailureMessage'
 import { appVersionChange } from '../../../models/AppModel/impl/appVersion'
+import {
+  installedClientAppById,
+  parseManifestSource,
+} from '../../../models/AppModel/impl/installedAppRecord'
 import { startupAppStatus } from '../../../models/AppModel/impl/startupAppStatus'
 import { ManifestSource } from '../../../models/AppModel/ManifestSource'
 import { MessageSeverity } from '../../../models/MessageModel'
-import { getAppSettingFromDb } from '../../db'
+import { appsMoveFailedAtBoot } from '../../db/moveAppsToProfileDb'
+import {
+  getProfileSetting,
+  MANIFEST_SOURCE_SETTING,
+  readInstalledApps,
+} from '../../db/profileDb'
 import { cleanupAllForApp } from './AppCleanupRegistry'
 import { mountApp, unmountAllApps, unmountApp } from './appLifecycle'
 import { useAppStore } from './AppStore'
 import { useMessageStore } from './MessageStore'
 import { waitForWorkspaceHydration } from './waitForWorkspaceHydration'
-import { useWorkspaceStore } from './WorkspaceStore'
 
 // Fast ID-to-CyApp lookup for lifecycle calls.
 // Starts empty — apps are loaded dynamically at runtime (Phase 4).
@@ -132,7 +144,7 @@ export const useAppManager = (): AppManagerCommands => {
   // mount() to be called before the persisted Inactive status is known.
   const [restored, setRestored] = useState<boolean>(false)
   // Manifest entries from the last catalog load, used to recompose the catalog
-  // (manifest ∪ installedApps) after install/uninstall.
+  // (manifest ∪ installed client apps) after install/uninstall.
   const manifestEntriesRef = useRef<AppCatalogEntry[]>([])
   // Settles once the init pass has composed the catalog and seeded the app
   // statuses. installApp compares the offered version with the catalog's, and
@@ -154,6 +166,7 @@ export const useAppManager = (): AppManagerCommands => {
   const storeSetManifestSource = useAppStore((state) => state.setManifestSource)
   const setStatus = useAppStore((state) => state.setStatus)
   const removeApp = useAppStore((state) => state.remove)
+  const setInstalledApps = useAppStore((state) => state.setInstalledApps)
   const addMessage = useMessageStore((state) => state.addMessage)
   const { appInstallAllowedOrigins, allowsLocalhostAppsOn } =
     useContext(AppConfigContext)
@@ -177,7 +190,7 @@ export const useAppManager = (): AppManagerCommands => {
 
   /**
    * True if `id` is a core app: its catalog entry is one the deployment's own
-   * `apps.json` lists. Core apps are on unless the workspace records that the
+   * `apps.json` lists. Core apps are on unless this browser records that the
    * user turned them off (see `startupAppStatus`).
    */
   const isCoreApp = (id: string): boolean => {
@@ -209,12 +222,16 @@ export const useAppManager = (): AppManagerCommands => {
       allowsLocalhostAppsOn,
     )
 
+  /** The installed client apps, as this session holds them. */
+  const installedClientApps = (): InstalledClientApp[] =>
+    Object.values(useAppStore.getState().installedClientApps)
+
   /**
-   * Recompose the catalog (manifest ∪ workspace.installedApps) and write it
+   * Recompose the catalog (manifest ∪ installed client apps) and write it
    * back. Used after install/uninstall so the change is immediately visible.
    */
   const recomposeCatalog = (): void => {
-    const installed = useWorkspaceStore.getState().workspace.installedApps ?? []
+    const installed = installedClientApps()
     const { entries, sources, manifestIds } = composeCatalog(
       manifestEntriesRef.current,
       installed,
@@ -280,33 +297,38 @@ export const useAppManager = (): AppManagerCommands => {
   }
 
   /**
-   * Mirror an app's runtime status into the durable workspace record (§8.4).
-   * Updates an existing InstalledApp. If none exists, a `source: 'manifest'`
-   * record is created for a successful activation (first activation of a
-   * manifest app) and for turning off a core app: a core app with no record
-   * starts on, so without one it would come back at the next startup.
-   * Other changes with no record (failures, turning off any other app) are
-   * no-ops.
+   * Mirror an app's runtime status into its durable install record in the
+   * profile database (§8.4, #1026). Updates an existing record. If none
+   * exists, a `source: 'manifest'` record is created for a successful
+   * activation (first activation of a manifest app) and for turning off a
+   * core app: a core app with no record starts on, so without one it would
+   * come back at the next startup. Other changes with no record (failures,
+   * turning off any other app) are no-ops.
+   *
+   * The write is not awaited: the session state is already right, and a
+   * failed write is logged by the store.
    */
   const reconcileInstalledStatus = (id: string, status: AppStatus): void => {
-    const ws = useWorkspaceStore.getState()
-    const exists = (ws.workspace.installedApps ?? []).some(
-      (a) => a.entry.id === id,
-    )
-    if (exists) {
-      ws.setInstalledAppStatus(id, status)
+    const store = useAppStore.getState()
+    const ignoreFailure = (): void => {}
+    if (installedClientAppById(store.installedClientApps, id) !== undefined) {
+      store.setInstalledClientAppStatus(id, status).catch(ignoreFailure)
       return
     }
     const turnedOffCoreApp = status === AppStatus.Inactive && isCoreApp(id)
     if (status === AppStatus.Active || turnedOffCoreApp) {
-      const entry = useAppStore.getState().catalog[id]
+      const entry = store.catalog[id]
       if (entry !== undefined) {
-        ws.addInstalledApp({
-          entry,
-          status,
-          source: 'manifest',
-          installedAt: new Date().toISOString(),
-        })
+        store
+          .putInstalledClientApp({
+            type: InstalledAppType.Client,
+            id,
+            entry,
+            status,
+            source: 'manifest',
+            installedAt: new Date().toISOString(),
+          })
+          .catch(ignoreFailure)
       }
     }
   }
@@ -532,11 +554,9 @@ export const useAppManager = (): AppManagerCommands => {
     const { manifestSource } = useAppStore.getState()
     const manifestEntries = await obtainCatalogEntries(manifestSource)
     manifestEntriesRef.current = manifestEntries
-    const installedApps =
-      useWorkspaceStore.getState().workspace.installedApps ?? []
     const { entries, sources, manifestIds } = composeCatalog(
       manifestEntries,
-      installedApps,
+      installedClientApps(),
       canLoadHere,
     )
     setCatalog(entries, sources, manifestIds)
@@ -546,9 +566,9 @@ export const useAppManager = (): AppManagerCommands => {
   }
 
   /**
-   * Install an app into the current workspace (§7.1). Validates the entry
+   * Install an app in this browser (§7.1, #1026). Validates the entry
    * against the origin allow-list and host-version compatibility, persists it
-   * to workspace.installedApps (upsert → idempotent), merges it into the
+   * to the profile database (upsert → idempotent), merges it into the
    * catalog, and optionally activates it. Transport-agnostic: the URL install
    * intent and the App Manager "Install from URL" both call this.
    *
@@ -646,13 +666,24 @@ export const useAppManager = (): AppManagerCommands => {
       await deactivateApp(entry.id)
     }
 
-    // 3. Persist into the workspace (upsert → idempotent)
-    useWorkspaceStore.getState().addInstalledApp({
-      entry,
-      status: activate ? AppStatus.Active : AppStatus.Inactive,
-      source: 'appstore',
-      installedAt: new Date().toISOString(),
-    })
+    // 3. Persist in this browser's profile database (upsert → idempotent).
+    //    A failed write leaves the install in place for this session.
+    try {
+      await useAppStore.getState().putInstalledClientApp({
+        type: InstalledAppType.Client,
+        id: entry.id,
+        entry,
+        status: activate ? AppStatus.Active : AppStatus.Inactive,
+        source: 'appstore',
+        installedAt: new Date().toISOString(),
+      })
+    } catch {
+      addMessage({
+        message: `"${entry.name ?? entry.id}" is installed for this session only: it could not be saved in this browser.`,
+        duration: 8000,
+        severity: MessageSeverity.WARNING,
+      })
+    }
 
     // 4. Merge into the catalog so it appears immediately
     recomposeCatalog()
@@ -669,8 +700,8 @@ export const useAppManager = (): AppManagerCommands => {
   }
 
   /**
-   * Uninstall a workspace-installed app (§12.7). Deactivates it if running,
-   * removes it from workspace.installedApps, clears session state, and drops
+   * Uninstall an installed app (§12.7). Deactivates it if running, removes
+   * its record from the profile database, clears session state, and drops
    * it from the catalog.
    *
    * Manifest apps are refused (§12.3): `recomposeCatalog` re-adds them from
@@ -686,7 +717,11 @@ export const useAppManager = (): AppManagerCommands => {
       return
     }
     await deactivateApp(id)
-    useWorkspaceStore.getState().removeInstalledApp(id)
+    // Logged by the store; the uninstall goes on for this session either way.
+    await useAppStore
+      .getState()
+      .removeInstalledClientApp(id)
+      .catch(() => {})
     removeApp(id)
     appRegistry.delete(id)
     recomposeCatalog()
@@ -720,8 +755,22 @@ export const useAppManager = (): AppManagerCommands => {
     if (initRef.current === false) {
       initRef.current = true
       const init = async (): Promise<void> => {
-        // 1. Read persisted manifestSource from IndexedDB
-        const savedSource = await getAppSettingFromDb('manifestSource')
+        // Installed apps are per browser (#1026). Boot moves them out of an
+        // older cyweb-db before upgrading it (startupOpen); say so if it could
+        // not, and kept them there for the next start.
+        if (appsMoveFailedAtBoot()) {
+          addMessage({
+            message:
+              'Your installed apps could not be loaded after an update. They are kept, and Cytoscape Web tries again the next time it starts.',
+            duration: 10000,
+            severity: MessageSeverity.WARNING,
+          })
+        }
+
+        // 1. Read the persisted manifestSource from the profile database
+        const savedSource = parseManifestSource(
+          await getProfileSetting(MANIFEST_SOURCE_SETTING),
+        )
         if (savedSource !== undefined) {
           storeSetManifestSource(savedSource)
         }
@@ -731,16 +780,35 @@ export const useAppManager = (): AppManagerCommands => {
         const manifestEntries = await obtainCatalogEntries(savedSource)
         manifestEntriesRef.current = manifestEntries
 
-        // 3. Wait for workspace hydration so workspace.installedApps is
-        //    available before composing/restoring the catalog (§8.3).
+        // 3. Wait for workspace hydration before composing the catalog and
+        //    restoring the session (§8.3).
         await waitForWorkspaceHydration()
-        const installedApps =
-          useWorkspaceStore.getState().workspace.installedApps ?? []
 
-        // 4. Populate catalog in AppStore as manifest ∪ installedApps (§8.1)
+        // 4. Read this browser's installed apps. A database that cannot be
+        //    read starts the session with none, and the store then writes
+        //    nothing over the records it could not see. Core apps still start
+        //    on, as they do with no record.
+        let records: InstalledApp[] | undefined
+        try {
+          records = await readInstalledApps()
+        } catch (error) {
+          logApp.warn(
+            `[${useAppManager.name}]: Cannot read installed apps from the profile database`,
+            error,
+          )
+          addMessage({
+            message:
+              'Installed apps could not be read from this browser. Changes to apps will not be saved until the page is reloaded.',
+            duration: 8000,
+            severity: MessageSeverity.WARNING,
+          })
+        }
+        setInstalledApps(records)
+
+        // 5. Populate catalog in AppStore as manifest ∪ installed apps (§8.1)
         const { entries, sources, manifestIds } = composeCatalog(
           manifestEntries,
-          installedApps,
+          installedClientApps(),
           canLoadHere,
         )
         setCatalog(entries, sources, manifestIds)
@@ -748,32 +816,18 @@ export const useAppManager = (): AppManagerCommands => {
           `[${useAppManager.name}]: Catalog loaded with ${entries.length} entries`,
         )
 
-        // 5. One-time runtime migration of the legacy global apps store into
-        //    the workspace's installedApps (§10.1). Runs after the catalog is
-        //    composed (URLs resolvable) and before restore/auto-load so the
-        //    restore seed below includes migrated apps. Idempotent.
-        await migrateLegacyApps({
-          catalog: useAppStore.getState().catalog,
-          installedAppIds: new Set(installedApps.map((a) => a.entry.id)),
-          addInstalledApp: useWorkspaceStore.getState().addInstalledApp,
-        })
-
-        // 6. Restore the session apps map by seeding it from the workspace's
-        //    installedApps (the durable status source, §8.4), not the legacy
-        //    global apps store. Core apps (the default apps.json's entries)
+        // 6. Restore the session apps map by seeding it from the installed
+        //    client apps (the durable status source, §8.4). Core apps (the default apps.json's entries)
         //    are seeded too: on unless their record says the user turned them
         //    off, so one with no record starts on. Nothing is written here;
         //    only the user turning a core app off creates its record
         //    (reconcileInstalledStatus). Non-fatal on failure.
-        const records = new Map(
-          (useWorkspaceStore.getState().workspace.installedApps ?? []).map(
-            (a) => [a.entry.id, a],
-          ),
-        )
+        const installedById = useAppStore.getState().installedClientApps
         const seedApps: CyApp[] = []
         for (const catalogEntry of entries) {
           const { id } = catalogEntry
-          const recorded = records.get(id)
+          const recorded: InstalledClientApp | undefined =
+            installedClientAppById(installedById, id)
           const status = startupAppStatus(recorded?.status, isCoreApp(id))
           if (status === undefined) continue
           const seedEntry = recorded?.entry ?? catalogEntry
@@ -792,7 +846,7 @@ export const useAppManager = (): AppManagerCommands => {
         try {
           await restore(seedApps)
           logApp.info(
-            `[${useAppManager.name}]: Apps restored from the workspace`,
+            `[${useAppManager.name}]: Apps restored from the installed apps`,
           )
         } catch (error) {
           logApp.warn(
@@ -805,8 +859,8 @@ export const useAppManager = (): AppManagerCommands => {
         setRestored(true)
 
         // 8. Startup auto-load: the apps seeded active above — those the
-        //    workspace's installed apps record as active (the durable source
-        //    of truth, §8.4) and the core apps not turned off.
+        //     installed apps record as active (the durable source of truth,
+        //     §8.4) and the core apps not turned off.
         const { catalog, manifestSource } = useAppStore.getState()
         // Ids that failed anywhere in this startup pass, collapsed into one
         // toast at the end. Before #719 this path raised none at all, so a
@@ -948,7 +1002,7 @@ export const useAppManager = (): AppManagerCommands => {
       logApp.info(`[${useAppManager.name}]: App Manager unmounted`)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restore, setCatalog, storeSetManifestSource])
+  }, [restore, setCatalog, setInstalledApps, storeSetManifestSource])
 
   useEffect(() => {
     // Do not process any apps until restore() has completed. Without this guard,

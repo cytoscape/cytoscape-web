@@ -380,9 +380,7 @@ describe('runAppShellBoot: install intents', () => {
       expect(pending.entry.name).toBe('MCODE Web')
     }
     // Nothing may be installed before the user has seen the dialog.
-    expect(useWorkspaceStore.getState().workspace.installedApps ?? []).toEqual(
-      [],
-    )
+    expect(useAppStore.getState().installedClientApps).toEqual({})
   })
 
   it('classifies service metadata as a service app and carries it for display', async () => {

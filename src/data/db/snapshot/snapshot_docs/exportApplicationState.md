@@ -40,15 +40,18 @@ The exported JSON has the following structure:
     "summaries": [...],
     "cyNetworks": [...],
     "cyTables": [...],
-    "cyVisualStyles": [...],
+    "cyStyles": [...],
+    "cyStyleBindings": [...],
     "cyNetworkViews": [...],
     "uiState": [...],
     "timestamp": [...],
     "filters": [...],
     "apps": [...],
-    "serviceApps": [...],
     "opaqueAspects": [...],
     "undoStacks": [...]
+  },
+  "profile": {
+    "installedApps": [...]
   },
   "stores": {
     "workspace": { ... },

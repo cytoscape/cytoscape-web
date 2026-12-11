@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit reviews a pull request only when it carries the `cr-review`
+# label. .github/workflows/pr-triage.yml adds the label to every pull request
+# from a branch of this repository. A maintainer adds it to a pull request
+# from a fork once the change is worth a review. See CONTRIBUTING.md,
+# "Which issues are open for contribution".
+reviews:
+  auto_review:
+    enabled: false
+    labels:
+      - cr-review
+chat:
+  # Only organization members can run @coderabbitai commands, so the author
+  # of a fork pull request cannot start a review with a comment.
+  allow_non_org_members: false

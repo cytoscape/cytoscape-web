@@ -213,4 +213,84 @@ describe('runEngineLayout', () => {
     expect(setIsRunning).not.toHaveBeenCalled()
     expect(logUi.error).not.toHaveBeenCalled()
   })
+
+  // G6 layouts run in a worker, so the page stays usable during a run: the
+  // user can delete the network or switch to another before positions arrive.
+  describe('while the engine runs off the main thread', () => {
+    /** An engine whose positions arrive when the test calls `finish` */
+    const deferredEngine = (): {
+      engine: LayoutEngine
+      finish: (positions: Map<string, [number, number]>) => void
+    } => {
+      let finish: (positions: Map<string, [number, number]>) => void = () =>
+        undefined
+      const engine = makeEngine(
+        (_nodes, _edges, afterLayoutCb) =>
+          new Promise<void>((resolve) => {
+            finish = (positions) => {
+              afterLayoutCb(positions)
+              resolve()
+            }
+          }),
+      )
+      return { engine, finish: (positions) => finish(positions) }
+    }
+
+    it('writes no positions and lowers the flag once when the network is deleted during the run', () => {
+      const networks = new Set(['net1'])
+      const onFailed = vi.fn()
+      const { engine, finish } = deferredEngine()
+
+      runEngineLayout({
+        engine,
+        algorithm,
+        network,
+        networkId: 'net1',
+        afterLayout,
+        startLayout,
+        setIsRunning,
+        onFailed,
+        hasNetwork: (id) => networks.has(id),
+      })
+      networks.delete('net1')
+      finish(new Map([['n1', [1, 2]]]))
+
+      expect(afterLayout).not.toHaveBeenCalled()
+      expect(setIsRunning).toHaveBeenCalledTimes(1)
+      expect(setIsRunning).toHaveBeenCalledWith(false)
+      expect(onFailed).toHaveBeenCalledTimes(1)
+    })
+
+    it('writes the positions to the network the run started on after a switch', () => {
+      // Stand-ins for the current network and the per-network view model
+      let currentNetworkId = 'net1'
+      const written = new Map<string, Map<string, [number, number]>>()
+      const networks = new Set(['net1', 'net2'])
+      const { engine, finish } = deferredEngine()
+      const runNetworkId = currentNetworkId
+
+      runEngineLayout({
+        engine,
+        algorithm,
+        network,
+        networkId: runNetworkId,
+        // The host's afterLayout writes to the network it was started for
+        afterLayout: (positions) => {
+          written.set(runNetworkId, positions)
+          setIsRunning(false)
+        },
+        startLayout,
+        setIsRunning,
+        hasNetwork: (id) => networks.has(id),
+      })
+      currentNetworkId = 'net2'
+      const positions = new Map<string, [number, number]>([['n1', [1, 2]]])
+      finish(positions)
+
+      expect(currentNetworkId).toBe('net2')
+      expect(written.get('net1')).toBe(positions)
+      expect(written.has('net2')).toBe(false)
+      expect(setIsRunning).toHaveBeenCalledTimes(1)
+    })
+  })
 })

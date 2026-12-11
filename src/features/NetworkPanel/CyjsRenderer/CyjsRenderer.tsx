@@ -1,4 +1,9 @@
-import { CircularProgress, Typography } from '@mui/material'
+import {
+  CircularProgress,
+  LinearProgress,
+  Paper,
+  Typography,
+} from '@mui/material'
 import Box from '@mui/material/Box'
 import { alpha, Theme } from '@mui/material/styles'
 import Cytoscape, {
@@ -12,13 +17,21 @@ import type { DebouncedFunc } from 'lodash'
 import debounce from 'lodash/debounce'
 import {
   ReactElement,
+  useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
 
+import { AppConfigContext } from '@/AppConfigContext'
+
+import { createAnnotation } from '../../../data/edit/annotationEdits'
+import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
 import { useLayoutStore } from '../../../data/hooks/stores/LayoutStore'
+import { useMessageStore } from '../../../data/hooks/stores/MessageStore'
+import { MessageSeverity } from '../../../models/MessageModel'
 import { useNetworkStore } from '../../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../../data/hooks/stores/NetworkSummaryStore'
 import { useRendererFunctionStore } from '../../../data/hooks/stores/RendererFunctionStore'
@@ -31,16 +44,17 @@ import { useCreateEdge } from '../../../data/hooks/useCreateEdge'
 import { useCreateNode } from '../../../data/hooks/useCreateNode'
 import { useUndoStack } from '../../../data/hooks/useUndoStack'
 import { logUi, registerDebugTool } from '../../../debug'
+import { useAnnotationsReadOnly, useReadOnly } from '../../../ReadOnlyContext'
 import { isHCX } from '../../../features/HierarchyViewer/utils/hierarchyUtil'
-import { CX_ANNOTATIONS_KEY } from '../../../models/CxModel/impl/extractor'
 import { DisplayMode } from '../../../models/FilterModel/DisplayMode'
+import type { CreatableAnnotationType } from '../../../models/AnnotationModel'
 import { IdType } from '../../../models/IdType'
 import { Network } from '../../../models/NetworkModel'
 import type { ViewPort } from '../../../models/RendererModel/ViewPort'
 import { isLayoutRunningOn } from '../../../models/StoreModel/impl/layoutStoreImpl'
 import type { ResolvedNodeGraphics } from '../../../models/StoreModel/NodeGraphicsStoreModel'
 import { UndoCommandType } from '../../../models/StoreModel/UndoStoreModel'
-import { NetworkView, NodeView } from '../../../models/ViewModel'
+import ViewModelFn, { NetworkView, NodeView } from '../../../models/ViewModel'
 import VisualStyleFn, { VisualStyle } from '../../../models/VisualStyleModel'
 import { NetworkViewSources } from '../../../models/VisualStyleModel/VisualStyleFn'
 // Type-only: a value import here would pull PdfExportForm (and the whole
@@ -49,9 +63,36 @@ import type {
   Orientation,
   PaperSize,
 } from '../../ToolBar/DataMenu/ExportNetworkToImage/PdfExportForm'
-import { createAnnotationLayers } from './annotations/cyjsAnnotationRenderer'
-import { addCyElements } from './cyjsFactoryUtil'
-import { applyViewModel, createCyjsDataMapper } from './cyjsRenderUtil'
+import { AnnotationContextMenu } from './annotations/AnnotationContextMenu'
+import { AnnotationCreateHint } from './annotations/AnnotationCreateHint'
+import { arrowAnchorAt } from './annotations/annotationEditing'
+import {
+  exportWithAnnotations,
+  replacedImagesMessage,
+} from './annotations/annotationExport'
+import {
+  AnnotationImageDialog,
+  insertImageAnnotation,
+} from './annotations/AnnotationImageDialog'
+import {
+  type AnnotationLayers,
+  createAnnotationLayers,
+} from './annotations/annotationLayers'
+import { AnnotationPropertiesPanel } from './annotations/AnnotationPropertiesPanel'
+import { useAnnotationEditor } from './annotations/useAnnotationEditor'
+import { chartLimitWarner } from './chartLimitWarning'
+import { createCyElements } from './cyjsFactoryUtil'
+import { applyCyElementData } from './cyjsRenderUtil'
+import {
+  createCytoscape,
+  disableWebgl,
+  isLargeNetwork,
+  releaseWebglContext,
+  usesWebgl,
+  useWebglAvailable,
+  watchWebglContextLoss,
+} from './cyjsWebgl'
+import { useRendererOverride } from './rendererOverride'
 import {
   EDGE_CREATION_MODE_OFF,
   EDGE_CREATION_ATTR,
@@ -60,7 +101,23 @@ import {
   isEdgeCreationTarget,
   resolveEdgeCreationTap,
 } from './edgeCreationMode'
+import {
+  EDGE_RELEASES,
+  FRAMED_LOAD_MIN_ELEMENTS,
+  type FramedLoad,
+  type LoadProgress,
+  loadProgressLabel,
+  startFramedLoad,
+  STREAMED_EDGES,
+} from './framedLoad'
 import { ContextMenuState, NetworkContextMenu } from './NetworkContextMenu'
+import {
+  type AnnotationExtent,
+  fitAfterPositionSync,
+  FIT_PADDING,
+  fitNetwork,
+  fitToNodePositions,
+} from './networkFit'
 import { listenForNodeDrags } from './nodeDragUndo'
 import { applyNodeGraphics, resetNodeGraphics } from './nodeGraphicsApply'
 import { registerCyExtensions } from './registerCyExtensions'
@@ -71,16 +128,17 @@ import {
   RenderedNetwork,
   StyleInputs,
 } from './renderGuard'
+import { syncCyElements } from './syncCyElements'
 import { syncCySelection } from './syncCySelection'
 import {
   cancelPendingFit,
+  hasPendingFit,
   panReferenceSize,
   setPanReferenceSize,
   useCenterAnchoredResize,
 } from './useCenterAnchoredResize'
 import { useNodeGraphicsSync } from './useNodeGraphicsSync'
 import { traceZoomEvents, useViewportTrace } from './viewportTrace'
-import { isGraphVisible } from './viewportRecovery'
 import { panForCanvasSize } from './viewportRestore'
 
 registerCyExtensions()
@@ -115,26 +173,36 @@ interface NetworkRendererProps {
 const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const id = network?.id as IdType
 
+  // In the embed: no right-click menu (its items edit) and no node drag.
+  const readOnly: boolean = useReadOnly()
+  // Also in the Sub Network Viewer: annotations draw but do not edit.
+  const annotationsReadOnly: boolean = useAnnotationsReadOnly()
+
   // ============================================================================
   //                            CyjsRenderer Local State
   // ============================================================================
 
-  // Hover state
-  const [hoveredElement, setHoveredElement] = useState<IdType | undefined>(
-    undefined,
-  )
-  const [lastHoveredElement, setLastHoveredElement] = useState<
-    IdType | undefined
-  >(undefined)
-
   // Annotation canvases. They belong to the Cytoscape instance, not to a single
   // render: `cyCanvas()` appends a new canvas on every call, so creating them
   // per render left a frozen copy behind each time (issue #675).
-  const annotationLayersRef = useRef<any>(null)
+  const annotationLayersRef = useRef<AnnotationLayers | null>(null)
+  // The layers outlive a network switch, so they read the rendered network's
+  // arrow-to-node bindings through this ref.
+  const networkIdRef = useRef(id)
+  useEffect(() => {
+    networkIdRef.current = id
+  }, [id])
+  // The box every fit adds to the node extent (networkFit.ts): the annotations
+  // the layers paint now, in model coordinates.
+  const annotationExtent: AnnotationExtent = () =>
+    annotationLayersRef.current?.bounds()
 
   // Cytoscape instance and container ref
   const [cy, setCy] = useState<any>(null)
   const cyContainer = useRef<HTMLDivElement | null>(null)
+
+  // Select, move, resize, rotate and create annotations on the canvas.
+  const annotationEditor = useAnnotationEditor(cy, annotationLayersRef, id)
 
   // Avoid duplicate initialization of Cyjs
   const isInitialized = useRef(false)
@@ -148,12 +216,34 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // names the current network, there is nothing on screen to update in place.
   const renderedRef = useRef<RenderedNetwork | null>(null)
 
+  // A large network's elements still being added across frames, and
+  // the network they belong to. renderedRef is set when the last one is in.
+  const loadRef = useRef<{
+    readonly cy: Core
+    readonly networkId: IdType
+    load: FramedLoad | null
+  } | null>(null)
+  const [loadProgress, setLoadProgress] = useState<LoadProgress | null>(null)
+
+  // Stops a framed load, so its later frames add nothing.
+  const cancelFramedLoad = (): void => {
+    loadRef.current?.load?.cancel()
+    loadRef.current = null
+  }
+
   // What the elements on screen were last styled from, so onStyleModelUpdate
   // skips inputs renderNetwork already applied in the same commit.
   const appliedStyleInputsRef = useRef<StyleInputs | null>(null)
 
-  // Avoid unnecessary re-rendering / fit
-  const [nodesMoved, setNodesMoved] = useState<boolean>(false)
+  // The stylesheet on the instance, as JSON. cy.style() restyles every
+  // element, so onStyleModelUpdate calls it only when the stylesheet changed.
+  const appliedStylesheetRef = useRef<string | null>(null)
+
+  // The nodeViews a drag wrote: cy already shows them, so the position effect
+  // skips its sync and auto-fit for that object only. A ref compared by
+  // identity, not a flag: a state flag set beside the store write landed a
+  // render after it and swallowed the next position change.
+  const draggedNodeViewsRef = useRef<NetworkView['nodeViews'] | null>(null)
 
   // The debounced viewport save of the network currently rendered. Kept so a
   // save still pending when that network is replaced (or the renderer unmounts)
@@ -300,7 +390,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   }, [activeNetworkId])
 
   // View model store actions and selectors
-  const setViewModel = useViewModelStore((state) => state.add)
+  const setComputedView = useViewModelStore((state) => state.setComputedView)
   const getViewModel: (id: IdType) => NetworkView | undefined =
     useViewModelStore((state) => state.getViewModel)
   const exclusiveSelect = useViewModelStore((state) => state.exclusiveSelect)
@@ -310,7 +400,6 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   // Visual style store actions and selectors
-  const setVisualStyle = useVisualStyleStore((state) => state.add)
   const visualStyles = useVisualStyleStore((state) => state.visualStyles)
 
   // Visual editor properties from UI state
@@ -321,12 +410,34 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // Table and summary stores
   const tables = useTableStore((state) => state.tables)
   const summaries = useNetworkSummaryStore((state) => state.summaries)
+  // This network's typed annotations, as last read. Painting calls the store's
+  // `get`, which re-reads a changed summary; this selector re-renders on that.
+  const annotationList = useAnnotationStore((state) => state.annotations[id])
 
   // Bumped by every topology action. Networks are mutated in place, so this is
   // the only value that says their nodes or edges changed (#861).
   const topologyVersion: number | undefined = useNetworkStore((state) =>
     state.topologyVersions.get(id),
   )
+
+  // Networks of config.json's webglMinElements or more draw with WebGL
+  // (cyjsWebgl.ts). The renderer is chosen when the instance is created, so
+  // crossing the threshold, or a renderer choice in the debug menu
+  // (DebugIndicator), recreates it.
+  const { webglMinElements, framedLoadStreamedEdges, framedLoadEdgeReleases } =
+    useContext(AppConfigContext)
+  const rendererOverride = useRendererOverride()
+  // False once WebGL 2 is found missing, fails to start or loses its context;
+  // every network then draws on the canvas renderer until reload.
+  const webglAvailable: boolean = useWebglAvailable()
+  const elementCount: number = useMemo(
+    () =>
+      network === undefined ? 0 : network.nodes.length + network.edges.length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- networks are mutated in place; the topology version marks a change
+    [network, topologyVersion],
+  )
+  // Whether the current instance shows the hover class: canvas instances only
+  const hoverClassRef = useRef<boolean>(true)
 
   // Leave edge creation mode once its source node is gone, whatever removed
   // it (a menu, an undo, an app). Keyed on the topology version, which every
@@ -364,6 +475,30 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const networkView: NetworkView | undefined = getViewModel(id)
   const vs: VisualStyle = visualStyles[id]
 
+  // Whether this network met the WebGL threshold at the last commit. It keeps
+  // WebGL down to 90% of the threshold, so an add and its undo at the
+  // threshold do not recreate the instance twice (cyjsWebgl.ts). Another
+  // network starts from the plain threshold.
+  const lastLargeRef = useRef<{ id: IdType; large: boolean } | null>(null)
+  const wasLarge: boolean =
+    lastLargeRef.current?.id === id && lastLargeRef.current.large
+  const large: boolean = isLargeNetwork(
+    elementCount,
+    webglMinElements,
+    wasLarge,
+  )
+  useEffect(() => {
+    lastLargeRef.current = { id, large }
+  }, [id, large])
+
+  const webgl: boolean = usesWebgl(
+    elementCount,
+    webglMinElements,
+    rendererOverride,
+    wasLarge,
+    webglAvailable,
+  )
+
   // Painted behind the annotations. Derived rather than held in state, which
   // lagged one render behind the style and painted the previous color.
   const bgColor: string =
@@ -388,12 +523,21 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   >(nodeGraphics)
   nodeGraphicsRef.current = nodeGraphics
 
+  // Networks already warned that their chart custom graphics are hidden
+  // (MAX_CHART_NODES), so a restyle does not repeat the warning.
+  const addMessage = useMessageStore((state) => state.addMessage)
+  const chartLimitWarnedRef = useRef(new Set<IdType>())
+
   /**
-   * Paints the network's CX annotations, and the background behind them, on
+   * Paints the network's annotations, and the background behind them, on
    * the canvases created with the Cytoscape instance.
    *
-   * Runs on every full render and whenever the summary or the background color
-   * changes, since style changes no longer redraw the network.
+   * The typed list comes from the annotation store, which parses
+   * `__Annotations` once per value; a network with no summary (the
+   * HierarchyViewer subnetwork) has its list loaded there directly.
+   *
+   * Runs on every full render and whenever the annotations or the background
+   * color change, since style changes no longer redraw the network.
    * `cy.removeAllListeners()` in renderNetwork drops the canvases' redraw
    * handlers, so they are re-attached here; `attach()` is idempotent.
    */
@@ -403,24 +547,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       return
     }
 
-    // Extract CX annotations from the network summary
-    const annotations = (summary?.properties ?? []).filter(
-      (p) => p.predicateString === CX_ANNOTATIONS_KEY,
-    )
+    const annotations = useAnnotationStore.getState().get(id)
 
-    // Prepare CX format for annotation rendering
-    const niceCXForCyAnnotationRendering = {
-      networkAttributes: {
-        elements: annotations.map((a) => {
-          return {
-            n: CX_ANNOTATIONS_KEY,
-            v: !Array.isArray(a.value) ? [a.value] : a.value,
-          }
-        }),
-      },
-    }
-
-    annotationLayers.setAnnotations(niceCXForCyAnnotationRendering)
+    annotationLayers.setAnnotations(annotations)
     annotationLayers.setBackgroundColor(
       annotations.length > 0 ? bgColor : undefined,
     )
@@ -453,6 +582,72 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * its current topology version. Style, table and visual editor changes never need it:
    * onStyleModelUpdate applies them to the elements on screen (#861).
    */
+  /**
+   * The end of renderNetwork for a large network: adds the nodes, then
+   * the edges, across animation frames, with a progress bar. renderNetwork
+   * has already set the stylesheet, the listeners and the viewport.
+   *
+   * Once the last node is in, it applies node images and, when renderNetwork
+   * fitted the node coordinates and the camera has not moved since, fits the
+   * nodes with their sizes and labels. No edge is measured for a fit.
+   *
+   * The network is on screen (renderedRef) only when the last edge is in.
+   * Until then the in-place updates skip it, so catchUpAfterLoad applies the
+   * topology, style, annotation and selection changes made during the load.
+   */
+  const startFramedRender = (
+    nodes: Parameters<typeof startFramedLoad>[1],
+    edges: Parameters<typeof startFramedLoad>[2],
+    refitNodes: boolean,
+    inputs: StyleInputs,
+  ): void => {
+    const entry: {
+      readonly cy: Core
+      readonly networkId: IdType
+      load: FramedLoad | null
+    } = { cy, networkId: id, load: null }
+    loadRef.current = entry
+    const fittedTo = { zoom: cy.zoom(), pan: cy.pan() }
+    const isCurrent = (): boolean => loadRef.current === entry
+
+    entry.load = startFramedLoad(cy, nodes, edges, {
+      streamedEdges:
+        framedLoadStreamedEdges ??
+        (webgl ? STREAMED_EDGES.webgl : STREAMED_EDGES.canvas),
+      edgeReleases: framedLoadEdgeReleases ?? EDGE_RELEASES,
+      onNodesAdded: () => {
+        if (!isCurrent()) return
+        resetNodeGraphics(cy)
+        applyNodeGraphics(cy, nodeGraphicsRef.current)
+        const pan = cy.pan()
+        // A position fit made on a canvas not laid out yet stays pending:
+        // useCenterAnchoredResize redoes it from the positions once it is.
+        if (
+          refitNodes &&
+          !hasPendingFit(cy) &&
+          cy.zoom() === fittedTo.zoom &&
+          pan.x === fittedTo.pan.x &&
+          pan.y === fittedTo.pan.y
+        ) {
+          fitNetwork(cy, annotationExtent)
+        }
+      },
+      onFrame: (progress) => {
+        if (isCurrent() && progress.added < progress.total) {
+          setLoadProgress(progress)
+        }
+      },
+      onDone: () => {
+        if (!isCurrent()) return
+        loadRef.current = null
+        setLoadProgress(null)
+        renderedRef.current = { cy, networkId: id, topologyVersion }
+        appliedStyleInputsRef.current = inputs
+        catchUpRef.current()
+      },
+    })
+  }
+
   const renderNetwork = (forceFit: boolean = true): void => {
     // Early exit if Cytoscape instance is not ready or the network is already on screen
     if (
@@ -461,14 +656,17 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       // `cy` state can hold an instance the mount effect's cleanup already
       // destroyed (React StrictMode re-runs effects before setCy lands).
       cy.destroyed() ||
-      isNetworkOnScreen(renderedRef.current, cy, id, topologyVersion)
+      isNetworkOnScreen(renderedRef.current, cy, id, topologyVersion) ||
+      // Being added in frames: the load applies what changed meanwhile when
+      // it ends (catchUpAfterLoad)
+      (loadRef.current?.cy === cy && loadRef.current?.networkId === id)
     ) {
       return
     }
 
     // The node/edge tables and the visual style are dereferenced unconditionally
     // below. A network can be present without them: `cyNetworks`, `cyTables` and
-    // `cyVisualStyles` are separate IndexedDB rows, so cross-tab hydration can
+    // `cyStyleBindings` are separate IndexedDB rows, so cross-tab hydration can
     // deliver them in different batches, and a delete can remove them while this
     // renderer is still mounted. NetworkPanel already waits for the tables before
     // mounting; this is the backstop for the other mount paths (NetworkTabs) and
@@ -477,12 +675,22 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       logUi.info(
         `[${CyjsRenderer.name}]: Skipping render of ${id} — table or visual style not loaded yet`,
       )
+      // The outgoing network's load stops: its catch-up would apply this
+      // network's annotations, positions and selection to its elements.
+      if (loadRef.current !== null) {
+        renderedRef.current = null
+        cancelFramedLoad()
+        setLoadProgress(null)
+      }
       return
     }
 
     // Nothing is on screen until this render completes.
     renderedRef.current = null
     appliedStyleInputsRef.current = null
+    // The outgoing network's load adds nothing more
+    cancelFramedLoad()
+    setLoadProgress(null)
 
     // Save the outgoing network's camera before the instance shows another one.
     flushPendingViewportSave()
@@ -505,35 +713,54 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       nodeTable: table.nodeTable,
       edgeTable: table.edgeTable,
       visualStyle: vs,
+      visualEditorProperties,
+      onChartsHidden: chartLimitWarner(
+        id,
+        chartLimitWarnedRef.current,
+        addMessage,
+      ),
     }
 
     // Apply the visual style to the network view model
     const updatedNetworkView: NetworkView = VisualStyleFn.applyVisualStyle(data)
-    const { nodeViews, edgeViews } = updatedNetworkView
 
-    // Add nodes and edges to Cytoscape.js (with raw data)
-    addCyElements(cy, Object.values(nodeViews), network.edges, edgeViews)
+    // Every element with its final data, selected as the view says
+    const { nodes, edges, stylesheet } = createCyElements(
+      network.edges,
+      updatedNetworkView,
+      vs,
+      visualEditorProperties,
+      {
+        selection: {
+          nodes: networkView?.selectedNodes ?? [],
+          edges: networkView?.selectedEdges ?? [],
+        },
+      },
+    )
 
-    // Apply transformations and visual editor property overrides via view model
-    applyViewModel(cy, updatedNetworkView, visualEditorProperties)
+    // The stylesheet goes in before the elements, so endBatch styles each
+    // element once, from the new stylesheet
+    cy.style(stylesheet as any)
+    appliedStylesheetRef.current = JSON.stringify(stylesheet)
+    // A large network is added after the viewport is set, across frames:
+    // one add of every element, then cy.fit, blocks for seconds.
+    const framed = nodes.length + edges.length > FRAMED_LOAD_MIN_ELEMENTS
+    if (!framed) {
+      cy.add(nodes)
+      cy.add(edges)
+    }
 
-    // Generate the Cytoscape.js style
-    const newStyle = createCyjsDataMapper(vs)
-
-    // Restore selection state for nodes and edges
-    const selectedNodes = networkView?.selectedNodes ?? []
-    const selectedEdges = networkView?.selectedEdges ?? []
-
-    cy.nodes()
-      .filter((ele: SingularElementArgument) => {
-        return selectedNodes.includes(ele.data('id'))
-      })
-      .select()
-    cy.edges()
-      .filter((ele: SingularElementArgument) => {
-        return selectedEdges.includes(ele.data('id'))
-      })
-      .select()
+    // The view row does not store computed values, so a view loaded from
+    // IndexedDB has none until this point. Readers outside this renderer
+    // (node-graphics requests) take node size from the store. A view that
+    // already holds them (after a delete) is left alone: replacing it makes
+    // every view subscriber re-render.
+    if (
+      networkView !== undefined &&
+      ViewModelFn.lacksComputedValues(networkView, updatedNetworkView)
+    ) {
+      setComputedView(id, updatedNetworkView)
+    }
 
     // --- Event Listeners ---
 
@@ -543,19 +770,16 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       debounce(() => {
         const selectedNodes: IdType[] = []
         const selectedEdges: IdType[] = []
-        cy.elements()
-          .filter((e: SingularElementArgument) => e.selected())
-          .forEach((ele: SingularElementArgument) => {
-            const eleId: string = ele.data('id')
-            if (ele.isNode()) {
-              selectedNodes.push(eleId)
-            } else {
-              selectedEdges.push(eleId)
-            }
-          })
+        cy.elements(':selected').forEach((ele: SingularElementArgument) => {
+          const eleId: string = ele.data('id')
+          if (ele.isNode()) {
+            selectedNodes.push(eleId)
+          } else {
+            selectedEdges.push(eleId)
+          }
+        })
         exclusiveSelect(id, selectedNodes, selectedEdges)
-      }),
-      100,
+      }, 100),
     )
 
     // --- Edge Creation Mode: Handle clicks when in creation mode ---
@@ -715,8 +939,16 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       cy.autounselectify(false)
     })
 
+    // Nodes stay put when dragged in a read-only view.
+    cy.autoungrabify(readOnly)
+
     // --- Right-click Context Menu ---
     cy.on('cxttap', (e: EventObject) => {
+      // Every item of the menu edits the network.
+      if (readOnly) {
+        return
+      }
+
       // Safety check: ensure target methods exist before calling
       const targetIsNode =
         typeof e.target.isNode === 'function' && e.target.isNode()
@@ -829,36 +1061,43 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     // --- Node Dragging ---
 
     // One drag is one undo entry, however many nodes it moved (#870)
-    listenForNodeDrags(
-      cy,
-      ({ from, to }): void => {
-        // Set flag to avoid unnecessary fit
-        setNodesMoved(true)
-        updateNodePositions(id, to)
-        postEdit(
-          UndoCommandType.MOVE_NODES,
-          `Move Nodes`,
-          [id, from],
-          [id, to],
-          id,
-        )
-      },
-      {
-        // Read the store: this listener outlives the render that registered it.
-        positionBeforeDrag: (nodeId) => {
-          const nodeView: NodeView | undefined =
-            getViewModel(id)?.nodeViews[nodeId]
-          return nodeView === undefined ? undefined : [nodeView.x, nodeView.y]
+    if (!readOnly) {
+      listenForNodeDrags(
+        cy,
+        ({ from, to }): void => {
+          updateNodePositions(id, to)
+          // The position effect skips this object: no sync, no auto-fit
+          draggedNodeViewsRef.current = getViewModel(id)?.nodeViews ?? null
+          postEdit(
+            UndoCommandType.MOVE_NODES,
+            `Move Nodes`,
+            [id, from],
+            [id, to],
+            id,
+          )
         },
-      },
-    )
+        {
+          // Read the store: this listener outlives the render that registered it.
+          positionBeforeDrag: (nodeId) => {
+            const nodeView: NodeView | undefined =
+              getViewModel(id)?.nodeViews[nodeId]
+            return nodeView === undefined ? undefined : [nodeView.x, nodeView.y]
+          },
+        },
+      )
+    }
 
     // --- Hover Effects ---
 
-    // Set hovered element on mouseover
+    // The listeners set the class themselves: React state per hover would
+    // re-render the whole component on top of the redraw the class costs.
+    // A WebGL instance gets no hover class: its redraw still costs about
+    // 340 ms per hover at 117,000 elements (CyjsRenderer_docs/performance.md).
     cy.on('mouseover', 'node, edge', (e: EventObject): void => {
       const targetNode = e.target
-      setHoveredElement(targetNode.data('id'))
+      if (hoverClassRef.current) {
+        targetNode.addClass('hover')
+      }
 
       // In edge creation mode, highlight valid target nodes.
       // The source node is a valid target too: it creates a self-loop.
@@ -874,12 +1113,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         targetNode.addClass('edge-creation-target')
       }
     })
-    // Remove hover class and clear hovered element on mouseout
     cy.on('mouseout', 'node, edge', (e: EventObject): void => {
-      const target = e.target
-      target.removeClass('hover')
-      target.removeClass('edge-creation-target')
-      setHoveredElement(undefined)
+      e.target.removeClass('hover edge-creation-target')
     })
 
     // --- Viewport Change Tracking ---
@@ -916,15 +1151,15 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
     // --- Finalize Rendering ---
 
-    // End Cytoscape.js batch operation
+    // End Cytoscape.js batch operation: styles every element
     cy.endBatch()
 
-    // Apply the computed style to Cytoscape.js
-    cy.style(newStyle)
-
-    // Must follow cy.style(): node.width()/height() feed the SVG size wrapper
-    // and only report correct values once the new stylesheet is installed.
-    applyNodeGraphics(cy, nodeGraphicsRef.current)
+    // Must follow endBatch(): node.width()/height() feed the SVG size wrapper
+    // and only report correct values once the elements are styled. A framed
+    // load applies them once its last node is in.
+    if (!framed) {
+      applyNodeGraphics(cy, nodeGraphicsRef.current)
+    }
 
     // Both the restore and the fit compute with cy's cached canvas size, which
     // can be stale here: a network switch that opens or closes the right panel
@@ -951,11 +1186,28 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         })
       }
     } else if (forceFit) {
-      cy.fit()
+      if (framed) {
+        // No element is drawn yet: fit the node coordinates. On a canvas not
+        // laid out yet the fit waits for its size. Without an extent (one
+        // node) the camera is left alone, and the refit once the nodes are
+        // in fits it. paintAnnotations() above set the annotations.
+        fitToNodePositions(cy, nodes, FIT_PADDING, annotationExtent)
+      } else {
+        // The nodes with their sizes and labels, and the annotations. Edges
+        // are not measured: computing every curve was most of the load of a
+        // network of many parallel edges.
+        fitNetwork(cy, annotationExtent)
+      }
     }
 
-    // Update the visual style in the application state
-    setVisualStyle(id, vs)
+    if (framed) {
+      startFramedRender(nodes, edges, !savedViewport && forceFit, {
+        visualStyle: vs,
+        table,
+        visualEditorProperties,
+      })
+      return
+    }
 
     // The network is on screen, styled from these inputs. From here on,
     // onStyleModelUpdate applies changes in place. This used to be a 1000 ms
@@ -970,12 +1222,102 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   }
 
   /**
+   * Brings the network on screen to its current topology: adds the nodes and
+   * edges it lacks, removes those the network no longer has, and leaves every
+   * other element in place. `cy.add` styles only the added elements
+   * and their connected nodes, so a node added to or deleted from a large
+   * network no longer restyles and redraws the whole graph.
+   *
+   * Listeners, the viewport, annotations and the selection of the elements
+   * that stay are untouched. Elements are built as renderNetwork builds them,
+   * because an added or removed element can change the stylesheet's base
+   * rules, the data of the elements that stay, and which edges are bundled.
+   *
+   * Only for the network `cy` already shows: renderNetwork draws a new network
+   * or a new instance in full.
+   */
+  const updateTopology = (): void => {
+    if (
+      network === undefined ||
+      cy === null ||
+      cy.destroyed() ||
+      !isShowing(renderedRef.current, cy, id) ||
+      isNetworkOnScreen(renderedRef.current, cy, id, topologyVersion)
+    ) {
+      return
+    }
+    if (table === undefined || vs === undefined) {
+      logUi.info(
+        `[${CyjsRenderer.name}]: Skipping topology update of ${id} — table or visual style not loaded`,
+      )
+      return
+    }
+
+    const data: NetworkViewSources = {
+      network,
+      networkView,
+      nodeTable: table.nodeTable,
+      edgeTable: table.edgeTable,
+      visualStyle: vs,
+      visualEditorProperties,
+      onChartsHidden: chartLimitWarner(
+        id,
+        chartLimitWarnedRef.current,
+        addMessage,
+      ),
+    }
+    const updatedNetworkView: NetworkView = VisualStyleFn.applyVisualStyle(data)
+    const { nodes, edges, stylesheet } = createCyElements(
+      network.edges,
+      updatedNetworkView,
+      vs,
+      visualEditorProperties,
+      {
+        selection: {
+          nodes: networkView?.selectedNodes ?? [],
+          edges: networkView?.selectedEdges ?? [],
+        },
+      },
+    )
+
+    const stylesheetJson = JSON.stringify(stylesheet)
+    cy.startBatch()
+    // Before the elements are added, so endBatch styles each new element once
+    if (stylesheetJson !== appliedStylesheetRef.current) {
+      cy.style(stylesheet as any)
+      appliedStylesheetRef.current = stylesheetJson
+    }
+    syncCyElements(cy, nodes, edges)
+    cy.endBatch()
+
+    // Paints the images of added nodes and forgets those of removed ones
+    applyNodeGraphics(cy, nodeGraphicsRef.current)
+
+    // Added elements have no computed values in the store yet
+    if (
+      networkView !== undefined &&
+      ViewModelFn.lacksComputedValues(networkView, updatedNetworkView)
+    ) {
+      setComputedView(id, updatedNetworkView)
+    }
+
+    renderedRef.current = { cy, networkId: id, topologyVersion }
+    appliedStyleInputsRef.current = {
+      visualStyle: vs,
+      table,
+      visualEditorProperties,
+    }
+  }
+
+  /**
    * Effect: Render the new network when the `network` prop changes.
    * e.g. when the users click another network in the workspace, the new network is loaded and this effect is triggered.
    */
   useEffect(
     function onLoadNewNetwork() {
-      if (id === '' || cy === null) return
+      // An instance replaced for WebGL is destroyed until setCy lands; the
+      // new one renders the network itself (onCyJsRendererChange)
+      if (id === '' || cy === null || cy.destroyed()) return
       renderNetwork()
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on network prop; the [cy] effect covers instance creation
@@ -983,27 +1325,30 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   /**
-   * Effect: Redraws the network, without fitting the view, when its topology
-   * changes: nodes or edges added, removed or replaced (e.g. creation, deletion,
-   * undo of a deletion, or an app editing the network through the App API).
+   * Effect: Adds and removes the changed elements, without fitting the view,
+   * when the network's topology changes: nodes or edges added, removed or
+   * replaced (e.g. creation, deletion, undo of a deletion, or an app editing
+   * the network through the App API). The elements that stay are not redrawn;
+   * see updateTopology.
    *
    * Keyed on `NetworkStore.topologyVersions`, which every topology action
    * bumps. Element counts used to be the trigger, and they miss a replacement
    * of as many elements as were removed (#861). The effect only acts once the
    * network is on screen; until then the first render draws every element
-   * anyway, and renderNetwork returns early when the version it drew is current.
+   * anyway, and updateTopology returns early when the version on screen is
+   * current.
    */
   useEffect(
     function onTopologyChange() {
-      if (network === undefined || id === '' || cy === null) {
+      if (network === undefined || id === '' || cy === null || cy.destroyed()) {
         return
       }
       if (!isShowing(renderedRef.current, cy, id)) {
         return
       }
-      renderNetwork(false)
+      updateTopology()
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the topology version is the intended trigger; renderNetwork is a new closure each render
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the topology version is the intended trigger; updateTopology is a new closure each render
     [topologyVersion],
   )
 
@@ -1022,59 +1367,121 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * skips inputs that were already applied (they reach it in that same commit).
    *
    * Note: `networkView` must NOT be a dependency — this effect writes it via
-   * setViewModel with a new object each run, so adding it would loop forever.
+   * setComputedView with a new object each run, so adding it would loop forever.
    */
+  const applyStyleInputs = (): void => {
+    if (
+      network === undefined ||
+      cy === null ||
+      cy.destroyed() ||
+      table === undefined ||
+      vs === undefined ||
+      !isShowing(renderedRef.current, cy, id)
+    ) {
+      return
+    }
+    const inputs: StyleInputs = {
+      visualStyle: vs,
+      table,
+      visualEditorProperties,
+    }
+    if (isSameStyleInputs(appliedStyleInputsRef.current, inputs)) {
+      return
+    }
+    appliedStyleInputsRef.current = inputs
+
+    const data: NetworkViewSources = {
+      network,
+      networkView,
+      nodeTable: table.nodeTable,
+      edgeTable: table.edgeTable,
+      visualStyle: vs,
+      visualEditorProperties,
+      onChartsHidden: chartLimitWarner(
+        id,
+        chartLimitWarnedRef.current,
+        addMessage,
+      ),
+    }
+    const updatedNetworkView: NetworkView = VisualStyleFn.applyVisualStyle(data)
+    // Built from the current style: which visual properties it maps decides
+    // the stylesheet's selectors, and which values its base rules hold
+    const { nodes, edges, stylesheet } = createCyElements(
+      network.edges,
+      updatedNetworkView,
+      vs,
+      visualEditorProperties,
+    )
+
+    // A one-cell edit usually leaves the stylesheet as it was. Setting it
+    // again would restyle all elements, not only those whose data changed.
+    const stylesheetJson = JSON.stringify(stylesheet)
+    const stylesheetChanged = stylesheetJson !== appliedStylesheetRef.current
+    cy.startBatch()
+    if (stylesheetChanged) {
+      cy.style(stylesheet as any)
+      appliedStylesheetRef.current = stylesheetJson
+    }
+    applyCyElementData(cy, nodes)
+    applyCyElementData(cy, edges)
+    cy.endBatch()
+
+    // A new stylesheet or a data write can change node sizes, so re-run the
+    // apply to resize any SVG images. It skips nodes whose box is unchanged.
+    applyNodeGraphics(cy, nodeGraphicsRef.current)
+
+    // Keep the computed values in the store. The view row is not rewritten:
+    // it does not store them.
+    setComputedView(id, updatedNetworkView)
+  }
+
   useEffect(
     function onStyleModelUpdate() {
-      if (
-        network === undefined ||
-        cy === null ||
-        cy.destroyed() ||
-        table === undefined ||
-        vs === undefined ||
-        !isShowing(renderedRef.current, cy, id)
-      ) {
-        return
-      }
-      const inputs: StyleInputs = {
-        visualStyle: vs,
-        table,
-        visualEditorProperties,
-      }
-      if (isSameStyleInputs(appliedStyleInputsRef.current, inputs)) {
-        return
-      }
-      appliedStyleInputsRef.current = inputs
-
-      cy.startBatch()
-
-      const data: NetworkViewSources = {
-        network,
-        networkView,
-        nodeTable: table.nodeTable,
-        edgeTable: table.edgeTable,
-        visualStyle: vs,
-      }
-      const updatedNetworkView: NetworkView =
-        VisualStyleFn.applyVisualStyle(data)
-      // Apply style from view model
-      applyViewModel(cy, updatedNetworkView, visualEditorProperties)
-
-      cy.endBatch()
-      // Built from the current style: which visual properties it maps decides
-      // the stylesheet's selectors.
-      cy.style(createCyjsDataMapper(vs))
-
-      // Reapplying the stylesheet does not clear element bypasses, but it does
-      // reset node sizes, so re-run the apply to resize any SVG images.
-      applyNodeGraphics(cy, nodeGraphicsRef.current)
-
-      // Store the key-value pair in the local IndexedDB
-      setViewModel(id, updatedNetworkView)
+      applyStyleInputs()
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- style/table triggers only; networkView is written here (loop)
     [vs, table, visualEditorProperties],
   )
+
+  /**
+   * Applies what changed while a framed load was adding the elements.
+   * The in-place updates skip a network that is not on screen yet, so a
+   * topology, style, annotation or selection change made during the load
+   * reaches the canvas here. Each step is a no-op when nothing changed.
+   */
+  const catchUpAfterLoad = (): void => {
+    // Built for the network on screen now: a load of another one skips it
+    if (
+      cy === null ||
+      cy.destroyed() ||
+      !isShowing(renderedRef.current, cy, id)
+    ) {
+      return
+    }
+    updateTopology()
+    applyStyleInputs()
+    paintAnnotations()
+    const view = getViewModel(id)
+    if (view === undefined) return
+    // onNodePositionAndNodeDeletion skipped the load: a layout run meanwhile
+    // moved nodes the load then added where the render first placed them
+    cy.startBatch()
+    cy.nodes().forEach((cyNode: NodeSingular) => {
+      const nodeView = view.nodeViews[cyNode.id()]
+      if (nodeView === undefined) return
+      const { x, y } = cyNode.position()
+      if (x !== nodeView.x || y !== nodeView.y) {
+        cyNode.position({ x: nodeView.x, y: nodeView.y })
+      }
+    })
+    cy.endBatch()
+    syncCySelection(cy, view.selectedNodes, view.selectedEdges)
+  }
+  // Effect-event pattern: a load ends frames after the render that started it
+  const catchUpRef = useRef(catchUpAfterLoad)
+  useEffect(() => {
+    catchUpRef.current = catchUpAfterLoad
+  })
 
   /**
    * Effect: Paints app-supplied node images as they arrive.
@@ -1089,7 +1496,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function onNodeGraphicsChange() {
-      if (cy === null) return
+      if (cy === null || cy.destroyed()) return
       applyNodeGraphics(cy, nodeGraphics)
     },
     [nodeGraphics, cy],
@@ -1102,9 +1509,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * e.g. when a user deletes nodes from the network, the Cytoscape nodes are removed.
    * and fits the network if appropriate.
    *
-   * Note: `nodesMoved` is a consume-once flag reset by this effect and must
-   * NOT be a dependency — re-firing on its reset would run the position sync
-   * and potential cy.fit() that the flag exists to suppress after a drag.
+   * A drag's own write is skipped by identity (`draggedNodeViewsRef`), so
+   * the next layout, undo or app position change always reaches the canvas,
+   * even after a drag during a framed load.
    */
   useEffect(
     function onNodePositionAndNodeDeletion() {
@@ -1115,10 +1522,17 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       if (viewModel === undefined || cy === null || cy.destroyed()) {
         return
       }
+      // A drag already placed its nodes: skip the sync and auto-fit
+      if (viewModel.nodeViews === draggedNodeViewsRef.current) {
+        draggedNodeViewsRef.current = null
+        return
+      }
 
-      // If nodes were moved manually, skip auto-fit and reset flag
-      if (nodesMoved) {
-        setNodesMoved(false)
+      // Only the network on screen. Mid-load the node count differs from the
+      // view's, and a cy.fit on the drawn elements is what the framed load
+      // avoids: catchUpAfterLoad applies the positions once the load ends. A
+      // network still waiting for its table or style has no elements here.
+      if (!isShowing(renderedRef.current, cy, id)) {
         return
       }
 
@@ -1126,29 +1540,41 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       const { nodeViews } = viewModel
       const viewCount = Object.keys(nodeViews).length
       const cyNodeCount = cy.nodes().length
+      // Every style change writes a new view model and re-runs this, so
+      // only nodes whose position differs are moved
+      let moved = false
+      cy.startBatch()
       cy.nodes().forEach((cyNode: NodeSingular) => {
-        const cyNodeId = cyNode.data('id')
-        if (nodeViews[cyNodeId] === undefined) {
+        const nodeView = nodeViews[cyNode.id()]
+        if (nodeView === undefined) {
           cy.remove(cyNode)
-        } else {
-          cyNode.position({
-            x: nodeViews[cyNodeId].x,
-            y: nodeViews[cyNodeId].y,
-          })
+          moved = true
+          return
+        }
+        const { x, y } = cyNode.position()
+        if (x !== nodeView.x || y !== nodeView.y) {
+          cyNode.position({ x: nodeView.x, y: nodeView.y })
+          moved = true
         }
       })
+      cy.endBatch()
       if (viewCount === cyNodeCount) {
         // Only fit if no saved viewport exists, otherwise preserve the current
-        // viewport — unless the new positions have moved the graph completely
-        // out of frame, which is the one case where holding the camera still
-        // leaves the user staring at blank canvas.
-        const savedViewport = getViewport('cyjs', id)
-        if (!savedViewport || !isGraphVisible(cy)) {
-          cy.fit()
-        }
+        // viewport — unless new positions have moved the whole graph out of
+        // frame, which is the one case where holding the camera still leaves
+        // the user staring at blank canvas. A style or table edit moves no
+        // node, so it never refits a saved camera.
+        // The check reads node positions and styles: measuring every element
+        // after a restyle cost about 6 s per edit at 18k nodes.
+        fitAfterPositionSync(
+          cy,
+          Object.values(nodeViews),
+          { hasSavedViewport: !!getViewport('cyjs', id), moved },
+          annotationExtent,
+        )
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on nodeViews; nodesMoved is a consume-once flag
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on nodeViews; the rest is read fresh
     [networkView?.nodeViews],
   )
 
@@ -1160,7 +1586,13 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   useEffect(
     function onEdgeDeletion() {
       const viewModel = getViewModel(id)
-      if (viewModel === undefined || cy === null) {
+      if (
+        viewModel === undefined ||
+        cy === null ||
+        cy.destroyed() ||
+        // Another network's edges, or a load that catchUpAfterLoad finishes
+        !isShowing(renderedRef.current, cy, id)
+      ) {
         return
       }
 
@@ -1177,43 +1609,25 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   /**
-   * Effect: Applies or removes the 'hover' class on Cytoscape elements
-   * when the hovered element changes. Ensures only the currently hovered
-   * element is visually highlighted, and the previous one is un-highlighted.
-   */
-  useEffect(
-    function onHover() {
-      if (cy === null) {
-        return
-      }
-
-      if (hoveredElement !== undefined) {
-        // Remove hover class from the previously hovered element, if any
-        if (lastHoveredElement !== undefined) {
-          const lastEle = cy.getElementById(lastHoveredElement)
-          if (lastEle !== undefined) {
-            lastEle.removeClass('hover')
-          }
-        }
-        // Add hover class to the newly hovered element
-        const ele = cy.getElementById(hoveredElement)
-        if (ele !== undefined) {
-          ele.addClass('hover')
-          setLastHoveredElement(hoveredElement)
-        }
-      }
-    },
-    [hoveredElement, lastHoveredElement, cy],
-  )
-
-  /**
    * Synchronize Cytoscape.js selection state with application-level selection state.
    * Ensures that the visual selection in Cytoscape matches the selection in the view model.
    * e.g. when a user changes the selected nodes or edges from the network, the Cytoscape nodes and edges are updated.
    */
   useEffect(
     function onElementSelection() {
-      if (cy === null || networkView === undefined || networkView === null) {
+      if (
+        cy === null ||
+        cy.destroyed() ||
+        networkView === undefined ||
+        networkView === null
+      ) {
+        return
+      }
+      // Elements of another network: one still waiting for its table or
+      // style has none here yet
+      const loading =
+        loadRef.current?.cy === cy && loadRef.current?.networkId === id
+      if (!isShowing(renderedRef.current, cy, id) && !loading) {
         return
       }
 
@@ -1223,46 +1637,93 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     [networkView?.selectedNodes, networkView?.selectedEdges],
   )
 
+  /** Destroy the instance, releasing its WebGL context first. */
+  const destroyInstance = (): void => {
+    if (cyInstance.current !== null) {
+      releaseWebglContext(cyInstance.current)
+      cyInstance.current.destroy()
+    }
+    cyInstance.current = null
+  }
+
   /**
-   * Initialize Cytoscape.js instance on mount and clean up on unmount.
+   * Initialize Cytoscape.js instance on mount and clean up on unmount, and
+   * recreate it when the network crosses the WebGL threshold.
    */
-  useEffect(function initializeCyjsRenderer() {
-    if (!isInitialized.current) {
-      isInitialized.current = true
-      const cy: Core = Cytoscape({
-        container: cyContainer.current,
-        hideEdgesOnViewport: true,
-        boxSelectionEnabled: true,
-      })
-      cyInstance.current = cy
+  useEffect(
+    function initializeCyjsRenderer() {
+      if (!isInitialized.current) {
+        isInitialized.current = true
+        // A WebGL instance that fails to start comes back on the canvas
+        // renderer, and WebGL stays off for the session (cyjsWebgl.ts).
+        const { cy, webgl: onWebgl } = createCytoscape(
+          {
+            container: cyContainer.current,
+            hideEdgesOnViewport: false,
+            // Edges stay visible and pan and zoom redraw the graph: a cached
+            // image looked blurred and dropped the edges while moving. Large
+            // networks take WebGL (webglMinElements), which redraws cheaply.
+            textureOnViewport: false,
+            boxSelectionEnabled: true,
+          } as Cytoscape.CytoscapeOptions,
+          webgl,
+        )
+        if (onWebgl) {
+          // A lost context leaves a blank canvas that hit tests miss. Turning
+          // WebGL off re-renders every open view on the canvas renderer.
+          watchWebglContextLoss(cy, () => {
+            if (disableWebgl('the WebGL context was lost')) {
+              useMessageStore.getState().addMessage({
+                message:
+                  'The graphics card stopped drawing this network. It is drawn without WebGL until you reload the page.',
+                duration: 8000,
+                severity: MessageSeverity.WARNING,
+              })
+            }
+          })
+        } else {
+          releaseWebglContext(cy)
+        }
+        cyInstance.current = cy
+        hoverClassRef.current = !onWebgl
 
-      // One annotation canvas set per instance, reused by every render.
-      annotationLayersRef.current = createAnnotationLayers(cy)
+        // One annotation canvas set per instance, reused by every render.
+        annotationLayersRef.current = createAnnotationLayers(
+          cy as Parameters<typeof createAnnotationLayers>[0],
+          (arrowUuid) =>
+            useAnnotationStore.getState().arrowNodes[networkIdRef.current]?.[
+              arrowUuid
+            ],
+        )
 
-      const unregisterDebugTool = registerDebugTool('cy', cy)
-      setCy(cy)
+        const unregisterDebugTool = registerDebugTool('cy', cy)
+        setCy(cy)
+
+        return () => {
+          cancelFramedLoad()
+          flushPendingViewportSave()
+          unregisterDebugTool()
+          annotationLayersRef.current?.dispose()
+          annotationLayersRef.current = null
+          destroyInstance()
+          isInitialized.current = false
+        }
+      }
 
       return () => {
+        // Reset the guard so a StrictMode remount recreates the instance.
+        cancelFramedLoad()
         flushPendingViewportSave()
-        unregisterDebugTool()
         annotationLayersRef.current?.dispose()
         annotationLayersRef.current = null
-        cyInstance.current?.destroy()
-        cyInstance.current = null
+        destroyInstance()
         isInitialized.current = false
       }
-    }
-
-    return () => {
-      // Reset the guard so a StrictMode remount recreates the instance.
-      flushPendingViewportSave()
-      annotationLayersRef.current?.dispose()
-      annotationLayersRef.current = null
-      cyInstance.current?.destroy()
-      cyInstance.current = null
-      isInitialized.current = false
-    }
-  }, [])
+    },
+    // A network crossing the WebGL threshold needs a new instance
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cancelFramedLoad, destroyInstance and flushPendingViewportSave read refs only
+    [webgl],
+  )
 
   /**
    * Re-render network when Cytoscape instance changes.
@@ -1300,7 +1761,12 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function onNetworkDataCompleted() {
-      if (cy === null || table === undefined || vs === undefined) {
+      if (
+        cy === null ||
+        cy.destroyed() ||
+        table === undefined ||
+        vs === undefined
+      ) {
         return
       }
       renderNetworkRef.current()
@@ -1309,9 +1775,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   /**
-   * Effect: repaint the annotations when the summary or the background color
-   * changes after the network is on screen. Full renders paint them too, and
-   * used to run on every style change, which hid that nothing else did (#861).
+   * Effect: repaint the annotations when they, the summary they are read from,
+   * or the background color change after the network is on screen. Full
+   * renders paint them too, and used to run on every style change, which hid
+   * that nothing else did (#861).
    */
   useEffect(
     function onAnnotationSourcesChange() {
@@ -1324,8 +1791,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       }
       paintAnnotations()
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- paintAnnotations reads exactly these two; it is a new closure each render
-    [summary, bgColor],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- paintAnnotations reads exactly these three; it is a new closure each render
+    [summary, annotationList, bgColor],
   )
 
   /**
@@ -1356,11 +1823,19 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
               // registered or called (e.g. a layout completing after the view
               // was remounted): fitting it would throw.
               if (!cy.destroyed()) {
-                cy.fit()
+                // Nodes and annotations: measuring every edge curve is slow
+                // at scale
+                fitNetwork(cy, annotationExtent)
               }
             })
           })
         }
+      }
+
+      // An image whose server blocks cross-origin reads exports as a
+      // placeholder; say how many did.
+      const warnReplacedImages = (count: number): void => {
+        addMessage(replacedImagesMessage(count))
       }
 
       const exportPngFunction = (
@@ -1376,12 +1851,17 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
             maxHeight: customHeight,
           }
 
+          // An opaque export paints the canvas color, as the screen does
           if (!transparentBg) {
-            opt.bg = 'white'
+            opt.bg = bgColor
           }
 
-          const result = cy.png(opt)
-          return result
+          return exportWithAnnotations(
+            cy,
+            annotationLayersRef.current,
+            () => cy.png(opt),
+            warnReplacedImages,
+          )
         } else {
           return ''
         }
@@ -1402,17 +1882,21 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           )
           registerExportExtensions()
 
-          const result = cy.pdf({
-            paperSize,
-            orientation,
-            full: fullBg,
-            margin,
-            width: customWidth,
-            height: customHeight,
-            debug: false,
-          })
-
-          return result
+          return exportWithAnnotations(
+            cy,
+            annotationLayersRef.current,
+            () =>
+              cy.pdf({
+                paperSize,
+                orientation,
+                full: fullBg,
+                margin,
+                width: customWidth,
+                height: customHeight,
+                debug: false,
+              }),
+            warnReplacedImages,
+          )
         } else {
           return Promise.resolve(new Blob())
         }
@@ -1426,11 +1910,19 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           )
           registerExportExtensions()
 
-          const result = cy.svg({
-            scale: 1,
-            full: fullBg,
-            background: 'white',
-          })
+          const result = exportWithAnnotations(
+            cy,
+            annotationLayersRef.current,
+            () =>
+              cy.svg({
+                scale: 1,
+                full: fullBg,
+                // Paint the canvas color, as the screen and PNG export do.
+                // cytoscape-svg reads bg; it ignores background.
+                bg: bgColor,
+              }),
+            warnReplacedImages,
+          )
 
           const svgBlob = new Blob([result], { type: 'image/svg+xml' })
 
@@ -1456,6 +1948,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         }
       }
 
+      // The annotation arrow-key nudge steps in screen pixels
+      const zoomFunction = (): number => (cy !== null ? cy.zoom() : 1)
+
       // Register all renderer functions for the current network id
       setRendererFunction('cyjs', 'fit', fitFunction, id)
       setRendererFunction('cyjs', 'exportPng', exportPngFunction, id)
@@ -1463,8 +1958,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       setRendererFunction('cyjs', 'exportSvg', exportSvgFunction, id)
       setRendererFunction('cyjs', 'width', widthFunction, id)
       setRendererFunction('cyjs', 'height', heightFunction, id)
+      setRendererFunction('cyjs', 'zoom', zoomFunction, id)
     },
-    [cy, id, setRendererFunction],
+    [cy, id, setRendererFunction, bgColor, addMessage],
   )
 
   // Context menu handlers
@@ -1486,6 +1982,33 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     })
     // Create node directly with default empty attributes
     createNode(id, position, { attributes: {} })
+  }
+
+  /**
+   * Context menu "Add <Type> Annotation": Shape, Text and Bounded Text land
+   * at the right-clicked point; Image asks for its URL first; Arrow starts
+   * from the annotation under the point, or waits for a click on one.
+   */
+  const handleCreateAnnotationFromContext = (
+    type: CreatableAnnotationType,
+    [x, y]: [number, number],
+  ): void => {
+    if (type === 'Image') {
+      annotationEditor.requestImage({ x, y })
+      return
+    }
+    if (type === 'Arrow') {
+      const layers = annotationLayersRef.current
+      const source =
+        layers === null
+          ? undefined
+          : arrowAnchorAt(layers.annotations(), layers.boxes(), { x, y })
+      useAnnotationStore
+        .getState()
+        .setCreating(source === undefined ? { type } : { type, source })
+      return
+    }
+    createAnnotation(id, { type, x, y })
   }
 
   const handleCreateEdgeFromNode = (sourceNodeId: IdType): void => {
@@ -1603,6 +2126,33 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         id="cy-container"
         ref={cyContainer}
       />
+      {loadProgress !== null && (
+        // A card in the lower left, as in the embed viewer: the count says
+        // which phase is running, and the bar how far it has got.
+        <Paper
+          data-testid="cyjs-load-progress"
+          elevation={2}
+          sx={{
+            position: 'absolute',
+            left: 8,
+            bottom: 8,
+            zIndex: 2,
+            minWidth: 240,
+            px: 1.25,
+            py: 0.75,
+          }}
+        >
+          <Typography variant="caption" component="div">
+            {loadProgressLabel(loadProgress)}
+          </Typography>
+          <LinearProgress
+            aria-label="Loading network elements"
+            variant="determinate"
+            value={(100 * loadProgress.added) / loadProgress.total}
+            sx={{ mt: 0.5, height: 4, borderRadius: 2 }}
+          />
+        </Paper>
+      )}
       {edgeCreationMode.active && (
         <Box
           data-testid="edge-creation-hint"
@@ -1631,8 +2181,36 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         onClose={handleContextMenuClose}
         onCreateNode={handleCreateNodeFromContext}
         onCreateEdgeFromNode={handleCreateEdgeFromNode}
+        onCreateAnnotation={
+          annotationsReadOnly ? undefined : handleCreateAnnotationFromContext
+        }
         isHierarchy={summary ? isHCX(summary) : false}
       />
+      <AnnotationContextMenu
+        anchor={annotationEditor.menuAnchor}
+        networkId={id}
+        onClose={annotationEditor.closeMenu}
+      />
+      {!annotationsReadOnly && (
+        <>
+          <AnnotationCreateHint
+            networkId={id}
+            background={canvasOverlayBackground}
+          />
+          <AnnotationPropertiesPanel networkId={id} />
+          <AnnotationImageDialog
+            open={annotationEditor.imagePoint !== undefined}
+            onCancel={annotationEditor.closeImage}
+            onInsert={(url) => {
+              const point = annotationEditor.imagePoint
+              annotationEditor.closeImage()
+              if (point !== undefined) {
+                void insertImageAnnotation(id, point, url)
+              }
+            }}
+          />
+        </>
+      )}
     </>
   )
 }

@@ -461,3 +461,69 @@ export const deleteEdgeViews = (
     edgeViews: newEdgeViews,
   }
 }
+
+const lacksValues = <T extends NodeView | EdgeView>(
+  stored: Record<IdType, T>,
+  computed: Record<IdType, T>,
+): boolean => {
+  for (const id in computed) {
+    const view = stored[id]
+    if (view === undefined || view.values.size === 0) return true
+  }
+  return false
+}
+
+/**
+ * True when `stored` is missing computed values for an element `computed`
+ * holds: a view loaded from IndexedDB, or an element added since the last
+ * render. False when every element already has values, as after a delete.
+ */
+export const lacksComputedValues = (
+  stored: NetworkView,
+  computed: NetworkView,
+): boolean =>
+  lacksValues(stored.nodeViews, computed.nodeViews) ||
+  lacksValues(stored.edgeViews, computed.edgeViews)
+
+const carryValues = <T extends NodeView | EdgeView>(
+  incoming: Record<IdType, T>,
+  current: Record<IdType, T>,
+): Record<IdType, T> | undefined => {
+  let carried: Record<IdType, T> | undefined
+  for (const id in incoming) {
+    const view = incoming[id]
+    const previous = current[id]
+    if (view.values.size > 0 || previous === undefined) continue
+    if (previous.values.size === 0) continue
+    carried ??= { ...incoming }
+    carried[id] = { ...view, values: previous.values }
+  }
+  return carried
+}
+
+/**
+ * Give element views that arrive without computed values the values the
+ * current view already holds.
+ *
+ * The `cyNetworkViews` row does not store per-element values; the renderer
+ * computes them. A view read back from that row (cross-tab hydration, a reload
+ * of an open network) would otherwise replace computed values with empty Maps
+ * that no render recomputes until the style or a table changes.
+ *
+ * @returns `incoming` itself when no element needed values.
+ */
+export const carryComputedValues = (
+  incoming: NetworkView,
+  current: NetworkView,
+): NetworkView => {
+  const nodeViews = carryValues(incoming.nodeViews, current.nodeViews)
+  const edgeViews = carryValues(incoming.edgeViews, current.edgeViews)
+  if (nodeViews === undefined && edgeViews === undefined) {
+    return incoming
+  }
+  return {
+    ...incoming,
+    nodeViews: nodeViews ?? incoming.nodeViews,
+    edgeViews: edgeViews ?? incoming.edgeViews,
+  }
+}

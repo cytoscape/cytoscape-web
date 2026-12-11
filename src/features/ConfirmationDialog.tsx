@@ -16,6 +16,8 @@ interface ConfirmationDialogProps {
   onCancel?: () => void
   isAlert?: boolean
   confirmDisabled?: boolean
+  /** Extra content under the message, e.g. an option the confirm applies. */
+  children?: React.ReactNode
 }
 export const ConfirmationDialog = (
   props: ConfirmationDialogProps,
@@ -30,6 +32,7 @@ export const ConfirmationDialog = (
     onCancel,
     isAlert,
     confirmDisabled,
+    children,
   } = props
 
   // The Cancel button is the only way out: nothing dismisses on backdrop click
@@ -68,6 +71,13 @@ export const ConfirmationDialog = (
         >
           {message}
         </DialogContentText>
+        {children !== undefined && (
+          // The dialog is portaled, but React events still bubble through
+          // the component tree: a click on an option here must not reach a
+          // clickable row the dialog is rendered in (a WORKSPACE row
+          // navigates). The buttons stop propagation for the same reason.
+          <div onClick={(e) => e.stopPropagation()}>{children}</div>
+        )}
       </DialogContent>
       <DialogActions>
         <Button

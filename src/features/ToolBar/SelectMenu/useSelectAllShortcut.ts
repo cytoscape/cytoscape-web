@@ -44,10 +44,19 @@ export const isSelectAllShortcut = (event: KeyboardEvent): boolean =>
  * Whether the network canvas has the keyboard: nothing has focus (clicking
  * the canvas, which is not focusable, leaves the focus on the body) or the
  * focus is inside a network renderer. A text field, the table browser, an
- * open menu or a dialog keeps its own Ctrl/⌘+A.
+ * open menu or a dialog keeps its own Ctrl/⌘+A. A text field inside the
+ * renderer (the annotation text box) keeps the keyboard too.
  */
 export const isCanvasFocused = (doc: Document = document): boolean => {
   const active = doc.activeElement
+  if (
+    active !== null &&
+    (active.tagName === 'TEXTAREA' ||
+      active.tagName === 'INPUT' ||
+      (active as HTMLElement).isContentEditable === true)
+  ) {
+    return false
+  }
   return (
     active === null ||
     active === doc.body ||

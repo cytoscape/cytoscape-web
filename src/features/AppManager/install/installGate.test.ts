@@ -275,7 +275,7 @@ describe('localhost apps on an opted-in deployment', () => {
       ).toBe(false)
     })
 
-    // D-2 itself: the committed dev1 value carried into another deployment.
+    // The committed dev1 value carried into another deployment.
     it('refuses when the opt-in names a different deployment', () => {
       serveFrom('https://web.cytoscape.org')
       expect(

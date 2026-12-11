@@ -35,6 +35,9 @@ export const CYWEB_LOCAL_STORAGE_KEYS = [
   'cyweb-debug-enabled',
   // Written by the `debug` package when developer logging is switched on.
   'debug',
+  // The debug menu's renderer choice (rendererOverride.ts); absent means
+  // Automatic.
+  'cyweb.debug.renderer',
   // Written by MUI's CssVarsProvider (`App.tsx`) when the toolbar's
   // appearance menu picks system, light or dark; with none, the app follows
   // the system setting. MUI's

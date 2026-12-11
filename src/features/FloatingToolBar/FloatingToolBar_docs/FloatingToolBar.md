@@ -2,7 +2,7 @@
 
 ## Overview
 
-The FloatingToolBar is a UI component that provides quick access to common network operations. It appears as a floating toolbar positioned at the bottom-right of the network viewport, containing buttons for layout application, viewport fitting, opening networks in Cytoscape Desktop, and sharing networks.
+The FloatingToolBar is a UI component that provides quick access to common network operations. It appears as a floating toolbar positioned at the bottom-right of the network viewport, containing buttons for layout application, viewport fitting, opening networks in Cytoscape Desktop, sharing networks, and generating embed code.
 
 ## Architecture
 
@@ -16,10 +16,12 @@ The FloatingToolBar follows a **component composition pattern** where:
 ```
 FloatingToolBar/
 ├── FloatingToolBar.tsx          # Main container component
+├── AddAnnotationButton.tsx      # Menu that starts creating an annotation
 ├── ApplyLayoutButton.tsx        # Button to apply layout algorithms
 ├── FitButton.tsx                # Button to fit network to viewport
 ├── OpenInCytoscapeButton.tsx    # Button to open network in Cytoscape Desktop
 ├── ShareNetworkButton.tsx       # Button to share network via URL
+├── EmbedNetworkButton.tsx       # Button to open the embed code generator dialog
 └── index.tsx                    # Public exports
 ```
 
@@ -32,6 +34,8 @@ The main container component that renders all toolbar buttons.
 **Behavior:**
 
 - Automatically disables `ApplyLayoutButton` when `rendererId === 'circlePacking'` (circle packing renderer doesn't support layouts)
+- Reads `ReadOnlyContext`: in read-only mode (embed), renders `FitButton` only and offsets upward (`bottom: 52px`, `right: 12px`) to sit above the embed link-out pill
+- Renders `EmbedNetworkButton` only when `showEmbed` is explicitly enabled by the parent (`NetworkTab` opts in; subnetwork panels and manual live demos omit it), targeting `targetNetworkId ?? viewNetworkId`
 - Passes props down to child button components
 - Passes `viewNetworkId` (falling back to `targetNetworkId`) to `FitButton` only. `NetworkTab` sets `viewNetworkId` to its own network so the fit button acts on its view, while the share and open-in-Cytoscape buttons keep their fallback to the active view
 - Renders with absolute positioning at bottom-right of viewport
@@ -41,6 +45,25 @@ The main container component that renders all toolbar buttons.
 - Positioned absolutely at bottom-right of viewport
 - Semi-transparent background for visual separation
 - Border and border-radius for visual separation
+
+### AddAnnotationButton
+
+Menu of the annotation types a user creates (`data-testid="add-annotation-button"`,
+items `add-annotation-<Type>`): Text, Bounded Text, Shape, Image, Arrow, in Desktop's
+toolbar order. Picking one sets `AnnotationStore.creating`; the next canvas click
+places it (an arrow takes two; a Shape or Bounded Text can be dragged to size).
+While a create is pending the button is pressed (`aria-pressed`) and a second press
+cancels. Hidden in read-only views and for the circle packing renderer. The flow is
+in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation creation").
+
+The ANNOTATIONS tab renders the same component above its trees. Props: `testIdPrefix`
+(default `add-annotation`; the tab passes `annotation-panel-add`), `menuPlacement`
+(`above` by default, `below` in the tab) and `disabled`.
+
+The toolbar has no Annotate toggle. A later change removed `AnnotateButton` and
+`AnnotationStore.editing`: a click on an annotation selects it, and a click on a
+node, an edge or empty canvas clears the annotation selection. The gestures are
+listed in `CyjsRenderer_docs/CyjsRenderer.md` ("Annotation editing").
 
 ### ApplyLayoutButton
 
@@ -111,6 +134,15 @@ Button that copies a shareable URL to the clipboard.
 - **From Main Network Panel**: When viewing a subnetwork tab, automatically detects and includes the subnetwork view in the URL via `activeNetworkView` from UI state
 - **From Subnetwork Viewer**: Uses `targetNetworkId` prop to explicitly specify the subnetwork being viewed
 - Both contexts produce identical URLs with the same `activeNetworkView` parameter, ensuring consistent sharing behavior
+
+### EmbedNetworkButton
+
+Button that opens `EmbedNetworkDialog` (`src/features/Embed/EmbedNetworkDialog.tsx`) to generate a copyable `<iframe>` snippet or direct `/embed/<uuid>` URL with a live preview.
+
+**Behavior:**
+
+- Enabled only for networks saved to NDEx (`summary.isNdex === true`); disabled with a tooltip for local networks
+- Rendered on the primary network view only (omitted in `SubNetworkPanel` and in read-only embed mode)
 
 ## Integration Points
 

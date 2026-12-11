@@ -5,7 +5,7 @@ import { Table, ValueTypeName } from '../../../../models/TableModel'
 import { ColumnTypeConflictError } from '../../../../models/TableModel/impl/columnNames'
 import { ColumnAppendState } from '../ColumnAppendState'
 import { ColumnAppendType } from '../ColumnAppendType'
-import { joinRowsToTable } from './JoinTableToNetwork'
+import { firstAddedColumn, joinRowsToTable } from './JoinTableToNetwork'
 
 const append = (
   name: string,
@@ -188,5 +188,110 @@ describe('joinRowsToTable duplicate columns (#951)', () => {
       'LABEL',
       'extra',
     ])
+  })
+})
+
+describe('joinRowsToTable value types', () => {
+  it('writes each value in its column data type, as the file gives text', () => {
+    const joined = joinRowsToTable(
+      makeTable(),
+      [{ key: 'a', score: '1.5', hits: '7', ok: 'true', tags: 'x|y' }],
+      [
+        key,
+        append('score', ValueTypeName.Double),
+        append('hits', ValueTypeName.Integer),
+        append('ok', ValueTypeName.Boolean),
+        { ...append('tags', ValueTypeName.ListString), delimiter: '|' },
+      ],
+      networkKey,
+    )
+
+    expect(joined.rows.get('1')).toEqual({
+      key: 'a',
+      label: 'old',
+      count: 3,
+      score: 1.5,
+      hits: 7,
+      ok: true,
+      tags: ['x', 'y'],
+    })
+  })
+
+  it('writes no value for an empty cell', () => {
+    const joined = joinRowsToTable(
+      makeTable(),
+      [{ key: 'a', score: '' }],
+      [key, append('score', ValueTypeName.Double)],
+      networkKey,
+    )
+
+    expect(joined.rows.get('1')).toEqual({ key: 'a', label: 'old', count: 3 })
+  })
+})
+
+describe('joinRowsToTable into an existing column (#1038)', () => {
+  it('writes the value in the existing column type, whatever the spelling', () => {
+    for (const name of ['count', 'Count']) {
+      const joined = joinRowsToTable(
+        makeTable(),
+        [{ key: 'a', [name]: '7' }],
+        [key, append(name, ValueTypeName.Long)],
+        networkKey,
+      )
+
+      expect(joined.columns).toEqual(makeTable().columns)
+      expect(joined.rows.get('1')).toEqual({ key: 'a', label: 'old', count: 7 })
+    }
+  })
+
+  it('fails on a value of another type, and writes nothing', () => {
+    const table = makeTable()
+    expect(() =>
+      joinRowsToTable(
+        table,
+        [{ key: 'a', count: '7.5' }],
+        [key, append('count', ValueTypeName.Double)],
+        networkKey,
+      ),
+    ).toThrow(ColumnTypeConflictError)
+    expect(table.rows.get('1')).toEqual({ key: 'a', label: 'old', count: 3 })
+  })
+})
+
+describe('firstAddedColumn (#1042)', () => {
+  it('names the first column the join added, in file order', () => {
+    const before = makeTable()
+    const joined = joinRowsToTable(
+      before,
+      [{ key: 'a', zeta: 'z', alpha: 'y' }],
+      [key, append('zeta'), append('alpha')],
+      networkKey,
+    )
+
+    expect(firstAddedColumn(before, joined)?.name).toBe('zeta')
+  })
+
+  it('skips a file column that writes to an existing column', () => {
+    const before = makeTable()
+    const joined = joinRowsToTable(
+      before,
+      [{ key: 'a', label: 'new', extra: 'e' }],
+      [key, append('label'), append('extra')],
+      networkKey,
+    )
+
+    expect(firstAddedColumn(before, joined)?.name).toBe('extra')
+  })
+
+  it('is undefined when the join added no column', () => {
+    const before = makeTable()
+    const joined = joinRowsToTable(
+      before,
+      [{ key: 'a', Label: 'new' }],
+      [key, append('Label')],
+      networkKey,
+    )
+
+    expect(firstAddedColumn(before, joined)).toBeUndefined()
   })
 })

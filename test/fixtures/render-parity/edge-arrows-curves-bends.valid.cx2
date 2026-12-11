@@ -1,0 +1,742 @@
+[
+  {
+    "CXVersion": "2.0",
+    "hasFragments": false
+  },
+  {
+    "metaData": [
+      {
+        "name": "attributeDeclarations",
+        "elementCount": 1
+      },
+      {
+        "name": "networkAttributes",
+        "elementCount": 1
+      },
+      {
+        "name": "nodes",
+        "elementCount": 55
+      },
+      {
+        "name": "edges",
+        "elementCount": 30
+      },
+      {
+        "name": "visualProperties",
+        "elementCount": 1
+      },
+      {
+        "name": "edgeBypasses",
+        "elementCount": 30
+      },
+      {
+        "name": "visualEditorProperties",
+        "elementCount": 1
+      }
+    ]
+  },
+  {
+    "attributeDeclarations": [
+      {
+        "networkAttributes": {
+          "name": {
+            "d": "string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "networkAttributes": [
+      {
+        "name": "render-parity: edge arrows, curves and bends"
+      }
+    ]
+  },
+  {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": 2,
+        "x": 200,
+        "y": 0
+      },
+      {
+        "id": 3,
+        "x": 300,
+        "y": 0
+      },
+      {
+        "id": 4,
+        "x": 500,
+        "y": 0
+      },
+      {
+        "id": 5,
+        "x": 0,
+        "y": 50
+      },
+      {
+        "id": 6,
+        "x": 200,
+        "y": 50
+      },
+      {
+        "id": 7,
+        "x": 300,
+        "y": 50
+      },
+      {
+        "id": 8,
+        "x": 500,
+        "y": 50
+      },
+      {
+        "id": 9,
+        "x": 0,
+        "y": 100
+      },
+      {
+        "id": 10,
+        "x": 200,
+        "y": 100
+      },
+      {
+        "id": 11,
+        "x": 300,
+        "y": 100
+      },
+      {
+        "id": 12,
+        "x": 500,
+        "y": 100
+      },
+      {
+        "id": 13,
+        "x": 0,
+        "y": 150
+      },
+      {
+        "id": 14,
+        "x": 200,
+        "y": 150
+      },
+      {
+        "id": 15,
+        "x": 300,
+        "y": 150
+      },
+      {
+        "id": 16,
+        "x": 500,
+        "y": 150
+      },
+      {
+        "id": 17,
+        "x": 0,
+        "y": 200
+      },
+      {
+        "id": 18,
+        "x": 200,
+        "y": 200
+      },
+      {
+        "id": 19,
+        "x": 300,
+        "y": 200
+      },
+      {
+        "id": 20,
+        "x": 500,
+        "y": 200
+      },
+      {
+        "id": 21,
+        "x": 0,
+        "y": 250
+      },
+      {
+        "id": 22,
+        "x": 200,
+        "y": 250
+      },
+      {
+        "id": 23,
+        "x": 300,
+        "y": 250
+      },
+      {
+        "id": 24,
+        "x": 500,
+        "y": 250
+      },
+      {
+        "id": 25,
+        "x": 0,
+        "y": 300
+      },
+      {
+        "id": 26,
+        "x": 200,
+        "y": 300
+      },
+      {
+        "id": 27,
+        "x": 300,
+        "y": 300
+      },
+      {
+        "id": 28,
+        "x": 500,
+        "y": 300
+      },
+      {
+        "id": 29,
+        "x": 0,
+        "y": 350
+      },
+      {
+        "id": 30,
+        "x": 200,
+        "y": 350
+      },
+      {
+        "id": 31,
+        "x": 300,
+        "y": 350
+      },
+      {
+        "id": 32,
+        "x": 500,
+        "y": 350
+      },
+      {
+        "id": 33,
+        "x": 0,
+        "y": 400
+      },
+      {
+        "id": 34,
+        "x": 200,
+        "y": 400
+      },
+      {
+        "id": 35,
+        "x": 300,
+        "y": 400
+      },
+      {
+        "id": 36,
+        "x": 500,
+        "y": 400
+      },
+      {
+        "id": 37,
+        "x": 0,
+        "y": 450
+      },
+      {
+        "id": 38,
+        "x": 200,
+        "y": 450
+      },
+      {
+        "id": 39,
+        "x": 300,
+        "y": 450
+      },
+      {
+        "id": 40,
+        "x": 500,
+        "y": 450
+      },
+      {
+        "id": 41,
+        "x": 0,
+        "y": 500
+      },
+      {
+        "id": 42,
+        "x": 200,
+        "y": 500
+      },
+      {
+        "id": 43,
+        "x": 300,
+        "y": 500
+      },
+      {
+        "id": 44,
+        "x": 500,
+        "y": 500
+      },
+      {
+        "id": 45,
+        "x": 0,
+        "y": 550
+      },
+      {
+        "id": 46,
+        "x": 200,
+        "y": 550
+      },
+      {
+        "id": 47,
+        "x": 300,
+        "y": 550
+      },
+      {
+        "id": 48,
+        "x": 500,
+        "y": 550
+      },
+      {
+        "id": 49,
+        "x": 0,
+        "y": 600
+      },
+      {
+        "id": 50,
+        "x": 200,
+        "y": 600
+      },
+      {
+        "id": 51,
+        "x": 300,
+        "y": 600
+      },
+      {
+        "id": 52,
+        "x": 500,
+        "y": 600
+      },
+      {
+        "id": 53,
+        "x": 650,
+        "y": 100
+      },
+      {
+        "id": 54,
+        "x": 850,
+        "y": 100
+      },
+      {
+        "id": 55,
+        "x": 750,
+        "y": 400
+      }
+    ]
+  },
+  {
+    "edges": [
+      {
+        "id": 1,
+        "s": 1,
+        "t": 2
+      },
+      {
+        "id": 2,
+        "s": 3,
+        "t": 4
+      },
+      {
+        "id": 3,
+        "s": 5,
+        "t": 6
+      },
+      {
+        "id": 4,
+        "s": 7,
+        "t": 8
+      },
+      {
+        "id": 5,
+        "s": 9,
+        "t": 10
+      },
+      {
+        "id": 6,
+        "s": 11,
+        "t": 12
+      },
+      {
+        "id": 7,
+        "s": 13,
+        "t": 14
+      },
+      {
+        "id": 8,
+        "s": 15,
+        "t": 16
+      },
+      {
+        "id": 9,
+        "s": 17,
+        "t": 18
+      },
+      {
+        "id": 10,
+        "s": 19,
+        "t": 20
+      },
+      {
+        "id": 11,
+        "s": 21,
+        "t": 22
+      },
+      {
+        "id": 12,
+        "s": 23,
+        "t": 24
+      },
+      {
+        "id": 13,
+        "s": 25,
+        "t": 26
+      },
+      {
+        "id": 14,
+        "s": 27,
+        "t": 28
+      },
+      {
+        "id": 15,
+        "s": 29,
+        "t": 30
+      },
+      {
+        "id": 16,
+        "s": 31,
+        "t": 32
+      },
+      {
+        "id": 17,
+        "s": 33,
+        "t": 34
+      },
+      {
+        "id": 18,
+        "s": 35,
+        "t": 36
+      },
+      {
+        "id": 19,
+        "s": 37,
+        "t": 38
+      },
+      {
+        "id": 20,
+        "s": 39,
+        "t": 40
+      },
+      {
+        "id": 21,
+        "s": 41,
+        "t": 42
+      },
+      {
+        "id": 22,
+        "s": 43,
+        "t": 44
+      },
+      {
+        "id": 23,
+        "s": 45,
+        "t": 46
+      },
+      {
+        "id": 24,
+        "s": 47,
+        "t": 48
+      },
+      {
+        "id": 25,
+        "s": 49,
+        "t": 50
+      },
+      {
+        "id": 26,
+        "s": 51,
+        "t": 52
+      },
+      {
+        "id": 27,
+        "s": 53,
+        "t": 54
+      },
+      {
+        "id": 28,
+        "s": 53,
+        "t": 54
+      },
+      {
+        "id": 29,
+        "s": 54,
+        "t": 53
+      },
+      {
+        "id": 30,
+        "s": 55,
+        "t": 55
+      }
+    ]
+  },
+  {
+    "visualProperties": [
+      {
+        "default": {
+          "network": {
+            "NETWORK_BACKGROUND_COLOR": "#FFFFFF"
+          },
+          "node": {
+            "NODE_SHAPE": "ellipse",
+            "NODE_WIDTH": 12,
+            "NODE_HEIGHT": 12,
+            "NODE_BACKGROUND_COLOR": "#9ECAE1",
+            "NODE_BACKGROUND_OPACITY": 1,
+            "NODE_BORDER_COLOR": "#08306B",
+            "NODE_BORDER_WIDTH": 0,
+            "NODE_BORDER_STYLE": "solid",
+            "NODE_BORDER_OPACITY": 1,
+            "NODE_LABEL": "",
+            "NODE_Z_LOCATION": 0
+          },
+          "edge": {
+            "EDGE_LINE_COLOR": "#333333",
+            "EDGE_WIDTH": 2,
+            "EDGE_LINE_STYLE": "solid",
+            "EDGE_OPACITY": 1,
+            "EDGE_SOURCE_ARROW_SHAPE": "none",
+            "EDGE_TARGET_ARROW_SHAPE": "none",
+            "EDGE_SOURCE_ARROW_COLOR": "#333333",
+            "EDGE_TARGET_ARROW_COLOR": "#333333",
+            "EDGE_LABEL": "",
+            "EDGE_Z_LOCATION": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "edgeBypasses": [
+      {
+        "id": 1,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "none"
+        }
+      },
+      {
+        "id": 2,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "none",
+          "EDGE_LINE_STYLE": "solid"
+        }
+      },
+      {
+        "id": 3,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "triangle"
+        }
+      },
+      {
+        "id": 4,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "triangle",
+          "EDGE_LINE_STYLE": "dashed"
+        }
+      },
+      {
+        "id": 5,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "circle"
+        }
+      },
+      {
+        "id": 6,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "circle",
+          "EDGE_LINE_STYLE": "dotted"
+        }
+      },
+      {
+        "id": 7,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "diamond"
+        }
+      },
+      {
+        "id": 8,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "diamond",
+          "EDGE_LINE_STYLE": "solid"
+        }
+      },
+      {
+        "id": 9,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "square"
+        }
+      },
+      {
+        "id": 10,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "square",
+          "EDGE_LINE_STYLE": "dashed"
+        }
+      },
+      {
+        "id": 11,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "tee"
+        }
+      },
+      {
+        "id": 12,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "tee",
+          "EDGE_LINE_STYLE": "dotted"
+        }
+      },
+      {
+        "id": 13,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "arrow"
+        }
+      },
+      {
+        "id": 14,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "arrow",
+          "EDGE_LINE_STYLE": "solid"
+        }
+      },
+      {
+        "id": 15,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "triangle-cross"
+        }
+      },
+      {
+        "id": 16,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "triangle-cross",
+          "EDGE_LINE_STYLE": "dashed"
+        }
+      },
+      {
+        "id": 17,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "open_circle"
+        }
+      },
+      {
+        "id": 18,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "open_circle",
+          "EDGE_LINE_STYLE": "dotted"
+        }
+      },
+      {
+        "id": 19,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "open_diamond"
+        }
+      },
+      {
+        "id": 20,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "open_diamond",
+          "EDGE_LINE_STYLE": "solid"
+        }
+      },
+      {
+        "id": 21,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "open_square"
+        }
+      },
+      {
+        "id": 22,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "open_square",
+          "EDGE_LINE_STYLE": "dashed"
+        }
+      },
+      {
+        "id": 23,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "open_delta"
+        }
+      },
+      {
+        "id": 24,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "open_delta",
+          "EDGE_LINE_STYLE": "dotted"
+        }
+      },
+      {
+        "id": 25,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "cross_open_delta"
+        }
+      },
+      {
+        "id": 26,
+        "v": {
+          "EDGE_SOURCE_ARROW_SHAPE": "cross_open_delta",
+          "EDGE_LINE_STYLE": "solid"
+        }
+      },
+      {
+        "id": 27,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "triangle"
+        }
+      },
+      {
+        "id": 28,
+        "v": {
+          "EDGE_LINE_COLOR": "#D62728"
+        }
+      },
+      {
+        "id": 29,
+        "v": {
+          "EDGE_TARGET_ARROW_SHAPE": "triangle",
+          "EDGE_LINE_COLOR": "#1F77B4"
+        }
+      },
+      {
+        "id": 30,
+        "v": {
+          "EDGE_WIDTH": 4
+        }
+      }
+    ]
+  },
+  {
+    "visualEditorProperties": [
+      {
+        "properties": {
+          "nodeSizeLocked": false,
+          "arrowColorMatchesEdge": false,
+          "nodeCustomGraphicsSizeSync": false
+        }
+      }
+    ]
+  },
+  {
+    "status": [
+      {
+        "error": "",
+        "success": true
+      }
+    ]
+  }
+]

@@ -37,28 +37,34 @@ const normalizeNdexSummaryValue = (
   dataType: ValueTypeName,
 ): ValueType => {
   if (isListType(dataType)) {
-    // NDEx returns list values as JSON strings, e.g., '["tag1", "tag2"]'
-    try {
-      const parsed = JSON.parse(value as string)
-      const isArray = Array.isArray(parsed)
-
-      // Validate that the parsed result is an array
-      if (!isArray) {
-        logApi.warn(
-          `[normalizeNdexSummaryValue]: Expected array for list type ${dataType}, got: ${typeof parsed}. Returning empty array.`,
-        )
-        return [] as ValueType
-      }
-      return parsed.map((v) =>
-        deserializeValue(getSingleTypeFromList(dataType), v),
-      ) as ValueType
-    } catch (error) {
-      // Handle JSON parse errors - return empty array for invalid JSON
+    // NDEx returns list values as JSON strings, e.g., '["tag1", "tag2"]'.
+    // A value that is not a JSON list is kept as read, never replaced by
+    // []: a later save would write the empty list over the network's data.
+    // A list of strings becomes a one-element list, which is how NDEx
+    // returns a single `__Annotations` string.
+    const keep = (reason: string): ValueType => {
       logApi.warn(
-        `[normalizeNdexSummaryValue]: Failed to parse JSON for list type ${dataType}: ${error}. Value: ${String(value)}. Returning empty array.`,
+        `[normalizeNdexSummaryValue]: ${reason} for list type ${dataType}. Keeping the value as read.`,
       )
-      return [] as ValueType
+      return (
+        dataType === ValueTypeName.ListString ? [String(value)] : value
+      ) as ValueType
     }
+    if (Array.isArray(value)) {
+      return value
+    }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(value as string)
+    } catch (error) {
+      return keep(`Not JSON (${String(error)})`)
+    }
+    if (!Array.isArray(parsed)) {
+      return keep(`Expected a JSON array, got ${typeof parsed}`)
+    }
+    return parsed.map((v) =>
+      deserializeValue(getSingleTypeFromList(dataType), v),
+    ) as ValueType
   } else {
     // For single values, NDEx returns plain strings that can be deserialized directly
     // Try to use deserializeValue from valueTypeImpl, but fall back to preserving the value

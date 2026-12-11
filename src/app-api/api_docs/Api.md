@@ -67,6 +67,7 @@ guards that narrow an `ApiResult<T>` to its success or failure branch (handy in
 | `cyweb/PanelApi`       | `usePanelApi()`       | `.panel`                 | —     |
 | `cyweb/ScopedApi`      | `useScopedApi(id?)`   | `.forNetwork(id?)`       | 1g    |
 | `cyweb/AppDataApi`     | `useAppDataApi()`     | _(per-app only)_         | 3     |
+| `cyweb/AnnotationApi`  | `useAnnotationApi()`  | `.annotation`            | —     |
 | `cyweb/EventBus`       | `useCyWebEvent()`     | _(window events)_        | 1g    |
 
 All hooks are thin React wrappers around framework-agnostic core objects.
@@ -76,7 +77,7 @@ The same objects are exposed on `window.CyWebApi` for Vanilla JS consumers.
 
 Every method on the network-scoped domains takes `networkId` as its first
 argument. `forNetwork(networkId?)` returns a view of those domains — `element`,
-`table`, `selection`, `viewport`, `visualStyle`, `export`, and `layout`
+`table`, `selection`, `viewport`, `visualStyle`, `export`, `annotation`, and `layout`
 (`applyLayout` only) — with the id pre-bound, so it never has to be passed on
 individual calls. Omit the argument to target the workspace's **current**
 network, resolved at call time.
@@ -329,6 +330,10 @@ columns in the edge table if they exist. Adds an undo entry.
 Deletes the specified nodes and any incident edges. Visual style bypasses for the
 deleted elements are cleaned up. Adds an undo entry.
 
+An arrow annotation that ends on a deleted node becomes a point arrow: its
+`targetNode` is removed and `targetPoint` is set to the node's last position.
+Undoing the deletion restores `targetNode`.
+
 Returns:
 
 - `deletedNodeCount` / `deletedEdgeCount` — counts of removed elements
@@ -380,9 +385,10 @@ creating an edge.
 
 ### Graph Traversal
 
-Read-only methods wrapping the internal cytoscape.js graph engine. These are
+Read-only methods over the network's topology. These are
 useful for apps that need adjacency queries, graph walking, or structural
-analysis (e.g., pathway expand/collapse).
+analysis (e.g., pathway expand/collapse). Every edge is directed from its
+source to its target. The order of the returned ids is not specified.
 
 #### `getNodeIds(networkId): ApiResult<{ nodeIds: IdType[] }>`
 
@@ -402,42 +408,47 @@ round-trip per edge, which matters on networks with thousands of edges.
 
 #### `getConnectedEdges(networkId, nodeId): ApiResult<{ edges: Array<{ id, sourceId, targetId, attributes }> }>`
 
-Returns all edges connected to the given node (both incoming and outgoing).
+Returns all edges connected to the given node (both incoming and outgoing),
+each once; a self-loop appears once.
 Each edge includes its `id`, `sourceId`, `targetId`, and `attributes`, so the
 results can be selected or deleted directly.
 
 #### `getConnectedNodes(networkId, nodeId): ApiResult<{ nodeIds: IdType[] }>`
 
-Returns all nodes directly connected to the given node (undirected
-neighborhood, excluding the node itself).
+Returns all nodes directly connected to the given node in either direction,
+each once. The node itself is included only when it has a self-loop.
 
 #### `getOutgoers(networkId, nodeId): ApiResult<{ nodeIds, edgeIds }>`
 
-Returns immediate outgoing neighbors and the edges connecting to them
-(directed, one hop). For undirected networks, returns all neighbors.
+Returns the targets of the node's outgoing edges and those edges (one hop).
+A self-loop lists the node itself.
 
 #### `getIncomers(networkId, nodeId): ApiResult<{ nodeIds, edgeIds }>`
 
-Returns immediate incoming neighbors and the edges connecting from them
-(directed, one hop). For undirected networks, returns all neighbors.
+Returns the sources of the node's incoming edges and those edges (one hop).
+A self-loop lists the node itself.
 
 #### `getSuccessors(networkId, nodeId): ApiResult<{ nodeIds: IdType[] }>`
 
-Returns all downstream nodes reachable from the given node (transitive closure,
-directed). Does not include the starting node.
+Returns all downstream nodes reachable from the given node along outgoing
+edges (transitive closure). The starting node is included only when a cycle
+or self-loop leads back to it.
 
 #### `getPredecessors(networkId, nodeId): ApiResult<{ nodeIds: IdType[] }>`
 
 Returns all upstream nodes from which the given node is reachable (transitive
-closure, directed). Does not include the starting node.
+closure). The starting node is included only when a cycle or self-loop leads
+back to it.
 
 #### `getRoots(networkId): ApiResult<{ nodeIds: IdType[] }>`
 
-Returns nodes with no incoming edges (roots of the directed graph).
+Returns nodes with no incoming edge from another node (roots of the directed
+graph). A self-loop does not count.
 
 #### `getLeaves(networkId): ApiResult<{ nodeIds: IdType[] }>`
 
-Returns nodes with no outgoing edges (leaves of the directed graph).
+Returns nodes with no outgoing edge to another node (leaves of the directed
+graph). A self-loop does not count.
 
 **Common errors for graph traversal methods:**
 
@@ -493,9 +504,9 @@ the network is added to WorkspaceStore and set as the current network (firing
 layout tools and toolbar search then act on. Pass `addToWorkspace: false` to
 create the network without adding it to the workspace.
 
-| Error Code | Condition                              |
-| ---------- | -------------------------------------- |
-| `APP9`     | `name` is empty or `edgeList` is empty |
+| Error Code | Condition                                                        |
+| ---------- | ---------------------------------------------------------------- |
+| `APP9`     | `props` is not an object, `name` is empty or `edgeList` is empty |
 
 #### `createNetworkFromNodeList(networkId, nodeIds, edgeIds?, options?): ApiResult<{ networkId, cyNetwork }>`
 
@@ -522,6 +533,14 @@ attribute rows, and node positions are copied from the source network.
 
 Creates a network from a CX2 document. Validates the CX2 structure before
 importing. Infers network name and description from CX2 `networkAttributes`.
+Every other network attribute becomes a summary property typed by its
+declaration, as on file import, so `__Annotations` and other attributes
+survive export, Save to NDEx and Open in Cytoscape Desktop. An undeclared
+attribute is typed `string`; an undeclared `__Annotations` list is typed
+`list_of_string`.
+The `visualEditorProperties` aspect (Lock Size to Node, custom graphics size
+sync, table column configuration) is applied as on file import; a CX2 without
+it gets the file-import defaults.
 
 If `addToWorkspace: true`, adds to WorkspaceStore (fires `network:created`).
 If `navigate: true`, sets as current network (fires `network:switched`).
@@ -532,9 +551,10 @@ in `v` order wins, and visual style mappings, named styles, table display
 configuration and hierarchy filter widgets follow the kept column. An attribute
 named `id` still imports as a column.
 
-| Error Code | Condition                        |
-| ---------- | -------------------------------- |
+| Error Code | Condition                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------- |
 | `APP8`     | CX2 structural validation failed, or a value would be written to a merged column of another declared type |
+| `APP9`     | `props` is not an object                                                                                  |
 
 #### `deleteNetwork(networkId, options?): ApiResult`
 
@@ -744,24 +764,31 @@ Creates a new column with the given data type and default value. The
 `data:changed` event reports the name in `addedColumns` and includes any rows
 whose values changed.
 
+The Table Browser lists the new column last, as Cytoscape Desktop does. The
+call does not change the order of the other columns (#1039).
+
 Column names are compared ignoring case, as in Cytoscape Desktop: `NAME`
 duplicates `name`.
 
-| Error Code  | Condition                                                                 |
-| ----------- | ------------------------------------------------------------------------- |
-| `APP1`      | `networkId` does not exist                                                |
+| Error Code  | Condition                                                                      |
+| ----------- | ------------------------------------------------------------------------------ |
+| `APP1`      | `networkId` does not exist                                                     |
 | `FK1`/`FK2` | `columnName` is `"id"` in any letter case (`FK1` node table, `FK2` edge table) |
-| `A8`        | `columnName` is `"s"`/`"t"` on an edge table                              |
-| `AC6`       | A column of this name, ignoring case, already exists on this table       |
-| `A6`        | `defaultValue` is `null` or `undefined`                     |
-| `A1`        | `defaultValue` does not match the declared `dataType`       |
+| `A8`        | `columnName` is `"s"`/`"t"` on an edge table                                   |
+| `AC6`       | A column of this name, ignoring case, already exists on this table             |
+| `A6`        | `defaultValue` is `null` or `undefined`                                        |
+| `A1`        | `defaultValue` does not match the declared `dataType`                          |
 
 #### `deleteColumn(networkId, tableType, columnName): ApiResult`
 
 Deletes a column. Cascades: removes any visual style mapping referencing the
 column, and removes the column from the Table Browser display config. The
 `data:changed` event reports the name in `removedColumns` and includes affected
-rows.
+rows. Edit ▸ Undo brings the column back where the Table Browser listed it,
+with its width and shown/hidden state, and puts back the removed mappings
+exactly as they were; Edit ▸ Redo removes them again. Only mappings of the
+network's active style whose visual property belongs to `tableType` are
+affected.
 
 | Error Code | Condition                                |
 | ---------- | ---------------------------------------- |
@@ -774,17 +801,20 @@ Renames a column. Cascades: retargets any visual style mapping referencing the
 column, and updates the Table Browser display config. Renaming to the current
 name is a no-op, not a collision. The `data:changed` event reports the old name
 in `removedColumns`, the new name in `addedColumns`, and any affected rows.
+Edit ▸ Undo renames the column back, keeps its place, width and
+shown/hidden state in the Table Browser, and points the mappings back at the
+old name; Edit ▸ Redo retargets them to the new name again.
 
 Names are compared ignoring case. Changing only the case of a column's own name
 (`foo` to `Foo`) is allowed, except to a variant of `id`, which is rejected.
 
-| Error Code  | Condition                                                                 |
-| ----------- | ------------------------------------------------------------------------- |
-| `APP1`      | `networkId` does not exist                                                |
+| Error Code  | Condition                                                                   |
+| ----------- | --------------------------------------------------------------------------- |
+| `APP1`      | `networkId` does not exist                                                  |
 | `FK1`/`FK2` | `newName` is `"id"` in any letter case (`FK1` node table, `FK2` edge table) |
-| `A8`        | `newName` is `"s"`/`"t"` on an edge table                                 |
-| `APP10`     | `currentName` does not exist in the table                                 |
-| `AC6`       | Another column of this name, ignoring case, already exists                |
+| `A8`        | `newName` is `"s"`/`"t"` on an edge table                                   |
+| `APP10`     | `currentName` does not exist in the table                                   |
+| `AC6`       | Another column of this name, ignoring case, already exists                  |
 
 #### `setValue(networkId, tableType, elementId, column, value): ApiResult`
 
@@ -901,9 +931,10 @@ if (result.success) {
 Parses a TSV string and writes data into the table. New column names are
 validated up front (before anything is mutated), so a forbidden name fails the
 import cleanly instead of leaving some columns created; valid missing columns
-are then created as needed. Matches rows by resolving the key column's value to
-element IDs — TSV rows whose key value matches no element are skipped (never
-creating orphaned rows) and their key values are returned in `skippedRows`.
+are then created as needed, and the Table Browser lists them last. Matches rows
+by resolving the key column's value to element IDs — TSV rows whose key value
+matches no element are skipped (never creating orphaned rows) and their key
+values are returned in `skippedRows`.
 
 Cell values are parsed strictly against the column's type, with no coercion
 (matching `setValue`/`setValues`):
@@ -948,13 +979,61 @@ if (result.success) {
 }
 ```
 
-| Error Code  | Condition                                             |
-| ----------- | ----------------------------------------------------- |
-| `APP1`      | Table record for `networkId` not found                |
-| `APP9`      | TSV has < 2 lines or key column missing               |
+| Error Code  | Condition                                                                |
+| ----------- | ------------------------------------------------------------------------ |
+| `APP1`      | Table record for `networkId` not found                                   |
+| `APP9`      | TSV has < 2 lines or key column missing                                  |
 | `FK1`/`FK2` | A new column is named `"id"` in any letter case (`FK1` node, `FK2` edge) |
-| `A8`        | A new column is named `"s"`/`"t"` on an edge table    |
-| `A1`        | A value would be written to a merged column of another declared type |
+| `A8`        | A new column is named `"s"`/`"t"` on an edge table                       |
+| `A1`        | A value would be written to a merged column of another declared type     |
+
+#### `scrollToColumn(networkId, tableType, columnName): ApiResult`
+
+Scrolls the Table Browser horizontally so the column is visible. A column
+already in view stays where it is (#1042). Not a write: no event fires and the
+network is not marked modified.
+
+The call acts only on what the Table Browser shows at that moment. In each of
+these cases it does nothing and still returns `ok`:
+
+- The Table Browser (bottom panel) is collapsed. It is not opened, and the
+  request is not remembered for when it is.
+- The other table's tab, or the Network tab, is selected. The tab is not
+  switched.
+- The Table Browser shows another network than `networkId`. The network is not
+  switched.
+- The column is hidden in the Table Browser.
+
+To make sure the column is shown, switch to the network and open the panel on
+the right tab first. Both calls take effect at once, so `scrollToColumn` can
+follow them directly. Two limits:
+
+- The network's tables must already be loaded (`table.getColumns` succeeds).
+  After a page reload a workspace network has no tables until it has been
+  opened, and `switchCurrentNetwork` alone does not load them: the call fails
+  with `APP1`.
+- When a Sub Network Viewer subnetwork of the network is selected, switching to
+  the network keeps it, and the Table Browser shows the subnetwork's table. The
+  call then does nothing.
+
+```typescript
+const { panel, workspace, table } = window.CyWebApi
+workspace.switchCurrentNetwork(networkId)
+panel.open('bottom', 'nodes')
+table.scrollToColumn(networkId, 'node', 'pagerank')
+```
+
+`columnName` must match the name of a column stored in the table exactly. The
+edge table's `source` and `target`, which `getColumns` and `getTable` report,
+are not stored columns: the Table Browser shows them as its Source Node and
+Target Node columns, and `scrollToColumn` fails for them with `APP10` (unless
+the table also has a stored column of that name).
+
+| Error Code | Condition                                                                       |
+| ---------- | ------------------------------------------------------------------------------- |
+| `APP1`     | `networkId` does not exist                                                      |
+| `APP10`    | `columnName` does not exist in the table                                        |
+| `APP9`     | An argument has the wrong type, or `tableType` is neither `'node'` nor `'edge'` |
 
 All methods in this API return `APP1` if the table record for `networkId` is not found.
 
@@ -969,26 +1048,34 @@ import { useVisualStyleApi } from 'cyweb/VisualStyleApi'
 import { VisualPropertyName } from 'cyweb/ApiTypes'
 ```
 
-All write methods trigger `style:changed` via the Event Bus (the VisualStyleStore
-subscription in `initEventBus` fires on any property change).
-`applyVisualStyle` also fires `style:switched`.
+All write methods trigger `style:changed` via the Event Bus, once per network
+whose effective style changed. Edits of a style also fire `style:updated`, and
+assigning one fires `style:assigned` (see [Events](#event-bus-cywebeventbus)).
 
-### A network owns several named styles
+### Styles are shared, as in Cytoscape Desktop (#1060)
 
-A network's visual style is one entry in a set of named styles it owns; the
-active entry is the one rendered and edited, and it is what every per-property
-method here reads and writes. `getStyles` lists the set, `switchStyle` moves
-between styles the network already has, and `applyVisualStyle` adds one it does
-not. The set holds at most `MAX_STYLES_PER_NETWORK` (50) entries.
+The workspace holds one registry of styles, and **every network uses exactly
+one of them**. Several networks can use the same style: editing it restyles
+all of them, and each is marked modified. Bypasses stay with their network.
+The registry holds the built-in presets (`kind: 'builtin'`: they can be edited
+and duplicated, not renamed or deleted) and the workspace styles.
 
-Style ids are unique within one network's set and mean nothing outside it.
-There is no workspace-wide registry of styles, and no way to make two networks
-follow one live style — see the copy semantics under `applyVisualStyle`.
+- `getAssignedStyle` says which style a network uses; `listStyles` lists the
+  registry, with the networks using each style.
+- `assignStyle` makes a network use another style. Nothing is copied.
+- `applyVisualStyle` creates a workspace style from a whole style and
+  assigns it; `createStyle`, `renameStyle`, `duplicateStyle` and
+  `deleteStyle` manage the registry without a network. These registry
+  methods take no `networkId`, so `forNetwork()` does not bind them.
+- **The per-property setters (`setDefault`, the mappings) edit the network's
+  style, which is shared.** To change one network only, `duplicateStyle` its
+  style and `assignStyle` the copy first.
 
-Only a network whose style is loaded in memory can be read or written — a
-workspace network that has never been opened reports `APP1`.
+Style ids are unique in the workspace. Only a network whose style is in memory
+(opened, or created, in this workspace) can be read or written — a workspace
+network that has never been opened reports `APP1`.
 
-See `docs/specifications/MULTIPLE_VISUAL_STYLES.md` for the model.
+See `docs/specifications/SHARED_VISUAL_STYLES.md` for the model.
 
 ### Types
 
@@ -1003,14 +1090,22 @@ interface VisualPropertyInfo {
 
 /** Options bundle for applyVisualStyle. */
 interface ApplyVisualStyleOptions {
-  name?: string // name of the new named-style entry; default "Imported style"
+  name?: string // name of the new workspace style; default "Imported style"
 }
 
-/** One named style a network owns, from getStyles(). */
-interface NamedStyleInfo {
-  id: IdType // unique within this network's style set only
-  name: string // unique within the set, but not across networks
-  active: boolean // true for the one style rendered and edited
+/** One style of the workspace, from listStyles(). */
+interface StyleInfo {
+  id: IdType // unique in the workspace
+  name: string // unique in the workspace
+  kind: 'builtin' | 'workspace' // built-ins cannot be renamed or deleted
+  networkIds: IdType[] // the workspace networks using it (not Hierarchy Viewer subnetworks)
+}
+
+/** The style a network uses, from getAssignedStyle(). */
+interface AssignedStyleInfo {
+  styleId: IdType
+  name: string
+  kind: 'builtin' | 'workspace'
 }
 
 /** Options bundle for createContinuousMapping. */
@@ -1075,18 +1170,22 @@ if (read.success) {
 }
 ```
 
-#### `getStyles(networkId): ApiResult<{ styles: NamedStyleInfo[] }>`
+#### `getAssignedStyle(networkId): ApiResult<AssignedStyleInfo>`
 
-Lists the named styles the network owns, in the order the style set holds
-them. Exactly one entry is `active`. Metadata only — read the active style's
-content with `getVisualStyle`.
+The style the network uses. While that style has not arrived from another tab
+yet, fails with `APP15 STYLE_NOT_FOUND`.
+
+#### `listStyles(): ApiResult<{ styles: StyleInfo[] }>`
+
+Every style of the workspace — the built-in presets and the workspace styles —
+with the workspace networks that use each (networks not loaded yet included).
 
 ```typescript
-const listed = visualStyleApi.getStyles(networkId)
+const listed = visualStyleApi.listStyles()
 if (listed.success) {
   const publication = listed.data.styles.find((s) => s.name === 'Publication')
   if (publication !== undefined) {
-    visualStyleApi.switchStyle(networkId, publication.id)
+    visualStyleApi.assignStyle(networkId, publication.id)
   }
 }
 ```
@@ -1100,6 +1199,10 @@ if (listed.success) {
 
 ### Write Methods
 
+> **The property setters edit a shared style.** `setDefault`, `setDefaults`,
+> the mapping creators and `deleteMapping` change the network's style, so every
+> network using that style changes too. Bypass setters change one network.
+
 #### `setDefault(networkId, vpName, vpValue): ApiResult`
 
 Sets the default value for a visual property (applies to all elements without a
@@ -1111,6 +1214,44 @@ type before being written.
 | `APP1`                                                 | `networkId` does not exist                                                             |
 | `APP9`                                                 | `vpName` is not a known visual property                                                |
 | `VP1`/`VP2`/`VP3`/`VP4`/`VP5`/`VP6`/`VP7`/`VP9`/`VP10` | `vpValue` invalid for the property's value type (see [ErrorCodes.md](./ErrorCodes.md)) |
+
+##### Custom graphics values
+
+The nine slots `nodeImageChart1..9` take a `CustomGraphics` object:
+`{ type, name, properties }`. A malformed value returns `VP9`.
+
+| Kind            | `type`             | `name`                                                                        | Checked `properties`                                                                   |
+| --------------- | ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Pie, ring chart | `chart`            | `org.cytoscape.PieChart`, `org.cytoscape.RingChart`                           | `cy_dataColumns`, `cy_values`, `cy_colors`, `cy_range`                                 |
+| Bar chart       | `chart`            | `org.cytoscape.BarChart`                                                      | The chart properties, plus `cy_type`: `GROUPED`, `STACKED`, `HEAT_STRIPS` or `UP_DOWN` |
+| Box, heat map   | `chart`            | `org.cytoscape.BoxChart`, `org.cytoscape.HeatMapChart`                        | The chart properties                                                                   |
+| Line chart      | `chart`            | `org.cytoscape.LineChart`                                                     | The chart properties                                                                   |
+| Linear gradient | `chart`            | `org.cytoscape.LinearGradient`                                                | `cy_gradientFractions`, `cy_gradientColors`                                            |
+| Radial gradient | `chart`            | `org.cytoscape.RadialGradient`                                                | `cy_gradientFractions`, `cy_gradientColors`, `cy_center` (`{ x, y }`)                  |
+| Raster image    | `image`            | `org.cytoscape.ding.customgraphics.bitmap.URLImageCustomGraphics`             | `url` (string, required)                                                               |
+| SVG image       | `image`            | `org.cytoscape.ding.customgraphics.image.SVGCustomGraphics`                   | `url` (string, required)                                                               |
+| None            | `none`             | `none`                                                                        | None                                                                                   |
+| Any other class | `chart` or `image` | Any other non-empty string, such as a class a Cytoscape Desktop app registers | None. The value is stored and exported unchanged.                                      |
+
+Chart and gradient properties are optional, as Cytoscape Desktop omits a
+property at its default. A property that is present must have its declared
+shape: `cy_dataColumns` is a string array, `cy_values` and
+`cy_gradientFractions` are finite-number arrays, `cy_colors` and
+`cy_gradientColors` are string arrays, and `cy_range` is a `[min, max]` pair.
+Properties not listed above are not checked.
+
+`nodeImageChartPosition1..9` take a `CustomGraphicsPosition` object. A
+malformed value returns `VP10`.
+
+```typescript
+{
+  ENTITY_ANCHOR: 'NE', // point on the node: C, N, S, E, W, NE, NW, SE or SW
+  GRAPHICS_ANCHOR: 'SW', // point on the graphic, same nine values
+  JUSTIFICATION: 'center', // 'left' | 'center' | 'right'
+  MARGIN_X: 0, // finite number
+  MARGIN_Y: 0, // finite number
+}
+```
 
 #### `setDefaults(networkId, defaults): ApiResult`
 
@@ -1215,37 +1356,31 @@ Removes any mapping for the specified visual property.
 
 Gives the network a whole visual style, rather than one property at a time.
 The Cytoscape Web equivalent of Desktop's
-`VisualMappingManager.setVisualStyle(style, view)`, and of the Vizmapper's
-"Apply Style".
+`VisualMappingManager.setVisualStyle(style, view)`.
 
-**A copy, not a shared reference.** This is where Cytoscape Web differs from
-Desktop, and the difference matters. In Desktop a `VisualStyle` is an object
-the `VisualMappingManager` owns; `setVisualStyle` attaches that one object to a
-view, so several views can follow the same style and a later edit to it changes
-all of them. In Cytoscape Web a style has no existence outside a network, so
-applying one always takes a snapshot: the network gets its own deep copy of
-`visualStyle` as it is at the moment of the call, and from then on edits to the
-passed object and edits to the network's copy do not affect each other. There
-is no way to make two networks follow one live style.
+**A new shared style.** Since #1060 styles are shared, as in Desktop: this
+creates a **workspace style** from `visualStyle` and assigns it to the network.
+Other networks can be assigned the same style afterwards (`assignStyle`), and
+then follow its edits. The style is always new: it is never merged with an
+identical existing one (only styles arriving from CX2 merge). It is a copy of
+the object passed, so later edits to that object do not reach it.
 
 What the call does, in order:
 
 1. Validates the network and the shape of `visualStyle`.
-2. Deep-copies the style into the network's named-style set, under
-   `options.name` (default `"Imported style"`, de-duplicated against its
-   siblings — a second copy of "Blue" is stored as "Blue 2").
-   **Bypasses are dropped**: bypass entries are keyed by the source network's
-   node and edge ids, which name nothing in the target.
-3. Makes the copy the active style, so the network re-renders with it.
-4. Records the switch as one undo entry and marks the network modified.
+2. Creates the workspace style under `options.name` (default
+   `"Imported style"`; names are unique in the workspace, so a second "Blue"
+   is stored as "Blue 2"). **Bypasses are dropped**: they are keyed by the
+   source network's node and edge ids, which name nothing in the target.
+3. Assigns it to the network, which re-renders with it.
+4. Records the assignment as one undo entry and marks the network modified.
 
-Undo reverts which style is active and leaves the copy in the set, inert until
-selected and deletable — the same behavior as the in-app apply path. The
-style's content is deliberately not carried on the undo stack, which is
-persisted to IndexedDB.
+Undo reassigns the style the network used before and leaves the new style in
+the workspace. The style's content is deliberately not carried on the undo
+stack, which is persisted to IndexedDB.
 
-Fires `style:switched`, then one `style:changed` per property that differs from
-the previously active style.
+Fires `style:created`, `style:assigned`, then one `style:changed` per property
+that differs from the style the network used.
 
 ```typescript
 const read = visualStyleApi.getVisualStyle(sourceNetworkId)
@@ -1255,16 +1390,25 @@ if (read.success) {
     read.data.visualStyle,
   )
   if (applied.success) {
-    console.log(applied.data.styleId) // the new named-style entry
+    console.log(applied.data.styleId) // the new workspace style
   }
 }
 ```
 
-| Error Code | Condition                                                     |
-| ---------- | ------------------------------------------------------------- |
-| `APP1`     | `networkId` has no visual style in memory                     |
-| `APP9`     | `visualStyle` is not a visual style object (see below)        |
-| `APP14`    | the network already owns `MAX_STYLES_PER_NETWORK` (50) styles |
+To make two networks _share_ one style rather than copy it, assign the
+source's style instead:
+
+```typescript
+const source = visualStyleApi.getAssignedStyle(networkId)
+if (source.success) {
+  visualStyleApi.assignStyle(subnetworkId, source.data.styleId)
+}
+```
+
+| Error Code | Condition                                              |
+| ---------- | ------------------------------------------------------ |
+| `APP1`     | `networkId` has no visual style in memory              |
+| `APP9`     | `visualStyle` is not a visual style object (see below) |
 
 Nothing is applied when the call fails; every check runs before the store is
 touched.
@@ -1273,41 +1417,85 @@ touched.
 style: every `VisualPropertyName` present, each one an object carrying a valid
 `group` (`'node'`/`'edge'`/`'network'`), a `type`, a `defaultValue`, and — when
 present — a `mapping` with a known `type`
-(`'passthrough'`/`'discrete'`/`'continuous'`) and an `attribute`. The message
-names what is wrong (`"visualStyle missing 65 of 66 visual properties (…)"`,
-`"visualStyle edgeWidth has no defaultValue"`).
+(`'passthrough'`/`'discrete'`/`'continuous'`), an `attribute`, and what its type
+needs: a discrete mapping a `vpValueMap` that is a `Map`, a continuous one `min`
+and `max` points with a numeric `value` (their `vpValue` may be missing, as in
+a CX2 file that omits an interval's inner value) and a `controlPoints` array,
+each point with a numeric `value` and a `vpValue`. The message names what is
+wrong (`"visualStyle missing 65 of 66 visual properties (…)"`, `"visualStyle
+edgeWidth has no defaultValue"`, `"visualStyle nodeSize has a continuous mapping with no usable controlPoints
+list"`).
 
 A partial style is rejected rather than merged over the defaults. This method
 is "make B look like A", and quietly substituting Cytoscape Web defaults for
 the properties A did not mention would not do that. Every style the host
-produces is complete, so `getVisualStyle` output always passes; build a style
+produces is complete, so `getVisualStyle` output passes for styles the host
+built or imported from CX2 with numeric mapping bounds; build a style
 from scratch with `setDefault` and `create*Mapping` instead of hand-assembling
 one to pass here.
 
 Keys that are not visual property names are ignored, and `bypassMap` is not
-checked since bypasses are stripped anyway. Property **values** are not
+checked since bypasses are stripped anyway: the stored style gets an empty
+`Map` for every property, so a style that went through `JSON.stringify` (where
+each `Map` becomes `{}`) or omits `bypassMap` is accepted. Property **values** are not
 validated here — per-property validation belongs to `setDefault`, which can say
 which property failed.
 
-#### `switchStyle(networkId, styleId): ApiResult`
+#### `assignStyle(networkId, styleId): ApiResult`
 
-Makes one of the network's own named styles the active one. Ids come from
-`getStyles` or from `applyVisualStyle`, and mean nothing outside this network's
-style set — an id read from another network reports `APP15`, not a
-cross-network apply. Use `getVisualStyle` + `applyVisualStyle` for that.
+Makes the network use a style of the workspace: an id from `listStyles`,
+`getAssignedStyle`, `createStyle` or `applyVisualStyle`. Nothing is copied: the
+network shares the style with every other network using it, and keeps its own
+bypasses. Replaces `switchStyle` (#1060).
 
-Recorded as one undo entry, like the Vizmapper's style picker. Switching to the
-style that is **already active** succeeds and does nothing: no undo entry, and
-the network is not marked modified, so an app that re-asserts a style on every
+Recorded as one undo entry, like the Styles dialog. Assigning the style the
+network **already uses** succeeds and does nothing: no undo entry, and the
+network is not marked modified, so an app that re-asserts a style on every
 event cannot dirty a clean network.
 
-Fires `style:switched`, then one `style:changed` per property that differs
+Fires `style:assigned`, then one `style:changed` per property that differs
 between the two styles.
 
-| Error Code | Condition                                     |
-| ---------- | --------------------------------------------- |
-| `APP1`     | `networkId` has no style set in memory        |
-| `APP15`    | the network owns no style with that `styleId` |
+| Error Code | Condition                                    |
+| ---------- | -------------------------------------------- |
+| `APP1`     | `networkId` has no style in memory           |
+| `APP15`    | no style of the workspace has that `styleId` |
+
+### Registry Methods
+
+These take no `networkId`, so `forNetwork()` does not bind them; call them on
+the top-level `visualStyle`.
+
+#### `createStyle(name, visualStyle): ApiResult<{ styleId }>`
+
+Adds a workspace style no network uses yet. `visualStyle` is validated like
+`applyVisualStyle`'s; bypasses are dropped, and it is never merged with an
+identical style. A name already taken gets a suffix. Fires `style:created`.
+
+#### `renameStyle(styleId, name): ApiResult<{ name }>`
+
+Renames a workspace style and returns the name stored (with a suffix when the
+name is taken). Every network using the style is marked modified: the name is
+in its CX2. No `style:updated`: that event reports property changes.
+
+#### `duplicateStyle(styleId): ApiResult<{ styleId }>`
+
+Copies a style — a built-in too — as a new workspace style no network uses
+("Copy of Dark"). Assign the copy to change one network without the others.
+
+#### `deleteStyle(styleId): ApiResult<{ reassignedNetworkIds }>`
+
+Deletes a workspace style. The workspace networks that used it move to the
+built-in **Minimal** and are marked modified, and are returned. Their undo
+history, and any network's history that assigns the style, is cleared: an
+assignment of a deleted style cannot be undone. Not undoable. Fires
+`style:assigned` per network moved, then `style:deleted`.
+
+| Error Code | Condition                                                     |
+| ---------- | ------------------------------------------------------------- |
+| `APP9`     | `name` is not a non-empty string, or `visualStyle` is invalid |
+| `APP15`    | no style of the workspace has that `styleId`                  |
+| `APP17`    | `renameStyle` / `deleteStyle` of a built-in style             |
 
 All methods in this API return `APP1` if the visual style for `networkId` is not found.
 
@@ -1407,18 +1595,23 @@ Lifecycle:
 
 Pre-layout positions are snapshotted for undo.
 
+The built-in G6 algorithms (`gForce`, `dagre`, `radial`) run in a Web Worker,
+so the page stays usable during the run. If the network is deleted before the
+positions arrive, nothing is written, no undo entry is recorded, `isRunning`
+is reset, and the promise resolves to `fail(APP1)`.
+
 Never throws across the API boundary: if the layout engine throws synchronously
 (or its callback throws), the promise resolves to `fail(APP3)` and
 `LayoutStore.isRunning` is reset to `false` rather than leaving the rejection to
 escape.
 
-| Error Code | Condition                                |
-| ---------- | ---------------------------------------- |
-| `APP1`     | `networkId` does not exist               |
-| `APP4`     | No engine registered for `algorithmName` |
-| `APP16`    | Another layout is running (without `waitIfBusy`) |
-| `APP9`     | `waitIfBusy` is not a boolean            |
-| `APP3`     | The layout engine or its callback threw  |
+| Error Code | Condition                                                 |
+| ---------- | --------------------------------------------------------- |
+| `APP1`     | `networkId` does not exist, or was deleted during the run |
+| `APP4`     | No engine registered for `algorithmName`                  |
+| `APP16`    | Another layout is running (without `waitIfBusy`)          |
+| `APP9`     | `waitIfBusy` is not a boolean                             |
+| `APP3`     | The layout engine or its callback threw                   |
 
 #### `getAvailableLayouts(): ApiResult<{ layouts: LayoutAlgorithmInfo[] }>`
 
@@ -1455,7 +1648,17 @@ interface ExportOptions {
 #### `exportToCx2(networkId, options?): ApiResult<Cx2>`
 
 Assembles the network from NetworkStore, TableStore, VisualStyleStore, ViewModelStore,
-OpaqueAspectStore, and NetworkSummaryStore, then serializes to CX2 format.
+OpaqueAspectStore, NetworkSummaryStore, and UiStateStore, then serializes to CX2 format.
+
+The `visualEditorProperties` aspect holds what the network holds, as in a
+downloaded file: Lock Size to Node (`nodeSizeLocked`), arrow colour match
+(`arrowColorMatchesEdge`), custom graphics size sync
+(`nodeCustomGraphicsSizeSync`) and the table column configuration. A network
+without stored options exports `false`, `false`, `true` and an empty
+configuration.
+
+`__Annotations` is declared `list_of_string` when its value is a list, also
+for a network created from a CX2 that carried the list without a declaration.
 
 | Error Code | Condition                                                                                                                                 |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1579,7 +1782,7 @@ interface OpenPanelResult {
 
 | Pane       | Holds                                        | Tab ids                                                                                                                                                            |
 | ---------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `'left'`   | Workspace / Style / Filter (network browser) | `'workspace'`, `'style'`, `'filter'`, `'llm-query'` (only while the current network is a hierarchy)                                                                |
+| `'left'`   | Workspace / Style / Filter (network browser) | `'workspace'`, `'style'`, `'filter'`, `'llm-query'` (only while the current network is a hierarchy), `'annotations'`                                               |
 | `'right'`  | Side panel — `'right-panel'` app tabs        | `'sub-network-viewer'` (only while the current network is a hierarchy), plus the `id` each app tab was registered with (`registerPanel` or a resource declaration) |
 | `'bottom'` | Table browser                                | `'nodes'`, `'edges'`, `'network'`                                                                                                                                  |
 
@@ -2255,7 +2458,8 @@ apis.resource.registerMenuItem({
   id: 'my-panel',
   label: 'My Panel', // a noun; it never changes
   isChecked: () => panelShown,
-  tooltip: () => (panelShown ? 'Hide the My Panel panel' : 'Show the My Panel panel'),
+  tooltip: () =>
+    panelShown ? 'Hide the My Panel panel' : 'Show the My Panel panel',
   onClick: (apis) => {
     panelShown = !panelShown
     // ...show or hide the panel...
@@ -2266,8 +2470,8 @@ apis.resource.registerMenuItem({
 A one-shot action keeps a verb label and no `isChecked`, even when it shows
 something.
 
-| Error Code | Condition                                                                                                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Error Code | Condition                                                                                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP9`     | `id` or `label` empty, `onClick`/`isEnabled`/`isChecked` not a function, `isChecked` combined with `icon`, `tooltip` neither a string nor a function, `icon` not a valid URI, or a `component` |
 
 **Migrating a component-based menu item.** Replace `component` (and
@@ -2554,8 +2758,13 @@ Removes all resources registered by this app, closing any open modals.
 
 #### `registerAll(entries): ApiResult<{ registered, errors }>`
 
-Batch registration. Always returns `ok()`. Check `result.data.errors` for
-partial failures.
+Batch registration. Returns `ok()` for any array. Check `result.data.errors`
+for partial failures. An entry that is not an object is reported there with
+the id `entries[<index>]`, and the other entries still register.
+
+| Error Code | Condition                 |
+| ---------- | ------------------------- |
+| `APP9`     | `entries` is not an array |
 
 ```typescript
 const result = apis.resource.registerAll([
@@ -2768,6 +2977,233 @@ const result = ctx.apis.appData.set(networkId, 'results', scores, {
 if (!result.success) {
   console.error(result.error.code, result.error.message)
 }
+```
+
+---
+
+## AnnotationApi (`cyweb/AnnotationApi`)
+
+Reads and edits network annotations: the `__Annotations` network attribute
+Cytoscape Desktop writes (Shape, Text, BoundedText, Image, Arrow, Group). The
+domain wraps `AnnotationStore`; the format, field names and validation rules
+are in `src/models/AnnotationModel/AnnotationModel_docs/AnnotationModel.md`.
+
+- Every write rewrites `__Annotations` in the network summary, so CX2 export,
+  NDEx save and Open in Desktop carry it, and marks the network modified.
+- A rejected write changes nothing. Batches are all or nothing.
+- A write that leaves every annotation as it was writes nothing and does not
+  mark the network modified: an empty batch, an empty patch, a move to the
+  current z-order position.
+- Only batch methods prefix an error message with `input <index>: `.
+- Each write that changes the list is one step of Edit → Undo, as a canvas
+  edit is. Adds are "Add Annotation(s)", updates "Modify Annotation", deletes
+  "Remove Annotation(s)", z-order and canvas moves "Reorder Annotations". A
+  rejected or no-op write records no step. Undo of an earlier canvas edit
+  keeps every API write made after it.
+- A network counts as existing once it has a summary (every workspace
+  network), or once its annotations were loaded directly (a Sub Network
+  Viewer network). Otherwise every method fails with `APP1`.
+- A Sub Network Viewer network is read-only, as in the UI. Reads succeed;
+  every write fails with `ANNOTATIONS_READ_ONLY` and records no undo step.
+  The viewer reloads the list on each fetch, so a write would be lost.
+- Deleting a network drops its list. No `annotation:changed` fires for it.
+- `addAnnotations` puts each input at the front of its canvas, so the last
+  input ends front-most. Its cost grows linearly with the list and the batch.
+- Returned `Annotation` objects are the store's frozen objects. Copy before
+  mutating.
+- Uuids compare without case.
+
+### Types
+
+```typescript
+interface Annotation {
+  raw: string // the string it serializes to
+  uuid: string
+  className: string // the `type` field as written
+  type: AnnotationType // 'Shape' | 'Text' | 'BoundedText' | 'Image' | 'Arrow' | 'Group' | 'Unknown'
+  canvas: 'foreground' | 'background'
+  fields: Record<string, string | number> // every other field
+  text: Record<string, string> // each field's text as last written
+}
+
+interface AnnotationInput {
+  uuid?: string // generated (v4) when absent
+  type: KnownAnnotationType // any AnnotationType but 'Unknown'
+  canvas: 'foreground' | 'background'
+  fields: Record<string, string | number | boolean>
+}
+
+interface AnnotationPatch {
+  canvas?: 'foreground' | 'background'
+  fields?: Record<string, string | number | boolean | undefined> // undefined deletes
+}
+
+interface AnnotationUpdate {
+  uuid: string
+  patch: AnnotationPatch
+}
+
+interface ListAnnotationsOptions {
+  canvas?: 'foreground' | 'background'
+  type?: AnnotationType
+}
+```
+
+### Z-order
+
+Desktop paints each canvas in descending `z`: `z=0` is the front-most. The
+API counts paint-order indices from the back, so index 0 is the back-most.
+Every ordering change rewrites `z` on that canvas to 0..n-1, front to back.
+
+`fields.z` is a place in that order, not a free number. On add it is where
+the annotation goes: 0 (the default) is the front, `n` the back, `n` being
+the canvas's count before the add. On update it moves the annotation there,
+within `0..n-1`. The rest of the canvas is renumbered around it. A `z`
+outside the range fails with `INVALID_INDEX`; one that is not an integer
+fails with `FIELD_TYPE_MISMATCH`.
+
+An update that gives both a new `canvas` and `fields.z` places the annotation
+at that `z` on the new canvas, within `0..m`, `m` being that canvas's count
+before the move. This holds when `z` equals the annotation's old value. With
+no `fields.z`, the annotation goes to the front of the new canvas.
+
+### Errors
+
+Every method checks its arguments in this order:
+
+1. A network with no summary and no directly loaded list fails with `APP1`.
+   Ids such as `__proto__` or `toString` are unknown networks like any other.
+2. An argument of the wrong shape fails with `APP9`: an `input`, `patch` or
+   `options` that is not an object, `fields` that is not an object, a uuid
+   that is not a string, a batch that is not an array. The message names the
+   argument, with its index in a batch (`inputs[2]: …`).
+3. A value that breaks an annotation rule fails with an
+   [`AnnotationCodes`](./ErrorCodes.md#annotationcodes) code.
+
+`APP3` is left for a fault inside the host.
+
+### Field values
+
+A field value is a string, a number or a boolean. `null`, an object or an
+array fails with `FIELD_TYPE_MISMATCH`. In a patch, `undefined` deletes the
+field.
+
+- `width` and `height` are not negative (`FIELD_TYPE_MISMATCH`).
+- A group lists at least one member in `memberUUIDs` (comma-separated
+  uuids), each naming another annotation in the list. A group does not
+  contain itself, directly or through its member groups.
+- An arrow's `sourceAnnotation` and `targetAnnotation` name other
+  annotations. An arrow may start or end on another arrow, but not reach
+  itself through them.
+- In a batch add, a reference may name an input earlier in the same batch.
+
+### Image URLs
+
+The format cannot hold `=` or `|` in a value. An Image annotation's `URL` is
+the one exception: a URL holding either is accepted and stored encoded, as
+the image dialog stores it.
+
+| In the URL you pass   | Stored and returned as |
+| --------------------- | ---------------------- |
+| `=`                   | `%3D`                  |
+| `\|`                  | `%7C`                  |
+| a literal `%3D`/`%7C` | `%253D` / `%257C`      |
+
+`https://x.org/a.png?w=200` reads back as `https://x.org/a.png?w%3D200`, and
+a base64 `data:` URL keeps its `=` padding as `%3D`. Reads return the stored
+form. To get the URL to fetch, replace `%3D` with `=`, `%7C` with `|` and
+`%253D`/`%257C` with `%3D`/`%7C`.
+
+A URL holding neither `=` nor `|` is stored as given, so a `URL` read from
+an annotation can be written back unchanged. For the same reason a new URL
+with a literal `%3D` and no `=` is read as an encoded `=`; write it as
+`%253D`.
+
+### Methods
+
+#### `getAnnotation(networkId, uuid): ApiResult<Annotation>`
+
+Fails with `ANNOTATION_NOT_FOUND` for an unknown uuid.
+
+#### `listAnnotations(networkId, options?): ApiResult<Annotation[]>`
+
+Every annotation in `__Annotations` list order, filtered by `canvas` and
+`type` when given. A `canvas` other than `foreground` or `background` fails
+with `INVALID_CANVAS`; a `type` that is not an `AnnotationType` fails with
+`UNKNOWN_ANNOTATION_TYPE`. Neither returns an empty list.
+
+#### `getPaintOrder(networkId, canvas): ApiResult<string[]>`
+
+The canvas's uuids in paint order, back to front. A missing or unknown
+`canvas` fails with `INVALID_CANVAS`.
+
+#### `addAnnotation(networkId, input): ApiResult<{ uuid: string }>`
+
+Adds one annotation at the front of its canvas, or at `fields.z` when given.
+Fails with the codes in [ErrorCodes.md](./ErrorCodes.md#annotationcodes)
+when the input breaks a write rule: an unknown type, a missing required
+field, a value holding `|` or `=`, an arrow without exactly one target, a
+reference to no annotation, a group with no members.
+
+#### `addAnnotations(networkId, inputs): ApiResult<{ uuids: string[] }>`
+
+Adds every input or none. A failure message starts `input <n>: `.
+
+#### `updateAnnotation(networkId, uuid, patch): ApiResult<Annotation>`
+
+Merges `patch.fields` into the annotation and returns it as written.
+`uuid`, `type` and `canvas` in `patch.fields` fail with `IMMUTABLE_FIELD`;
+change the canvas through `patch.canvas`. Only errors the patch introduces
+reject it, so an annotation read with a problem can still be moved.
+
+#### `updateAnnotations(networkId, updates): ApiResult<Annotation[]>`
+
+Applies every update in order, or none. Returns each updated annotation as
+it stands after the batch. A failure message starts `input <n>: `.
+
+#### `deleteAnnotation(networkId, uuid): ApiResult<{ cascaded: string[] }>`
+
+Deletes the annotation, every arrow attached to it (transitively), and its
+uuid from group member lists. A group left with no members is deleted too,
+up through nested groups. A group's members are the uuids it lists and every
+annotation whose `parent` names it. `cascaded` lists the arrows and groups deleted
+with it. Members of a deleted group stay.
+
+#### `deleteAnnotations(networkId, uuids): ApiResult<{ cascaded: string[] }>`
+
+Deletes every listed annotation or none, with the same cascade.
+
+#### `reorderAnnotation(networkId, uuid, newIndex): ApiResult<{ oldIndex: number }>`
+
+Moves the annotation to `newIndex` in its canvas's paint order. Fails with
+`INVALID_INDEX` outside `0..n-1`.
+
+#### `moveToFront` / `moveToBack` / `moveForward` / `moveBackward` `(networkId, uuid): ApiResult<{ oldIndex: number }>`
+
+`moveForward` on the front-most and `moveBackward` on the back-most are
+no-ops that succeed.
+
+#### `moveToCanvas(networkId, uuid, canvas): ApiResult<{ oldCanvas, oldIndex }>`
+
+Moves the annotation to the front of `canvas`. On its own canvas it moves to
+the front.
+
+### Example
+
+```typescript
+const api = await window.CyWebApi.whenReady()
+const net = api.forNetwork()
+const added = net.annotation.addAnnotation({
+  type: 'Text',
+  canvas: 'foreground',
+  fields: { name: 'Label', x: 100, y: 50, text: 'Hello', fontSize: 14 },
+})
+if (added.success) {
+  net.annotation.moveToBack(added.data.uuid)
+}
+window.addEventListener('annotation:changed', (e) => {
+  console.log(e.detail.networkId, e.detail.updatedIds)
+})
 ```
 
 ---
@@ -2994,9 +3430,11 @@ Source: `layoutApi.applyLayout` (dispatched directly, not via store subscription
 
 #### `style:changed`
 
-Fired when a visual style property changes on any network.
-`property` is a `VisualPropertyName` string (e.g., `'nodeBackgroundColor'`).
-One event is fired per changed property per network per store update.
+Fired when what a network draws with changes: an edit of its style (styles are
+shared, so every network using the style gets one), a bypass, or another style
+assigned. `property` is a `VisualPropertyName` string (e.g.,
+`'nodeBackgroundColor'`). One event is fired per changed property per network
+per store update.
 
 ```typescript
 detail: {
@@ -3007,11 +3445,12 @@ detail: {
 
 Source: VisualStyleStore subscription (full-state diff, no `subscribeWithSelector`).
 
-#### `style:switched`
+#### `style:assigned`
 
-Fired when a network's **active named style** changes — the Vizmapper's style
-picker, `visualStyleApi.applyVisualStyle`, an undone or redone switch, or
-deleting the active style.
+Fired when a network is assigned another style: the Styles dialog,
+`visualStyleApi.assignStyle` / `applyVisualStyle`, an undone or redone
+assignment, or deleting the style it used (it moves to Minimal). Replaces
+`style:switched` (#1060), with the same detail.
 
 ```typescript
 detail: {
@@ -3021,10 +3460,39 @@ detail: {
 }
 ```
 
-A switch replaces the whole active style, so it also produces one
-`style:changed` per property that differs between the two styles — up to ~60
-events. `style:switched` is dispatched first, from the same store update, so a
-listener can tell one switch from N separate property edits.
+An assignment replaces the whole style a network draws with, so it also
+produces one `style:changed` per property that differs between the two styles —
+up to ~60 events. `style:assigned` is dispatched first, from the same store
+update, so a listener can tell one assignment from N separate property edits.
+
+#### `style:updated`
+
+Fired once per changed visual property when a style's content changes,
+whichever network the edit came through (or another tab, or a reset of a
+built-in). Each network using the style also gets `style:changed`. A rename is
+not reported: this event carries property changes.
+
+```typescript
+detail: {
+  styleId: IdType
+  property: string
+}
+```
+
+#### `style:created` / `style:deleted`
+
+Fired when a style is added to or removed from the workspace registry.
+`reassignedNetworkIds` are the workspace networks that used the deleted style
+and now use Minimal; each also got `style:assigned` first. Resetting the
+workspace deletes every workspace style.
+
+```typescript
+detail: { styleId: IdType } // style:created
+detail: { styleId: IdType; reassignedNetworkIds: IdType[] } // style:deleted
+```
+
+Within one store update the order is: `style:created`, `style:updated`,
+`style:assigned`, `style:changed`, `style:deleted`.
 
 Source: VisualStyleStore subscription (same callback as `style:changed`).
 
@@ -3049,24 +3517,58 @@ detail: {
 Source: TableStore subscription (`tables` selector).
 Also triggered by TableApi write methods.
 
+#### `annotation:changed`
+
+Fired when a network's annotations change: an `annotation` API write, an
+edit on the canvas, or a list read again because the network summary's
+`__Annotations` was replaced (an NDEx reload). An annotation counts as
+updated when the string it serializes to changed, so a z-order or canvas
+move reports every annotation whose `z` it rewrote. Uuids compare without
+case. An imported list that repeats a uuid counts it as updated only when one
+of its strings changed. Not fired the first time a network's annotations are
+read, nor for a rejected write or one that changes nothing.
+
+One undo or redo of an annotation change fires the event once. A listener may
+write annotations: its write is a separate undo entry, placed after the entry
+of the change it heard, so the user undoes the listener's write first. A
+listener that writes on every event also writes during undo and redo, which
+records a new entry and empties the redo stack; check `addedIds` or your own
+flag before writing.
+
+```typescript
+detail: {
+  networkId: IdType
+  addedIds: string[]
+  updatedIds: string[]
+  removedIds: string[] // includes arrows removed by a cascading delete
+}
+```
+
+Source: AnnotationStore subscription (`annotations`, compared per network).
+
 ### Event Dispatch Table
 
-| API Method / Store Mutation                                                                                                | Events Fired                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `networkApi.createNetworkFromEdgeList` / `createNetworkFromNodeList` (addToWorkspace: true)                                | `network:loaded`, `network:created`, `network:switched`                                  |
-| `networkApi.createNetworkFromCx2` (addToWorkspace: true)                                                                   | `network:loaded`, `network:created`                                                      |
-| `networkApi.createNetworkFromCx2` (navigate: true)                                                                         | `network:switched`                                                                       |
-| First switch to a workspace network after a page reload (lazy load)                                                        | `network:switched`, then `network:loaded` once the tables and view land                  |
-| `networkApi.deleteNetwork`                                                                                                 | `network:deleted`; `network:switched` only when deleting the current network             |
-| `networkApi.deleteAllNetworks`                                                                                             | `network:deleted` (×N)                                                                   |
-| `elementApi.createNode` / `createNodes` / `createEdge` / `createEdges` / `deleteNodes` / `deleteEdges`                     | `network:changed`; coordinated table/style/selection mutations may emit their own events |
-| `workspaceApi.switchCurrentNetwork`                                                                                        | `network:switched`                                                                       |
-| `selectionApi.exclusiveSelect` / `additiveSelect` / `additiveDeselect` / `toggleSelected` / `clearSelection`               | `selection:changed`                                                                      |
-| `layoutApi.applyLayout`                                                                                                    | `layout:started`, `layout:completed`                                                     |
-| `visualStyleApi.setDefault` / `setBypass` / `deleteBypass` / `create*Mapping` / `deleteMapping`                            | `style:changed` (×per property)                                                          |
-| `visualStyleApi.applyVisualStyle` / `switchStyle`                                                                          | `style:switched`, then `style:changed` (×per property differing between the two styles)  |
-| `tableApi.setValue` / `setValues` / `editRows` / `createColumn` / `deleteColumn` / `renameColumn` / `applyValueToElements` | `data:changed`                                                                           |
-| `contextMenuApi.addContextMenuItem` / `removeContextMenuItem`                                                              | _(no events — synchronous store mutation only)_                                          |
+| API Method / Store Mutation                                                                                                | Events Fired                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `networkApi.createNetworkFromEdgeList` / `createNetworkFromNodeList` (addToWorkspace: true)                                | `network:loaded`, `network:created`, `network:switched`                                            |
+| `networkApi.createNetworkFromCx2` (addToWorkspace: true)                                                                   | `network:loaded`, `network:created`                                                                |
+| `networkApi.createNetworkFromCx2` (navigate: true)                                                                         | `network:switched`                                                                                 |
+| First switch to a workspace network after a page reload (lazy load)                                                        | `network:switched`, then `network:loaded` once the tables and view land                            |
+| `networkApi.deleteNetwork`                                                                                                 | `network:deleted`; `network:switched` only when deleting the current network                       |
+| `networkApi.deleteAllNetworks`                                                                                             | `network:deleted` (×N)                                                                             |
+| `elementApi.createNode` / `createNodes` / `createEdge` / `createEdges` / `deleteNodes` / `deleteEdges`                     | `network:changed`; coordinated table/style/selection mutations may emit their own events           |
+| `workspaceApi.switchCurrentNetwork`                                                                                        | `network:switched`                                                                                 |
+| `selectionApi.exclusiveSelect` / `additiveSelect` / `additiveDeselect` / `toggleSelected` / `clearSelection`               | `selection:changed`                                                                                |
+| `layoutApi.applyLayout`                                                                                                    | `layout:started`, `layout:completed`                                                               |
+| `visualStyleApi.setDefault` / `create*Mapping` / `deleteMapping`                                                           | `style:updated` (×per property), then `style:changed` (×per property, per network using the style) |
+| `visualStyleApi.setBypass` / `deleteBypass`                                                                                | `style:changed` (×per property)                                                                    |
+| `visualStyleApi.assignStyle`                                                                                               | `style:assigned`, then `style:changed` (×per property differing between the two styles)            |
+| `visualStyleApi.applyVisualStyle`                                                                                          | `style:created`, `style:assigned`, then `style:changed` (×per differing property)                  |
+| `visualStyleApi.createStyle` / `duplicateStyle`                                                                            | `style:created`                                                                                    |
+| `visualStyleApi.deleteStyle`                                                                                               | `style:assigned` (×per network moved), `style:changed`, then `style:deleted`                       |
+| `tableApi.setValue` / `setValues` / `editRows` / `createColumn` / `deleteColumn` / `renameColumn` / `applyValueToElements` | `data:changed`                                                                                     |
+| `annotationApi` writes (add, update, delete, reorder, move)                                                                | `annotation:changed`                                                                               |
+| `contextMenuApi.addContextMenuItem` / `removeContextMenuItem`                                                              | _(no events — synchronous store mutation only)_                                                    |
 
 ### Usage Example (React)
 
@@ -3405,7 +3907,7 @@ export const MyApp: CyAppWithLifecycle = {
 
 ## `window.CyWebApi`
 
-The global `window.CyWebApi` object assembles all 12 domain APIs into a single
+The global `window.CyWebApi` object assembles all 13 domain APIs into a single
 singleton. Available after the `cywebapi:ready` event.
 
 ```typescript
@@ -3422,6 +3924,7 @@ interface CyWebApiType {
   contextMenu: ContextMenuApi
   nodeGraphics: NodeGraphicsApi
   panel: PanelApi
+  annotation: AnnotationApi
 }
 ```
 
@@ -3433,8 +3936,8 @@ window.addEventListener('cywebapi:ready', () => {
 ```
 
 `AppContext.apis` extends `window.CyWebApi` with a per-app `resource` field and
-per-app `contextMenu`, `nodeGraphics` and `panel` factories. The 12 domain APIs (element,
-network, etc.) are shared; `resource` is exclusive to `AppContext.apis`.
+per-app `contextMenu`, `nodeGraphics` and `panel` factories. The other domain APIs (element,
+network, annotation, etc.) are shared; `resource` is exclusive to `AppContext.apis`.
 
 `contextMenu` and `nodeGraphics` exist on both, but not as the same object. On
 `window.CyWebApi` each is an anonymous singleton with no owning app and therefore

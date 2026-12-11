@@ -52,6 +52,9 @@ Each editor provides a small, focused UI that supports confirm/cancel and integr
 - These components do not write to the stores directly.
 - They expose `onValueChange` and `closePopover(reason)` to parent forms (`VisualPropertyValueForm`, mapping forms).
 - Parent forms handle store updates (`VisualStyleStore`) and undo recording (`UndoStore`).
+- `VisualPropertyValueForm` renders each picker as a JSX element inside its Popover.
+  The picker owns its draft state and unmounts when the Popover closes.
+  Cancel therefore discards the draft; reopening starts from the stored value.
 
 ## Design Decisions
 

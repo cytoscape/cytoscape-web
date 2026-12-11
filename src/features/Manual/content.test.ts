@@ -6,6 +6,8 @@ import { compile } from '@mdx-js/mdx'
 import remarkGfm from 'remark-gfm'
 import { describe, expect, it } from 'vitest'
 
+import { FRAMED_LOAD_MIN_ELEMENTS } from '@/features/NetworkPanel/CyjsRenderer/framedLoad'
+
 import { UI_ICON_NAMES } from './components/uiIconNames'
 import { slugifyHeading } from './manualSlug'
 import {
@@ -171,6 +173,29 @@ describe('manual content', () => {
         readFileSync(path.join(ROOT, 'docs/privacy-policy.md'), 'utf8'),
       ),
     )
+  })
+
+  it('explains how large networks draw, with the thresholds the code uses', () => {
+    // A network of webglMinElements+ elements draws with WebGL, and one over
+    // FRAMED_LOAD_MIN_ELEMENTS shows a loading card. The page must state
+    // both numbers and list both files, so check-manual-drift.mjs flags it.
+    const config = JSON.parse(
+      readFileSync(path.join(ROOT, 'src/assets/config.json'), 'utf8'),
+    ) as { webglMinElements: number }
+    const page = MANUAL_PAGES.find((p) => p.slug === 'workspace-panels')
+    expect(page?.sources).toEqual(
+      expect.arrayContaining([
+        'src/features/NetworkPanel/CyjsRenderer/cyjsWebgl.ts',
+        'src/features/NetworkPanel/CyjsRenderer/framedLoad.ts',
+      ]),
+    )
+    const text = read('workspace-panels')
+    expect(text).toContain(config.webglMinElements.toLocaleString('en-US'))
+    expect(text).toContain(FRAMED_LOAD_MIN_ELEMENTS.toLocaleString('en-US'))
+    expect(text).toMatch(/WebGL/)
+    expect(text).toMatch(/\*\*Drawing nodes\*\*/)
+    expect(text).toMatch(/\*\*Drawing edges\*\*/)
+    expect(text).toMatch(/\*\*Preparing edges\*\*/)
   })
 
   it.each(MANUAL_PAGES.map((p) => p.slug))(

@@ -6,6 +6,7 @@ import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
 import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { seedNetworkStyles } from '@/data/hooks/stores/seedNetworkStyles.testing'
 import { showAll } from '@/data/select/selectCommands'
 import { DisplayMode } from '@/models/FilterModel/DisplayMode'
 import {
@@ -80,9 +81,7 @@ describe('FilterTab', () => {
     vi.useFakeTimers()
     useNetworkStore.setState({ networks: new Map([[NET, network]]) })
     useTableStore.setState({ tables: { [NET]: { nodeTable, edgeTable } } })
-    useVisualStyleStore.setState({
-      visualStyles: { [NET]: createVisualStyle() },
-    })
+    seedNetworkStyles({ [NET]: createVisualStyle() })
     useViewModelStore.setState({
       viewModels: { [NET]: [ViewModelFn.createViewModel(network)] },
     })
