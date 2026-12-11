@@ -1,0 +1,142 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { useTableStore } from '@/data/hooks/stores/TableStore'
+import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
+import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { IdType } from '@/models/IdType'
+import { Column, ValueTypeName } from '@/models/TableModel'
+import {
+  NodeVisualPropertyName,
+  VisualProperty,
+  VisualPropertyValueType,
+  VisualPropertyValueTypeName,
+} from '@/models/VisualStyleModel'
+import { VisualPropertyGroup } from '@/models/VisualStyleModel/VisualPropertyGroup'
+
+import { BYPASS_ROW_HEIGHT, BypassForm } from './BypassForm'
+
+vi.mock('@/data/hooks/useUndoStack', () => ({
+  useUndoStack: () => ({ postEdit: vi.fn() }),
+}))
+
+const NETWORK_ID: IdType = 'bypass-form-network'
+const COUNT = 5000
+const CONTAINER_HEIGHT = 325
+const TABLE_TEST_ID = 'bypass-form-table'
+
+const columns: Column[] = [{ name: 'name', type: ValueTypeName.String }]
+const ids = Array.from({ length: COUNT }, (_, i) => `n${i}`)
+
+// The first half of the elements carry a bypass.
+const fillColor = (): VisualProperty<VisualPropertyValueType> =>
+  ({
+    name: NodeVisualPropertyName.NodeBackgroundColor,
+    group: VisualPropertyGroup.Node,
+    type: VisualPropertyValueTypeName.Color,
+    displayName: 'Fill Color',
+    defaultValue: '#FFFFFF',
+    bypassMap: new Map(ids.slice(0, COUNT / 2).map((id) => [id, '#FF0000'])),
+  }) as VisualProperty<VisualPropertyValueType>
+
+const bodyRows = (container: HTMLElement): HTMLElement[] =>
+  Array.from(container.querySelectorAll('tbody tr'))
+
+const realRows = (container: HTMLElement): HTMLElement[] =>
+  bodyRows(container).filter((r) => r.getAttribute('aria-hidden') !== 'true')
+
+const spacerHeight = (container: HTMLElement): number =>
+  bodyRows(container)
+    .filter((r) => r.getAttribute('aria-hidden') === 'true')
+    .reduce((sum, r) => sum + parseFloat(r.style.height), 0)
+
+const openForm = (): HTMLElement => {
+  render(
+    <BypassForm currentNetworkId={NETWORK_ID} visualProperty={fillColor()} />,
+  )
+  fireEvent.click(screen.getByTestId('bypass-form-view-box'))
+  return screen.getByTestId(TABLE_TEST_ID)
+}
+
+describe('BypassForm with many selected elements', () => {
+  const original = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    'clientHeight',
+  )
+
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.testid === TABLE_TEST_ID ? CONTAINER_HEIGHT : 0
+      },
+    })
+    const rows = new Map(ids.map((id, i) => [id, { name: `value-${i}` }]))
+    act(() => {
+      useTableStore.setState({
+        tables: {
+          [NETWORK_ID]: {
+            nodeTable: { id: NETWORK_ID, columns, rows },
+            edgeTable: { id: NETWORK_ID, columns, rows: new Map() },
+          },
+        },
+      } as any)
+      useVisualStyleStore.setState({
+        visualStyles: {
+          [NETWORK_ID]: {
+            [NodeVisualPropertyName.NodeLabel]: {
+              name: NodeVisualPropertyName.NodeLabel,
+              mapping: undefined,
+            },
+          },
+        },
+      } as any)
+      useViewModelStore.setState({
+        viewModels: {
+          [NETWORK_ID]: [
+            {
+              id: NETWORK_ID,
+              viewId: NETWORK_ID,
+              selectedNodes: ids,
+              selectedEdges: [],
+              nodeViews: {},
+              edgeViews: {},
+            },
+          ],
+        },
+      } as any)
+    })
+  })
+
+  afterEach(() => {
+    if (original !== undefined) {
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', original)
+    }
+  })
+
+  it('mounts fewer than 100 rows and spaces out the rest', () => {
+    const table = openForm()
+    const rows = realRows(table)
+
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.length).toBeLessThan(100)
+    // Every element plus the divider row between the two sections.
+    expect(spacerHeight(table) + rows.length * BYPASS_ROW_HEIGHT).toBe(
+      (COUNT + 1) * BYPASS_ROW_HEIGHT,
+    )
+  })
+
+  it('shows the last element after scrolling to the end', () => {
+    const table = openForm()
+    expect(screen.queryByText(`value-${COUNT - 1}`)).toBeNull()
+
+    Object.defineProperty(table, 'scrollTop', {
+      configurable: true,
+      value: (COUNT + 1) * BYPASS_ROW_HEIGHT - CONTAINER_HEIGHT,
+    })
+    fireEvent.scroll(table)
+
+    expect(screen.getByText(`value-${COUNT - 1}`)).toBeTruthy()
+    expect(realRows(table).length).toBeLessThan(100)
+  })
+})

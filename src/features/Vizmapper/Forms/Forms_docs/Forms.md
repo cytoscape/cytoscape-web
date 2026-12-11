@@ -44,6 +44,7 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 - Builds the value list from the selected column and existing mapping keys.
 - Allows multi-select operations (select all/none); batch delete of mapping entries.
 - Updates propagate via `setDiscreteMappingValue` and are recorded for undo/redo.
+- The value table is windowed (see [Windowed tables](#windowed-tables)). The value list and each missing key's warning tooltip text are memoized. Rows are keyed by value, not index.
 
 ### Continuous Mapping
 - Validates attribute types (only numeric types are eligible).
@@ -55,6 +56,14 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 ### Bypass
 - Adds per-element overrides (by ID or selection) that take precedence over mapping/defaults.
 - Provides remove-all and per-entry deletion.
+- The details table is windowed (see [Windowed tables](#windowed-tables)). Each element's label is computed once, and the sort reruns only when the element set or the label column changes. The divider between the two sections is one fixed-height row.
+
+### Windowed tables
+- `useWindowedRows` (`src/components/virtual/useWindowedRows.tsx`) mounts only the rows in view plus 8 rows of overscan. A high-cardinality column (for example `name`) maps to thousands of rows, each with a `Tooltip` and a value form.
+- Spacer rows (`SpacerRow`) inside the `<TableBody>` stand in for the unmounted rows. The sticky header and table semantics stay intact, and the scroll height covers every row.
+- Every row has one fixed height (`DISCRETE_ROW_HEIGHT`, `BYPASS_ROW_HEIGHT`). Long values truncate with an ellipsis; the full value is in the cell's `title`.
+- Before the container is measured, the hook mounts the first 32 rows. A container that measures zero height (jsdom, or not laid out) renders every row.
+- `DiscreteMappingForm.spec.tsx` and `BypassForm.spec.tsx` render 5,000 values and assert fewer than 100 mounted rows and a reachable last value.
 
 ## Integration Points
 - **VisualStyleStore**: Reads/writes visual property defaults and mappings.
