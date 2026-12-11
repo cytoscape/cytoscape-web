@@ -1318,6 +1318,37 @@ export const putLegacyNetworkStyleToDb = async (
 }
 
 /**
+ * A style as stored, wherever it is kept (#1070, #1071):
+ * - a built-in: its edited row in `cyweb-profile-db`, or the built-in as it
+ *   ships (also when the profile database cannot be read). A built-in row in
+ *   `cyStyles` is a development build's leftover and is not read;
+ * - another style: its favorite row in `cyweb-profile-db`, else its
+ *   `cyStyles` row. A favorite whose move between the two databases was cut
+ *   short has both rows: the profile one wins, as in `hydrate()`;
+ * - undefined when it is stored nowhere (deleted, or never stored).
+ *
+ * A built-in's name never changes, whatever its row says.
+ */
+export const getStoredStyle = async (
+  styleId: IdType,
+): Promise<SharedStyle | undefined> => {
+  const builtin = getBuiltinStyle(styleId)
+  let profile: SharedStyle | undefined
+  try {
+    profile = await readProfileStyle(styleId)
+  } catch (e) {
+    logDb.warn(
+      `[getStoredStyle] Could not read ${styleId} from the profile database`,
+      e,
+    )
+  }
+  if (builtin !== undefined) {
+    return profile === undefined ? builtin : { ...profile, name: builtin.name }
+  }
+  return profile ?? (await getSharedStyleFromDb(styleId))
+}
+
+/**
  * A network's effective style as stored: its binding's style (a workspace
  * style's `cyStyles` row; for a built-in, its edited row in `cyweb-profile-db`
  * (#1071) or the built-in itself) with its bypasses, plus a one-entry
@@ -1358,28 +1389,11 @@ export const getNetworkStyleFromDb = async (
     }
   }
   const binding = await getStyleBindingFromDb(networkId)
-  const styleFor = async (styleId: IdType) => {
-    const builtin = getBuiltinStyle(styleId)
-    if (builtin === undefined) {
-      return await getSharedStyleFromDb(styleId)
-    }
-    // An edited built-in is in the profile database. A built-in row in
-    // cyStyles is a development build's leftover and is not read.
-    let edited: SharedStyle | undefined
-    try {
-      edited = await readProfileStyle(styleId)
-    } catch (e) {
-      logDb.warn(
-        `[getNetworkStyleFromDb] Could not read the edits of ${styleId}; using the original`,
-        e,
-      )
-    }
-    // A built-in's name never changes, whatever the row says.
-    return edited === undefined ? builtin : { ...edited, name: builtin.name }
-  }
   const style =
-    (binding === undefined ? undefined : await styleFor(binding.styleId)) ??
-    (await styleFor(FALLBACK_STYLE_ID))!
+    (binding === undefined
+      ? undefined
+      : await getStoredStyle(binding.styleId)) ??
+    (await getStoredStyle(FALLBACK_STYLE_ID))!
   // Bypasses belong to the network, whichever style it ends up drawn with.
   const visualStyle = projectEffectiveStyle(
     style.visualStyle,

@@ -73,6 +73,10 @@ const BUILTIN_IDS: ReadonlySet<IdType> = new Set(
 export const isBuiltinStyleId = (styleId: IdType): boolean =>
   BUILTIN_IDS.has(styleId)
 
+/** A workspace style the user marked as a favorite (#1070). */
+export const isFavoriteStyle = (style: SharedStyle): boolean =>
+  style.kind === 'workspace' && style.favorite === true
+
 /**
  * The original content of a built-in style, as a fresh copy, or undefined for
  * an id that is not a built-in. A copy, because store state is frozen and the

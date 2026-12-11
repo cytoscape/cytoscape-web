@@ -11,6 +11,7 @@ import {
   getDb,
   getNetworkStyleFromDb,
   getSharedStyleFromDb,
+  getStoredStyle,
   getStyleBindingFromDb,
   initializeDb,
   keepAppTablesThisSession,
@@ -687,6 +688,29 @@ describe('SharedStyleStore persistence', () => {
       expect(visualStyle[BG].defaultValue).not.toBe('#00FF00')
     })
 
+    // #1070: a favorite lives in the profile database
+    it('reads a favorite from the profile database', async () => {
+      await putProfileStyle({
+        id: 'fav-1',
+        name: 'Favorite',
+        kind: 'workspace',
+        favorite: true,
+        createdAt: 3,
+        visualStyle: red(),
+      })
+      await putStyleBindingToDb({
+        networkId: 'net-1',
+        styleId: 'fav-1',
+        bypasses: {},
+      })
+
+      const { visualStyle, visualStyleSet } =
+        await getNetworkStyleFromDb('net-1')
+
+      expect(visualStyle[BG].defaultValue).toBe('#FF0000')
+      expect(visualStyleSet?.activeStyleId).toBe('fav-1')
+    })
+
     it('uses the original built-in when the profile cannot be read', async () => {
       await putProfileStyle(edited('#FF0000'))
       vi.mocked(readProfileStyle).mockRejectedValueOnce(
@@ -696,6 +720,57 @@ describe('SharedStyleStore persistence', () => {
       const { visualStyle } = await getNetworkStyleFromDb('unbound')
 
       expect(visualStyle[BG].defaultValue).not.toBe('#FF0000')
+    })
+  })
+
+  // One reader for a style's stored state, wherever it is kept (#1070)
+  describe('getStoredStyle', () => {
+    const favorite: SharedStyle = {
+      id: 'fav-1',
+      name: 'Favorite',
+      kind: 'workspace',
+      favorite: true,
+      createdAt: 3,
+      visualStyle: red(),
+    }
+
+    it('reads a favorite from the profile, ahead of a cyStyles copy', async () => {
+      await putSharedStyleToDb({
+        ...favorite,
+        favorite: undefined,
+        name: 'Old',
+      })
+      await putProfileStyle(favorite)
+
+      expect(await getStoredStyle('fav-1')).toEqual(
+        expect.objectContaining({ name: 'Favorite', favorite: true }),
+      )
+    })
+
+    it('reads a plain workspace style from cyStyles', async () => {
+      await putSharedStyleToDb({ ...favorite, favorite: undefined })
+
+      const stored = await getStoredStyle('fav-1')
+      expect(stored?.name).toBe('Favorite')
+      expect(stored?.favorite).toBeFalsy()
+    })
+
+    it('reads a built-in as edited, or as it ships', async () => {
+      expect((await getStoredStyle(FALLBACK_STYLE_ID))?.name).toBe('Minimal')
+      await putProfileStyle({
+        ...favorite,
+        id: FALLBACK_STYLE_ID,
+        kind: 'builtin',
+        favorite: undefined,
+        name: 'x',
+      })
+      const stored = await getStoredStyle(FALLBACK_STYLE_ID)
+      expect(stored?.name).toBe('Minimal')
+      expect(stored?.visualStyle[BG].defaultValue).toBe('#FF0000')
+    })
+
+    it('reads nothing for a style stored nowhere', async () => {
+      expect(await getStoredStyle('gone')).toBeUndefined()
     })
   })
 
