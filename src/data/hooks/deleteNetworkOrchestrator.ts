@@ -44,7 +44,8 @@ export const deleteNetworkFromAllStores = (
   // The list, its selection and its arrow map; the summary held the saved copy
   useAnnotationStore.getState().remove(networkId)
   useViewModelStore.getState().delete(networkId)
-  useVisualStyleStore.getState().delete(networkId)
+  // The network's binding goes; its style stays, as in Desktop (#1060)
+  useVisualStyleStore.getState().unbindNetwork(networkId)
   useTableStore.getState().delete(networkId)
   useWorkspaceStore.getState().deleteNetworkModifiedStatus(networkId)
   useOpaqueAspectStore.getState().delete(networkId)
@@ -89,7 +90,8 @@ export const deleteAllNetworksFromAllStores = (): void => {
   useNetworkSummaryStore.getState().deleteAll()
   useAnnotationStore.getState().removeAll()
   useViewModelStore.getState().deleteAll()
-  useVisualStyleStore.getState().deleteAll()
+  // Every binding goes; the styles stay, including ones no network uses now
+  useVisualStyleStore.getState().unbindAll()
   useTableStore.getState().deleteAll()
   useOpaqueAspectStore.getState().deleteAll()
   // deleteAllNetworks, not deleteAll: app-scoped entries (appData.setGlobal)

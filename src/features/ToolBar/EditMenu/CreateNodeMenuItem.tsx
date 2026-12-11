@@ -111,6 +111,7 @@ export const CreateNodeMenuItem = (props: BaseMenuItemProps): ReactElement => {
   return (
     <DropdownMenuItem
       label="Create Node"
+      dataTestId="create-node"
       icon={<AddIcon />}
       disabled={disabled}
       onClick={handleCreateNode}

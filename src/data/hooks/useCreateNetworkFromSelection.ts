@@ -9,11 +9,12 @@ import { IdType } from '../../models/IdType'
 import { MessageSeverity } from '../../models/MessageModel'
 import { buildClonedNetworkSummary } from './cloneNetworkUtil'
 import { useMessageStore } from './stores/MessageStore'
-import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
-import { useWorkspaceStore } from './stores/WorkspaceStore'
+import {
+  getWorkspaceNetworkNames,
+  newLocalNetworkId,
+} from './useAddLocalNetwork'
 import {
   getNetworkSnapshot,
-  newLocalNetworkId,
   useAddLocalNetworkCopy,
 } from './useAddLocalNetworkCopy'
 
@@ -65,12 +66,10 @@ export const useCreateNetworkFromSelection = () => {
       const newNetworkId = newLocalNetworkId()
       const subnetwork = extractSubnetwork(cyNetwork, newNetworkId, elements)
 
-      const summaries = useNetworkSummaryStore.getState().summaries
-      const existingNames = useWorkspaceStore
-        .getState()
-        .workspace.networkIds.map((id) => summaries[id]?.name)
-        .filter((name): name is string => name !== undefined)
-      const name = suggestSubnetworkName(summary.name, existingNames)
+      const name = suggestSubnetworkName(
+        summary.name,
+        getWorkspaceNetworkNames(),
+      )
 
       const newSummary = buildClonedNetworkSummary(summary, newNetworkId, {
         name,

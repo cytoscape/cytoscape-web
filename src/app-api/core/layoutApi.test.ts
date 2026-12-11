@@ -754,7 +754,11 @@ describe('applyLayout — waitIfBusy', () => {
   it('does not let a start from a layout:completed listener jump ahead of a waiting call', async () => {
     let jumper: Promise<any> | undefined
     mockDispatchCyWebEvent.mockImplementation((type: string, detail: any) => {
-      if (type === 'layout:completed' && detail.networkId === 'net1') {
+      // Registry events (style:created, …) carry no networkId
+      if (
+        type === 'layout:completed' &&
+        (detail as { networkId?: string }).networkId === 'net1'
+      ) {
         jumper = layoutApi.applyLayout('net1')
       }
     })
@@ -782,7 +786,11 @@ describe('applyLayout — waitIfBusy', () => {
     )
     const listenerCalls: Array<ReturnType<typeof layoutApi.applyLayout>> = []
     mockDispatchCyWebEvent.mockImplementation((type, detail) => {
-      if (type === 'layout:completed' && detail.networkId === 'net1') {
+      // Registry events (style:created, …) carry no networkId
+      if (
+        type === 'layout:completed' &&
+        (detail as { networkId?: string }).networkId === 'net1'
+      ) {
         listenerCalls.push(layoutApi.applyLayout('net2'))
       }
     })

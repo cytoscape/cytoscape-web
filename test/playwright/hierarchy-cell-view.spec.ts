@@ -469,7 +469,7 @@ test.describe('Hierarchy network view tabs', () => {
 const NETWORK_ROW_STORES = [
   'cyNetworks',
   'cyTables',
-  'cyVisualStyles',
+  'cyStyleBindings',
   'cyNetworkViews',
 ]
 

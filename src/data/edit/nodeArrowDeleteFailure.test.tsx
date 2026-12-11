@@ -86,7 +86,10 @@ const seed = (): void => {
         ['n2', [300, -400]],
       ]),
     )
-    useVisualStyleStore.getState().add(NET, createVisualStyle())
+    useVisualStyleStore.getState().bindNetworkStyle(NET, {
+      visualStyle: createVisualStyle(),
+      fromCx2: false,
+    })
     useAnnotationStore.getState().remove(NET)
     useNetworkSummaryStore.getState().deleteAll()
     useNetworkSummaryStore.getState().add(

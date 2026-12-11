@@ -77,12 +77,27 @@ vi.mock('../../data/hooks/stores/ViewModelStore', () => ({
 }))
 
 const mockVisualStyleActions = {
-  add: vi.fn(),
-  delete: vi.fn(),
-  deleteAll: vi.fn(),
+  unbindNetwork: vi.fn(),
+  unbindAll: vi.fn(),
   createPassthroughMapping: vi.fn(),
 }
 const mockVisualStyles: Record<string, any> = {}
+
+// #1060: networks get their style through these, not the store's actions
+const mockBindFallbackStyle = vi.fn()
+const mockBindStyleLike = vi.fn()
+const mockBindStylesOfCyNetwork = vi.fn()
+const mockWithBoundStyle = vi.fn(
+  (_networkId: unknown, cyNetwork: unknown) => cyNetwork,
+)
+vi.mock('../../data/hooks/stores/registerNetworkStyle', () => ({
+  bindFallbackStyle: (...args: unknown[]) => mockBindFallbackStyle(...args),
+  bindStyleLike: (...args: unknown[]) => mockBindStyleLike(...args),
+  bindStylesOfCyNetwork: (...args: unknown[]) =>
+    mockBindStylesOfCyNetwork(...args),
+  withBoundStyle: (networkId: unknown, cyNetwork: unknown) =>
+    mockWithBoundStyle(networkId, cyNetwork),
+}))
 
 vi.mock('../../data/hooks/stores/VisualStyleStore', () => ({
   useVisualStyleStore: {
@@ -310,22 +325,20 @@ describe('networkApi', () => {
     it('adds to all 5 core stores', () => {
       networkApi.createNetworkFromEdgeList({ name: 'Net', edgeList })
       expect(mockNetworkActions.add).toHaveBeenCalledTimes(1)
-      expect(mockVisualStyleActions.add).toHaveBeenCalledTimes(1)
+      expect(mockBindFallbackStyle).toHaveBeenCalledTimes(1)
       expect(mockTableActions.add).toHaveBeenCalledTimes(1)
       expect(mockViewModelActions.add).toHaveBeenCalledTimes(1)
       expect(mockSummaryActions.add).toHaveBeenCalledTimes(1)
     })
 
-    it('creates passthrough mapping for node labels', () => {
+    // #1060: Minimal already labels nodes by `name`; adding a mapping would
+    // edit Minimal for every network that uses it.
+    it('binds the network to Minimal without editing a style', () => {
       networkApi.createNetworkFromEdgeList({ name: 'Net', edgeList })
+      expect(mockBindFallbackStyle).toHaveBeenCalledWith('test-uuid')
       expect(
         mockVisualStyleActions.createPassthroughMapping,
-      ).toHaveBeenCalledWith(
-        'test-uuid',
-        expect.any(String), // VisualPropertyName.NodeLabel
-        'name',
-        expect.any(String), // ValueTypeName.String
-      )
+      ).not.toHaveBeenCalled()
     })
 
     it('adds to workspace by default (addToWorkspace defaults to true)', () => {
@@ -418,6 +431,32 @@ describe('networkApi', () => {
       if (!result.success) {
         expect(result.error.code).toBe(AppCodes.INVALID_CX2.code)
         expect(result.error.message).toBe('Bad CX2')
+      }
+    })
+
+    it('binds the style of the whole CyNetwork, merged like any CX2', () => {
+      const result = networkApi.createNetworkFromCx2({ cxData: fakeCx2 as any })
+      expect(result.success).toBe(true)
+      expect(mockBindStylesOfCyNetwork).toHaveBeenCalledWith(
+        'test-uuid',
+        expect.objectContaining({ visualStyle: expect.anything() }),
+        { fromCx2: true },
+      )
+    })
+
+    // Review on #1063: the network may have been bound to another style
+    // than the file's (merged, or Minimal for a file with none)
+    it('returns the CyNetwork with the style it was bound to', () => {
+      const bound = { bound: true }
+      mockWithBoundStyle.mockReturnValueOnce(bound)
+      const result = networkApi.createNetworkFromCx2({ cxData: fakeCx2 as any })
+      expect(result.success).toBe(true)
+      if (result.success) {
+        expect(mockWithBoundStyle).toHaveBeenCalledWith(
+          'test-uuid',
+          expect.objectContaining({ visualStyle: expect.anything() }),
+        )
+        expect(result.data.cyNetwork).toBe(bound)
       }
     })
 
@@ -640,6 +679,21 @@ describe('networkApi', () => {
       expect(mockNetworkActions.add).toHaveBeenCalled()
     })
 
+    // #1060: a subnetwork shares its source's style, with the bypasses of the
+    // elements it kept (today a fresh default style was made for it).
+    it("shares the source network's style", () => {
+      setupSourceNetwork()
+
+      const result = networkApi.createNetworkFromNodeList('src', ['n1', 'n2'])
+
+      expect(result.success).toBe(true)
+      expect(mockBindStyleLike).toHaveBeenCalledWith(
+        expect.any(String),
+        'src',
+        new Set(['n1', 'n2', 'e0']),
+      )
+    })
+
     it('allows isolated nodes (the createNetworkFromEdgeList gap)', () => {
       setupSourceNetwork()
 
@@ -819,7 +873,7 @@ describe('networkApi', () => {
       expect(mockNetworkActions.delete).toHaveBeenCalledWith('net1')
       expect(mockSummaryActions.delete).toHaveBeenCalledWith('net1')
       expect(mockViewModelActions.delete).toHaveBeenCalledWith('net1')
-      expect(mockVisualStyleActions.delete).toHaveBeenCalledWith('net1')
+      expect(mockVisualStyleActions.unbindNetwork).toHaveBeenCalledWith('net1')
       expect(mockTableActions.delete).toHaveBeenCalledWith('net1')
       expect(mockOpaqueAspectActions.delete).toHaveBeenCalledWith('net1')
       expect(mockUndoActions.deleteStack).toHaveBeenCalledWith('net1')
@@ -968,7 +1022,7 @@ describe('networkApi', () => {
       expect(mockNetworkActions.deleteAll).toHaveBeenCalled()
       expect(mockSummaryActions.deleteAll).toHaveBeenCalled()
       expect(mockViewModelActions.deleteAll).toHaveBeenCalled()
-      expect(mockVisualStyleActions.deleteAll).toHaveBeenCalled()
+      expect(mockVisualStyleActions.unbindAll).toHaveBeenCalled()
       expect(mockTableActions.deleteAll).toHaveBeenCalled()
       expect(mockOpaqueAspectActions.deleteAll).toHaveBeenCalled()
       expect(mockUndoActions.deleteAllStacks).toHaveBeenCalled()

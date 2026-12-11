@@ -11,7 +11,7 @@ Stores are organized by domain responsibility:
 - App-level: `AppStore`, `UiStateStore`, `WorkspaceStore`, `MessageStore`
 - Network domain: `NetworkStore`, `NetworkSummaryStore`, `ViewModelStore`, `UndoStore`, `AnnotationStore`
 - Tables and filters: `TableStore`, `FilterStore`
-- Rendering and layout: `RendererStore`, `RendererFunctionStore`, `LayoutStore`, `VisualStyleStore`, `OpaqueAspectStore`
+- Rendering and layout: `RendererStore`, `RendererFunctionStore`, `LayoutStore`, `SharedStyleStore` (alias `VisualStyleStore`), `OpaqueAspectStore`
 - Credentials: `CredentialStore`
 
 Key characteristics:
@@ -62,7 +62,7 @@ All stores use Zustand with Immer middleware, which wraps state in Immer proxies
 - `FilterStore` - Subnetwork filter configurations and the FILTER tab's workspace filters (`workspaceFilters` table, see `docs/specifications/FILTER_SPECIFICATION.md`)
 - `TableStore` - Table data (uses serialization)
 - `ViewModelStore` - Network views (uses serialization)
-- `VisualStyleStore` - Visual styles (uses serialization)
+- `SharedStyleStore` - Visual styles: the workspace style registry and each network's binding (`cyStyles`, `cyStyleBindings`; `VisualStyleStore` is an alias, see `docs/specifications/SHARED_VISUAL_STYLES.md`)
 
 ## Integration Points
 
@@ -100,7 +100,7 @@ All stores use Zustand with Immer middleware, which wraps state in Immer proxies
 - `RendererStore`: Renderer settings and runtime parameters
 - `RendererFunctionStore`: Custom renderer function registry
 - `LayoutStore`: Layout algorithm parameters and results
-- `VisualStyleStore`: Visual mapping definitions and style application
+- `SharedStyleStore` (also imported as `VisualStyleStore`): the style registry, which style each network uses, its bypasses, and each network's effective style in `visualStyles`
 - `OpaqueAspectStore`: Non-core aspects attached to networks
 - `AnnotationStore`: Typed network annotations (`src/models/AnnotationModel`). Not persisted itself: every change writes the `__Annotations` summary property, which `NetworkSummaryStore` persists. A list is read from the summary again whenever that property changes elsewhere. A network with no summary (an HCX subnetwork) gets its list through `load`; a change to such a network is held the same way until a summary appears (the App API rejects that write with `ANNOTATIONS_READ_ONLY`). Deleting a network calls `remove`, and emptying the workspace `removeAll`, from `deleteNetworkOrchestrator.ts`. It also holds the selected annotation uuids per network (`selected`), the pending create (`creating`: a type, an arrow's source once chosen, and `missed` after an arrow's first click landed on no annotation), each type's last-used style (`lastStyles`, inherited by the next new annotation), whether the properties editor is open (`propertiesOpen`), and a per-network `arrowNodes` map (`arrow uuid -> node id`, lazily resolved against `NetworkView` positions and set directly on arrow creation); none is persisted. `ViewModelStore.updateNodePositions` and `setNodePosition` call `retargetNodeArrows` so node-target arrows update their saved `targetNode` coordinates without posting an undo entry. `setSelected` sets `propertiesOpen` to false when the new selection is not exactly one annotation, so a later single selection does not reopen the editor. `replace` writes a whole `__Annotations` snapshot back, for undo and redo of canvas edits (`src/data/edit/annotationEdits.ts`, undo command `SET_ANNOTATIONS`).
 - `UndoStore`: Undo/redo stacks and commands

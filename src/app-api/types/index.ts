@@ -68,7 +68,8 @@ export type {
 export type {
   ApplyVisualStyleOptions,
   CreateContinuousMappingOptions,
-  NamedStyleInfo,
+  AssignedStyleInfo,
+  StyleInfo,
   VisualPropertyInfo,
   VisualStyleApi,
 } from '../core/visualStyleApi'
@@ -187,7 +188,6 @@ export type { AppParameter, ParameterValue } from './ElementTypes'
 export {
   ColumnTypeFilter,
   LayoutAlgorithmType,
-  MAX_STYLES_PER_NETWORK,
   ParameterUiType,
   ValidationType,
   ValueTypeName,

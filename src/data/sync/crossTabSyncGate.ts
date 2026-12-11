@@ -10,6 +10,9 @@
  * arrive in the meantime are buffered by the caller rather than dropped: a
  * change written after init's read but before the gate opens would otherwise
  * leave the tab stale until the next unrelated edit.
+ *
+ * A local edit made during initialization has the same problem, so Data → New
+ * Network → Empty waits here too (`useCreateEmptyNetwork`, #1075).
  */
 
 import { logStore } from '@/debug'

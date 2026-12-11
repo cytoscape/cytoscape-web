@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import { AppStatus } from '../../models/AppModel/AppStatus'
 import { getWorkspaceFromDb } from '../db'
 import { createNdexWorkspace, updateNdexWorkspace } from '../external-api/ndex'
+import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
+import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import { useAppStore } from './stores/AppStore'
+import { useVisualStyleStore } from './stores/VisualStyleStore'
 import { useSaveWorkspace } from './useSaveWorkspaceToNDEx'
 
 vi.mock('../db', async (importOriginal) => ({
@@ -18,10 +21,13 @@ vi.mock('../external-api/ndex', async (importOriginal) => ({
   updateNdexWorkspace: vi.fn(),
 }))
 
-// The workspace under test has no networks, so nothing is loaded or saved.
-vi.mock('./useLoadCyNetwork', () => ({ useLoadCyNetwork: () => vi.fn() }))
+const { mockLoad, mockSaveNetwork } = vi.hoisted(() => ({
+  mockLoad: vi.fn(),
+  mockSaveNetwork: vi.fn(),
+}))
+vi.mock('./useLoadCyNetwork', () => ({ useLoadCyNetwork: () => mockLoad }))
 vi.mock('./useSaveCyNetworkToNDEx', () => ({
-  useSaveCyNetworkToNDEx: () => vi.fn(),
+  useSaveCyNetworkToNDEx: () => mockSaveNetwork,
 }))
 vi.mock('./useSaveCyNetworkCopyToNDEx', () => ({
   useSaveCyNetworkCopyToNDEx: () => vi.fn(),
@@ -109,5 +115,56 @@ describe('useSaveWorkspace', () => {
 
   it('overwrites a workspace with no app lists in its options', async () => {
     expect(await save(true)).toEqual({ currentNetwork: 'net-1' })
+  })
+
+  // #1060: a network not in memory is read back for the save, and that copy
+  // of its style can predate an edit of its shared style made through
+  // another network. The style saved is the effective one.
+  it('saves a network not in memory with its effective style', async () => {
+    const edited = VisualStyleImpl.setDefault(
+      createVisualStyle(),
+      'nodeBackgroundColor',
+      '#ABCDEF',
+    )
+    act(() => {
+      useVisualStyleStore.getState().deleteAll()
+      useVisualStyleStore.getState().bindNetworkStyle('net-2', {
+        visualStyle: edited,
+        fromCx2: false,
+      })
+    })
+    const stale = createVisualStyle()
+    mockLoad.mockResolvedValue({
+      network: { id: 'net-2', nodes: [], edges: [] },
+      nodeTable: { rows: new Map() },
+      edgeTable: { rows: new Map() },
+      visualStyle: stale,
+      networkViews: [{ id: 'net-2' }],
+      visualStyleOptions: {},
+    })
+    mockSaveNetwork.mockResolvedValue(undefined)
+
+    const { result } = renderHook(() => useSaveWorkspace())
+    await act(async () => {
+      await result.current(
+        'token',
+        ['net-2'],
+        { 'net-2': true },
+        new Map(),
+        {},
+        { 'net-2': { externalId: 'net-2', isNdex: true, name: 'Two' } as any },
+        {},
+        {},
+        {},
+        {},
+        false,
+        'My workspace',
+        'ws-1',
+      )
+    })
+
+    expect(mockLoad).toHaveBeenCalledWith('net-2', 'token')
+    const savedStyle = mockSaveNetwork.mock.calls[0][3]
+    expect(savedStyle.nodeBackgroundColor.defaultValue).toBe('#ABCDEF')
   })
 })

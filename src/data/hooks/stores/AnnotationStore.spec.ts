@@ -387,7 +387,10 @@ describe('AnnotationStore', () => {
       // serializeNetworkView stores empty per-node values, so a view read back
       // from IndexedDB has no nodeWidth/nodeHeight until the network renders.
       act(() => {
-        useVisualStyleStore.getState().add(NET, getDefaultVisualStyle())
+        useVisualStyleStore.getState().bindNetworkStyle(NET, {
+          visualStyle: getDefaultVisualStyle(),
+          fromCx2: false,
+        })
       })
       addSummary([shape(), nodeArrow('110,105')])
       addView({ n1: { x: 100, y: 100 } })

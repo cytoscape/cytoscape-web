@@ -34,6 +34,7 @@ export const DuplicateNetworkMenuItem = (
       icon={<ContentCopyIcon />}
       tooltip={enabled ? '' : 'Load a network first to duplicate it'}
       disabled={!enabled}
+      dataTestId="duplicate-network"
       onClick={handleClick}
     />
   )

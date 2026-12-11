@@ -3,7 +3,7 @@ import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
 import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { bindStylesOfCyNetwork } from '@/data/hooks/stores/registerNetworkStyle'
 import { fetchUrlCx } from '@/models/CxModel/fetchUrlCxUtil'
 import type { AppShellBootContext, WorkspaceDraft } from './appShellBootContext'
 import { trackEvent } from '@/data/analytics/trackEvent'
@@ -41,8 +41,6 @@ export const runUrlImports = async (
         network,
         nodeTable,
         edgeTable,
-        visualStyle,
-        visualStyleSet,
         networkViews,
         visualStyleOptions,
       } = cyNetwork
@@ -59,9 +57,7 @@ export const runUrlImports = async (
         .getState()
         .setVisualStyleOptions(importedNetworkId, visualStyleOptions)
       useNetworkStore.getState().add(network)
-      useVisualStyleStore
-        .getState()
-        .add(importedNetworkId, visualStyle, visualStyleSet)
+      bindStylesOfCyNetwork(importedNetworkId, cyNetwork, { fromCx2: true })
       useTableStore.getState().add(importedNetworkId, nodeTable, edgeTable)
       useViewModelStore.getState().add(importedNetworkId, networkViews[0])
       trackEvent('network_open', { source: 'url_import', format: 'cx2' })

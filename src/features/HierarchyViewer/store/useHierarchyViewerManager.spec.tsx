@@ -1,11 +1,13 @@
-import { renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import * as db from '../../../data/db'
 import { useNetworkSummaryStore } from '../../../data/hooks/stores/NetworkSummaryStore'
 import { useRendererStore } from '../../../data/hooks/stores/RendererStore'
 import { useSidePanelStore } from '../../../data/hooks/stores/SidePanelStore'
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
+import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { createNetworkSummary } from '../../../models/NetworkSummaryModel/impl/networkSummaryImpl'
 import type { Table } from '../../../models/TableModel'
@@ -114,6 +116,38 @@ const setupStores = (
 describe('useHierarchyViewerManager (CW-466)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  // Review on #1063: a later child's failed deletion must not leave the
+  // bindings of the children already deleted behind
+  it('unbinds the deleted children even when a later one fails', async () => {
+    setupStores(hcxSummary)
+    const workspaceState = {
+      workspace: { networkIds: ['net1'], currentNetworkId: 'net1' },
+    }
+    ;(useWorkspaceStore as unknown as Mock).mockImplementation((selector) =>
+      selector(workspaceState),
+    )
+    act(() => {
+      for (const id of ['net1_a', 'net1_b']) {
+        useVisualStyleStore.getState().bindNetworkStyle(id)
+      }
+    })
+    ;(db.getAllNetworkKeys as Mock).mockResolvedValueOnce(['net1_a', 'net1_b'])
+    ;(db.deleteTablesFromDb as Mock).mockImplementation(async (id: string) => {
+      if (id === 'net1_b') throw new Error('table delete failed')
+    })
+
+    const { rerender } = renderHook(() => useHierarchyViewerManager())
+    workspaceState.workspace = { networkIds: [], currentNetworkId: '' }
+    rerender()
+
+    await waitFor(() =>
+      expect(useVisualStyleStore.getState().bindings.net1_a).toBeUndefined(),
+    )
+    // Its network row went before its tables failed: unbound too
+    expect(useVisualStyleStore.getState().bindings.net1_b).toBeUndefined()
+    ;(db.deleteTablesFromDb as Mock).mockReset()
   })
 
   it('removes the Cell View renderer when a non-hierarchy network is loaded', () => {

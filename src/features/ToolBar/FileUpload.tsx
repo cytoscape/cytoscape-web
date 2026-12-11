@@ -20,7 +20,10 @@ import { useOpaqueAspectStore } from '../../data/hooks/stores/OpaqueAspectStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
+import {
+  bindFallbackStyle,
+  bindStylesOfCyNetwork,
+} from '../../data/hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { logUi } from '../../debug'
 import { getCyNetworkFromCx2 } from '../../models/CxModel/impl'
@@ -79,8 +82,6 @@ export function FileUpload(props: FileUploadProps) {
   const { navigateToNetwork } = useUrlNavigation()
   const workspace = useWorkspaceStore((state) => state.workspace)
   const addNewNetwork = useNetworkStore((state) => state.add)
-
-  const setVisualStyle = useVisualStyleStore((state) => state.add)
 
   const setVisualStyleOptions = useUiStateStore(
     (state) => state.setVisualStyleOptions,
@@ -150,7 +151,6 @@ export function FileUpload(props: FileUploadProps) {
           nodeTable,
           edgeTable,
           visualStyle,
-          visualStyleSet,
           networkViews,
           visualStyleOptions,
           otherAspects,
@@ -187,7 +187,7 @@ export function FileUpload(props: FileUploadProps) {
         setVisualStyleOptions(localUuid, visualStyleOptions)
         addNetworkToWorkspace(localUuid)
         addNewNetwork(network)
-        setVisualStyle(localUuid, visualStyle, visualStyleSet)
+        bindStylesOfCyNetwork(localUuid, res, { fromCx2: true })
         setTables(localUuid, nodeTable, edgeTable)
         setViewModel(localUuid, networkViews[0])
         addSummary(localUuid, summary)
@@ -247,7 +247,6 @@ export function FileUpload(props: FileUploadProps) {
           network,
           nodeTable,
           edgeTable,
-          visualStyle,
           networkViews,
           visualStyleOptions,
         } = res
@@ -267,7 +266,8 @@ export function FileUpload(props: FileUploadProps) {
         setVisualStyleOptions(localUuid, visualStyleOptions)
         addNetworkToWorkspace(localUuid)
         addNewNetwork(network)
-        setVisualStyle(localUuid, visualStyle)
+        // A SIF file has no style: Minimal (#1060)
+        bindFallbackStyle(localUuid)
         setTables(localUuid, nodeTable, edgeTable)
         setViewModel(localUuid, networkViews[0])
         addSummary(localUuid, summary)

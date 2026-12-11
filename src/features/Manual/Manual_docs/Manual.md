@@ -245,7 +245,7 @@ Sequences:
 | `graphic-size-position` | Styles › Size and Position | 5 |
 | `graphic-mapping` | Styles › Mappings | 4 |
 | `node-images` | Styles › Images | 4 |
-| `general-style` | Styles › Copy a General Style to Two Networks | 8 |
+| `share-style` | Styles › Use One Style on Two Networks | 6 |
 | `embed-network` | Sharing and Embedding Networks › Using the Embed Dialog | 5 |
 | `add-annotation` | Annotations › Add an Annotation | 3 |
 | `annotations-tab-select` | Annotations › Select and Rename in the Annotations Tab | 5 |

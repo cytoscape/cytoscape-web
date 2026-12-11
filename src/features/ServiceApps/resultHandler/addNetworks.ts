@@ -10,7 +10,7 @@ import { useOpaqueAspectStore } from '../../../data/hooks/stores/OpaqueAspectSto
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import { bindStylesOfCyNetwork } from '../../../data/hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { logApp } from '../../../debug'
 import { Cx2 } from '../../../models/CxModel/Cx2'
@@ -45,7 +45,6 @@ export const useAddNetworks = (): (({
   const setVisualStyleOptions = useUiStateStore(
     (state) => state.setVisualStyleOptions,
   )
-  const setVisualStyle = useVisualStyleStore((state) => state.add)
   const setViewModel = useViewModelStore((state) => state.add)
 
   const setTables = useTableStore((state) => state.add)
@@ -111,8 +110,6 @@ export const useAddNetworks = (): (({
               network,
               nodeTable,
               edgeTable,
-              visualStyle,
-              visualStyleSet,
               networkViews,
               visualStyleOptions,
               otherAspects,
@@ -135,7 +132,7 @@ export const useAddNetworks = (): (({
             addSummaries({ [localUuid]: summary })
             setVisualStyleOptions(localUuid, visualStyleOptions)
             addNewNetwork(network)
-            setVisualStyle(localUuid, visualStyle, visualStyleSet)
+            bindStylesOfCyNetwork(localUuid, res, { fromCx2: true })
             setTables(localUuid, nodeTable, edgeTable)
             setViewModel(localUuid, networkViews[0])
             if (otherAspects !== undefined) {
@@ -178,7 +175,6 @@ export const useAddNetworks = (): (({
       addNetworksToWorkspace,
       addNewNetwork,
       setVisualStyleOptions,
-      setVisualStyle,
       setViewModel,
       setTables,
       addAllOpaqueAspects,

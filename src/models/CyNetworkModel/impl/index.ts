@@ -5,6 +5,7 @@ export {
   type DeleteEdgesResult,
   type EdgeOperationStoreActions,
 } from './edgeOperations'
+export { createEmptyCyNetwork, suggestEmptyNetworkName } from './emptyNetwork'
 export {
   createNodesCore,
   type CreateNodesParams,

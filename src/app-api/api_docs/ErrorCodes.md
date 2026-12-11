@@ -504,31 +504,21 @@ failure it replaces — IndexedDB quota exhaustion on a fire-and-forget write �
 is invisible to the calling app. The message reports the actual size and the
 limit.
 
-### APP14 — `STYLE_SET_FULL`
+### APP14 — retired
 
-**Severity:** error
-**Returned by:** `visualStyle.applyVisualStyle`
-
-The target network already owns `MAX_STYLES_PER_NETWORK` (50) named visual
-styles, so no copy can be added. The cap exists so that any style set built
-locally can round-trip through NDEx: the `cyWebVisualStyles` CX2 aspect
-importer rejects an oversized set. Delete a style the network no longer needs,
-or read the count first — `MAX_STYLES_PER_NETWORK` is exported from
-`cyweb/ApiTypes`.
-
-An `APP*` code rather than a `StyleCodes` one: the cap is a Cytoscape Web
-runtime limit with no corresponding CX2 validation rule.
+`STYLE_SET_FULL` was returned when a network already owned the maximum number
+of named styles. Styles are shared since #1060 and a network no longer owns a
+set of them, so the code is gone; it is not reused.
 
 ### APP15 — `STYLE_NOT_FOUND`
 
 **Severity:** error
-**Returned by:** `visualStyle.switchStyle`
+**Returned by:** `visualStyle.assignStyle`, `getAssignedStyle`,
+`renameStyle`, `duplicateStyle`, `deleteStyle`
 
-The network owns no named style with that id. Style ids are unique within one
-network's style set and mean nothing outside it, so an id read from one
-network cannot be used against another — copy the style with
-`getVisualStyle` + `applyVisualStyle` instead. Read the network's own ids with
-`getStyles`.
+No style of the workspace has that id (read the ids with `listStyles`). From
+`getAssignedStyle`, the network's style has not arrived from another browser
+tab yet; it does once that tab's change lands.
 
 ### APP16 — `LAYOUT_ALREADY_RUNNING`
 
@@ -546,6 +536,15 @@ started by the user, by an automatic default layout, or by another
 `applyLayout` call. Pass `waitIfBusy: true` to have `applyLayout` wait for it
 and then run instead of failing; without that option, retry after it finishes
 (a run started through `applyLayout` reports that with `layout:completed`).
+
+### APP17 — `BUILTIN_STYLE_READONLY`
+
+**Severity:** error
+**Returned by:** `visualStyle.renameStyle`, `deleteStyle`
+
+The style is a built-in preset (`kind: 'builtin'` in `listStyles`). Built-ins
+keep their name and cannot be deleted. They can be edited like any style, and
+`duplicateStyle` makes a workspace copy that can be renamed and deleted.
 
 ## AnnotationCodes
 

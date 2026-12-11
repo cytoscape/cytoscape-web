@@ -8,16 +8,14 @@ import { VisualStyle } from './VisualStyle'
 export const DEFAULT_STYLE_NAME = 'Default'
 
 /**
- * Upper bound on the number of named styles a network may own.
- * Enforced both when creating styles locally (store actions) and when
- * importing the cyWebVisualStyles CX2 aspect, so a set that can be created
- * can always round-trip through NDEx.
+ * Upper bound on the entries of a `cyWebVisualStyles` CX2 aspect: a larger
+ * one is ignored on import. Earlier versions also capped a network's own set
+ * of named styles; styles are shared since #1060 and nothing else is capped.
  */
 export const MAX_STYLES_PER_NETWORK = 50
 
 /**
- * A visual style with identity, usable as one of several
- * named styles owned by a network.
+ * A visual style with an id and a name, as one entry of a `VisualStyleSet`.
  */
 export interface NamedVisualStyle {
   readonly id: IdType
@@ -26,8 +24,11 @@ export interface NamedVisualStyle {
 }
 
 /**
- * The complete set of named visual styles owned by a single network,
- * plus the pointer to the currently active (rendered/edited) style.
+ * The styles of one CX2 document (its `cyWebVisualStyles` aspect, or the
+ * standard aspects as one entry) and which one the network uses. Since #1060
+ * this is only the shape styles travel in, between the CX2 converters, the
+ * shared-style registry and service apps; the registry stores none of it
+ * (docs/specifications/SHARED_VISUAL_STYLES.md §4.1).
  *
  * Invariants:
  * - `styles` contains at least one entry
@@ -40,12 +41,9 @@ export interface VisualStyleSet {
 }
 
 /**
- * A reusable style template stored in the workspace-level style library.
- * Templates are copied into a network's style set when applied
- * (copy-on-assign) — they are never referenced live.
- *
- * Templates never carry bypasses: bypass entries reference element ids
- * of a specific network and are meaningless outside of it.
+ * A template of the style library that the shared-style registry replaced
+ * (#1060): read only from the pre-v17 rows the migration turns into workspace
+ * styles. Templates never carried bypasses.
  */
 export interface StyleTemplate {
   readonly id: IdType

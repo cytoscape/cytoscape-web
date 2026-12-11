@@ -400,7 +400,6 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   // Visual style store actions and selectors
-  const setVisualStyle = useVisualStyleStore((state) => state.add)
   const visualStyles = useVisualStyleStore((state) => state.visualStyles)
 
   // Visual editor properties from UI state
@@ -667,7 +666,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
 
     // The node/edge tables and the visual style are dereferenced unconditionally
     // below. A network can be present without them: `cyNetworks`, `cyTables` and
-    // `cyVisualStyles` are separate IndexedDB rows, so cross-tab hydration can
+    // `cyStyleBindings` are separate IndexedDB rows, so cross-tab hydration can
     // deliver them in different batches, and a delete can remove them while this
     // renderer is still mounted. NetworkPanel already waits for the tables before
     // mounting; this is the backstop for the other mount paths (NetworkTabs) and
@@ -1200,9 +1199,6 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         fitNetwork(cy, annotationExtent)
       }
     }
-
-    // Update the visual style in the application state
-    setVisualStyle(id, vs)
 
     if (framed) {
       startFramedRender(nodes, edges, !savedViewport && forceFit, {

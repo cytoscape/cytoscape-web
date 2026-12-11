@@ -101,6 +101,11 @@ To open a saved workspace, choose **Data → Open Workspace from NDEx...**:
 - A confirmation asks you to proceed. Opening a workspace replaces all the
   networks in your current workspace and cannot be undone. Save anything you
   want to keep first.
+- Your styles are replaced too. A workspace on NDEx does not store styles of
+  its own: each network brings back the style it was saved with. Styles no
+  saved network uses are lost, and presets you changed go back to their
+  original look. To keep such a style, make a network use it and save that
+  network first.
 - Cytoscape Web clears its local database, loads the workspace and reloads
   the page. Your installed apps and Service Apps, and which apps are on, stay
   as they were: opening a workspace never installs the apps it lists.
@@ -239,7 +244,11 @@ To add columns from a table to a network that already exists, use
 
 ## Add Nodes and Edges by Hand
 
-You can build or extend a network directly in the network view.
+You can build or extend a network directly in the network view. To start from
+nothing, choose **Data → New Network → Empty** first. It adds a network with no
+nodes or edges to your workspace and opens it. The network is named *Network*,
+or *Network 1*, *Network 2* and so on if that name is taken, and uses the
+**Minimal** style. It is local until you save it to NDEx.
 
 <DemoOnly>
 
@@ -283,8 +292,8 @@ the **Data → New Network** items:
 
 The new network opens and is added to the **WORKSPACE** panel, named after the
 current network followed by a number, such as *Galactose(1)*. It keeps the
-node positions, all node and edge columns, and the network's visual styles,
-including style bypasses. Nothing is selected in it. Like a duplicate, it is
+node positions, all node and edge columns, and the network's style bypasses,
+and it uses the same style as the current network. Nothing is selected in it. Like a duplicate, it is
 local until you save it to NDEx, and the current network does not change.
 
 These items use the selection in the main network view. In a hierarchy, they
@@ -295,7 +304,9 @@ are unavailable while a subsystem's network is the active view.
 **Data → New Network → Duplicate Network** makes an independent copy of the current network
 in your workspace, named *Copy of* followed by the original name. The copy is
 local until you save it to NDEx. It does not require signing in, and later
-changes to either network do not affect the other.
+changes to the nodes, edges or tables of either network do not affect the
+other. Both networks use the same style, so a change to that style changes
+both; see [Styles and Networks](styles#styles-and-networks).
 
 <a id="save_to_NDEx" />
 ## Save to NDEx
@@ -329,10 +340,9 @@ stores its name, the list of networks and the current network. It does not
 include your apps or Service Apps: they stay in this browser.
 
 <Note severity="warning">
-A workspace saved to NDEx does not include **Workspace Styles**, the style
-library described in [Managing Several Styles](styles#managing-several-styles).
-That library stays in this browser. Each network's own styles are saved with
-the network.
+A workspace saved to NDEx does not include styles that no network uses. They
+stay in this browser. Each network's style is saved with the network; see
+[Styles and Networks](styles#styles-and-networks).
 </Note>
 
 The **WORKSPACE** panel also has a ⋮ menu on each network row. A dot on that
@@ -348,7 +358,7 @@ network to Cytoscape desktop 3.8.0 or later, running on the same computer
 **Connect to Cytoscape Desktop** window explains that your browser may ask
 for permission to reach the local network; allow it to continue.
 
-Cytoscape Desktop receives only the network's active style. See
+Cytoscape Desktop receives the network's style. See
 [Styles in CX2 Files and NDEx](styles#styles-in-cx2-files-and-ndex).
 
 <a id="download_cx2_file" />
@@ -357,8 +367,7 @@ Cytoscape Desktop receives only the network's active style. See
 **Data → Download Network File (.cx2)** saves the current network as a
 [CX2 JSON](https://cytoscape.org/cx/cx2/specification/cytoscape-exchange-format-specification-(version-2)/)
 file named after the network. The file includes the network's layout and
-all of its styles. Programs other than Cytoscape Web see only the active
-style; see [Styles in CX2 Files and NDEx](styles#styles-in-cx2-files-and-ndex).
+its style; see [Styles in CX2 Files and NDEx](styles#styles-in-cx2-files-and-ndex).
 
 CX2 files can be opened in Cytoscape desktop, uploaded to NDEx, read with the
 [NDEx2 Python Client](https://ndex2.readthedocs.io/en/latest/index.html), and
@@ -372,6 +381,6 @@ For images of the network, see [Exporting Your Data](export).
 
 | Menu item | What it does |
 | --- | --- |
-| Data → Remove Current Network | Removes the current network from your workspace, after a confirmation. The network on NDEx, if any, is not touched. |
-| Data → Remove All Networks | Removes every network from your workspace, after a confirmation. |
+| Data → Remove Current Network | Removes the current network from your workspace, after a confirmation. The network on NDEx, if any, is not touched. The confirmation can also remove the styles no other network uses ([Styles and Networks](styles#styles-and-networks)). |
+| Data → Remove All Networks | Removes every network from your workspace, after a confirmation, which can also remove the styles they used. |
 | Help → Developer → Clear Local Cache | Deletes everything Cytoscape Web stores in this browser, apps and settings included, and starts over as on a first visit. It is meant for troubleshooting and cannot be undone. Save anything you want to keep to NDEx or to a file first. |

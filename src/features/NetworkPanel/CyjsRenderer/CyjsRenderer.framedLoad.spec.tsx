@@ -162,7 +162,10 @@ const seedPath = (networkId: IdType, n = 'n', e = 'e'): Network => {
           new Map(edges.map((e) => [e.id, { interaction: 'pp' }])),
         ),
       )
-    useVisualStyleStore.getState().add(networkId, vs)
+    useVisualStyleStore.getState().bindNetworkStyle(networkId, {
+      visualStyle: vs,
+      fromCx2: false,
+    })
     useNetworkStore.getState().add(network)
     useViewModelStore.getState().add(networkId, createViewModel(network))
   })
@@ -473,9 +476,10 @@ describe('CyjsRenderer framed load', () => {
       [1, 2, 3].map((i) => ({ id: `e${i}`, s: `n${i}`, t: `n${i + 1}` })),
     )
     act(() => {
-      useVisualStyleStore
-        .getState()
-        .add('copy', VisualStyleFn.createVisualStyle())
+      useVisualStyleStore.getState().bindNetworkStyle('copy', {
+        visualStyle: VisualStyleFn.createVisualStyle(),
+        fromCx2: false,
+      })
       useNetworkStore.getState().add(copy)
       useViewModelStore.getState().add('copy', createViewModel(copy))
       useViewModelStore

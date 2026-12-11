@@ -36,6 +36,11 @@ export interface StyleTileProps {
   provenance?: string
   onClick: () => void
   actions?: StyleTileAction[]
+  /**
+   * How many workspace networks use the style. Shown as a small badge, with
+   * "Used by N networks" on hover; none when no network uses it.
+   */
+  usageCount?: number
   testId: string
 }
 
@@ -90,6 +95,7 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
     provenance,
     onClick,
     actions,
+    usageCount,
     testId,
   } = props
 
@@ -140,6 +146,7 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
     >
       <Box
         sx={{
+          position: 'relative',
           height: TILE_HEIGHT,
           display: 'flex',
           alignItems: 'center',
@@ -173,6 +180,38 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
           />
         ) : (
           <CircularProgress size={20} data-testid={`${testId}-loading`} />
+        )}
+        {usageCount !== undefined && usageCount > 0 && (
+          // Bottom-right of the thumbnail: the check badge is top-left and
+          // the menu button top-right
+          <Tooltip
+            title={`Used by ${usageCount} network${usageCount === 1 ? '' : 's'}`}
+          >
+            <Box
+              data-testid={`${testId}-usage-badge`}
+              aria-label={`Used by ${usageCount} network${usageCount === 1 ? '' : 's'}`}
+              sx={{
+                position: 'absolute',
+                bottom: 4,
+                right: 4,
+                minWidth: 20,
+                height: 20,
+                px: 0.5,
+                borderRadius: 10,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 12,
+                fontWeight: 600,
+                lineHeight: 1,
+                color: 'text.primary',
+                backgroundColor: 'background.paper',
+                border: (theme) => `1px solid ${theme.palette.divider}`,
+              }}
+            >
+              {usageCount}
+            </Box>
+          </Tooltip>
         )}
       </Box>
 

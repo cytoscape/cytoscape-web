@@ -103,6 +103,18 @@ describe('getActiveStyle', () => {
 })
 
 describe('isValidStyleSet', () => {
+  // Review on #1063: an active id like `toString` must not resolve
+  // through the prototype
+  it('rejects an active id that only an inherited property answers', () => {
+    const style = createVisualStyle()
+    expect(
+      isValidStyleSet({
+        activeStyleId: 'toString',
+        styles: { a: { id: 'a', name: 'A', visualStyle: style } },
+      }),
+    ).toBe(false)
+  })
+
   it('should reject an empty set', () => {
     expect(
       isValidStyleSet({ activeStyleId: 'x', styles: {} } as VisualStyleSet),
@@ -286,6 +298,75 @@ describe('isValidVisualStyle', () => {
 describe('visualStyleProblem', () => {
   it('should return undefined for a valid style', () => {
     expect(visualStyleProblem(createVisualStyle())).toBeUndefined()
+  })
+
+  // Review on #1062: a mapping missing what its type needs used to pass and
+  // throw later, in the mapper or the CX2 export.
+  describe('mapping structure', () => {
+    const withMapping = (mapping: unknown) => {
+      const style: any = createVisualStyle()
+      style.nodeBackgroundColor = { ...style.nodeBackgroundColor, mapping }
+      return style
+    }
+    const point = (value: unknown) => ({ value, vpValue: '#000000' })
+
+    it.each([
+      ['discrete without a vpValueMap', { type: 'discrete', attribute: 'a' }],
+      [
+        'discrete with a plain object for vpValueMap',
+        { type: 'discrete', attribute: 'a', vpValueMap: {} },
+      ],
+      ['continuous without points', { type: 'continuous', attribute: 'a' }],
+      [
+        'continuous without controlPoints',
+        { type: 'continuous', attribute: 'a', min: point(0), max: point(1) },
+      ],
+      [
+        'continuous with a point lacking a vpValue',
+        {
+          type: 'continuous',
+          attribute: 'a',
+          min: point(0),
+          max: point(1),
+          controlPoints: [{ value: 0.5 }],
+        },
+      ],
+    ])('rejects %s', (_label, mapping) => {
+      expect(visualStyleProblem(withMapping(mapping))).toMatch(
+        /^nodeBackgroundColor has a (discrete|continuous) mapping with no/,
+      )
+    })
+
+    it.each([
+      ['passthrough', { type: 'passthrough', attribute: 'name' }],
+      [
+        'discrete with a Map',
+        { type: 'discrete', attribute: 'a', vpValueMap: new Map() },
+      ],
+      [
+        // What the CX2 importer makes when a file omits the inner value.
+        'continuous whose min and max lack a vpValue',
+        {
+          type: 'continuous',
+          attribute: 'a',
+          min: { value: 0 },
+          max: { value: 1 },
+          controlPoints: [],
+        },
+      ],
+      [
+        'continuous with every point',
+        {
+          type: 'continuous',
+          attribute: 'a',
+          min: point(0),
+          max: point(1),
+          controlPoints: [point(0), point(1)],
+        },
+      ],
+    ])('accepts %s', (_label, mapping) => {
+      expect(visualStyleProblem(withMapping(mapping))).toBeUndefined()
+    })
   })
 
   it('should name the offending property', () => {
