@@ -44,6 +44,18 @@ and harmful:
 - BroadcastChannel has no replay. A tab that was frozen or bfcached when a
   message was posted missed it permanently; the `_changes` log always catches up.
 
+**One exception: edited built-in styles** (#1071). They live in
+`cyweb-profile-db`, which dexie-observable does not track, so `cyweb-db`'s log
+never sees them. After writing or deleting a preset's row a tab posts its id
+on `<profile database name>:styles` (`src/data/db/profileStyleChannel.ts`).
+`src/data/sync/profileStyleSync.ts`, started by `SyncTabs`, ignores its own
+tab's messages and malformed payloads, reads the named row again and applies
+it with `applyStoredStyle` under `setHydrating`, so nothing echoes back. The
+message carries no data, only which preset to re-read. To make up for the
+missing replay, a tab that becomes visible reads every preset again and
+applies those that differ from memory; messages that arrive before boot has
+read the stored styles wait for the gate (§2.4).
+
 ### 2.2 Origin tagging
 
 A tab has to ignore its own writes. `stampTransactionSource` in
@@ -139,6 +151,7 @@ init's read would otherwise leave the tab stale until the next unrelated edit.
 | Network summaries, workspace `networkIds`              | **Shared**  | `summaries`, `workspace`                                                    |
 | Node/edge selection                                    | **Shared**  | `viewSelections` (own row since v11)                                        |
 | Visual styles and each network's style binding (#1060) | **Shared**  | `cyStyles`, `cyStyleBindings` (since v16; workspace-wide in `SyncTabs.tsx`) |
+| Edited built-in styles (#1071)                         | **Shared**  | `cyweb-profile-db` › `styles`, via `profileStyleSync.ts` (§2.1)             |
 | Filters                                                | **Shared**  | `filters`                                                                   |
 | Undo/redo stacks                                       | **Shared**  | `undoStacks`                                                                |
 | Column widths, visual style options, custom tab names  | **Shared**  | `uiState`                                                                   |

@@ -111,7 +111,8 @@ describe('deleteDb and the profile database', () => {
       request.onerror = () => reject(request.error)
     })
 
-    expect(stores).toEqual(['installedApps', 'settings'])
+    // No `_changes` or `_syncNodes`: only the profile database's own stores
+    expect(stores).toEqual(['installedApps', 'settings', 'styles'])
   })
 
   // #1026: Load Workspace calls deleteDb(). It must not uninstall anything.

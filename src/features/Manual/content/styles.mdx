@@ -383,7 +383,10 @@ Point at a style to show its ⋮ button, with **Rename**, **Duplicate** and
 **Delete**. The **Styles** dialog stays open while you use them. Presets offer
 only **Duplicate** and **Reset to Original**: they cannot be renamed or
 deleted, but you can change them like any other style, and **Reset to
-Original** puts back the preset as it comes with Cytoscape Web. Changing or
+Original** puts back the preset as it comes with Cytoscape Web. Presets you
+change belong to this browser, not to the workspace: they keep your changes
+when you open another workspace, and in your other Cytoscape Web tabs. Only
+**Help → Developer → Clear Local Cache** removes them. Changing or
 renaming a style marks every network that uses it as modified, so **Save
 Workspace** saves them all. Deleting or resetting a style asks first and cannot
 be undone. The networks that used a deleted style switch to **Minimal**, and
@@ -426,7 +429,7 @@ Where a network's style comes from:
 Removing a network keeps its style in the workspace, unless you check **Also
 remove the style no other network uses** in the confirmation. The option
 appears only when the network is the last one using a style of yours; presets
-are never removed. Styles live in this browser's local workspace.
+are never removed. Your other styles live in this browser's local workspace.
 
 ### Use One Style on Two Networks
 

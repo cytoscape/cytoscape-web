@@ -41,6 +41,7 @@ const PROFILE_STORE_LABELS: Record<ProfileStoreNames, string> = {
   settings:
     'LLM Query provider, endpoint and model; App Manager catalog source',
   installedApps: 'Installed apps (client and service) and their on/off state',
+  styles: 'Presets you have changed',
 }
 
 /**
