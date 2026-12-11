@@ -47,7 +47,7 @@ The Login feature consists of:
 
 ### Keycloak Disabled
 
-- `isKeycloakEnabled()` is false for `VITE_DISABLE_KEYCLOAK=1` or a `config.json` without a complete `keycloakConfig`
+- `isKeycloakEnabled()` is false for `VITE_DISABLE_KEYCLOAK` set to `1` or `true` (any case), or a `config.json` without a complete `keycloakConfig`
 - The avatar stays grey and its tooltip reads "Sign-in is disabled for this instance"
 - Clicking it does nothing: `login()` is never called, so there is no redirect
 - See `docs/specifications/STARTUP_SPECIFICATION.md` §2.4.1

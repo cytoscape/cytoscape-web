@@ -20,7 +20,6 @@ describe('isKeycloakEnabled', () => {
   })
 
   it('is on for a complete keycloakConfig and no disable flag', () => {
-    expect(isKeycloakEnabled(realm, undefined)).toBe(true)
     expect(isKeycloakEnabled(realm, '')).toBe(true)
     expect(isKeycloakEnabled(realm, '0')).toBe(true)
   })

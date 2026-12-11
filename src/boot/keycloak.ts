@@ -4,6 +4,12 @@ import { createContext } from 'react'
 
 import appConfig from '../assets/config.json'
 import { getNDExBaseUrl } from '../data/external-api/ndex/config'
+import { logStartup } from '../debug'
+import {
+  completeKeycloakConfig,
+  incompleteKeycloakConfigWarning,
+  KeycloakSettings,
+} from './keycloakSettings'
 
 export const KeycloakContext = createContext<Keycloak>(new Keycloak())
 
@@ -35,14 +41,12 @@ export const parseUserInfoFromErrorMessage = (
   return null
 }
 
-interface KeycloakSettings {
-  url?: unknown
-  realm?: unknown
-  clientId?: unknown
-}
-
-const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === 'string' && value !== ''
+// Typed loosely: config.json may omit keycloakConfig or hold part of it, and
+// its inferred JSON type would then have no such property.
+const bundledConfig: {
+  keycloakConfig?: KeycloakSettings | null
+  urlBaseName: string
+} = appConfig
 
 /**
  * Whether this instance signs in through Keycloak.
@@ -56,26 +60,27 @@ const isNonEmptyString = (value: unknown): value is string =>
  * The flag default is read at call time, so tests can `vi.stubEnv` it.
  */
 export const isKeycloakEnabled = (
-  config: { keycloakConfig?: KeycloakSettings | null } = appConfig,
+  config: { keycloakConfig?: KeycloakSettings | null } = bundledConfig,
   disableFlag: string | undefined = import.meta.env.VITE_DISABLE_KEYCLOAK,
-): boolean => {
-  if (disableFlag === '1' || disableFlag === 'true') return false
-  const settings = config.keycloakConfig
-  return (
-    settings != null &&
-    isNonEmptyString(settings.url) &&
-    isNonEmptyString(settings.realm) &&
-    isNonEmptyString(settings.clientId)
-  )
-}
+): boolean =>
+  completeKeycloakConfig(config.keycloakConfig, disableFlag) !== undefined
 
 export const initializeKeycloak = () => {
-  const { keycloakConfig, urlBaseName } = appConfig
-  const enabled = isKeycloakEnabled()
+  const { urlBaseName } = bundledConfig
+  const settings = completeKeycloakConfig(
+    bundledConfig.keycloakConfig,
+    import.meta.env.VITE_DISABLE_KEYCLOAK,
+  )
+  const enabled = settings !== undefined
+  const warning = incompleteKeycloakConfigWarning(
+    bundledConfig.keycloakConfig,
+    import.meta.env.VITE_DISABLE_KEYCLOAK,
+  )
+  if (warning) logStartup.warn('[boot]: ' + warning)
 
   // Disabled: an unconfigured client that is never initialized. Its
   // `authenticated` stays undefined, so every consumer reads it as signed out.
-  const keycloak = enabled ? new Keycloak(keycloakConfig) : new Keycloak()
+  const keycloak = settings ? new Keycloak(settings) : new Keycloak()
 
   const handleVerify = async () => {
     window.location.reload()
