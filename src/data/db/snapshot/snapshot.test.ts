@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Network } from '../../../models/NetworkModel'
@@ -15,7 +16,9 @@ import {
   putSharedStyleToDb,
   getUndoRedoStackFromDb,
   getWorkspaceFromDb,
+  DB_NAME,
   initializeDb,
+  keepAppTablesThisSession,
   ObjectStoreNames,
   putNetworkSummaryToDb,
   putNetworkToDb,
@@ -122,6 +125,37 @@ describe('Database Snapshot Import/Export', () => {
         expect(Array.isArray(snapshot.data[storeName])).toBe(true)
       }
     })
+  })
+
+  // A session held at v14 has no shared-style tables, so a snapshot's styles
+  // have nowhere to go; a replace import would also clear the current data.
+  it('refuses an import in a session held at v14 and keeps the current data', async () => {
+    await putSharedStyleToDb({
+      id: 'style-in',
+      name: 'Incoming',
+      kind: 'workspace',
+      createdAt: 1,
+      visualStyle: createVisualStyle(),
+    })
+    const snapshotJson = await exportDatabaseSnapshot()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      await putWorkspaceToDb({ ...createWorkspace(), id: 'ws-current' })
+
+      await expect(
+        importDatabaseSnapshot(snapshotJson, { clearExisting: true }),
+      ).rejects.toThrow(/reload/i)
+
+      const db = await getDb()
+      expect(await db.workspace.get('ws-current')).toBeDefined()
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
   })
 
   describe('importDatabaseSnapshot', () => {

@@ -18,6 +18,7 @@ import {
   getDb,
   ObjectStoreNames,
   type ObjectStoreNames as ObjectStoreNamesType,
+  usesLegacyStyleTable,
 } from '../index'
 import {
   MAX_SNAPSHOT_SIZE_BYTES,
@@ -619,6 +620,15 @@ export const importDatabaseSnapshot = async (
 
   try {
     const db = await getDb()
+
+    // A session held at v14 has no shared-style tables: the snapshot's
+    // styles and bindings would be dropped, and a replace import would clear
+    // the current data first. Refuse before anything is touched.
+    if (usesLegacyStyleTable()) {
+      throw new Error(
+        'This browser could not finish upgrading its local database. Reload Cytoscape Web and try the import again.',
+      )
+    }
 
     // Parse JSON with size check
     if (snapshotJson.length > MAX_SNAPSHOT_SIZE_BYTES) {

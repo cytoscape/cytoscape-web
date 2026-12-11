@@ -167,8 +167,19 @@ one keeps it at v14 too. While the tables are kept:
 - A reset whose delete fails reopens at v14; only a successful delete (nothing
   left to keep) lets the next open use v15.
 - Clear Local Cache deletes them with everything else, as asked.
-- The shared-style tables may not exist yet (#1060): `getNetworkStyleFromDb`
-  reads a network's style from its legacy `cyVisualStyles` row instead.
+- The v14 schema has no shared-style tables (#1060), and opening at v14 does
+  not create them. `usesLegacyStyleTable()` is true for the session:
+  - `getNetworkStyleFromDb` reads a network's style from its legacy
+    `cyVisualStyles` row.
+  - `useSharedStyleStore` writes each changed network's effective style to
+    that row (`putLegacyNetworkStyleToDb`), as a one-entry style set named
+    after its shared style.
+  - The shared-style reads return nothing and the shared-style writes store
+    nothing.
+  - `importDatabaseSnapshot` refuses to run and asks for a reload. The
+    snapshot's styles and bindings would have no table to go to.
+  - The next start's v17 upgrade migrates the legacy rows. It keeps any
+    shared-style row already on disk rather than overwrite it.
 
 ### Database Versioning
 

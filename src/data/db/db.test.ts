@@ -84,6 +84,7 @@ import {
   getSharedStyleTablesFromDb,
   getStyleBindingFromDb,
   keepAppTablesThisSession,
+  putLegacyNetworkStyleToDb,
   putSharedStyleToDb,
   putStyleBindingToDb,
   getAllFilterConfigsFromDb,
@@ -121,6 +122,7 @@ import {
   serializeNetworkView,
   serializeVisualStyle,
 } from './serialization/mapSerialization'
+import { bindingToRow } from './serialization/sharedStyleRows'
 
 const ensureDebugNamespace = () => {
   ;(window as any).debug = {}
@@ -1796,6 +1798,123 @@ describe('schema upgrade from v13', () => {
       await closeDb()
       await keepAppTablesThisSession(false)
     }
+  })
+
+  // A v13 database whose app move failed opens at v14. Creating the shared
+  // style tables there sends this session's style writes to tables the
+  // session does not read, and the v17 upgrade later overwrites them.
+  it('creates no shared-style tables when a v13 database is held at v14', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(13).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    old.close()
+
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      const stores = await storeNamesOnDisk()
+      expect(stores).toContain('cyVisualStyles')
+      expect(stores).not.toContain('cyStyles')
+      expect(stores).not.toContain('cyStyleBindings')
+      // Shared-table writes in a held session store nothing and do not throw
+      await putSharedStyleToDb({
+        id: 'style-x',
+        name: 'X',
+        kind: 'workspace',
+        visualStyle: createVisualStyle(),
+        createdAt: 1,
+      })
+      await putStyleBindingToDb({
+        networkId: 'net-a',
+        styleId: 'style-x',
+        bypasses: {},
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  })
+
+  it('migrates a style written in a held session at the v17 upgrade', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(13).stores({ workspace: 'id', cyVisualStyles: 'id' })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a'],
+    })
+    old.close()
+
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      await putLegacyNetworkStyleToDb('net-a', {
+        id: 'style-a',
+        name: 'Mine',
+        visualStyle: {
+          ...createVisualStyle(),
+          nodeBackgroundColor: {
+            ...createVisualStyle().nodeBackgroundColor,
+            defaultValue: '#777777',
+          },
+        },
+      })
+      const held = await getNetworkStyleFromDb('net-a')
+      expect(held.visualStyle.nodeBackgroundColor.defaultValue).toBe('#777777')
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+
+    await initializeDb()
+    expect((await getStyleBindingFromDb('net-a'))?.styleId).toBe('style-a')
+    const { visualStyle } = await getNetworkStyleFromDb('net-a')
+    expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#777777')
+  })
+
+  it('keeps shared-style rows already on disk at the v17 upgrade', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(14).stores({
+      workspace: 'id',
+      cyVisualStyles: 'id',
+      cyStyles: 'id',
+      cyStyleBindings: 'id',
+    })
+    await old.open()
+    await old.table('workspace').put({
+      ...createWorkspaceModel('ws-1'),
+      networkIds: ['net-a'],
+    })
+    await old.table('cyVisualStyles').put({
+      id: 'net-a',
+      visualStyle: legacyStyle('#111111'),
+    })
+    await old.table('cyStyleBindings').put(
+      bindingToRow({
+        networkId: 'net-a',
+        styleId: FALLBACK_STYLE_ID,
+        bypasses: {},
+      }),
+    )
+    old.close()
+
+    await initializeDb()
+
+    expect((await getStyleBindingFromDb('net-a'))?.styleId).toBe(
+      FALLBACK_STYLE_ID,
+    )
   })
 
   it('creates no old style tables in a new database', async () => {
