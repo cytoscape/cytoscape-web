@@ -8,7 +8,6 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
-  Divider,
   IconButton,
   ListItemText,
   Menu,
@@ -19,61 +18,63 @@ import {
 import { useState } from 'react'
 
 import { CyDialog } from '@/components/CyDialog'
-import { useStyleLibraryStore } from '@/data/hooks/stores/StyleLibraryStore'
+import { deleteSharedStyle } from '@/data/hooks/stores/deleteSharedStyle'
+import {
+  getStyleUsage,
+  isBuiltinEdited,
+} from '@/data/hooks/stores/SharedStyleStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useUndoStack } from '@/data/hooks/useUndoStack'
 import { logUi } from '@/debug'
 import { IdType } from '@/models/IdType'
 import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
-import { StyleTemplate, VisualStyle } from '@/models/VisualStyleModel'
+import { FALLBACK_STYLE_ID, SharedStyle } from '@/models/VisualStyleModel'
 import { previewBackgroundColor } from './preview/previewBackground'
 import { useStylePreviewSample } from './preview/useStylePreviewSample'
 import { useStyleThumbnail } from './preview/useStyleThumbnail'
-import { StyleLibraryDialog } from './StyleLibraryDialog'
 import { StyleNameDialog } from './StyleNameDialog'
 import { StylePickerDialog } from './StylePickerDialog'
 
-type DialogKind =
-  | 'none'
-  | 'create'
-  | 'rename'
-  | 'delete'
-  | 'saveToLibrary'
-  | 'library'
-  | 'picker'
+type DialogKind = 'none' | 'create' | 'rename' | 'delete' | 'reset'
 
 /**
  * Style selector + management menu shown at the top of the Vizmapper panel.
  *
- * The selector is a button showing the active style's thumbnail and name; it
- * opens StylePickerDialog, a grid of previews covering this network's styles,
- * other networks' styles, and the library. It replaced a plain name dropdown,
- * in which no style could be told apart from any other without applying it.
+ * The selector is a button showing the network's style (thumbnail and name); it
+ * opens StylePickerDialog, a grid of every style in the workspace registry.
+ * Styles are shared (#1060): picking one assigns it to this network, and
+ * editing it restyles every network that uses it.
  *
- * The MoreVert menu keeps create / duplicate / rename / delete and the library
- * exchange (copy-on-assign in both directions).
+ * The MoreVert menu creates (a copy of the current style, assigned to this
+ * network), duplicates, renames and deletes. Built-ins cannot be renamed or
+ * deleted; an edited one can be reset to its original. When other workspace
+ * networks use the same style, a notice under the row says so.
  */
 export const StyleManager = (props: {
   networkId: IdType
 }): React.ReactElement => {
   const { networkId } = props
 
-  const styleSet = useVisualStyleStore((state) => state.styleSets[networkId])
-  const switchStyle = useVisualStyleStore((state) => state.switchStyle)
+  const styles = useVisualStyleStore((state) => state.styles)
+  const binding = useVisualStyleStore((state) =>
+    Object.prototype.hasOwnProperty.call(state.bindings, networkId)
+      ? state.bindings[networkId]
+      : undefined,
+  )
+  const bindings = useVisualStyleStore((state) => state.bindings)
+  const workspaceNetworkIds = useWorkspaceStore(
+    (state) => state.workspace.networkIds,
+  )
+  const resetBuiltinStyle = useVisualStyleStore(
+    (state) => state.resetBuiltinStyle,
+  )
+  const assignStyle = useVisualStyleStore((state) => state.assignStyle)
   const createStyle = useVisualStyleStore((state) => state.createStyle)
   const duplicateStyle = useVisualStyleStore((state) => state.duplicateStyle)
   const renameStyle = useVisualStyleStore((state) => state.renameStyle)
-  const deleteStyle = useVisualStyleStore((state) => state.deleteStyle)
-  const importStyle = useVisualStyleStore((state) => state.importStyle)
   const activeVisualStyle = useVisualStyleStore(
     (state) => state.visualStyles[networkId],
-  )
-
-  const addTemplate = useStyleLibraryStore((state) => state.addTemplate)
-
-  const setNetworkModified = useWorkspaceStore(
-    (state) => state.setNetworkModified,
   )
 
   const { postEdit } = useUndoStack()
@@ -81,41 +82,43 @@ export const StyleManager = (props: {
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [dialog, setDialog] = useState<DialogKind>('none')
-  // Which style the tile menu acted on; the dialogs below are shared with the
-  // MoreVert menu, which always targets the active style.
+  // Separate from `dialog`: a tile's Rename / Delete opens its dialog ON TOP of
+  // the picker, which must still be there when that dialog closes. Sharing one
+  // state closed the picker whenever a tile action opened anything.
+  const [pickerOpen, setPickerOpen] = useState(false)
+  // Which style the open Rename / Delete dialog acts on, captured when it
+  // opened (a tile's style, or this network's for the MoreVert menu). Never
+  // re-derived: another tab can delete it meanwhile, and falling back to this
+  // network's style would make the same button act on a different style.
   const [targetStyleId, setTargetStyleId] = useState<IdType | undefined>()
 
-  const entries = Object.values(styleSet?.styles ?? {})
-  const activeStyleId = styleSet?.activeStyleId ?? ''
-  const activeEntry = styleSet?.styles[activeStyleId]
+  const ownStyle = (styleId: IdType | undefined): SharedStyle | undefined =>
+    styleId !== undefined &&
+    Object.prototype.hasOwnProperty.call(styles, styleId)
+      ? styles[styleId]
+      : undefined
+
+  // A binding whose style has not arrived from another tab yet is drawn with
+  // the fallback.
+  const activeEntry = ownStyle(binding?.styleId) ?? ownStyle(FALLBACK_STYLE_ID)
+  const activeStyleId = binding?.styleId ?? ''
 
   const { dataUrl: activeThumbnail } = useStyleThumbnail(
     activeVisualStyle,
     sample,
   )
 
-  if (styleSet === undefined || activeEntry === undefined) {
+  if (binding === undefined || activeEntry === undefined) {
     return <></>
-  }
-
-  /**
-   * Style-set operations that record no undo entry mark the network here —
-   * duplicate, rename and delete, plus the copy-in/create paths in the case
-   * where the follow-up switchStyle fails and no postEdit runs. Everything
-   * postEdit covers is marked by postEdit itself (#680).
-   */
-  const markModified = (): void => {
-    setNetworkModified(networkId, true)
   }
 
   const closeMenu = (): void => setMenuAnchor(null)
 
-  // The style the shared rename/delete dialogs act on: whatever a tile menu
-  // picked, else the active style (the MoreVert menu's target).
-  const effectiveTargetId = targetStyleId ?? activeStyleId
-  const effectiveTargetEntry = styleSet.styles[effectiveTargetId] ?? activeEntry
+  // Undefined once the dialog's style is gone (deleted in another tab):
+  // the dialog then confirms nothing.
+  const targetEntry = ownStyle(targetStyleId)
 
-  const openDialogFor = (kind: DialogKind, styleId?: IdType): void => {
+  const openDialogFor = (kind: DialogKind, styleId: IdType): void => {
     setTargetStyleId(styleId)
     setDialog(kind)
   }
@@ -125,283 +128,265 @@ export const StyleManager = (props: {
     setTargetStyleId(undefined)
   }
 
+  /** Close the picker too: for actions that finish the browse (assign). */
+  const closeAll = (): void => {
+    closeDialog()
+    setPickerOpen(false)
+  }
+
   const handleSwitch = (styleId: IdType): void => {
-    if (styleId === activeStyleId) {
+    // Read fresh: New Style assigns a style created in the same callback,
+    // which this render's `styles` does not have yet
+    const current = useVisualStyleStore.getState()
+    const previousStyleId = current.bindings[networkId]?.styleId
+    const target = Object.prototype.hasOwnProperty.call(current.styles, styleId)
+      ? current.styles[styleId]
+      : undefined
+    if (
+      previousStyleId === undefined ||
+      target === undefined ||
+      styleId === previousStyleId
+    ) {
       return
     }
-    const previousStyleId = activeStyleId
-    if (!switchStyle(networkId, styleId)) {
-      return
-    }
-    // Recorded as an undoable edit rather than clearing the history, which is
-    // what switchStyle used to do. Undoing this restores the previous style
-    // BEFORE any older edit replays, so those edits land on the style they were
-    // recorded under. Only the ids travel on the stack — never style content.
+    // Undoable: undoing it restores the previous style BEFORE any older edit
+    // replays, so those edits land on the style they were recorded under. Only
+    // the ids travel on the stack, never style content. Recorded BEFORE the
+    // assignment: it notifies listeners (style:assigned), and an assignment
+    // one makes in response must land on the stack after this one.
     postEdit(
-      UndoCommandType.SWITCH_STYLE,
-      `Switch style to "${styleSet.styles[styleId]?.name ?? styleId}"`,
+      UndoCommandType.ASSIGN_STYLE,
+      `Use style "${target.name}"`,
       [networkId, previousStyleId],
       [networkId, styleId],
-      // Explicit: this is the network the switch actually mutated, which is not
+      // Explicit: this is the network the assignment changed, which is not
       // necessarily the one postEdit would infer on this render.
       networkId,
     )
-    logUi.info(`[StyleManager]: Switched to style ${styleId}`, { networkId })
-  }
-
-  const handleCopyIn = (name: string, visualStyle: VisualStyle): void => {
-    // Copy-on-assign: the source style (another network's, or a library
-    // template) is never referenced, so editing this copy cannot reach back.
-    const previousStyleId = activeStyleId
-    const newId = importStyle(networkId, name, visualStyle)
-    if (newId !== undefined) {
-      if (switchStyle(networkId, newId)) {
-        // Undoable, like any other switch. Copying a style in changes how the
-        // network looks just as much as switching does, so leaving Undo greyed
-        // out afterwards reads as undo being broken.
-        //
-        // Only the SWITCH is recorded, not the import: undo reverts which style
-        // is active and leaves the copy in the list. Deleting it on undo would
-        // mean carrying the style's whole content in redoParams so redo could
-        // recreate it, and the undo stack is persisted to IndexedDB — a stack of
-        // 30kB styles is not something to put there. The leftover style is inert
-        // until selected, and deletable.
-        postEdit(
-          UndoCommandType.SWITCH_STYLE,
-          // The STORED name, read fresh: importStyle de-duplicates, so a second
-          // copy from the same source is "X 2" and the description has to match
-          // what the user sees in the list.
-          `Switch style to "${
-            useVisualStyleStore.getState().styleSets[networkId]?.styles[newId]
-              ?.name ?? name
-          }"`,
-          [networkId, previousStyleId],
-          [networkId, newId],
-          networkId,
-        )
-      } else {
-        // postEdit marks the network itself, so this only covers the case
-        // where the switch failed and no edit was recorded — the copy still
-        // landed in the style set and has to be saveable.
-        markModified()
-      }
-    }
-    closeDialog()
+    assignStyle(networkId, styleId)
+    logUi.info(`[StyleManager]: Assigned style ${styleId}`, { networkId })
   }
 
   const handleCreate = (name: string): void => {
-    const previousStyleId = activeStyleId
-    const newId = createStyle(networkId, name)
-    if (newId !== undefined) {
-      if (switchStyle(networkId, newId)) {
-        // Recorded like handleSwitch and handleCopyIn. Creating a style makes it
-        // active, which changes how the network looks; without this the switch
-        // is the one style change Undo cannot reverse.
-        //
-        // Only the SWITCH is recorded, not the creation: undo reverts which
-        // style is active and leaves the new (empty) style in the list, for the
-        // same reason as handleCopyIn.
-        postEdit(
-          UndoCommandType.SWITCH_STYLE,
-          // The STORED name, read fresh: createStyle de-duplicates.
-          `Switch style to "${
-            useVisualStyleStore.getState().styleSets[networkId]?.styles[newId]
-              ?.name ?? name
-          }"`,
-          [networkId, previousStyleId],
-          [networkId, newId],
-          networkId,
-        )
-      } else {
-        // As in handleCopyIn: only the failed-switch path needs this, since
-        // postEdit marks the network on the success path.
-        markModified()
-      }
+    if (activeVisualStyle === undefined) {
+      return
     }
+    // A new style with this network's current look (bypasses stay with the
+    // network), used by this network from now on.
+    handleSwitch(createStyle(name, activeVisualStyle))
   }
 
   const handleDuplicate = (styleId: IdType = activeStyleId): void => {
-    const newId = duplicateStyle(networkId, styleId)
-    if (newId !== undefined) {
-      markModified()
-    }
+    // A new style no network uses yet: nothing a network draws changed.
+    duplicateStyle(styleId)
   }
 
   const handleRename = (name: string): void => {
-    renameStyle(networkId, effectiveTargetId, name)
-    markModified()
+    if (targetEntry === undefined) {
+      return
+    }
+    // The store marks every network using the style modified: the name is
+    // in each one's CX2, and a rename records no undo entry (#680, #1060)
+    renameStyle(targetEntry.id, name)
   }
 
   const handleDelete = (): void => {
-    deleteStyle(networkId, effectiveTargetId)
-    markModified()
+    if (targetEntry !== undefined) {
+      // Clears the undo history of, and marks modified, every network it
+      // moves.
+      deleteSharedStyle(targetEntry.id)
+    }
     closeDialog()
   }
 
-  const handleSaveToLibrary = (name: string): void => {
-    if (activeVisualStyle !== undefined) {
-      addTemplate(name, activeVisualStyle)
+  const handleReset = (): void => {
+    if (targetEntry !== undefined) {
+      // Not undoable. The store marks every network using it modified.
+      resetBuiltinStyle(targetEntry.id)
     }
+    closeDialog()
   }
 
-  const handleApplyTemplate = (template: StyleTemplate): void => {
-    handleCopyIn(template.name, template.visualStyle)
-  }
+  // Workspace networks only: Hierarchy Viewer subnetworks are not counted
+  const usage = getStyleUsage({ bindings }, workspaceNetworkIds)
+  const usageOf = (styleId: IdType | undefined): number =>
+    styleId !== undefined &&
+    Object.prototype.hasOwnProperty.call(usage, styleId)
+      ? usage[styleId]
+      : 0
+  const sharedWith = usageOf(activeStyleId)
+  const isBuiltin = activeEntry.kind === 'builtin'
+  const usingCount = usageOf(targetEntry?.id)
+  const usesText = (count: number): string =>
+    `${count} network${count === 1 ? ' uses' : 's use'} it`
 
   return (
     <Box
       data-testid="style-manager"
       sx={{
-        display: 'flex',
-        alignItems: 'center',
         p: 1,
         backgroundColor: 'background.default',
         borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
       }}
     >
-      <Tooltip title={`${activeEntry.name} — click to browse styles`}>
-        <ButtonBase
-          onClick={() => openDialogFor('picker')}
-          data-testid="style-manager-picker-button"
-          sx={{
-            flexGrow: 1,
-            minWidth: 0,
-            px: 0.5,
-            py: 0.5,
-            gap: 0.75,
-            justifyContent: 'flex-start',
-            backgroundColor: 'background.paper',
-            border: (theme) => `1px solid ${theme.palette.divider}`,
-            borderRadius: 1,
-            '&:hover': { borderColor: 'text.primary' },
-          }}
-        >
-          {/* The live style, visible without opening anything. */}
-          <Box
+      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+        <Tooltip title={`${activeEntry.name} — click to browse styles`}>
+          <ButtonBase
+            onClick={() => setPickerOpen(true)}
+            data-testid="style-manager-picker-button"
             sx={{
-              width: 32,
-              height: 30,
-              flexShrink: 0,
-              borderRadius: 1,
-              // The thumbnail's own background, so a dark style does not show
-              // a white box while its thumbnail renders
-              backgroundColor: previewBackgroundColor(activeVisualStyle),
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              overflow: 'hidden',
+              flexGrow: 1,
+              minWidth: 0,
+              px: 0.5,
+              py: 0.5,
+              gap: 0.75,
+              justifyContent: 'flex-start',
+              backgroundColor: 'background.paper',
               border: (theme) => `1px solid ${theme.palette.divider}`,
+              borderRadius: 1,
+              '&:hover': { borderColor: 'text.primary' },
             }}
           >
-            {activeThumbnail !== undefined && (
-              <Box
-                component="img"
-                src={activeThumbnail}
-                alt=""
-                data-testid="style-manager-active-thumbnail"
-                sx={{ width: 'fit-content', height: '100%', display: 'block' }}
-              />
-            )}
-          </Box>
-          <Typography
-            variant="body2"
-            data-testid="style-manager-active-name"
-            sx={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
+            {/* The live style, visible without opening anything. */}
+            <Box
+              sx={{
+                width: 32,
+                height: 30,
+                flexShrink: 0,
+                borderRadius: 1,
+                // The thumbnail's own background, so a dark style does not show
+                // a white box while its thumbnail renders
+                backgroundColor: previewBackgroundColor(activeVisualStyle),
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                border: (theme) => `1px solid ${theme.palette.divider}`,
+              }}
+            >
+              {activeThumbnail !== undefined && (
+                <Box
+                  component="img"
+                  src={activeThumbnail}
+                  alt=""
+                  data-testid="style-manager-active-thumbnail"
+                  sx={{
+                    width: 'fit-content',
+                    height: '100%',
+                    display: 'block',
+                  }}
+                />
+              )}
+            </Box>
+            <Typography
+              variant="body2"
+              data-testid="style-manager-active-name"
+              sx={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {activeEntry.name}
+            </Typography>
+            <UnfoldMoreIcon sx={{ ml: 'auto', color: 'action.active' }} />
+          </ButtonBase>
+        </Tooltip>
+        <Tooltip title="Manage styles">
+          <IconButton
+            size="small"
+            sx={{ ml: 0.5 }}
+            onClick={(e) => setMenuAnchor(e.currentTarget)}
+            data-testid="style-manager-menu-button"
           >
-            {activeEntry.name}
-          </Typography>
-          <UnfoldMoreIcon sx={{ ml: 'auto', color: 'action.active' }} />
-        </ButtonBase>
-      </Tooltip>
-      <Tooltip title="Manage styles">
-        <IconButton
-          size="small"
-          sx={{ ml: 0.5 }}
-          onClick={(e) => setMenuAnchor(e.currentTarget)}
-          data-testid="style-manager-menu-button"
+            <MoreVertIcon />
+          </IconButton>
+        </Tooltip>
+        <Menu
+          anchorEl={menuAnchor}
+          open={menuAnchor !== null}
+          onClose={closeMenu}
         >
-          <MoreVertIcon />
-        </IconButton>
-      </Tooltip>
-      <Menu
-        anchorEl={menuAnchor}
-        open={menuAnchor !== null}
-        onClose={closeMenu}
-      >
-        <MenuItem
-          onClick={() => {
-            closeMenu()
-            setDialog('create')
-          }}
-          data-testid="style-manager-new-menu-item"
+          <MenuItem
+            onClick={() => {
+              closeMenu()
+              setDialog('create')
+            }}
+            data-testid="style-manager-new-menu-item"
+          >
+            <ListItemText>New Style (copy of current)…</ListItemText>
+          </MenuItem>
+          <MenuItem
+            onClick={() => {
+              closeMenu()
+              handleDuplicate()
+            }}
+            data-testid="style-manager-duplicate-menu-item"
+          >
+            <ListItemText>Duplicate Current Style</ListItemText>
+          </MenuItem>
+          <MenuItem
+            // A built-in's name never changes
+            disabled={isBuiltin}
+            onClick={() => {
+              closeMenu()
+              openDialogFor('rename', activeStyleId)
+            }}
+            data-testid="style-manager-rename-menu-item"
+          >
+            <ListItemText>Rename Current Style…</ListItemText>
+          </MenuItem>
+          <MenuItem
+            // Built-ins cannot be deleted; deleting another style moves its
+            // networks to Minimal
+            disabled={isBuiltin}
+            onClick={() => {
+              closeMenu()
+              openDialogFor('delete', activeStyleId)
+            }}
+            data-testid="style-manager-delete-menu-item"
+          >
+            <ListItemText>Delete Current Style…</ListItemText>
+          </MenuItem>
+          {isBuiltin && (
+            <MenuItem
+              // Nothing to reset until the built-in has been edited
+              disabled={!isBuiltinEdited(activeEntry)}
+              onClick={() => {
+                closeMenu()
+                openDialogFor('reset', activeStyleId)
+              }}
+              data-testid="style-manager-reset-menu-item"
+            >
+              <ListItemText>Reset to Original…</ListItemText>
+            </MenuItem>
+          )}
+        </Menu>
+      </Box>
+
+      {sharedWith > 1 && (
+        // A style is shared: an edit here restyles the other networks too
+        <Typography
+          variant="caption"
+          data-testid="style-manager-shared-notice"
+          sx={{ color: 'text.secondary', display: 'block', mt: 0.5, px: 0.5 }}
         >
-          <ListItemText>New Style (copy of current)…</ListItemText>
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            closeMenu()
-            handleDuplicate()
-          }}
-          data-testid="style-manager-duplicate-menu-item"
-        >
-          <ListItemText>Duplicate Current Style</ListItemText>
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            closeMenu()
-            setDialog('rename')
-          }}
-          data-testid="style-manager-rename-menu-item"
-        >
-          <ListItemText>Rename Current Style…</ListItemText>
-        </MenuItem>
-        <MenuItem
-          disabled={entries.length <= 1}
-          onClick={() => {
-            closeMenu()
-            setDialog('delete')
-          }}
-          data-testid="style-manager-delete-menu-item"
-        >
-          <ListItemText>Delete Current Style…</ListItemText>
-        </MenuItem>
-        <Divider />
-        <MenuItem
-          onClick={() => {
-            closeMenu()
-            setDialog('saveToLibrary')
-          }}
-          data-testid="style-manager-save-to-library-menu-item"
-        >
-          <ListItemText>Save Style to Workspace…</ListItemText>
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            closeMenu()
-            setDialog('library')
-          }}
-          data-testid="style-manager-open-library-menu-item"
-        >
-          <ListItemText>Apply Style from Workspace…</ListItemText>
-        </MenuItem>
-      </Menu>
+          Used by {sharedWith} networks — changes apply to all.
+        </Typography>
+      )}
 
       <StylePickerDialog
-        open={dialog === 'picker'}
+        open={pickerOpen}
         networkId={networkId}
-        onClose={closeDialog}
+        onClose={closeAll}
         onSwitch={(styleId) => {
           handleSwitch(styleId)
-          closeDialog()
+          closeAll()
         }}
-        onCopyIn={handleCopyIn}
         onRename={(styleId) => openDialogFor('rename', styleId)}
         onDuplicate={(styleId) => handleDuplicate(styleId)}
         onDelete={(styleId) => openDialogFor('delete', styleId)}
+        onReset={(styleId) => openDialogFor('reset', styleId)}
       />
 
       <StyleNameDialog
@@ -416,16 +401,8 @@ export const StyleManager = (props: {
         open={dialog === 'rename'}
         title="Rename Style"
         confirmLabel="Rename"
-        initialName={effectiveTargetEntry.name}
+        initialName={targetEntry?.name ?? ''}
         onConfirm={handleRename}
-        onClose={closeDialog}
-      />
-      <StyleNameDialog
-        open={dialog === 'saveToLibrary'}
-        title="Save Style to Workspace"
-        confirmLabel="Save"
-        initialName={activeEntry.name}
-        onConfirm={handleSaveToLibrary}
         onClose={closeDialog}
       />
       <CyDialog
@@ -435,8 +412,17 @@ export const StyleManager = (props: {
         <DialogTitle>Delete Style</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Delete the style &ldquo;{effectiveTargetEntry.name}&rdquo;? This
-            cannot be undone.
+            {targetEntry === undefined ? (
+              'This style no longer exists.'
+            ) : (
+              <>
+                Delete the style &ldquo;{targetEntry.name}&rdquo;?{' '}
+                {usingCount === 0
+                  ? 'No network uses it.'
+                  : `${usesText(usingCount)} and will use “Minimal” instead.`}{' '}
+                This cannot be undone.
+              </>
+            )}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -449,6 +435,7 @@ export const StyleManager = (props: {
           <Button
             color="error"
             variant="contained"
+            disabled={targetEntry === undefined}
             onClick={handleDelete}
             data-testid="style-manager-delete-confirm-button"
           >
@@ -456,11 +443,44 @@ export const StyleManager = (props: {
           </Button>
         </DialogActions>
       </CyDialog>
-      <StyleLibraryDialog
-        open={dialog === 'library'}
-        onApply={handleApplyTemplate}
-        onClose={closeDialog}
-      />
+      <CyDialog
+        open={dialog === 'reset'}
+        data-testid="style-manager-reset-dialog"
+      >
+        <DialogTitle>Reset Style</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {targetEntry === undefined ? (
+              'This style no longer exists.'
+            ) : (
+              <>
+                Reset &ldquo;{targetEntry.name}&rdquo; to the original?{' '}
+                {usingCount === 0
+                  ? 'No network uses it.'
+                  : `${usesText(usingCount)}.`}{' '}
+                This cannot be undone.
+              </>
+            )}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={closeDialog}
+            data-testid="style-manager-reset-cancel-button"
+          >
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={targetEntry === undefined}
+            onClick={handleReset}
+            data-testid="style-manager-reset-confirm-button"
+          >
+            Reset
+          </Button>
+        </DialogActions>
+      </CyDialog>
     </Box>
   )
 }

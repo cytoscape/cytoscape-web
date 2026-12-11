@@ -19,10 +19,32 @@ export interface AppConfig {
   ndexBaseUrl: string
   options?: Record<string, unknown>
   defaultServices: string[]
-  keycloakConfig: KeycloakConfig
+  /**
+   * Omitted (or missing `url`, `realm` or `clientId`): sign-in is off and the
+   * app boots signed out — see `isKeycloakEnabled` in `src/boot/keycloak.ts`.
+   */
+  keycloakConfig?: Partial<KeycloakConfig>
   maxNetworkElementsThreshold: number
   maxEdgeCountThreshold: number
   maxNetworkFileSize: number
+  /**
+   * Networks with at least this many nodes and edges draw with WebGL
+   * (CyjsRenderer/cyjsWebgl.ts). The committed config.json sets 10,000.
+   * Unset or 0 never uses WebGL.
+   */
+  webglMinElements?: number
+  /**
+   * Edges a framed load draws as they are added, before it holds the rest
+   * for one draw at the end (CyjsRenderer/framedLoad.ts). Unset: the
+   * measured `STREAMED_EDGES` for the instance's renderer.
+   */
+  framedLoadStreamedEdges?: number
+  /**
+   * When a framed load shows its held edges before the last one is in
+   * (framedLoad.ts `EdgeReleaseSchedule`): release points as edge counts
+   * (above 1) or shares (0 to 1), or `{ everyMs }`. Unset: `EDGE_RELEASES`.
+   */
+  framedLoadEdgeReleases?: readonly number[] | { readonly everyMs: number }
   testNetworks: IdType[]
   urlBaseName: string
   openAIAPIKey: string

@@ -486,6 +486,49 @@ describe('applyLayout — engine failure', () => {
   })
 })
 
+// ── applyLayout — network deleted during an async run ────────────────────────
+
+// G6 layouts run in a worker, so the engine reports positions later; the
+// network can be deleted before it does.
+describe('applyLayout — network deleted while the engine runs', () => {
+  afterEach(() => {
+    mockLayoutEngines[0].apply.mockReset()
+  })
+
+  it('writes no positions, records no undo, lowers the flag once and fails with NETWORK_NOT_FOUND', async () => {
+    mockNetworks.set('net1', { nodes: [{ id: 'node1' }], edges: [] })
+    mockGetViewModel.mockReturnValue({ nodeViews: { node1: { x: 0, y: 0 } } })
+    let report: ((p: Map<string, [number, number]>) => void) | undefined
+    mockLayoutEngines[0].apply.mockImplementation(
+      (_nodes: any, _edges: any, callback: any) => {
+        report = callback
+        return new Promise<void>(() => {})
+      },
+    )
+
+    const pending = layoutApi.applyLayout('net1')
+    await Promise.resolve()
+    expect(report).toBeDefined()
+    deleteMockNetwork('net1')
+    report!(new Map([['node1', [10, 20]]]))
+    const result = await pending
+
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.code).toBe(AppCodes.NETWORK_NOT_FOUND.code)
+    }
+    expect(mockUpdateNodePositions).not.toHaveBeenCalled()
+    expect(mockSetUndoStack).not.toHaveBeenCalled()
+    expect(mockSetNetworkModified).not.toHaveBeenCalled()
+    expect(mockSetIsRunning).toHaveBeenCalledTimes(1)
+    expect(mockLayoutState.isRunning).toBe(false)
+    const completedCall = mockDispatchCyWebEvent.mock.calls.find(
+      ([type]) => type === 'layout:completed',
+    )
+    expect(completedCall).toBeUndefined()
+  })
+})
+
 // #982: one layout at a time. An app or agent calling applyLayout while
 // another layout runs gets a failure instead of a second run that would
 // overwrite the first's positions and lower its running flag.
@@ -711,7 +754,11 @@ describe('applyLayout — waitIfBusy', () => {
   it('does not let a start from a layout:completed listener jump ahead of a waiting call', async () => {
     let jumper: Promise<any> | undefined
     mockDispatchCyWebEvent.mockImplementation((type: string, detail: any) => {
-      if (type === 'layout:completed' && detail.networkId === 'net1') {
+      // Registry events (style:created, …) carry no networkId
+      if (
+        type === 'layout:completed' &&
+        (detail as { networkId?: string }).networkId === 'net1'
+      ) {
         jumper = layoutApi.applyLayout('net1')
       }
     })
@@ -739,7 +786,11 @@ describe('applyLayout — waitIfBusy', () => {
     )
     const listenerCalls: Array<ReturnType<typeof layoutApi.applyLayout>> = []
     mockDispatchCyWebEvent.mockImplementation((type, detail) => {
-      if (type === 'layout:completed' && detail.networkId === 'net1') {
+      // Registry events (style:created, …) carry no networkId
+      if (
+        type === 'layout:completed' &&
+        (detail as { networkId?: string }).networkId === 'net1'
+      ) {
         listenerCalls.push(layoutApi.applyLayout('net2'))
       }
     })

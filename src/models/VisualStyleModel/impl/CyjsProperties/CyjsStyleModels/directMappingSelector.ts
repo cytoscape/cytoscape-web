@@ -46,10 +46,19 @@ export const SpecialPropertyName = {
   Pie14BackgroundSize: 'pie14BackgroundSize',
   Pie15BackgroundSize: 'pie15BackgroundSize',
   Pie16BackgroundSize: 'pie16BackgroundSize',
-  // Image background properties
+  // Background image layers: one array entry per layer, in slot order
   BackgroundImage: 'backgroundImage',
   BackgroundFit: 'backgroundFit',
   BackgroundImageCrossorigin: 'backgroundImageCrossorigin',
+  BackgroundImageContainment: 'backgroundImageContainment',
+  BackgroundImageOpacity: 'backgroundImageOpacity',
+  BackgroundWidth: 'backgroundWidth',
+  BackgroundHeight: 'backgroundHeight',
+  BackgroundPositionX: 'backgroundPositionX',
+  BackgroundPositionY: 'backgroundPositionY',
+  BackgroundClip: 'backgroundClip',
+  // Room outside the node box for graphics that overhang it
+  BoundsExpansion: 'boundsExpansion',
 } as const
 
 export type SpecialPropertyName =

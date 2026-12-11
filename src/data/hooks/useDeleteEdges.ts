@@ -128,8 +128,9 @@ export const useDeleteEdges = () => {
       }
 
       // Check if any of the requested edges actually exist
+      const requestedIds = new Set(edgeIds)
       const edgesToDelete: Edge[] = network.edges.filter((edge) =>
-        edgeIds.includes(edge.id),
+        requestedIds.has(edge.id),
       )
 
       if (edgesToDelete.length === 0) {

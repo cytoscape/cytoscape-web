@@ -24,13 +24,16 @@ The **Data** menu opens, imports, saves and removes networks:
 | Open Sample Networks                                       | Load the example networks.                                                                              |
 | Open Network in Cytoscape Desktop                          | Send the current network to the Cytoscape desktop application.                                          |
 | Import → Network from File..., Import → Table from File... | Load a network, or add columns to the current network, from a file.                                     |
-| Duplicate Network                                          | Add a copy of the current network to the workspace.                                                     |
+| New Network → From Selected Nodes, All Edges               | Create a network from the selected nodes and every edge between them.                                   |
+| New Network → From Selected Nodes, Selected Edges          | Create a network from the selected nodes and edges.                                                     |
+| New Network → Duplicate Network                            | Add a copy of the current network to the workspace.                                                     |
+| New Network → Empty                                        | Create a network with no nodes or edges, in the Minimal style.                                          |
 | Save Network to NDEx                                       | Save changes to a network that came from NDEx.                                                          |
 | Save Copy to NDEx                                          | Save the current network to NDEx as a new network.                                                      |
 | Download Network File (.cx2)                               | Save the current network to your computer.                                                              |
 | Save Workspace, Save Workspace As...                       | Save the whole workspace to NDEx.                                                                       |
 | Export → Network to Image...                               | Save a PNG, SVG or PDF image of the network view.                                                       |
-| Remove Current Network, Remove All Networks                | Remove networks from the workspace. You are asked to confirm; this cannot be undone.                    |
+| Remove Current Network, Remove All Networks                | Remove networks from the workspace. You are asked to confirm, and can also remove the styles no other network uses; this cannot be undone. |
 
 The NDEx save items need you to sign in. For details, see
 [Creating and Saving Networks](creating-networks) and
@@ -109,6 +112,12 @@ that opens without a layout while another layout runs gets its default layout
 once that layout has finished. If a service supplies positions for the network
 while it waits, the network keeps those positions.
 
+The **gForce Layout**, **Hierarchical Layout (DAGRE)** and **Radial Layout**
+algorithms run in the background, so
+you can pan, zoom and switch networks while they run. The new positions go to
+the network the layout was started on. If that network is deleted before the
+layout finishes, the result is discarded.
+
 <DemoOnly>
 
 <LiveDemo panels={['renderer', 'layout']} />
@@ -151,13 +160,14 @@ the API key.
   reload, and it is removed when you close the tab. Do not rely on that alone:
   duplicating the tab copies the key to the new tab, and a browser that restores
   your tabs may restore it. **Forget key** in LLM Query Options removes it from
-  the tab you choose it in; choose it in each tab that has a copy. Cytoscape Web also forgets the key when you confirm a different
-  provider, or a Custom endpoint on a different server (changing only the path
-  of the Endpoint URL keeps it): LLM Query Options tells you before you confirm,
-  and you enter the key again if you switch back. The key is shown masked, goes
-  only to the provider you entered it for, and only over HTTPS or to your own
-  computer. Use a dedicated key with only the permissions it needs and a
-  spending limit, not a key you use elsewhere.
+  the tab you choose it in; choose it in each tab that has a copy. Cytoscape Web
+  also forgets the key when you confirm a different provider, or a Custom
+  endpoint on a different server (changing only the path of the Endpoint URL
+  keeps it): LLM Query Options tells you before you confirm, and you enter the
+  key again if you switch back. The key is shown masked, goes only to the
+  provider you entered it for, and only over HTTPS or to your own computer. Use
+  a dedicated key with only the permissions it needs and a spending limit, not a
+  key you use elsewhere.
 </Note>
 
 <a id="tools" />
@@ -187,15 +197,15 @@ item to switch it. Hold the pointer over the item to see what a click will do.
 
 The **Help** menu holds:
 
-| Menu item           | What it does                                                                                                                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| About Cytoscape Web | Shows the version and build information.                                                                                                                                                         |
-| Take a tour         | Starts the guided tour of the interface.                                                                                                                                                         |
-| User Manual         | Opens this manual in a new tab.                                                                                                                                                                  |
+| Menu item           | What it does                                                                                                                                                                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| About Cytoscape Web | Shows the version and build information.                                                                                                                                                                                                |
+| Take a tour         | Starts the guided tour of the interface.                                                                                                                                                                                                |
+| User Manual         | Opens this manual in a new tab.                                                                                                                                                                                                         |
 | Developer           | Holds **Developer's Guide**, **Code Repository**, **Export Database Snapshot** / **Import Database Snapshot...** for saving and restoring your local data, and **Clear Local Cache** for deleting it (see [Advanced Topics](advanced)). |
-| License             | Shows the MIT License of Cytoscape Web.                                                                                                                                                          |
-| Citation            | Shows how to cite Cytoscape Web, with buttons that copy the references as text or as BibTeX.                                                                                                     |
-| Report a Bug        | Sends a bug report to the Cytoscape team.                                                                                                                                                        |
+| License             | Shows the MIT License of Cytoscape Web.                                                                                                                                                                                                 |
+| Citation            | Shows how to cite Cytoscape Web, with buttons that copy the references as text or as BibTeX.                                                                                                                                            |
+| Report a Bug        | Sends a bug report to the Cytoscape team.                                                                                                                                                                                               |
 
 <a id="search_tool" />
 
@@ -240,11 +250,11 @@ The button to the left of the sign-in button sets the appearance. It shows the
 icon of the current choice, and its tooltip names it, for example
 **Appearance: System**. Click it to open a menu with three choices:
 
-| Choice | What it does |
-| --- | --- |
+| Choice     | What it does                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------- |
 | **System** | Follows your operating system's light or dark setting, and switches when that setting changes. This is the default. |
-| **Light** | Always light. |
-| **Dark** | Always dark. |
+| **Light**  | Always light.                                                                                                       |
+| **Dark**   | Always dark.                                                                                                        |
 
 The browser remembers your choice. Pick **System** to follow the operating
 system again after choosing Light or Dark.

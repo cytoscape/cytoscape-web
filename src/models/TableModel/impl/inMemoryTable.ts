@@ -205,8 +205,16 @@ export const setColumnName = (
   }
 }
 
+/*
+ * Row writes: setValue, setValues, applyValueToElements, deleteRows and
+ * editRows write into `table.rows` in place and return `table`. TableStore
+ * calls them on an Immer draft. Copying the rows Map instead makes Immer
+ * proxy and finalize every row on each edit. Each written row is a new
+ * object, so a row read earlier keeps its old values.
+ */
+
 /**
- * Apply a value to specific elements or all elements
+ * Apply a value to specific elements or all elements. Writes in place.
  */
 export const applyValueToElements = (
   table: Table,
@@ -214,28 +222,14 @@ export const applyValueToElements = (
   value: ValueType,
   elementIds?: IdType[],
 ): Table => {
-  const newRows = new Map<IdType, Record<AttributeName, ValueType>>()
-
-  if (elementIds != null) {
-    table.rows.forEach((row, id) => {
-      const newRow: Record<AttributeName, ValueType> = { ...row }
-      if (elementIds.includes(id)) {
-        newRow[columnName] = value
-      }
-      newRows.set(id, newRow)
-    })
-  } else {
-    table.rows.forEach((row, id) => {
-      const newRow: Record<AttributeName, ValueType> = { ...row }
-      newRow[columnName] = value
-      newRows.set(id, newRow)
-    })
+  const ids: Iterable<IdType> = elementIds ?? Array.from(table.rows.keys())
+  for (const id of ids) {
+    const row = table.rows.get(id)
+    if (row != null) {
+      table.rows.set(id, { ...row, [columnName]: value })
+    }
   }
-
-  return {
-    ...table,
-    rows: newRows,
-  }
+  return table
 }
 
 /**
@@ -268,7 +262,10 @@ export const deleteColumn = (
 }
 
 /**
- * Create a new column at the beginning. Names are compared ignoring case: a
+ * Create a new column at the end, as Cytoscape Desktop does: the Table
+ * Browser lists a column its display configuration does not name in table
+ * order, so successive new columns come last in the order they were created
+ * (#1039). Names are compared ignoring case: a
  * name a column already has leaves the table unchanged, so the existing
  * column's values are never overwritten.
  */
@@ -286,7 +283,7 @@ export const createColumn = (
     name: columnName,
     type: dataType,
   }
-  const newColumns = [newColumn, ...table.columns]
+  const newColumns = [...table.columns, newColumn]
 
   const newRows = new Map<IdType, Record<AttributeName, ValueType>>()
   table.rows.forEach((row, id) => {
@@ -305,7 +302,7 @@ export const createColumn = (
 }
 
 /**
- * Set a value for a specific cell
+ * Set a value for a specific cell. Writes in place.
  */
 export const setValue = (
   table: Table,
@@ -314,47 +311,26 @@ export const setValue = (
   value: ValueType,
 ): Table => {
   const row = table.rows.get(rowId)
-  if (row == null) {
-    return table
+  if (row != null) {
+    table.rows.set(rowId, { ...row, [column]: value })
   }
-
-  const newRows = new Map(table.rows)
-  const newRow: Record<AttributeName, ValueType> = {
-    ...row,
-    [column]: value,
-  }
-  newRows.set(rowId, newRow)
-
-  return {
-    ...table,
-    rows: newRows,
-  }
+  return table
 }
 
 /**
- * Set multiple cell values
+ * Set multiple cell values. Writes in place.
  */
 export const setValues = (
   table: Table,
   cellEdits: Array<{ row: IdType; column: AttributeName; value: ValueType }>,
 ): Table => {
-  const newRows = new Map(table.rows)
-
-  cellEdits.forEach((cellEdit) => {
-    const row = newRows.get(cellEdit.row)
+  cellEdits.forEach(({ row: rowId, column, value }) => {
+    const row = table.rows.get(rowId)
     if (row != null) {
-      const newRow: Record<AttributeName, ValueType> = {
-        ...row,
-        [cellEdit.column]: cellEdit.value,
-      }
-      newRows.set(cellEdit.row, newRow)
+      table.rows.set(rowId, { ...row, [column]: value })
     }
   })
-
-  return {
-    ...table,
-    rows: newRows,
-  }
+  return table
 }
 
 /**
@@ -395,40 +371,26 @@ export const duplicateColumn = (
 }
 
 /**
- * Delete rows from the table
+ * Delete rows from the table. Writes in place.
  */
 export const deleteRows = (table: Table, rowIds: IdType[]): Table => {
-  if (rowIds.length === 0) {
-    return table
-  }
-
-  const newRows = new Map(table.rows)
   rowIds.forEach((rowId) => {
-    newRows.delete(rowId)
+    table.rows.delete(rowId)
   })
-
-  return {
-    ...table,
-    rows: newRows,
-  }
+  return table
 }
 
 /**
- * Edit multiple rows
+ * Edit multiple rows. Writes in place.
  */
 export const editRows = (
   table: Table,
   rows: Map<IdType, Record<AttributeName, ValueType>>,
 ): Table => {
-  const newRows = new Map(table.rows)
   rows.forEach((row, id) => {
-    newRows.set(id, row)
+    table.rows.set(id, row)
   })
-
-  return {
-    ...table,
-    rows: newRows,
-  }
+  return table
 }
 
 /**

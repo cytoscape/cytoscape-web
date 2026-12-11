@@ -26,17 +26,14 @@ import TableFn, {
   AttributeName,
   Table,
   ValueType,
-  ValueTypeName,
 } from '../../models/TableModel'
 import { createViewModel } from '../../models/ViewModel/impl/viewModelImpl'
-import VisualStyleFn, {
-  VisualPropertyName,
-  VisualStyle,
-} from '../../models/VisualStyleModel'
+import VisualStyleFn, { VisualStyle } from '../../models/VisualStyleModel'
 import { useNetworkStore } from '../hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../hooks/stores/NetworkSummaryStore'
 import { useTableStore } from '../hooks/stores/TableStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
+import { bindFallbackStyle } from '../hooks/stores/registerNetworkStyle'
 import { useVisualStyleStore } from '../hooks/stores/VisualStyleStore'
 
 const toNode = (id: IdType): Node => {
@@ -190,12 +187,7 @@ export const useCreateNetwork = (): (({
   const addNetwork = useNetworkStore((state: NetworkStore) => state.add)
   const addTable = useTableStore((state: TableStore) => state.add)
   const addViewModel = useViewModelStore((state) => state.add)
-  const addVisualStyle = useVisualStyleStore((state) => state.add)
   const addSummary = useNetworkSummaryStore((state) => state.add)
-
-  const createPassthroughMapping = useVisualStyleStore(
-    (state) => state.createPassthroughMapping,
-  )
 
   const createNetwork = useCallback(
     ({ name, description, edgeList }: CreateNetworkProps) => {
@@ -220,29 +212,24 @@ export const useCreateNetwork = (): (({
       })
 
       addNetwork(network)
-      addVisualStyle(network.id, cyNetwork.visualStyle)
+      // An edge list has no style: Minimal, which already labels nodes by the
+      // `name` column (#1060). Editing it here would restyle every network
+      // that uses Minimal.
+      bindFallbackStyle(network.id)
       addTable(network.id, cyNetwork.nodeTable, cyNetwork.edgeTable)
       addViewModel(network.id, cyNetwork.networkViews[0])
       addSummary(network.id, summary)
 
-      // Update the Visual Style with minimal settings
-      createPassthroughMapping(
-        network.id,
-        VisualPropertyName.NodeLabel,
-        'name',
-        ValueTypeName.String,
-      )
-
-      return cyNetwork
+      // The network draws with Minimal, not the default style the model
+      // helper built: hand back what it actually uses.
+      return {
+        ...cyNetwork,
+        visualStyle:
+          useVisualStyleStore.getState().visualStyles[network.id] ??
+          cyNetwork.visualStyle,
+      }
     },
-    [
-      addNetwork,
-      addVisualStyle,
-      addTable,
-      addViewModel,
-      addSummary,
-      createPassthroughMapping,
-    ],
+    [addNetwork, addTable, addViewModel, addSummary],
   )
 
   return createNetwork

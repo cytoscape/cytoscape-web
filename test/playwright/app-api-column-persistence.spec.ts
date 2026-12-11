@@ -10,13 +10,15 @@ import {
 } from './fixtures'
 
 // #685: a column created through window.CyWebApi reached cyTables, but its
-// tableDisplayConfiguration entry was written to UiStateStore in memory only.
-// The Table Browser renders the configured columns, not the table's own, so
-// the column disappeared on the next reload — permanently.
+// tableDisplayConfiguration entry was written to UiStateStore in memory only,
+// and the Table Browser listed only the configured columns, so the column
+// disappeared on the next reload. #1039 made the Table Browser list every
+// table column itself, and the API stopped writing the configuration: the
+// column must show, last, before and after a reload, with no entry stored.
 //
 // The network has to come from CX2: only the extractor builds a
-// tableDisplayConfiguration, and without one the Table Browser falls back to
-// Table.columns and the defect cannot show.
+// tableDisplayConfiguration, and without one the Table Browser lists
+// Table.columns anyway and the defect cannot show.
 
 const CX2_FIXTURE = path.resolve(
   __dirname,
@@ -108,7 +110,7 @@ const persistedNodeColumns = async (
 const NETWORK_ROW_STORES = [
   'cyNetworks',
   'cyTables',
-  'cyVisualStyles',
+  'cyStyleBindings',
   'cyNetworkViews',
 ]
 
@@ -180,10 +182,51 @@ const reloadWhenDurable = async (
   await waitLoaded(page, FIXTURE_NODE_COUNT)
 }
 
-test.describe('App API column display config survives a reload', () => {
-  test('a CyWebApi-created column is still configured after reload', async ({
+/**
+ * The last column header of the node Table Browser. Headers are painted into
+ * the grid's canvas, so walk the header row and read the header tooltip (see
+ * table-browser-header-tooltip.spec.ts). Returns undefined when no header
+ * opens a tooltip.
+ *
+ * The tooltip opens only after the pointer rests on one header for
+ * HEADER_TOOLTIP_DELAY_MS, and a move to another header hides it first. So
+ * each step leaves the grid, waits for the tooltip to close, hovers the next
+ * spot and waits for it to open before reading the title. The walk ends at
+ * the first spot where none opens: the empty space past the last column.
+ */
+const lastNodeTableHeader = async (page: Page): Promise<string | undefined> => {
+  const consent = page.locator('[data-testid="cookie-consent-accept-button"]')
+  if (await consent.isVisible()) await consent.click()
+
+  const grid = page.locator('[data-testid="table-browser-node-editor"]')
+  await expect(grid).toBeVisible()
+  const width = (await grid.boundingBox())?.width ?? 0
+  const outside = page.locator('[data-testid="table-browser-nodes-tab"]')
+  const title = page.locator('[data-testid="table-header-tooltip-title"]')
+  let last: string | undefined
+  // Start past the row markers (35px) and the ID column (120px). A column is
+  // at least 80px wide (MIN_COLUMN_WIDTH), so a 60px step hits every one.
+  for (let x = 170; x < width; x += 60) {
+    await outside.hover()
+    await expect(title).toBeHidden()
+    await grid.hover({ position: { x, y: 15 } })
+    try {
+      await title.waitFor({ state: 'visible', timeout: 2000 })
+    } catch {
+      break
+    }
+    last = (await title.innerText()).trim()
+  }
+  return last
+}
+
+test.describe('App API column shows in the Table Browser across a reload', () => {
+  test('a CyWebApi-created column is listed last, before and after reload', async ({
     page,
   }) => {
+    // An import, two reloads and two header walks of ~400ms per column
+    test.slow()
+
     await gotoAndWaitReady(page)
 
     // Import the CX2 fixture through Data ▸ Import ▸ Network from File...
@@ -231,18 +274,18 @@ test.describe('App API column display config survives a reload', () => {
     )
     expect(created).toEqual(expect.objectContaining({ success: true }))
 
-    // The assertion that failed before the fix. Nothing else touches
-    // UiStateStore here, so no unrelated setter flushes the shared `ui` row on
-    // the App API's behalf. Polled because the write is coalesced (300 ms).
     await expect
-      .poll(async () => await persistedNodeColumns(page, networkId), {
-        timeout: 15000,
-      })
-      .toContain(NEW_COLUMN)
+      .poll(async () => await lastNodeTableHeader(page), { timeout: 45000 })
+      .toBe(NEW_COLUMN)
 
-    // And the load path on the way back up does not undo it: the reload's
-    // setVisualStyleOptions writes back what it read, which now has the column.
+    // The load path on the way back up lists it again, from the table alone:
+    // the stored configuration never named it.
     await reloadWhenDurable(page, networkId)
-    expect(await persistedNodeColumns(page, networkId)).toContain(NEW_COLUMN)
+    await expect
+      .poll(async () => await lastNodeTableHeader(page), { timeout: 45000 })
+      .toBe(NEW_COLUMN)
+    expect(await persistedNodeColumns(page, networkId)).not.toContain(
+      NEW_COLUMN,
+    )
   })
 })

@@ -640,8 +640,25 @@ export const createResourceApi = (appId: string): ResourceApi => ({
       error: ApiError
     }> = []
 
-    for (const entry of entries) {
+    if (!Array.isArray(entries)) {
+      return fail(AppCodes.INVALID_INPUT, 'entries must be an array')
+    }
+
+    for (const [index, entry] of entries.entries()) {
       let result: ApiResult<{ resourceId: string }>
+      // Entries can arrive from untyped JS apps as null or a non-object.
+      if (entry === null || typeof entry !== 'object') {
+        errors.push({
+          id: `entries[${index}]`,
+          slot: undefined as unknown as ResourceSlot,
+          error: {
+            code: AppCodes.INVALID_INPUT.code,
+            severity: AppCodes.INVALID_INPUT.severity,
+            message: `entries[${index}] must be an object`,
+          },
+        })
+        continue
+      }
       if (entry.slot === 'right-panel') {
         result = this.registerPanel(entry as RegisterPanelOptions)
       } else if (entry.slot === 'apps-menu') {

@@ -70,6 +70,39 @@ describe('getNumericColumnNames', () => {
   it('returns an empty list for empty rows', () => {
     expect(getNumericColumnNames(columns, new Map())).toEqual([])
   })
+
+  describe('with number list columns', () => {
+    const listColumns = [
+      col('score', ValueTypeName.Double),
+      col('ints', ValueTypeName.ListInteger),
+      col('doubles', ValueTypeName.ListDouble),
+      col('longs', ValueTypeName.ListLong),
+      col('genes', ValueTypeName.ListString),
+      col('empty', ValueTypeName.ListDouble),
+    ]
+    const listRows = rowsFrom([
+      {
+        score: 1,
+        ints: [1, 2],
+        doubles: [0.5],
+        longs: [3],
+        genes: ['a'],
+      },
+    ])
+
+    it('leaves list columns out by default', () => {
+      expect(getNumericColumnNames(listColumns, listRows)).toEqual(['score'])
+    })
+
+    it('adds list_of_integer, list_of_double and list_of_long columns when asked', () => {
+      expect(getNumericColumnNames(listColumns, listRows, true)).toEqual([
+        'score',
+        'ints',
+        'doubles',
+        'longs',
+      ])
+    })
+  })
 })
 
 describe('hasNumericColumns', () => {
@@ -87,6 +120,31 @@ describe('hasNumericColumns', () => {
     expect(hasNumericColumns(undefined, rowsFrom([{ n: 1 }]))).toBe(false)
     expect(hasNumericColumns(columns, undefined)).toBe(false)
     expect(hasNumericColumns(columns, new Map())).toBe(false)
+  })
+
+  it('counts a list_of_double column', () => {
+    expect(
+      hasNumericColumns(
+        [col('name', ValueTypeName.String), col('x', ValueTypeName.ListDouble)],
+        rowsFrom([{ name: 'a', x: [1.5, 2] }]),
+      ),
+    ).toBe(true)
+  })
+
+  it('skips list columns when includeLists is false', () => {
+    const columns = [
+      col('name', ValueTypeName.String),
+      col('x', ValueTypeName.ListDouble),
+    ]
+    const rows = rowsFrom([{ name: 'a', x: [1.5, 2] }])
+    expect(hasNumericColumns(columns, rows, false)).toBe(false)
+    expect(
+      hasNumericColumns(
+        [...columns, col('n', ValueTypeName.Integer)],
+        rowsFrom([{ name: 'a', x: [1.5, 2], n: 3 }]),
+        false,
+      ),
+    ).toBe(true)
   })
 
   it('is false when no column qualifies', () => {

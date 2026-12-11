@@ -30,6 +30,7 @@ import {
   FEDERATION_NAME,
   FEDERATION_SHARED_SINGLETONS,
 } from './src/app-api/federation/federationExposes'
+import { bootPreconnectOrigins } from './src/boot/keycloakSettings'
 
 function readGitMetadata(command: string): string {
   try {
@@ -103,9 +104,14 @@ const BOOT_SHELL_ENTRY = 'src/boot/shell/bootShellEntry.ts'
  * preload injection misses (one discovery round-trip saved).
  */
 function bootShellPlugin(): Plugin {
+  // Read from the resolved config, which includes .env files and the shell.
+  let disableKeycloakFlag: string | undefined
   return {
     name: 'boot-shell',
     apply: 'build',
+    configResolved(resolvedConfig) {
+      disableKeycloakFlag = resolvedConfig.env.VITE_DISABLE_KEYCLOAK
+    },
     buildStart() {
       this.emitFile({
         type: 'chunk',
@@ -128,24 +134,12 @@ function bootShellPlugin(): Plugin {
       // and both are cross-origin, so without this the connection setup is
       // paid serially at the moment of first use. (These existed in the
       // earlier static boot shell and were lost when it became a chunk.)
-      const preconnectOrigins = [
-        ...new Set(
-          [config.keycloakConfig?.url, config.ndexBaseUrl]
-            .filter(
-              (url): url is string => typeof url === 'string' && url !== '',
-            )
-            .map((url) => {
-              try {
-                // ndexBaseUrl is stored bare ("dev1.ndexbio.org")
-                return new URL(url.includes('://') ? url : `https://${url}`)
-                  .origin
-              } catch {
-                return undefined
-              }
-            })
-            .filter((origin): origin is string => origin !== undefined),
-        ),
-      ]
+      // Keycloak is left out when sign-in is off (VITE_DISABLE_KEYCLOAK or
+      // no complete keycloakConfig): the boot never loads its iframe.
+      const preconnectOrigins = bootPreconnectOrigins(
+        config,
+        disableKeycloakFlag,
+      )
 
       if (preconnectOrigins.length > 0) {
         html = html.replace(

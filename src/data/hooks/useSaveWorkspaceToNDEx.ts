@@ -12,6 +12,7 @@ import {
   updateNdexWorkspace,
 } from '../external-api/ndex'
 import { useMessageStore } from './stores/MessageStore'
+import { resolveEffectiveStyle } from './stores/VisualStyleStore'
 import { useWorkspaceStore } from './stores/WorkspaceStore'
 import { useLoadCyNetwork } from './useLoadCyNetwork'
 import { useSaveCyNetworkCopyToNDEx } from './useSaveCyNetworkCopyToNDEx'
@@ -77,6 +78,11 @@ export const useSaveWorkspace = () => {
             networkViews,
             visualStyleOptions,
           } = res)
+          // The read returns the stored copy of the style, which can predate
+          // an edit of its shared style made through another network: a bound
+          // network is saved with its effective style (#1060)
+          visualStyle =
+            resolveEffectiveStyle(networkId)?.visualStyle ?? visualStyle
 
           if (res.otherAspects) {
             opaqueAspect = res.otherAspects.reduce(

@@ -8,6 +8,7 @@ import DataEditor, {
   Theme,
 } from '@glideapps/glide-data-grid'
 import type { FC, RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
 /**
  * Bounds for auto-sized columns (the ones `useTableData` hands over without a
@@ -50,6 +51,12 @@ export interface TableGridProps {
   onCellEdited: (cell: readonly [number, number], newValue: any) => void
   columns: any[]
   theme: Partial<Theme>
+  /**
+   * Called with the grid's width once Glide has laid itself out at it, and
+   * with `undefined` on unmount. Until the first call the grid cannot scroll
+   * (see `useGridLaidOut`).
+   */
+  onLaidOut?: (width: number | undefined) => void
 }
 
 export const TableGrid: FC<TableGridProps> = ({
@@ -72,7 +79,26 @@ export const TableGrid: FC<TableGridProps> = ({
   onCellEdited,
   columns,
   theme,
+  onLaidOut,
 }) => {
+  // Glide reports asynchronously, after the render that set `width`; the
+  // refs hold the latest props for that call
+  const widthRef = useRef(width)
+  const onLaidOutRef = useRef(onLaidOut)
+  useLayoutEffect(() => {
+    widthRef.current = width
+    onLaidOutRef.current = onLaidOut
+  })
+  useEffect(() => {
+    const report = onLaidOutRef
+    return () => report.current?.(undefined)
+  }, [])
+  // Glide records its measured size, then calls this; it calls it again on
+  // every scroll and resize
+  const onVisibleRegionChanged = useCallback(() => {
+    onLaidOutRef.current?.(widthRef.current)
+  }, [])
+
   return (
     <div
       data-testid={testId}
@@ -109,6 +135,7 @@ export const TableGrid: FC<TableGridProps> = ({
         columns={columns}
         rows={maxId - minId + 1}
         theme={theme}
+        onVisibleRegionChanged={onVisibleRegionChanged}
       />
     </div>
   )

@@ -1,7 +1,5 @@
-import { CollectionReturnValue } from 'cytoscape'
-
 import { IdType } from '../../IdType'
-import { Edge, Network } from '../../NetworkModel'
+import { DeletedElements, Edge, Network } from '../../NetworkModel'
 import NetworkFn from '../../NetworkModel'
 import { NetworkUpdatedEvent, UpdateEventType } from '../NetworkStoreModel'
 
@@ -86,56 +84,35 @@ export const deleteAll = (state: NetworkStoreState): NetworkStoreState => {
  * Extract edge information from deleted elements
  */
 export const extractDeletedEdges = (
-  deletedElements: CollectionReturnValue,
-): Edge[] => {
-  const deletedEdges = deletedElements.edges()
-  return deletedEdges.map((edge) => {
-    const sourceNode: IdType = edge.source().id()
-    const targetNode: IdType = edge.target().id()
-    return {
-      id: edge.id(),
-      s: sourceNode,
-      t: targetNode,
-    }
-  })
-}
+  deletedElements: DeletedElements,
+): Edge[] => deletedElements.deletedEdges
 
 /**
  * Create a network updated event for deleted nodes
  */
 export const createDeleteNodesEvent = (
   networkId: IdType,
-  deletedElements: CollectionReturnValue,
-): NetworkUpdatedEvent => {
-  const deletedNodes = deletedElements.nodes()
-  const deletedEdges = deletedElements.edges()
-  const deletedNodeIds = deletedNodes.map((node) => node.id())
-  const deletedEdgeIds = deletedEdges.map((edge) => edge.id())
-  const deleted: string[] = [...deletedNodeIds, ...deletedEdgeIds]
-
-  return {
-    networkId,
-    type: UpdateEventType.DELETE,
-    payload: deleted,
-  }
-}
+  deletedElements: DeletedElements,
+): NetworkUpdatedEvent => ({
+  networkId,
+  type: UpdateEventType.DELETE,
+  payload: [
+    ...deletedElements.deletedNodeIds,
+    ...deletedElements.deletedEdges.map((edge) => edge.id),
+  ],
+})
 
 /**
  * Create a network updated event for deleted edges
  */
 export const createDeleteEdgesEvent = (
   networkId: IdType,
-  deletedElements: CollectionReturnValue,
-): NetworkUpdatedEvent => {
-  const deletedEdges = deletedElements.edges()
-  const deletedEdgeIds = deletedEdges.map((edge) => edge.id())
-
-  return {
-    networkId,
-    type: UpdateEventType.DELETE,
-    payload: deletedEdgeIds,
-  }
-}
+  deletedElements: DeletedElements,
+): NetworkUpdatedEvent => ({
+  networkId,
+  type: UpdateEventType.DELETE,
+  payload: deletedElements.deletedEdges.map((edge) => edge.id),
+})
 
 /**
  * Add node to a network and return the updated network
@@ -173,7 +150,7 @@ export const addNodesAndEdgesToNetwork = (
 export const deleteNodesFromNetwork = (
   network: Network,
   nodeIds: IdType[],
-): { deletedElements: CollectionReturnValue; updatedNetwork: Network } => {
+): { deletedElements: DeletedElements; updatedNetwork: Network } => {
   const deletedElements = NetworkFn.deleteNodes(network, nodeIds)
   // Note: NetworkFn.deleteNodes mutates the network, so we return the same reference
   return {
@@ -188,7 +165,7 @@ export const deleteNodesFromNetwork = (
 export const deleteEdgesFromNetwork = (
   network: Network,
   edgeIds: IdType[],
-): { deletedElements: CollectionReturnValue; updatedNetwork: Network } => {
+): { deletedElements: DeletedElements; updatedNetwork: Network } => {
   const deletedElements = NetworkFn.deleteEdges(network, edgeIds)
   // Note: NetworkFn.deleteEdges mutates the network, so we return the same reference
   return {

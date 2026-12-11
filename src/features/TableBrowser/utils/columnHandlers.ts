@@ -1,7 +1,7 @@
 import { GridColumn } from '@glideapps/glide-data-grid'
 import { IdType } from '../../../models/IdType'
 import { Table } from '../../../models/TableModel'
-import { TableDisplayConfiguration } from '../../../models/VisualStyleModel/VisualStyleOptions'
+import { TableDisplayConfiguration } from '../../../models/TableModel/TableDisplayConfiguration'
 
 export interface HandleColumnMoveArgs {
   startIndex: number

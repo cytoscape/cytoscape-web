@@ -1,9 +1,9 @@
-import { Core, NodeSingular } from 'cytoscape'
 import * as d3Hierarchy from 'd3-hierarchy'
 import { HierarchyNode } from 'd3-hierarchy'
 
 import { logUi } from '../../../../debug'
-import NetworkFn, { Network } from '../../../../models/NetworkModel'
+import { IdType } from '../../../../models/IdType'
+import { Network } from '../../../../models/NetworkModel'
 import { Table } from '../../../../models/TableModel'
 import { NetworkView, NodeView } from '../../../../models/ViewModel'
 import { CirclePackingView } from '../../model/CirclePackingView'
@@ -34,10 +34,8 @@ export const createTreeLayout = async ({
   interactionNetworkHostUrl: string
   getToken: () => Promise<string>
 }): Promise<HierarchyNode<D3TreeNode>> => {
-  // Get the internal data store. In this case, it is a cytoscape instance
-  const cyNet: Core = NetworkFn.getInternalNetworkDataStore(network) as Core
-  const root: NodeSingular | undefined = findRoot(cyNet)
-  if (root === undefined) {
+  const rootId: IdType | undefined = findRoot(network)
+  if (rootId === undefined) {
     // Not a single-rooted tree / DAG. Return the empty sentinel so the caller
     // can report it instead of crashing (issue #630).
     logUi.warn(
@@ -55,7 +53,7 @@ export const createTreeLayout = async ({
   // HCX::members holds ids; HCX::memberNames is shown as it is, even when a
   // name looks like a number. A parent's list includes its descendants'
   // members, so the root's list covers every ring.
-  const rootMembers = nodeTable.rows.get(root.id())?.[SubsystemTag.members]
+  const rootMembers = nodeTable.rows.get(rootId)?.[SubsystemTag.members]
   const id2name: Map<string, string> = await resolveMemberNames({
     members: Array.isArray(rootMembers) ? rootMembers : [],
     interactionNetworkId,
@@ -64,7 +62,8 @@ export const createTreeLayout = async ({
   })
 
   cyNetDag2tree2(
-    root,
+    network,
+    rootId,
     null,
     nodeTable,
     visited3,

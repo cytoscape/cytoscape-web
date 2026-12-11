@@ -458,6 +458,35 @@ export const createContinuousMapping = (
     }
   }
 
+  // A custom graphic or its position has no fixed set of values to seed
+  // from, so every region starts at the slot's default and the user picks
+  // each region's value in the Continuous-Discrete editor.
+  if (
+    vpType === VisualPropertyValueTypeName.CustomGraphic ||
+    vpType === VisualPropertyValueTypeName.CustomGraphicPosition
+  ) {
+    const minValue = attributeValues[0] as number
+    const maxValue = attributeValues[attributeValues.length - 1] as number
+    const continuousMapping: ContinuousMappingFunction = {
+      attribute: attributeName,
+      type: MappingFunctionType.Continuous,
+      min: { value: minValue, vpValue: defaultValue, inclusive: false },
+      max: { value: maxValue, vpValue: defaultValue, inclusive: false },
+      controlPoints: [
+        { value: minValue, vpValue: defaultValue },
+        { value: maxValue, vpValue: defaultValue },
+      ],
+      visualPropertyType: type,
+      defaultValue,
+      ltMinVpValue: defaultValue,
+      gtMaxVpValue: defaultValue,
+    }
+    return {
+      ...visualStyle,
+      [vpName]: { ...visualProperty, mapping: continuousMapping },
+    }
+  }
+
   // Return unchanged if the vpType does not support a continuous mapping
   return visualStyle
 }

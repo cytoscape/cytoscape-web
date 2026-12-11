@@ -140,6 +140,45 @@ harmless even when `database` aborts into the error shell. Therefore:
   no timeout on the silent-check iframe, so a rejected redirect there would
   keep the token gate shut with no watchdog to open it.
 
+### 2.4.1 Keycloak can be disabled
+
+`isKeycloakEnabled()` (`src/boot/keycloak.ts`) returns false when either holds:
+
+- `VITE_DISABLE_KEYCLOAK` is `1` or `true` (any case).
+- `config.json` omits `keycloakConfig`, or it lacks `url`, `realm` or `clientId`.
+  A present but incomplete `keycloakConfig` logs a `logStartup` warning that
+  names the missing fields, since it is most likely a typo.
+
+When it is false, `resolveBootAuthentication()` returns `signedOutResolution()`,
+the same outcome as the embed:
+
+- `keycloak.init` never runs, so no silent-check-sso iframe loads and no
+  Keycloak error is logged.
+- The token gate never closes. `getToken()` resolves at once with `''`.
+- The `KeycloakContext` client is unconfigured and never initialized. Its
+  `authenticated` is undefined, so the Data menu treats the user as signed out:
+  - "Open Network(s) from NDEx..." still works. It searches and opens public
+    networks anonymously; `LoadFromNdexDialog.tsx` sends a token only when
+    signed in, and hides the "only mine" checkbox.
+  - "Open Workspace from NDEx...", "Save Network to NDEx", "Save Copy to
+    NDEx", "Save Workspace" and "Save Workspace As..." stay disabled.
+- `LoginButton` does not call `login()`. Its tooltip reads "Sign-in is
+  disabled for this instance".
+- The built `index.html` has no preconnect to the Keycloak origin.
+  `bootPreconnectOrigins()` (`src/boot/keycloakSettings.ts`) applies the same
+  rule at build time.
+
+Use it to run more than one local instance at once. The NDEx Keycloak accepts
+only `http://localhost:5500`, so a second worktree serves on another port with
+the flag set:
+
+```bash
+VITE_DISABLE_KEYCLOAK=1 npx vite --port 5501 --strictPort
+```
+
+A production build reads the flag at build time:
+`VITE_DISABLE_KEYCLOAK=1 npm run build`, then `npx vite preview --port 5502`.
+
 ### 2.5 Only boot-critical work runs before render
 
 Google Analytics initialization is scheduled for browser idle time after

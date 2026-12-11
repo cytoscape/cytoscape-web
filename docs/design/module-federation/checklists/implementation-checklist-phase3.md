@@ -202,6 +202,10 @@ _Design: [module-federation-design.md § Pre-Beta: Graph Traversal API](../modul
 Add 10 read-only graph query methods to `ElementApi`, wrapping cytoscape.js
 core methods via `getInternalNetworkDataStore()`.
 
+> Superseded: `NetworkImpl` no longer holds a Cytoscape.js `Core` and
+> `getInternalNetworkDataStore()` is gone (#997). The traversal methods call
+> the graph query functions on `NetworkFn`.
+
 ### Types
 
 - [x] Add `ElementApi` method signatures to `src/app-api/types/ElementTypes.ts` or appropriate type file:

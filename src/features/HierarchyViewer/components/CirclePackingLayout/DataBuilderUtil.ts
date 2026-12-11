@@ -1,7 +1,6 @@
-import { Core, NodeCollection, NodeSingular } from 'cytoscape'
-
 import { logUi } from '../../../../debug'
 import { IdType } from '../../../../models/IdType'
+import NetworkFn, { Network } from '../../../../models/NetworkModel'
 import { Table, ValueType } from '../../../../models/TableModel'
 import { SubsystemTag } from '../../model/HcxMetaTag'
 import { D3TreeNode } from './D3TreeNode'
@@ -46,17 +45,17 @@ export const getMembers = (nodeId: IdType, table: Table): string[] => {
  * inside an async layout builder, so a throw became an unhandled rejection and
  * the Cell View tab was left blank with no explanation (issue #630).
  *
- * @param cyNet - internal cytoscape instance of the hierarchy
+ * @param network - the hierarchy network
  *
- * @returns the root node, or undefined when the network is not a single-rooted
- * tree / DAG
+ * @returns the root node id, or undefined when the network is not a
+ * single-rooted tree / DAG
  */
-export const findRoot = (cyNet: Core): NodeSingular | undefined => {
-  const roots = cyNet.nodes().roots()
-  if (roots.size() !== 1) {
+export const findRoot = (network: Network): IdType | undefined => {
+  const roots = NetworkFn.getRoots(network)
+  if (roots.length !== 1) {
     logUi.warn(
       `[${findRoot.name}]: This is not a tree / DAG. There should be only one root node, but found`,
-      roots.size(),
+      roots.length,
     )
     return undefined
   }
@@ -81,7 +80,8 @@ const memberLabel = (
 /**
  * Function to convert a DAG to a tree for stratify
  *
- * @param node
+ * @param network the hierarchy network
+ * @param nodeId the node to convert, with its descendants
  * @param parentId
  * @param nodeTable
  * @param visited
@@ -90,7 +90,8 @@ const memberLabel = (
  * @param rootMemberMap protein names keyed by member id (decimal string)
  */
 export const cyNetDag2tree2 = (
-  node: NodeSingular,
+  network: Network,
+  nodeId: IdType,
   parentId: string | null,
   nodeTable: Table,
   visited: Record<string, number>,
@@ -98,9 +99,6 @@ export const cyNetDag2tree2 = (
   members: Set<string>,
   rootMemberMap: Map<string, string>,
 ): void => {
-  // CUrrent node ID
-  const nodeId = node.id()
-
   // Initialize visited count for node (initial value is 1. Add 1 for each visit)
   visited[nodeId] = visited[nodeId] === undefined ? 1 : visited[nodeId] + 1
 
@@ -121,9 +119,9 @@ export const cyNetDag2tree2 = (
   }
   treeElements.push(newNode)
 
-  const children: NodeCollection = node.outgoers().nodes()
+  const children: IdType[] = NetworkFn.getOutgoers(network, nodeId).nodeIds
 
-  if (children.size() === 0) {
+  if (children.length === 0) {
     // Add all members to the new node as new leaf nodes
     getMembers(nodeId, nodeTable).forEach((member: string) => {
       if (members.has(member)) {
@@ -147,8 +145,8 @@ export const cyNetDag2tree2 = (
   } else {
     // Add all members NOT in the children of this node
     const childMembers = new Set<string>()
-    children.forEach((child: NodeSingular) => {
-      const currentMembers = getMembers(child.id(), nodeTable)
+    children.forEach((childId: IdType) => {
+      const currentMembers = getMembers(childId, nodeTable)
       currentMembers.forEach((member: string) => {
         childMembers.add(member)
       })
@@ -178,9 +176,10 @@ export const cyNetDag2tree2 = (
     })
   }
 
-  children.forEach((child: NodeSingular) => {
+  children.forEach((childId: IdType) => {
     cyNetDag2tree2(
-      child,
+      network,
+      childId,
       newNodeId,
       nodeTable,
       visited,

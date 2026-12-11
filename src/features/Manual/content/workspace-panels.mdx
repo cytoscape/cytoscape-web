@@ -1,8 +1,8 @@
 # Workspace and Side Panel
 
 The side panel runs down the left side of the window. Its tabs are
-**WORKSPACE**, **STYLE** and **FILTER**, plus **LLM QUERY** for hierarchy
-networks.
+**WORKSPACE**, **STYLE**, **FILTER** and **ANNOTATIONS**, plus **LLM QUERY**
+for hierarchy networks.
 
 <Screenshot id="side-panel" />
 
@@ -37,11 +37,10 @@ The **WORKSPACE** tab of the side panel has three parts:
 Each network in the list shows its name, its node and edge counts, and a
 label for where it came from:
 
-- <UiIcon name="ndex-label" label="NDEx label" /> — the network
-  was opened from NDEx.
-- <UiIcon name="local-label" label="Local label" /> — the network
-  was imported from a file or created in Cytoscape Web. Its name is the file
-  name.
+- <UiIcon name="ndex-label" label="NDEx label" /> — the network was opened from
+  NDEx.
+- <UiIcon name="local-label" label="Local label" /> — the network was imported
+  from a file or created in Cytoscape Web. Its name is the file name.
 
 The counts read like `N: 33 (2) / E: 45 (0)`: 33 nodes, 2 of them
 selected, and 45 edges, none selected.
@@ -104,6 +103,41 @@ no automatic layout. If another layout is running, Cytoscape Web uses the
 network size when its turn arrives, including any nodes or edges added or
 removed while it waited.
 
+### How Large Networks Draw
+
+A network with 10,000 or more nodes and edges combined draws with WebGL, a
+faster way for the browser to draw. It keeps panning, zooming and clicking
+quick, but it draws some styles differently from a smaller network:
+
+- Dashed edges are drawn solid.
+- Tee arrows (a flat bar across the edge end) are drawn as triangles.
+- Pie and ring charts on nodes may not show.
+- Hovering over a node or edge does not highlight it.
+- Node borders can look thicker and labels softer.
+
+The style itself does not change. A network that is drawing with WebGL keeps
+doing so until you delete enough nodes and edges to bring it under 9,000; then
+it draws the usual way again. The gap between 9,000 and 10,000 stops a single
+edit and its undo from switching the drawing back and forth. A network you
+open with fewer than 10,000 nodes and edges draws the usual way from the
+start.
+
+WebGL needs a browser and graphics card that support WebGL 2. When the
+browser does not offer it, or WebGL is turned off in its settings, every
+network draws the usual way, whatever its size; large networks then respond
+more slowly to the mouse. If the graphics card stops drawing while a large
+network is open, Cytoscape Web redraws the network the usual way and shows a
+message. Networks keep drawing the usual way until you reload the page.
+
+A network with more than 20,000 nodes and edges combined is drawn a part at
+a time, so the window stays usable while it loads. A card in the lower-left
+corner of the network view shows **Drawing nodes** with a count, then
+**Drawing edges**, above a progress bar. The nodes appear first, then the
+edges in a few steps. Between those steps the card shows **Preparing edges**
+with two counts: the edges loaded so far, and how many of them are drawn.
+You can pan, zoom and select nodes while the edges load. The card disappears
+when the last edge is drawn.
+
 <a id="style_tab" />
 
 ## Style
@@ -116,6 +150,26 @@ and arrows, fixed or driven by column data. See [Styles](styles).
 The **FILTER** tab selects or shows only the nodes and edges that meet
 conditions you set, such as a column value or a minimum degree. See
 [Filters](filters).
+
+## Annotations
+
+The **ANNOTATIONS** tab lists the network's annotations in two trees,
+**Foreground Layer** and **Background Layer**. The top row of each tree is
+the annotation drawn in front. A group shows its members under it.
+
+- Click a row to select that annotation on the canvas. Shift-click or
+  Ctrl/⌘-click adds or removes a row.
+- Double-click a row, or press Space, to rename it. Enter keeps the name;
+  Esc cancels.
+- Each layer's ▲ and ▼ buttons move the selected annotations on that layer
+  one step forward or backward.
+- **Group** joins two or more selected annotations that sit in the same group
+  (or in none) into a group. **Ungroup**
+  splits a selected group back into its members.
+- **Remove** deletes the selection. **Push to Background** and **Pull to
+  Foreground** move it to the other layer.
+
+Each of these is one step for **Edit → Undo**.
 
 <a id="layout_tools" />
 

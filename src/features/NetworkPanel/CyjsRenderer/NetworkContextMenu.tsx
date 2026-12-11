@@ -1,8 +1,13 @@
-import { Menu, MenuItem, Tooltip } from '@mui/material'
+import { Divider, Menu, MenuItem, Tooltip } from '@mui/material'
 import { ReactElement, useEffect } from 'react'
 
 import { useContextMenuItemStore } from '../../../data/hooks/stores/ContextMenuItemStore'
 import { logUi } from '../../../debug'
+import {
+  ANNOTATION_TYPE_LABELS,
+  type CreatableAnnotationType,
+  CREATABLE_TYPES,
+} from '../../../models/AnnotationModel'
 import { IdType } from '../../../models/IdType'
 import { ContextMenuTarget } from '../../../models/StoreModel/ContextMenuItemStoreModel'
 import { NetworkView } from '../../../models/ViewModel'
@@ -23,6 +28,11 @@ interface NetworkContextMenuProps {
   onClose: () => void
   onCreateNode: (position: [number, number]) => void
   onCreateEdgeFromNode: (sourceNodeId: IdType) => void
+  /** Adds an annotation at the right-clicked point; absent hides the items. */
+  onCreateAnnotation?: (
+    type: CreatableAnnotationType,
+    position: [number, number],
+  ) => void
   isHierarchy?: boolean
 }
 
@@ -39,6 +49,7 @@ export const NetworkContextMenu = ({
   onClose,
   onCreateNode,
   onCreateEdgeFromNode,
+  onCreateAnnotation,
   isHierarchy = false,
 }: NetworkContextMenuProps): ReactElement => {
   // Read app-registered items from store
@@ -242,6 +253,28 @@ export const NetworkContextMenu = ({
           </span>
         </Tooltip>
       )}
+
+      {/* Empty canvas: Desktop's "Add > <Type> Annotation..." */}
+      {clickedOnCanvas && onCreateAnnotation !== undefined && <Divider />}
+      {clickedOnCanvas &&
+        onCreateAnnotation !== undefined &&
+        CREATABLE_TYPES.map((type) => (
+          <MenuItem
+            key={type}
+            data-testid={`context-add-annotation-${type}`}
+            disabled={!canCreateInView()}
+            onClick={(event) => {
+              event.stopPropagation()
+              if (contextMenu.networkPosition !== null) {
+                onCreateAnnotation(type, contextMenu.networkPosition)
+              }
+              onClose()
+            }}
+          >
+            Add {ANNOTATION_TYPE_LABELS[type]} Annotation
+            {type === 'Image' || type === 'Arrow' ? '...' : ''}
+          </MenuItem>
+        ))}
 
       {/* Node clicked: Show "Create Edge from this Node" */}
       {clickedOnNode && (

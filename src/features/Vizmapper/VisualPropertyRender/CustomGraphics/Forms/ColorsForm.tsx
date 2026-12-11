@@ -18,6 +18,8 @@ interface ColorsFormProps {
     colors: ColorType[],
     colorScheme: string,
   ) => void
+  /** Also offer number list columns, for bar, box and line charts. */
+  includeLists?: boolean
 }
 
 export const ColorsForm: React.FC<ColorsFormProps> = ({
@@ -26,6 +28,7 @@ export const ColorsForm: React.FC<ColorsFormProps> = ({
   colorScheme,
   currentNetworkId,
   onUpdate,
+  includeLists = false,
 }) => {
   // State for palette picker popover
   const [paletteAnchorEl, setPaletteAnchorEl] =
@@ -80,6 +83,7 @@ export const ColorsForm: React.FC<ColorsFormProps> = ({
         colors={colors}
         currentNetworkId={currentNetworkId}
         onUpdate={handleCustomUpdate}
+        includeLists={includeLists}
       />
 
       {/* Palette Selection Popover */}

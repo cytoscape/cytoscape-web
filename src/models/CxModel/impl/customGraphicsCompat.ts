@@ -1,3 +1,4 @@
+import { NULL_CUSTOM_GRAPHICS_NAMES } from '../../VisualStyleModel/impl/cxVisualPropertyConverter'
 import { sniffBase64RasterMime } from '../../VisualStyleModel/impl/imageSourceImpl'
 import { Cx2 } from '../Cx2'
 
@@ -115,10 +116,19 @@ export const hasDataUriCustomGraphics = (cx2: Cx2): boolean => {
  * a file, or REST) never fetches them, regardless of URL scheme (http/https/data/file).
  * Such nodes render a "?" placeholder unless a supporting Desktop app (e.g. stringApp)
  * repopulates the pool. Callers can use this to warn before sending to Desktop.
+ *
+ * Desktop's null graphic is not an image. A None custom graphic exports as
+ * `{type: 'image', name: '...NullCustomGraphics'}`, and Desktop draws nothing
+ * for it, so a value with either null graphic class name never matches.
  */
 export const hasImageCustomGraphics = (cx2: Cx2): boolean => {
-  const isImageValue = (value: unknown): boolean =>
-    (value as { type?: string } | undefined)?.type === 'image'
+  const isImageValue = (value: unknown): boolean => {
+    const { type, name } = (value ?? {}) as { type?: unknown; name?: unknown }
+    return (
+      type === 'image' &&
+      !(typeof name === 'string' && NULL_CUSTOM_GRAPHICS_NAMES.includes(name))
+    )
+  }
 
   const looksLikeImageRef = (value: unknown): boolean =>
     typeof value === 'string' &&

@@ -191,7 +191,7 @@ flakier suite. See `test/playwright/README.md`.
 
 - Environment: jsdom by default. **Test files that never touch the DOM must start
   with `// @vitest-environment node`** — jsdom setup costs ~1s per file, node is
-  near-free, and ~150 files already opt in. If a node-tagged file fails on a
+  near-free, and ~260 files already opt in. If a node-tagged file fails on a
   missing browser global (`window`, `document`, `localStorage`, or an import like
   `keycloak-js`/`dexie-observable` that needs one), remove the pragma.
 - Setup: `vitest-setup.ts` loads `fake-indexeddb/auto`, calls `enableMapSet()`, and sets a 1-second test timeout
@@ -229,7 +229,7 @@ Read these before working in related areas:
 
 - `docs/specifications/STARTUP_SPECIFICATION.md` — boot phase contract, failure policy, timing milestones
 - `docs/specifications/ROUTING_SPECIFICATION.md` — URL routing rules, navigation patterns, search parameter handling
-- `docs/specifications/MULTIPLE_VISUAL_STYLES.md` — Named visual style sets per network, `cyWebVisualStyles` CX2 aspect, workspace styles (style library)
+- `docs/specifications/SHARED_VISUAL_STYLES.md` — Shared visual styles (#1060): one style registry, networks bound to a style, CX2 merge rules, the `cyWebVisualStyles` aspect
 - `docs/specifications/EXTERNAL_INPUT_VALIDATION_POLICY.md` — CX2 validation requirements for external data
 - `docs/specifications/HIERARCHY_FILTER_WIDGETS_ASPECT.md` — Hierarchy Viewer `filterWidgets` aspect format and validation
 - `docs/specifications/FILTER_SPECIFICATION.md` — FILTER tab: filter tree, evaluation rules, Cytoscape Desktop filter file format

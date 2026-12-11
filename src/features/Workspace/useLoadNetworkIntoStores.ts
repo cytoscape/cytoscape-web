@@ -10,12 +10,14 @@ import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { useUndoStore } from '../../data/hooks/stores/UndoStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
+import {
+  bindLoadedNetworkStyle,
+  waitForStoredStyles,
+} from '../../data/hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { useLoadCyNetwork } from '../../data/hooks/useLoadCyNetwork'
 import { useLoadNetworkSummaries } from '../../data/hooks/useLoadNetworkSummaries'
 import { applyInitialLayout } from '../../data/hooks/useRegisterNetwork'
-import { CyNetwork } from '../../models'
 import { IdType } from '../../models/IdType'
 import { isHCX } from '../HierarchyViewer/utils/hierarchyUtil'
 import { validateAndRecordHcx } from '../HierarchyViewer/utils/validateAndRecordHcx'
@@ -54,7 +56,6 @@ export const useLoadNetworkIntoStores = (): ((
   const loadNetworkSummaries = useLoadNetworkSummaries()
 
   const addNewNetwork = useNetworkStore((state) => state.add)
-  const addVisualStyle = useVisualStyleStore((state) => state.add)
   const addTable = useTableStore((state) => state.add)
   const addViewModel = useViewModelStore((state) => state.add)
   const addAllOpaqueAspects = useOpaqueAspectStore((state) => state.addAll)
@@ -70,9 +71,20 @@ export const useLoadNetworkIntoStores = (): ((
   return async (networkId, isRemoved) => {
     // Cached summaries/content resolve immediately; the loaders only wait
     // for the auth token when they actually fetch from NDEx (cache miss).
-    const summaryMap = await loadNetworkSummaries([networkId])
+    // From NDEx, the summary and the network download together: the
+    // network loader does not need the summary first.
+    const [summaryMap, cyNetworkData] = await Promise.all([
+      loadNetworkSummaries([networkId]),
+      loadCyNetwork(networkId),
+    ])
     const summary = summaryMap[networkId]
-    const cyNetworkData: CyNetwork = await loadCyNetwork(networkId)
+    // The stored bindings must be in memory before binding this network: a
+    // deep link can get here before the boot read finishes. If that read
+    // failed, binding now could replace a stored binding never seen: fail
+    // the load instead, and a retry reads again.
+    if (!(await waitForStoredStyles())) {
+      throw new Error(`Could not read the stored styles to load ${networkId}`)
+    }
     // Deleted while it loaded: adding it now would bring it back
     if (isRemoved()) {
       return false
@@ -81,8 +93,6 @@ export const useLoadNetworkIntoStores = (): ((
       network,
       nodeTable,
       edgeTable,
-      visualStyle,
-      visualStyleSet,
       networkViews,
       visualStyleOptions,
       otherAspects,
@@ -91,7 +101,7 @@ export const useLoadNetworkIntoStores = (): ((
 
     setVisualStyleOptions(networkId, visualStyleOptions)
     addNewNetwork(network)
-    addVisualStyle(networkId, visualStyle, visualStyleSet)
+    bindLoadedNetworkStyle(networkId, cyNetworkData)
     addTable(networkId, nodeTable, edgeTable)
     addViewModel(networkId, networkViews[0])
     if (otherAspects !== undefined) {

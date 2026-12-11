@@ -97,8 +97,10 @@ const NetworkPropertyEditor = (
     >
       <Box
         sx={{
-          width: 850,
-          height: 810,
+          // Shrink to fit small windows so Cancel and Confirm stay on
+          // screen; they are the only way to close this popover.
+          width: 'min(850px, calc(100vw - 32px))',
+          height: 'min(810px, calc(100vh - 32px))',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -106,8 +108,10 @@ const NetworkPropertyEditor = (
         <Box
           sx={{
             p: 2,
-            height: 'calc(100% - 60px)',
-            overflow: 'hidden',
+            flex: 1,
+            minHeight: 0,
+            overflowX: 'hidden',
+            overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
           }}
@@ -160,6 +164,7 @@ const NetworkPropertyEditor = (
           <Box
             sx={{
               height: 290,
+              minHeight: 120,
               overflow: 'hidden',
             }}
           >
@@ -181,6 +186,7 @@ const NetworkPropertyEditor = (
             px: 2,
             py: 1,
             borderTop: (theme) => `1px solid ${theme.palette.divider}`,
+            flexShrink: 0,
             display: 'flex',
             justifyContent: 'flex-end',
           }}

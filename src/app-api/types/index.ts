@@ -10,6 +10,7 @@ export type {
   ApiSuccess,
 } from './ApiResult'
 export {
+  AnnotationCodes,
   AppCodes,
   ElementCodes,
   fail,
@@ -67,12 +68,30 @@ export type {
 export type {
   ApplyVisualStyleOptions,
   CreateContinuousMappingOptions,
-  NamedStyleInfo,
+  AssignedStyleInfo,
+  StyleInfo,
   VisualPropertyInfo,
   VisualStyleApi,
 } from '../core/visualStyleApi'
 // ExportApi's Cx2 is the canonical CxModel Cx2 (also exported via ElementTypes)
 export type { ExportApi, ExportOptions } from '../core/exportApi'
+
+// ── Annotation API types ─────────────────────────────────────────
+export type {
+  AnnotationApi,
+  ListAnnotationsOptions,
+} from '../core/annotationApi'
+export type {
+  Annotation,
+  AnnotationCanvas,
+  AnnotationInput,
+  AnnotationInputValue,
+  AnnotationPatch,
+  AnnotationUpdate,
+  AnnotationValue,
+  KnownAnnotationType,
+} from '../../models/AnnotationModel/Annotation'
+export { AnnotationType } from '../../models/AnnotationModel/Annotation'
 
 // ── Workspace API types (Phase 1f) ───────────────────────────────
 export type {
@@ -169,7 +188,6 @@ export type { AppParameter, ParameterValue } from './ElementTypes'
 export {
   ColumnTypeFilter,
   LayoutAlgorithmType,
-  MAX_STYLES_PER_NETWORK,
   ParameterUiType,
   ValidationType,
   ValueTypeName,

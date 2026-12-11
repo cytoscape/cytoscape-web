@@ -98,6 +98,11 @@ const result = await importDatabaseSnapshot(snapshotJson, {
   - `skipConflicts`: `boolean` - Skip records that already exist (only when merge=true, default: false)
   - `objectStores`: `ObjectStoreNames[]` - Specific stores to import (default: all)
 
+In a session held at the v14 schema (`usesLegacyStyleTable()`), import
+throws before parsing or clearing anything. That schema has no `cyStyles` or
+`cyStyleBindings` store, so the snapshot's styles would be dropped. A reload
+retries the upgrade.
+
 The profile section, and an older snapshot's `serviceApps` and
 `appSettings`, are validated like the stores (`validateSnapshotStructure`:
 shape, record count, nesting depth) and parsed before a replace-import

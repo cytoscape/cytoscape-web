@@ -5,11 +5,12 @@ import {
   getNetworkSummaryFromDb,
   getNetworkViewsFromDb,
   getOpaqueAspectsFromDb,
+  getSharedStyleFromDb,
+  getStyleBindingFromDb,
   getTablesFromDb,
   getUiStateFromDb,
   getUndoRedoStackFromDb,
   getViewSelectionFromDb,
-  getVisualStyleSetFromDb,
   getWorkspaceFilterFromDb,
   getWorkspaceFromDb,
 } from '@/data/db'
@@ -18,11 +19,11 @@ import { setHydrating } from '@/data/hooks/stores/hydrationContext'
 import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '@/data/hooks/stores/NetworkSummaryStore'
 import { useOpaqueAspectStore } from '@/data/hooks/stores/OpaqueAspectStore'
+import { useSharedStyleStore } from '@/data/hooks/stores/SharedStyleStore'
 import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useUndoStore } from '@/data/hooks/stores/UndoStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { logUi } from '@/debug'
 import {
@@ -92,9 +93,15 @@ const selectionView = (views: readonly NetworkView[] | undefined) =>
  * Only the dependencies belong here; everything else sorts after them and keeps
  * its revision order. `uiState` hydration reads `workspace.networkIds` to decide
  * whether this tab's `activeNetworkView` still exists, so a workspace change in
- * the same batch has to land first.
+ * the same batch has to land first. A shared style lands before the bindings
+ * that name it, or a binding to a style created in the same batch would be
+ * drawn with the fallback.
  */
-const TABLE_ORDER: readonly string[] = ['workspace']
+const TABLE_ORDER: readonly string[] = [
+  'workspace',
+  'cyStyles',
+  'cyStyleBindings',
+]
 
 const tablePriority = (table: string): number => {
   const index = TABLE_ORDER.indexOf(table)
@@ -238,19 +245,31 @@ const prepareChange = async (
       }
     }
 
-    case 'cyVisualStyles': {
+    // Shared styles (#1060). A deletion is applied as one; a row that is gone
+    // or unreadable on a create or update is skipped, like the other tables.
+    case 'cyStyles': {
       if (type === ChangeType.DELETED) {
-        return () => useVisualStyleStore.getState().delete(key)
+        return () =>
+          useSharedStyleStore.getState().applyStoredStyle(key, undefined)
       }
-      // Hydrate the whole style set, not just the active style: a peer that
-      // created, renamed or switched a named style changed only the set
-      // metadata, and add() keeps the local set when no set is passed.
-      const styleSet = await getVisualStyleSetFromDb(key)
-      const style = styleSet?.styles[styleSet.activeStyleId]?.visualStyle
-      if (!styleSet || !style) {
+      const style = await getSharedStyleFromDb(key)
+      if (!style) {
         return null
       }
-      return () => useVisualStyleStore.getState().add(key, style, styleSet)
+      return () => useSharedStyleStore.getState().applyStoredStyle(key, style)
+    }
+
+    case 'cyStyleBindings': {
+      if (type === ChangeType.DELETED) {
+        return () =>
+          useSharedStyleStore.getState().applyStoredBinding(key, undefined)
+      }
+      const binding = await getStyleBindingFromDb(key)
+      if (!binding) {
+        return null
+      }
+      return () =>
+        useSharedStyleStore.getState().applyStoredBinding(key, binding)
     }
 
     case 'cyTables': {

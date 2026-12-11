@@ -14,3 +14,17 @@ import { createContext, useContext } from 'react'
 export const ReadOnlyContext = createContext<boolean>(false)
 
 export const useReadOnly = (): boolean => useContext(ReadOnlyContext)
+
+/**
+ * Whether the views below draw annotations without editing them: true in the
+ * Hierarchy Viewer's Sub Network Viewer, whose network is rebuilt from the
+ * hierarchy on every visit, so an edit there would be lost.
+ */
+export const AnnotationsReadOnlyContext = createContext<boolean>(false)
+
+/** Annotations are view-only here, or the whole view is (the embed). */
+export const useAnnotationsReadOnly = (): boolean => {
+  const readOnly = useContext(ReadOnlyContext)
+  const annotationsReadOnly = useContext(AnnotationsReadOnlyContext)
+  return readOnly || annotationsReadOnly
+}

@@ -26,6 +26,7 @@
 //   workspace: WorkspaceApi     (Phase 1f)
 //   contextMenu: ContextMenuApi (Phase 1h)
 //   panel: PanelApi             (open a collapsible pane, select a tab)
+//   annotation: AnnotationApi   (network annotations: CRUD, z-order, canvas)
 //
 // External apps should use feature detection to check for specific
 // APIs rather than relying on a version string:
