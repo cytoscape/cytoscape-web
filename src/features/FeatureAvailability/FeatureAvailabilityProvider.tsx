@@ -26,7 +26,7 @@ export const FeatureAvailabilityProvider: React.FC<{
     if (state.isSafari) {
       return 'This feature is not available in Safari.'
     }
-    if (!state.isCyDeskAvailable) {
+    if (state.isCyDeskAvailable === false) {
       return CYTOSCAPE_DESKTOP_UNAVAILABLE_MESSAGE
     }
     return 'Open a copy of the current network in Cytoscape Desktop.'

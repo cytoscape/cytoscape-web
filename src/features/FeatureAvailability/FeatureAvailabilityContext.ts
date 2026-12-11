@@ -1,7 +1,8 @@
 import { createContext } from 'react'
 
 export type FeatureAvailabilityState = {
-  isCyDeskAvailable: boolean
+  /** null until the permission notice is accepted */
+  isCyDeskAvailable: boolean | null
   isSafari: boolean
 }
 
@@ -22,7 +23,7 @@ export type FeatureAvailabilityAction = {
 }
 
 export const initialState: FeatureAvailabilityState = {
-  isCyDeskAvailable: false,
+  isCyDeskAvailable: null,
   isSafari: false,
 }
 

@@ -35,16 +35,17 @@ This separation improves testability and maintainability.
 
 The module uses a **polling-based detection system** that:
 
-- Checks Cytoscape Desktop availability every 5 seconds
-- Updates state when availability changes
-- Handles network errors gracefully
-- Skips polling when features are permanently unavailable (e.g., Safari)
+- **Before first-use notice acceptance**: No requests are sent to `127.0.0.1:1234`, `isCyDeskAvailable` remains `null`, and the hook subscribes to `subscribeDesktopPermissionNoticeSeen`. All Desktop entry points remain clickable so the user can open the one-time permission explanation dialog.
+- **Acceptance in another tab**: `subscribeDesktopPermissionNoticeSeen` also listens for the window `storage` event on the notice key, so every open tab starts polling when one tab accepts the notice.
+- **localStorage unavailable**: The notice shows once per page load. Acceptance is held in memory for that page load, and polling waits for it.
+- **After notice acceptance (or on mount for returning users)**: The hook sends one immediate probe to `http://127.0.0.1:1234/v1/version` and then polls every 5 seconds, cleaning up the interval and aborting in-flight requests on unmount.
+- **On Safari**: Detection runs once on mount, sets `isSafari: true` and `isCyDeskAvailable: false`, and skips both polling and notice subscription entirely.
 
 ### State Management
 
 Tracks two availability flags:
 
-- `isCyDeskAvailable` - Whether Cytoscape Desktop is running and accessible
+- `isCyDeskAvailable: boolean | null` - `null` when not yet probed prior to permission-notice acceptance, `true` when Cytoscape Desktop responded OK, or `false` on Safari or when Cytoscape Desktop is unreachable
 - `isSafari` - Whether the current browser is Safari
 
 State updates automatically as conditions change, and components using the context will re-render accordingly.
