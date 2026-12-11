@@ -222,7 +222,10 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   - Every write of a style (edit, rename, move, delete, a boot cleanup or
     repair) runs under its write lock (`withStyleWriteLock`,
     `src/data/db/styleWriteLock.ts`): Web Locks, shared by every tab of the
-    origin, where the browser has them; a per-tab queue elsewhere. Two
+    origin, where the browser has them; a per-tab queue elsewhere. Web Locks
+    need a secure context (HTTPS or localhost): on a plain-HTTP origin
+    other than localhost, tabs still sync but the lock covers one tab only,
+    so cross-tab races between favorite moves remain possible there. Two
     overlapping moves can no longer delete each other's rows.
   - An unreadable profile database is not a deletion. `getStoredStyle`
     rejects for a non-built-in with no `cyStyles` copy, so the cross-tab

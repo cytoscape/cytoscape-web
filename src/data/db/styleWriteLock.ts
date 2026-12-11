@@ -17,6 +17,14 @@ import { PROFILE_DB_NAME } from './profileDb'
  * of the origin and granted in request order; elsewhere (tests, older
  * browsers) a queue orders this tab's writes only.
  *
+ * Known limit (review on #1083): Web Locks exist only in a secure context
+ * (HTTPS, or localhost), while `BroadcastChannel` and IndexedDB do not need
+ * one. On a plain-HTTP origin other than localhost (a dev server reached by
+ * LAN IP, say), tabs still sync but this lock orders one tab's writes only,
+ * so the cross-tab races it prevents remain possible there. Deployments are
+ * served over HTTPS. A cross-tab lease in IndexedDB was considered and
+ * rejected as too fragile for that case.
+ *
  * Named per profile database, so the editor, the manual and the embed never
  * wait on each other.
  */
