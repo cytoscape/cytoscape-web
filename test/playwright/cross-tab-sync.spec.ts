@@ -46,6 +46,17 @@ type CyWebApiWindow = {
         data?: { networks?: Array<{ name: string; networkId: string }> }
       }
     }
+    visualStyle: {
+      setDefault: (
+        networkId: string,
+        vpName: string,
+        vpValue: string,
+      ) => { success: boolean }
+      getDefault: (
+        networkId: string,
+        vpName: string,
+      ) => { success: boolean; data?: { value?: unknown } }
+    }
     selection: {
       getSelection: (networkId: string) => {
         success: boolean
@@ -264,6 +275,52 @@ test.describe('cross-tab synchronization', () => {
         { timeout: 15_000 },
       )
       .toContain('a')
+
+    await tabA.close()
+    await tabB.close()
+  })
+
+  // #1071: edited presets live in cyweb-profile-db, which dexie-observable
+  // does not track. They reach other tabs over a BroadcastChannel hint, and
+  // nothing else carries this change: the network's binding row is the same.
+  test('a preset edited in one tab reaches the other', async ({ context }) => {
+    const tabA = await context.newPage()
+    const tabB = await context.newPage()
+    await gotoReady(tabA)
+    await gotoReady(tabB)
+
+    // An edge list has no style, so the network uses the preset Minimal
+    const networkId = await seedNetwork(tabA, 'Preset Edit')
+    await expect
+      .poll(async () => await workspaceNetworkNames(tabB), { timeout: 15_000 })
+      .toContain('Preset Edit')
+
+    const fillOf = async (page: Page): Promise<unknown> =>
+      await page.evaluate(
+        ({ id }) => {
+          const api = (window as unknown as CyWebApiWindow).CyWebApi
+          return api?.visualStyle.getDefault(id, 'nodeBackgroundColor').data
+            ?.value
+        },
+        { id: networkId },
+      )
+    // Tab B has the binding before the edit, so only the hint can bring it
+    await expect
+      .poll(async () => await fillOf(tabB), { timeout: 15_000 })
+      .toBeDefined()
+
+    const edited = await tabA.evaluate(
+      ({ id }) => {
+        const api = (window as unknown as CyWebApiWindow).CyWebApi
+        return api?.visualStyle.setDefault(id, 'nodeBackgroundColor', '#123456')
+      },
+      { id: networkId },
+    )
+    expect(edited?.success).toBe(true)
+
+    await expect
+      .poll(async () => await fillOf(tabB), { timeout: 15_000 })
+      .toBe('#123456')
 
     await tabA.close()
     await tabB.close()
