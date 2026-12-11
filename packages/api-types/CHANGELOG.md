@@ -322,9 +322,11 @@ uses it. Bypasses stay per network.
 
 ## 1.0.0-beta.4 (2026-09-11)
 
-> **Update:** Cytoscape Web 1.1.0 (2026-10-14) is the first release that
-> implements this API; the `v1.1.0` release contains the `api-types-v1.0.0-beta.4` tag.
-> The note below describes the state when this version was published.
+> **Update:** This version was only used during the development of Cytoscape
+> Web 1.1.0; no release implements it exactly. Cytoscape Web 1.1.0 (2026-10-14)
+> implements its successor, `1.0.0-beta.5`, which keeps the beta.4 additions but
+> removes `CyApp.components`. The note below describes the state when this
+> version was published.
 >
 > **Host compatibility.** This release documents the App API as implemented by
 > the Cytoscape Web build tagged `api-types-v1.0.0-beta.4` on the `development`
