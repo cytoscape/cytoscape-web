@@ -281,6 +281,90 @@ describe('SharedStyleStore persistence', () => {
     expect(await readProfileStyle(FALLBACK_STYLE_ID)).toBeDefined()
   })
 
+  // #1070: a favorite lives in cyweb-profile-db; a plain style in cyStyles
+  describe('favorites', () => {
+    const favoriteOf = async (): Promise<string> => {
+      let id = ''
+      act(() => {
+        id = store().createStyle('Mine', red())
+        store().bindNetworkStyle('a')
+        store().assignStyle('a', id)
+      })
+      await eventually(async () => {
+        expect(await getSharedStyleFromDb(id)).toBeDefined()
+      })
+      act(() => {
+        store().setFavorite(id, true)
+      })
+      await eventually(async () => {
+        expect((await readProfileStyle(id))?.favorite).toBe(true)
+        expect(await getSharedStyleFromDb(id)).toBeUndefined()
+      })
+      return id
+    }
+
+    it('moves the row to the profile database and tells the other tabs', async () => {
+      const id = await favoriteOf()
+      expect(announceProfileStyleChange).toHaveBeenCalledWith(id)
+    })
+
+    it('moves it back to cyStyles when removed from favorites', async () => {
+      const id = await favoriteOf()
+      vi.mocked(announceProfileStyleChange).mockClear()
+      act(() => {
+        store().setFavorite(id, false)
+      })
+      await eventually(async () => {
+        expect(await readProfileStyle(id)).toBeUndefined()
+        const plain = await getSharedStyleFromDb(id)
+        expect(plain).toBeDefined()
+        expect(plain?.favorite).toBeFalsy()
+      })
+      expect(announceProfileStyleChange).toHaveBeenCalledWith(id)
+    })
+
+    it('writes edits and renames of a favorite to the profile', async () => {
+      const id = await favoriteOf()
+      act(() => {
+        store().setDefault('a', BG, '#00FF00')
+        store().renameStyle(id, 'Renamed')
+      })
+      await eventually(async () => {
+        const stored = await readProfileStyle(id)
+        expect(stored?.name).toBe('Renamed')
+        expect(stored?.visualStyle[BG].defaultValue).toBe('#00FF00')
+      })
+      expect(await getSharedStyleFromDb(id)).toBeUndefined()
+    })
+
+    it('deletes a favorite from both databases', async () => {
+      const id = await favoriteOf()
+      vi.mocked(announceProfileStyleChange).mockClear()
+      act(() => {
+        store().deleteStyle(id)
+      })
+      await eventually(async () => {
+        expect(await readProfileStyle(id)).toBeUndefined()
+        expect(announceProfileStyleChange).toHaveBeenCalledWith(id)
+      })
+      expect(await getSharedStyleFromDb(id)).toBeUndefined()
+    })
+
+    // Open Workspace from NDEx deletes cyweb-db and reloads
+    it('keeps a favorite when the workspace database is deleted', async () => {
+      const id = await favoriteOf()
+      await deleteDb()
+      await initializeDb()
+      resetStore()
+      await act(async () => {
+        await store().hydrate()
+      })
+      expect(store().styles[id]).toEqual(
+        expect.objectContaining({ name: 'Mine', favorite: true }),
+      )
+    })
+  })
+
   it('deletes rows with the style and rewrites the moved bindings', async () => {
     let styleId = ''
     act(() => {
@@ -475,6 +559,37 @@ describe('SharedStyleStore persistence', () => {
       expect(
         store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
       ).not.toBe('#FF0000')
+    })
+
+    // #1070: a move between the databases that was cut short leaves both
+    // rows; the profile one wins and the cyStyles copy is deleted
+    it('restores a favorite, preferring its profile row over a cyStyles copy', async () => {
+      await putSharedStyleToDb(storedStyle({ name: 'Old copy' }))
+      await putProfileStyle(storedStyle({ favorite: true }))
+      await act(async () => {
+        await store().hydrate()
+      })
+      expect(store().styles['stored-1']).toEqual(
+        expect.objectContaining({ name: 'Stored', favorite: true }),
+      )
+      await eventually(async () => {
+        expect(await getSharedStyleFromDb('stored-1')).toBeUndefined()
+      })
+    })
+
+    it('renames a workspace style whose name a favorite has', async () => {
+      await putSharedStyleToDb(storedStyle({ id: 'plain', name: 'Same' }))
+      await putProfileStyle(
+        storedStyle({ id: 'fav', name: 'same', favorite: true }),
+      )
+      await act(async () => {
+        await store().hydrate()
+      })
+      expect(store().styles.fav.name).toBe('same')
+      expect(store().styles.plain.name).toBe('Same 2')
+      await eventually(async () => {
+        expect((await getSharedStyleFromDb('plain'))?.name).toBe('Same 2')
+      })
     })
 
     it('keeps what changed in memory during the read', async () => {

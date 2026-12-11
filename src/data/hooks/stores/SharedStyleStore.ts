@@ -52,8 +52,10 @@ import {
   createBuiltinStyles,
   describeValue,
   getBuiltinOriginal,
+  isFavoriteStyle,
   isReusableStyleId,
   isSameVisualStyle,
+  isStyleNameTaken,
   isUsableRecordKey,
   pickMergeCandidate,
   projectEffectiveStyle,
@@ -243,16 +245,52 @@ const writeBuiltin = async (style: SharedStyle): Promise<void> => {
 }
 
 /**
- * The edited built-ins stored in the profile database, or none when it cannot
- * be read: the built-ins then keep their original look for this session,
- * which never fails the boot read.
+ * Write a favorite to the profile database (#1070), then tell the other tabs.
+ * A session held at v14 also writes the networks' legacy rows, as for
+ * built-ins.
  */
-const readStoredBuiltins = async (): Promise<SharedStyle[]> => {
+const writeFavorite = async (style: SharedStyle): Promise<void> => {
+  const legacy = usesLegacyStyleTable()
+    ? writeLegacyStyles(networksDrawnWith(style.id))
+    : Promise.resolve()
+  const profile = putProfileStyle(style).then(() =>
+    announceProfileStyleChange(style.id),
+  )
+  await Promise.all([legacy, profile])
+}
+
+/**
+ * Move a style's row between `cyStyles` and the profile database when it
+ * becomes, or stops being, a favorite (#1070). The new row is written before
+ * the old one is deleted, and the other tabs are told last. Cut short in
+ * between, both rows remain: `hydrate()` and `getStoredStyle` let the profile
+ * row win, so nothing is lost either way.
+ */
+const moveFavoriteRow = async (style: SharedStyle): Promise<void> => {
+  if (isFavoriteStyle(style)) {
+    await putProfileStyle(style)
+    await deleteSharedStyleFromDb(style.id)
+  } else {
+    await (usesLegacyStyleTable()
+      ? writeLegacyStyles(networksDrawnWith(style.id))
+      : putSharedStyleToDb(style))
+    await deleteProfileStyle(style.id)
+  }
+  announceProfileStyleChange(style.id)
+}
+
+/**
+ * The edited built-ins and favorites stored in the profile database, or none
+ * when it cannot be read: the built-ins then keep their original look and
+ * the favorites are missing for this session, which never fails the boot
+ * read.
+ */
+const readProfileRows = async (): Promise<SharedStyle[]> => {
   try {
     return await readProfileStyles()
   } catch (e) {
     logStore.warn(
-      `[${STORE_LABEL}]: Could not read the edited built-in styles; using the originals`,
+      `[${STORE_LABEL}]: Could not read the edited built-ins and favorites from the profile database`,
       e,
     )
     return []
@@ -279,6 +317,9 @@ const persistStyle = (style: SharedStyle): void => {
     if (style.kind === 'builtin') {
       return writeBuiltin(style)
     }
+    if (isFavoriteStyle(style)) {
+      return writeFavorite(style)
+    }
     if (usesLegacyStyleTable()) {
       return writeLegacyStyles(networksDrawnWith(style.id))
     }
@@ -286,8 +327,18 @@ const persistStyle = (style: SharedStyle): void => {
   })
 }
 
-const persistStyleDeletion = (styleId: IdType): void =>
-  persist(`style ${styleId}`, () => deleteSharedStyleFromDb(styleId))
+const persistStyleDeletion = (styleId: IdType, wasFavorite = false): void =>
+  persist(`style ${styleId}`, async () => {
+    if (!wasFavorite) {
+      return deleteSharedStyleFromDb(styleId)
+    }
+    // Both rows: a favorite's move may have left a cyStyles copy (#1070)
+    await Promise.all([
+      deleteProfileStyle(styleId),
+      deleteSharedStyleFromDb(styleId),
+    ])
+    announceProfileStyleChange(styleId)
+  })
 
 /**
  * Write a binding the store just set, unless it is no longer the network's
@@ -365,11 +416,15 @@ export const getStylesOnlyUsedBy = (
       usedByOthers.add(binding.styleId)
     }
   }
-  return [...usedByRemoved].filter(
-    (styleId) =>
+  return [...usedByRemoved].filter((styleId) => {
+    const style = own(state.styles, styleId)
+    // Built-ins and favorites (#1070) are kept on purpose: never offered
+    return (
       !usedByOthers.has(styleId) &&
-      own(state.styles, styleId)?.kind === 'workspace',
-  )
+      style?.kind === 'workspace' &&
+      !isFavoriteStyle(style)
+    )
+  })
 }
 
 /**
@@ -626,11 +681,11 @@ export const useSharedStyleStore = create(
       }
       deletedDuringRead = deleted
       let stored: Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>
-      let storedBuiltins: SharedStyle[]
+      let storedInProfile: SharedStyle[]
       try {
-        ;[stored, storedBuiltins] = await Promise.all([
+        ;[stored, storedInProfile] = await Promise.all([
           getSharedStyleTablesFromDb(),
-          readStoredBuiltins(),
+          readProfileRows(),
         ])
       } catch (e) {
         // Never fails the boot step that calls it. The store keeps what it
@@ -668,18 +723,51 @@ export const useSharedStyleStore = create(
       // #1060 and #1071. Edited built-ins live in the profile database now:
       // those rows are ignored, and deleted below.
       const leftoverBuiltinRows: IdType[] = []
+      // Favorites (#1070) come first and keep their names: they belong to
+      // the browser, and a workspace style read after one may have to yield.
+      const favoriteIds = new Set<IdType>()
+      for (const row of storedInProfile) {
+        if (!isFavoriteStyle(row)) {
+          continue
+        }
+        favoriteIds.add(row.id)
+        if (!styleTouched(row.id) && own(styles, row.id) === undefined) {
+          styles[row.id] = row
+        }
+      }
+      // A cyStyles copy of a favorite is what a cut-short move between the
+      // databases leaves: the profile row wins, and the copy is deleted.
+      const favoriteCopies: IdType[] = []
+      // Workspace styles renamed because a favorite has their name
+      const renamed: SharedStyle[] = []
       for (const row of stored.styles) {
         if (row.kind === 'builtin') {
           leftoverBuiltinRows.push(row.id)
           continue
         }
-        if (!styleTouched(row.id) && own(styles, row.id) === undefined) {
+        if (favoriteIds.has(row.id)) {
+          favoriteCopies.push(row.id)
+          continue
+        }
+        if (styleTouched(row.id) || own(styles, row.id) !== undefined) {
+          continue
+        }
+        const others = Object.values(styles)
+        if (isStyleNameTaken(row.name, others, row.id)) {
+          const unique = {
+            ...row,
+            name: uniqueRegistryStyleName(row.name, others, row.name, row.id),
+          }
+          renamed.push(unique)
+          styles[row.id] = unique
+        } else {
           styles[row.id] = row
         }
       }
-      for (const row of storedBuiltins) {
+      for (const row of storedInProfile) {
         const local = own(styles, row.id)
         if (
+          row.kind === 'builtin' &&
           !styleTouched(row.id) &&
           local !== undefined &&
           local.kind === 'builtin' &&
@@ -736,6 +824,15 @@ export const useSharedStyleStore = create(
             )
           })
         }
+        for (const styleId of favoriteCopies) {
+          void deleteSharedStyleFromDb(styleId).catch((e) => {
+            logStore.error(
+              `[${STORE_LABEL}]: Failed to delete the cyStyles copy of favorite ${styleId}`,
+              e,
+            )
+          })
+        }
+        renamed.forEach(persistStyle)
         for (const orphan of orphans) {
           void repairStyleBindingInDb(
             orphan.networkId,
@@ -1105,7 +1202,7 @@ export const useSharedStyleStore = create(
           delete state.styles[styleId]
           noteStyleDeleted(styleId)
         })
-        persistStyleDeletion(styleId)
+        persistStyleDeletion(styleId, isFavoriteStyle(style))
         written.forEach(persistBinding)
         return rebound
       },
@@ -1117,9 +1214,15 @@ export const useSharedStyleStore = create(
         )
         // Each id once: a repeated id passes the filter twice but is deleted
         // once.
-        const deletable = [...new Set(styleIds)].filter(
-          (id) => own(styles, id)?.kind === 'workspace' && !used.has(id),
-        )
+        // Never a favorite (#1070): kept on purpose, like a built-in
+        const deletable = [...new Set(styleIds)].filter((id) => {
+          const style = own(styles, id)
+          return (
+            style?.kind === 'workspace' &&
+            !isFavoriteStyle(style) &&
+            !used.has(id)
+          )
+        })
         if (deletable.length > 0) {
           set((state) => {
             for (const id of deletable) {
@@ -1127,9 +1230,36 @@ export const useSharedStyleStore = create(
               noteStyleDeleted(id)
             }
           })
-          deletable.forEach(persistStyleDeletion)
+          deletable.forEach((id) => persistStyleDeletion(id))
         }
         return deletable
+      },
+
+      setFavorite: (styleId, favorite) => {
+        const style = own(get().styles, styleId)
+        if (style === undefined || style.kind !== 'workspace') {
+          logStore.warn(
+            `[${STORE_LABEL}]: Cannot change whether style ${styleId} is a favorite: ` +
+              (style === undefined ? 'unknown' : 'built-in'),
+          )
+          return false
+        }
+        if (isFavoriteStyle(style) === favorite) {
+          return true
+        }
+        // In place: same content, same networks. Not undoable, and nothing
+        // is marked modified: the flag is not part of any network's CX2.
+        const { favorite: _was, ...plain } = style
+        const next: SharedStyle = favorite
+          ? { ...plain, favorite: true }
+          : plain
+        set((state) => {
+          state.styles[styleId] = next
+        })
+        if (useSharedStyleStore.getState().styles[styleId] === next) {
+          persist(`style ${styleId}`, () => moveFavoriteRow(next))
+        }
+        return true
       },
 
       resetBuiltinStyle: (styleId) => {
