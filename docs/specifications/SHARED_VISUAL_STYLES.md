@@ -86,9 +86,9 @@
     mapper reads them, an edit writes false and an import drops them;
   - the exact size and position defaults of every populated chart slot (a
     chart default or mapping in the style). The aspect writes sizes rounded to
-    one decimal for Cytoscape Desktop. Today's renderer sizes charts by the
-    node, so this protects the stored style and its CX2 export, not current
-    pixels.
+    one decimal for Cytoscape Desktop. With "Lock Size to Node" off
+    (`nodeCustomGraphicsSizeSync`) the renderer draws charts at the Size, so
+    the exact value also decides pixels.
 - **The comparison depends on how the style arrives.** When a network is
   bound, chart slots it fills only through bypasses bring their size and
   position defaults into the comparison too (`bypassedChartSlots`), since its
@@ -351,9 +351,12 @@ the converters, the registry and service apps; the registry stores none.
 
 ## 5. Known limits and follow-ups
 
-`nodeSizeLocked` and `arrowColorMatchesEdge` belong to the style (Desktop keeps
+`nodeSizeLocked`, `arrowColorMatchesEdge` and `nodeCustomGraphicsSizeSync`
+("Lock Size to Node" for custom graphics) belong to the style (Desktop keeps
 them as style dependencies) but are still stored per network; moving them is a
-follow-up. Also left for later: user presets ("Save Style as Preset…", #1070),
+follow-up. Two networks on one style can therefore draw its charts at
+different sizes, and the style fingerprint ignores these flags when a CX2
+import merges styles. Also left for later: user presets ("Save Style as Preset…", #1070),
 keeping edited built-ins in `cyweb-profile-db` (#1071), and saving styles with
 the NDEx workspace (#1072).
 
