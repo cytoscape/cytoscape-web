@@ -11,7 +11,7 @@ import {
   DEF_VIEW_TYPE,
   useViewModelStore,
 } from '../../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import { bindStylesOfCyNetwork } from '../../../data/hooks/stores/registerNetworkStyle'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { logApi, logStore } from '../../../debug'
 import { Cx2 } from '../../../models/CxModel/Cx2'
@@ -39,7 +39,6 @@ export const useUpdateNetwork = (): (({
   const setVisualStyleOptions = useUiStateStore(
     (state) => state.setVisualStyleOptions,
   )
-  const setVisualStyle = useVisualStyleStore((state) => state.add)
   const setViewModel = useViewModelStore((state) => state.add)
   const deleteViewModel = useViewModelStore((state) => state.delete)
 
@@ -109,7 +108,6 @@ export const useUpdateNetwork = (): (({
           network,
           nodeTable,
           edgeTable,
-          visualStyle,
           networkViews,
           visualStyleOptions,
           otherAspects,
@@ -129,12 +127,11 @@ export const useUpdateNetwork = (): (({
         })
         setVisualStyleOptions(networkId, visualStyleOptions)
         setTables(networkId, nodeTable, edgeTable)
-        // Deliberately no style set: this updates a network the user already
-        // owns. A service returns plain CX2, so its set is a single "Default"
-        // built from the standard aspects, and passing it would delete the
-        // user's named styles. Omitting it keeps the existing set and replaces
-        // only the active style's content — see MULTIPLE_VISUAL_STYLES.md §2.
-        setVisualStyle(networkId, visualStyle)
+        // The network is bound to the style the service returned, merged into
+        // an identical registry style (a service usually returns the style it
+        // was sent). Writing the returned content into the network's current
+        // style instead would restyle every network sharing it (#1060).
+        bindStylesOfCyNetwork(networkId, res, { fromCx2: true })
         if (otherAspects !== undefined) {
           addAllOpaqueAspects(networkId, otherAspects, true)
         }
@@ -168,7 +165,6 @@ export const useUpdateNetwork = (): (({
       setNetwork,
       summaries,
       setVisualStyleOptions,
-      setVisualStyle,
       setViewModel,
       deleteViewModel,
       setTables,

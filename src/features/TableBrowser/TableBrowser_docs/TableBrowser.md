@@ -33,6 +33,47 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Each table shows rows for nodes/edges and columns for attributes
 - Cell values are formatted based on their data type (string, number, boolean, list, etc.)
 - Column widths can be resized and persisted in UI state
+- Every column of the table is listed. The stored `tableDisplayConfiguration`
+  holds display choices only (order, width, shown or hidden), and the browser
+  resolves it against the table's columns on every read
+  (`useTableDisplayConfiguration`, `resolveTableDisplayConfiguration` in
+  `models/TableModel/impl/tableDisplayConfiguration.ts`). A column the
+  configuration does not name comes last, shown; an entry whose column is
+  gone is dropped. Code that adds a column (an import, a service app, the
+  App API, an undo) therefore changes only the table. Any edit in the browser
+  writes the resolved configuration back (#1039)
+
+### Scrolling to a Column
+- `useColumnScrollRequest` brings one column into view: it reads the
+  non-persisted `TableScrollStore`, calls Glide's
+  `DataEditorRef.scrollTo(col, -1, 'horizontal')` (row -1 is the header, so
+  an empty table scrolls too; Glide scrolls only when the column is outside
+  the viewport) and clears the request (#1042)
+- Requests come from code that cannot reach the grid: Insert new column,
+  Duplicate,
+  Table from File (the first column the join added) and the App API's
+  `table.scrollToColumn`
+- `requestScrollToColumn` records a request only while the browser shows
+  that table: the bottom panel open, on the matching Nodes or Edges tab, for
+  that network (`getTableBrowserTable` in `models/UiModel/impl/uiImpl.ts`).
+  Otherwise nothing happens: a request never opens the panel, switches the
+  tab or the network, and is not kept for later. The browser drops any
+  request it cannot carry out, including one for a hidden column
+- A recorded request is dropped by the store itself as soon as the browser
+  stops showing its table (panel collapsed, tab or network changed), since a
+  collapsed browser is unmounted and could not drop it
+- The hook waits until the grid shown has laid itself out at the pane's
+  measured width (`useGridLaidOut`), so `panel.open` followed at once by a
+  scroll request lands. Two waits in one: `useContainerWidth` reads 0 on the
+  first render after the panel opens (the grids are then sized to the
+  window), and Glide sizes itself with its own ResizeObserver a frame or
+  more after it mounts, rendering no scroller until then, so `scrollTo` is a
+  silent no-op. `TableGrid` reports Glide's `onVisibleRegionChanged`, which
+  Glide fires as it records its size, with the width it was given; a grid
+  mounts on every panel open and tab change, and reports `undefined` on
+  unmount. Measuring the pane alone raced Glide and lost on WebKit
+- Glide draws whole columns from the first one in view, so after a scroll to
+  the last column the space past it can be blank
 
 ### Cell Editing
 - Cells are editable inline based on their data type
@@ -47,7 +88,8 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Multi-select is supported with checkboxes
 
 ### Column Operations
-- **Create Column**: Add new attribute columns to node or edge tables. Names are compared ignoring case, as in Cytoscape Desktop: a name another column already has is rejected, and so is `id` in any letter case
+- **Create Column**: Add new attribute columns to node or edge tables. The new column comes last, after the existing columns, which keep their order; it is selected and scrolled into view (#1042). Insert new column writes no configuration entry, so the column is listed last the same way a column added by any other path is. Names are compared ignoring case, as in Cytoscape Desktop: a name another column already has is rejected, and so is `id` in any letter case
+- **Duplicate Column**: Adds a copy right after the original, with its width, and selects and scrolls to it. `TableStore.duplicateColumn` returns the copy's name, and the toolbar writes the copy's configuration entry after the original's entry (counting hidden columns); without that entry the copy would be listed last (#1042)
 - **Edit Column**: Modify column name and data type. The same name rules apply, but changing only the case of the column's own name is allowed (except to a variant of `id`)
 - **Delete Column**: Remove columns from tables
 - **Sort**: Sort table rows by column values (ascending/descending)
@@ -59,6 +101,7 @@ The TableBrowser is a complex component that manages three separate data grids:
 - **TableStore**: Reads and writes table data (node/edge attributes)
 - **ViewModelStore**: Synchronizes selections between table and visualization
 - **UiStateStore**: Manages tab state, column widths, and panel visibility
+- **TableScrollStore**: Short-lived requests to scroll a column into view
 - **UndoStore**: Tracks edits for undo/redo functionality
 - **VisualStyleStore**: Accesses visual style information for display
 
@@ -84,6 +127,51 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Each cell edit creates an undo command
 - Batch operations (like column operations) create single undo entries
 - Undo/redo operations restore both table data and network visualization state
+- Undoing a column delete puts the column back where it was listed: same
+  position, width and shown/hidden state (#1051). Both delete paths (the
+  toolbar's Delete Column, App API `table.deleteColumn`) drop the column's
+  configuration entry, so they record it and its index in the DELETE_COLUMN
+  undo params, built by `deleteColumnUndoParams` in
+  `data/tableDisplay/columnConfiguration.ts`. Undo restores the table and
+  re-inserts the entry at that index; redo deletes the column again and drops
+  the entry. An undo entry recorded without one (no stored configuration, or
+  recorded before #1051) restores the column listed last. Restoring replaces
+  any entry already under the column's name: the column did not exist, so
+  that entry is stale
+- A column's entry follows its name on a rename and on undo and redo of one
+  (`renameStoredColumnEntry`), keeping its place and settings. An undone
+  rename used to leave the entry under the new name, so the column came back
+  last at default settings, and a column later restored under that name took
+  the stale entry's settings
+- Undo of a column delete or rename also restores the style mappings it
+  changed, and redo changes them again (#1053). The cascade lives in
+  `data/tableDisplay/columnMappingUndo.ts`, shared by both paths. It acts on
+  the active style's mappings whose visual property belongs to the column's
+  table (node or edge) and that read the column AFTER the table write: the
+  write notifies store listeners synchronously (the App API's
+  `data:changed`), and one may set, replace or add a mapping during it.
+  - The record of what to restore is taken at cascade time: each mapping the
+    cascade changed, as it was just before, plus the action (`delete` or
+    `rename`). The edit posts its undo entry before the write, so an entry a
+    listener records lands after it, with a placeholder holding only the
+    action (`pendingColumnMappings`); `finishColumnMappingCascade` runs the
+    cascade and swaps the real record into that entry, found by the
+    placeholder object. Redo returns the record of its own cascade, and the
+    undo stack keeps it, so the next undo restores what that redo changed.
+    Undo restores only what the cascade changed: a mapping a listener
+    replaced with one on another column is left as the listener set it.
+  - The record is a trailing param of the DELETE_COLUMN or RENAME_COLUMN
+    entry, tagged `kind: 'columnMappings'` and found by
+    `findColumnMappingUndo`, which validates it with zod since undo stacks
+    are persisted; a malformed record is ignored. A continuous mapping in it
+    must have `min`, `max` and `controlPoints`, each with a `value`.
+  - A delete or rename keeps its action even when no mapping reads the
+    column (the record then lists none), so redo still applies it. "Leave the
+    mapping(s) as is" records nothing, and entries recorded before #1053 undo
+    the column only.
+  - The dialogs list only mappings of the column's own table: an edge
+    mapping that reads an edge column of the same name as a node column is
+    not affected (the toolbar used to delete or retarget it too)
 
 ## Future Improvements
 

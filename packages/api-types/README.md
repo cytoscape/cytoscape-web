@@ -47,6 +47,8 @@ That's it. No imports needed — global augmentations for `window.CyWebApi` and 
 | `WorkspaceApi`                                         | Read, switch, and rename workspace state                                                                     |
 | `ContextMenuApi`                                       | Register custom items in the network context menu                                                            |
 | `PanelApi`                                             | Open a workspace pane and select a tab in it                                                                 |
+| `AnnotationApi`                                        | Read, add, update, delete and reorder network annotations (the `__Annotations` attribute)                    |
+| `AnnotationCodes`                                      | Error code catalog of the annotation write rules                                                             |
 | `AppContextApis`                                       | Per-app API shape passed to `mount()` (extends `CyWebApiType`)                                               |
 | `ResourceApi`                                          | Register panels, menu items, modals, search providers and layout algorithms at runtime                       |
 | `ResourceDeclaration`                                  | Declarative resource entry for `CyAppWithLifecycle.resources`                                                |
@@ -55,24 +57,50 @@ That's it. No imports needed — global augmentations for `window.CyWebApi` and 
 | `ApiResult<T>`                                         | Discriminated union returned by fallible API functions                                                       |
 | `ElementCodes`, `TableCodes`, `StyleCodes`, `AppCodes` | Domain-grouped error code catalogs — each entry is `{ code, severity, message }`                             |
 | `ApiErrorCodeDef`, `ApiErrorSeverity`                  | Supporting types for the error code catalogs                                                                 |
-| `CyWebEvents`                                          | Typed detail shapes for lifecycle, topology, selection, layout, style, and table events                      |
+| `CyWebEvents`                                          | Typed detail shapes for lifecycle, topology, selection, layout, style, table and `annotation:changed` events |
 | Model types                                            | `IdType`, `Network`, `Node`, `Edge`, `Table`, `VisualStyle`, …                                               |
 
 Ambient module declarations for all `cyweb/*` Module Federation remotes are also bundled, so imports
 like `import { useElementApi } from 'cyweb/ElementApi'` resolve correctly in TypeScript.
 
+## Version matching
+
+Which Cytoscape Web release implements each version of this package:
+
+| API version    | Published   | App version at that tag | First app release that implements it |
+| -------------- | ----------- | ----------------------- | ------------------------------------ |
+| `1.0.0-beta.6` | unpublished | –                       | None yet                             |
+| `1.0.0-beta.5` | 2026-10-05  | `1.1.0-dev.0`           | **1.1.0** (2026-10-14), also 1.1.1   |
+| `1.0.0-beta.4` | 2026-09-11  | `1.1.0-dev.0`           | None, development only               |
+
+## `1.0.0-beta.6` migration notes (unpublished)
+
+Styles are shared since #1060: a network uses one style of the workspace,
+and editing it restyles every network that uses it. See the
+[CHANGELOG](./CHANGELOG.md) for the details.
+
+| Before                                 | Now                                                                                                                      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `visualStyle.getStyles(networkId)`     | `getAssignedStyle(networkId)` and `listStyles()`                                                                         |
+| `visualStyle.switchStyle(id, styleId)` | `assignStyle(id, styleId)`                                                                                               |
+| `style:switched` event                 | `style:assigned` (same detail)                                                                                           |
+| `APP14 STYLE_SET_FULL`                 | removed                                                                                                                  |
+| `MAX_STYLES_PER_NETWORK` export        | removed: styles are not capped per network (a CX2 `cyWebVisualStyles` aspect over 50 entries is still ignored on import) |
+| `setDefault` etc. change one network   | they change the shared style: duplicate and assign to isolate one                                                        |
+
 ## `1.0.0-beta.5` migration notes
 
 > **Host compatibility.** `1.0.0-beta.5` documents the App API as implemented
 > by the Cytoscape Web build tagged `api-types-v1.0.0-beta.5` on `development`.
-> **No released version of Cytoscape Web implements it yet.** It runs on
-> [dev1.ndexbio.org/cytoscape](https://dev1.ndexbio.org/cytoscape) once
-> `development` has been deployed there (done by hand, so it can lag);
-> production stays on the 1.0.x line until Cytoscape Web 1.1.0. **Help → About**
-> shows a deployment's build commit as a seven-character prefix. A hash says
-> nothing about order, so check ancestry in a clone of
-> [cytoscape-web](https://github.com/cytoscape/cytoscape-web): the deployment
-> has this API when the release tag is an ancestor of its commit.
+> **Cytoscape Web 1.1.0 and 1.1.1 implement it.** A deployment still on 1.0.x
+> does not, and later builds that include the breaking `1.0.0-beta.6` changes
+> no longer implement all of it. To check a deployment that is not on a
+> release, such as [dev1.ndexbio.org/cytoscape](https://dev1.ndexbio.org/cytoscape),
+> use **Help → About**, which shows its build commit as a seven-character
+> prefix. A hash says nothing about order, so check ancestry in a clone of
+> [cytoscape-web](https://github.com/cytoscape/cytoscape-web). When the release
+> tag is an ancestor of the commit, the build is beta.5 **or newer**; the check
+> does not rule out later breaking changes.
 >
 > ```bash
 > git fetch --tags origin development
@@ -130,15 +158,10 @@ Also in beta.5 — see the bundled [CHANGELOG](./CHANGELOG.md) for details:
 
 ## `1.0.0-beta.4` migration notes
 
-> **Host compatibility.** `1.0.0-beta.4` documents the App API as implemented
-> by the Cytoscape Web build tagged `api-types-v1.0.0-beta.4` on `development`.
-> **No released version of Cytoscape Web implements it yet.** It runs on
-> [dev1.ndexbio.org/cytoscape](https://dev1.ndexbio.org/cytoscape) once
-> `development` has been deployed there (done by hand, so it can lag);
-> production stays on the 1.0.x line until Cytoscape Web 1.1.0. **Help → About**
-> shows a deployment's build commit as a seven-character prefix — compare it
-> against `git rev-parse --short=7 'api-types-v1.0.0-beta.4^{commit}'` to know whether that
-> host has this API.
+> **Host compatibility.** `1.0.0-beta.4` was only used during the development of
+> Cytoscape Web 1.1.0; **no release implements it exactly**. Cytoscape Web 1.1.0
+> implements its successor, `1.0.0-beta.5`, which keeps the beta.4 additions but
+> removes `CyApp.components`. Use `1.0.0-beta.5` to target a released host.
 
 `1.0.0-beta.4` is the most breaking prerelease so far. These are the changes
 that stop existing code from compiling or, for callers that reach the API by
@@ -381,6 +404,7 @@ window.addEventListener('cywebapi:ready', () => {
 | `cyweb/ExportApi`      | `useExportApi()`                                               |
 | `cyweb/WorkspaceApi`   | `useWorkspaceApi()`                                            |
 | `cyweb/PanelApi`       | `usePanelApi()`                                                |
+| `cyweb/AnnotationApi`  | `useAnnotationApi()`                                           |
 | `cyweb/ScopedApi`      | `useScopedApi(networkId?)` — every domain bound to one network |
 | `cyweb/AppDataApi`     | `useAppDataApi()` — `null` outside an app's context            |
 | `cyweb/EventBus`       | `useCyWebEvent(type, handler)`                                 |

@@ -4,23 +4,21 @@ import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /**
- * Guard for the named-style set surviving every CX2 boundary.
+ * Guard for a CX2's styles surviving every CX2 boundary (#1060).
  *
- * `createCyNetworkFromCx2` always populates `CyNetwork.visualStyleSet`, and
- * `useVisualStyleStore.add(networkId, visualStyle, styleSet?)` takes it as an
- * OPTIONAL third argument — omitting it silently mints a fresh single-style set
- * named "Default" (MULTIPLE_VISUAL_STYLES.md §2). So a path that converts a CX2
- * and then registers the style without passing the set loses every named style
- * in the document, with no error and no failing type check.
+ * `createCyNetworkFromCx2` populates `CyNetwork.visualStyleSet` with every
+ * style the document carries (a legacy multi-style `cyWebVisualStyles` aspect
+ * holds several). `bindStylesOfCyNetwork(networkId, cyNetwork, …)` registers
+ * all of them and binds the network to the active one, but only when it is
+ * handed the `CyNetwork` (or something carrying its `visualStyleSet`). A path
+ * that hands it `{ visualStyle }` alone silently drops the document's other
+ * styles, with no error and no failing type check: the set is optional by
+ * design, for sources that have just one style.
  *
- * That is not hypothetical. Five paths shipped with the bug: importing a local
- * CX2 file, the `?import=` deep link, ServiceApps' addNetworks, and — on the
- * export side — `useCloneNetwork`, which round-trips a network through CX2 and
- * so needs the set on the way OUT too or the copy arrives with one style.
+ * On the way out, a network becoming CX2 needs its set (the one-entry snapshot
+ * `getVisualStyleSetSnapshot` builds) to keep its style's name and id.
  *
- * The rules are textual on purpose. The type system cannot express them: every
- * argument involved is optional by design, because re-registration
- * (`CyjsRenderer`) legitimately omits the set to preserve the existing one.
+ * The rules are textual on purpose: the type system cannot express them.
  */
 
 const SRC = join(__dirname, '..')
@@ -44,34 +42,26 @@ const CX2_TO_CY_NETWORK =
 /** Consumes a CyNetwork into CX2 — the set has to be supplied by the caller. */
 const CY_NETWORK_TO_CX2 = /\bexportCyNetworkToCx2\s*\(/
 
-/**
- * Names the active style alone. `\b` after the name keeps `visualStyleSet` and
- * `visualStyleOptions` from matching.
- */
-const ACTIVE_STYLE_ONLY = /\bvisualStyle\b/
+/** Binds a style from an object literal rather than a whole CyNetwork. */
+const BINDS_ACTIVE_STYLE_ONLY = /\bbindStylesOfCyNetwork\(\s*[^,]+,\s*\{/
 
 const CARRIES_STYLE_SET = /\bvisualStyleSet\b/
 
 /**
- * Paths that handle the active style without the set, for a stated reason.
- *
- * `updateNetwork` re-registers a network the user already owns. A service
- * returns plain CX2, so its set is a single "Default" built from the standard
- * aspects; passing it would delete the user's named styles. Omitting it keeps
- * the existing set and replaces only the active style's content.
+ * Paths that bind a style without the set, for a stated reason. None today:
+ * the merge binds through `bindMergedNetworkStyle`, which registers an
+ * unopened first source with its whole set (review on #1063).
  *
  * Add an entry only with a reason, and only when the omission is deliberate.
  */
-const DELIBERATE_OMISSIONS = new Set([
-  'features/ServiceApps/resultHandler/updateNetwork.ts',
-])
+const DELIBERATE_OMISSIONS = new Set<string>([])
 
 const sources = collect(SRC).map((file) => ({
   path: relative(SRC, file).split('\\').join('/'),
   text: readFileSync(file, 'utf8'),
 }))
 
-describe('named visual style sets survive the CX2 boundary', () => {
+describe("a CX2's styles survive the CX2 boundary", () => {
   it('finds the CX2 conversion and export sites it is guarding', () => {
     // A rename that silently emptied both rules would make every assertion
     // below vacuously pass.
@@ -83,13 +73,12 @@ describe('named visual style sets survive the CX2 boundary', () => {
     ).toBeGreaterThan(3)
   })
 
-  it('carries the style set wherever a CX2 becomes a registered network', () => {
+  it('binds the whole CyNetwork wherever a CX2 becomes a registered network', () => {
     const dropped = sources
       .filter(
         ({ path, text }) =>
           CX2_TO_CY_NETWORK.test(text) &&
-          ACTIVE_STYLE_ONLY.test(text) &&
-          !CARRIES_STYLE_SET.test(text) &&
+          BINDS_ACTIVE_STYLE_ONLY.test(text) &&
           !DELIBERATE_OMISSIONS.has(path),
       )
       .map(({ path }) => path)
@@ -113,11 +102,7 @@ describe('named visual style sets survive the CX2 boundary', () => {
     // entirely, or start carrying the set, and the exemption would linger.
     const stale = [...DELIBERATE_OMISSIONS].filter((path) => {
       const source = sources.find((entry) => entry.path === path)
-      return (
-        source === undefined ||
-        !ACTIVE_STYLE_ONLY.test(source.text) ||
-        CARRIES_STYLE_SET.test(source.text)
-      )
+      return source === undefined || !BINDS_ACTIVE_STYLE_ONLY.test(source.text)
     })
 
     expect(stale).toEqual([])

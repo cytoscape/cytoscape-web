@@ -15,12 +15,12 @@ import {
 import { AppCatalogEntry } from '../../../models/AppModel/AppCatalogEntry'
 import { fetchManifest } from './fetchManifest'
 import { obtainCatalogEntries } from './obtainCatalogEntries'
-import { parseManifest } from './parseManifest'
+import { parseManifest } from '@/models/AppModel/impl/parseManifest'
 
 vi.mock('./fetchManifest', () => ({
   fetchManifest: vi.fn(),
 }))
-vi.mock('./parseManifest', () => ({
+vi.mock('@/models/AppModel/impl/parseManifest', () => ({
   parseManifest: vi.fn(),
 }))
 

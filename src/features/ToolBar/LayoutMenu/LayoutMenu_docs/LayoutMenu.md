@@ -40,7 +40,7 @@ The menu is, in order:
    - **App algorithms** — every algorithm of every app engine (`engine.appId` set), one row each, sorted by label with the app id as the tiebreak. There is deliberately no `order`/gravity option (#734): related layouts from one app stay together through a shared label prefix. A row is `disabled` above its `threshold` or when the app's `isEnabled(apis)` snapshot returns `false`; the snapshot is taken only while the menu is open, with one per-app API object per app (`buildPerAppApis`). Test id: `layout-menu-item-<appId>-<localId>`.
    - **Service apps** routed to the Layout root (`useServiceAppMenu(RootMenu.Layout)`), after the app algorithms.
 6. Divider (only with the block).
-7. **Layout Tools** (`layout-menu-layout-tools`) and **Settings...** (`layout-menu-settings`).
+7. **Layout Tools** (`layout-menu-layout-tools`) and **Settings...** (`layout-menu-settings`). Layout Tools is a show/hide toggle for the floating panel (#1013): a checkable row (`checked` from `layoutToolsPanelStore.open`) with a checkmark in its icon slot while the panel is shown and no icon otherwise. Its tooltip reads "Show the Layout Tools panel" or "Hide the Layout Tools panel". See the toggle rule in `ToolBar_docs/ToolBar.md`.
 
 Core rows carry the test id `layout-menu-item-<engine>-<algorithm>`.
 
@@ -61,6 +61,21 @@ Core rows carry the test id `layout-menu-item-<engine>-<algorithm>`.
    - Sets `fitTarget` to the laid-out network to trigger a post-layout `fit()`.
 5. A `useEffect` on `fitTarget` calls that network's `fit` in the default renderer via `RendererFunctionStore.getFunction(DEFAULT_RENDERER_ID, 'fit', networkId)`, aligning its viewport with the new layout. The renderer-wide `fit` slot holds whichever canvas registered last, so it never stands in for the laid-out network's own (#964); a network with no canvas yet is not fitted.
 6. If `apply` throws or its promise rejects (an app engine rejects on any failure), `runEngineLayout` logs it and resets `isRunning`; `afterLayout` is never reached, so nothing moves and no undo entry is recorded.
+
+### G6 layouts run in a Web Worker
+
+gForce, dagre and radial (the `G6` engine, `src/models/LayoutModel/impl/G6/`) run off the main thread. Inline, one run was a single task of up to seconds (gForce 2978 ms and dagre 15848 ms at 2000 elements, headless Chromium), and the page froze for its length.
+
+- `g6Layout.ts`: `apply` posts the run through `runG6LayoutInWorker` and calls `afterLayout` with the returned positions. Its promise rejects when the algorithm throws or the worker fails, so `runEngineLayout` lowers the flag and records nothing.
+- `g6LayoutWorkerClient.ts`: one module worker, created on first use and reused. It posts node ids, edge endpoints and the algorithm parameters without function values (structured clone rejects them). The worker posts a ready message once its module has loaded. A worker error after the ready message rejects every run in flight and drops the worker; the next run starts a new one. This covers a run that dies without a reply, such as out of memory on a large network: rerunning it inline would freeze the tab. A worker error before the ready message means the worker never loaded (a CSP `worker-src` block, a 404 on a stale worker chunk): every run in flight reruns inline, and later runs this session skip the worker. It imports the protocol module as types only, so `@antv/layout` stays out of the main bundle.
+- `g6LayoutWorker.ts` and `g6LayoutWorkerProtocol.ts`: the worker runs `runAntvLayout` unchanged and posts the final positions. There is no streaming, progress or cancel.
+- **Inline fallback**: with no `Worker` (unit tests, old browsers) or when the worker cannot be created or failed to load, `runG6LayoutInline` loads `runAntvLayout` with a dynamic import and runs it on the main thread, as before.
+
+The page stays usable during a run, so the network can change under it:
+
+- **Switching networks**: every `afterLayout` writes to the network id captured when the layout started, so the positions and the undo entry go to that network.
+- **Deleting the network**: host paths pass `hasNetwork` to `runEngineLayout`; when the network is gone on completion, nothing is written, no undo entry is recorded, the flag is lowered and `onFailed` is called. The App API's `applyLayout` resolves `fail(APP1)` in the same case.
+- Still one undo entry per layout.
 
 `layout:started` / `layout:completed` events are dispatched only by the Layout API's `applyLayout`, not by the menu paths.
 
@@ -92,6 +107,7 @@ Only one layout runs at a time, across all networks (#982). Two layouts on the s
 
 - When the active view is an HCX cell view, layout operations are disabled to avoid breaking hierarchical visualizations.
 - In this case, the menu renders disabled items (core and app rows alike) wrapped in a tooltip explaining why layouts are not available.
+- The Sub Network Viewer does not run the preferred layout on an interconnect subsystem whose every node has a Cell View position. It opens on those positions, grouped by circle. It runs the preferred layout only when a node lacks one. A subsystem with `HCX::interactionNetworkUUID` never runs it. The menu stays enabled on the subnetwork, so any layout runs from there.
 
 ## Design Decisions
 

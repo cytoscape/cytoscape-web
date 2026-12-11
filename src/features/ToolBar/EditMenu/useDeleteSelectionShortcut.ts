@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import { deleteSelectedAnnotations } from '../../../data/edit/annotationEdits'
 import { deleteSelectedElements } from '../../../data/edit/deleteSelection'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
@@ -23,9 +24,10 @@ export const isDeleteSelectionShortcut = (event: KeyboardEvent): boolean =>
 /**
  * The network the shortcut deletes from: the current network, and none while
  * a Hierarchy Viewer subnetwork view is active (its elements are derived from
- * the hierarchy), as Delete Selected Nodes does
+ * the hierarchy), as Delete Selected Nodes does. The annotation clipboard
+ * shortcuts edit the same network.
  */
-const getDeleteTargetNetworkId = (): string => {
+export const getDeleteTargetNetworkId = (): string => {
   const currentNetworkId =
     useWorkspaceStore.getState().workspace.currentNetworkId
   const activeNetworkView = useUiStateStore.getState().ui.activeNetworkView
@@ -37,8 +39,9 @@ const getDeleteTargetNetworkId = (): string => {
 }
 
 /**
- * Delete or Backspace deletes the selected nodes and edges of the current
- * network, as one undo step. It has no menu row. It acts only while the
+ * Delete or Backspace deletes the selected annotations of the current network
+ * when any is selected, and otherwise its selected nodes and
+ * edges, as one undo step. It has no menu row. It acts only while the
  * network canvas has the keyboard and no modal is open, so a text field, the
  * table browser (where Delete clears cells) and a menu keep the key.
  *
@@ -64,7 +67,15 @@ export const useDeleteSelectionShortcut = (): void => {
       event.preventDefault()
       if (event.repeat || isEdgeCreationActive()) return
       const networkId = getDeleteTargetNetworkId()
-      if (networkId === '' || !deleteSelectedElements(networkId)) return
+      if (networkId === '') return
+      // Selected annotations go first, as their own undo step.
+      if (deleteSelectedAnnotations(networkId)) {
+        logUi.info(
+          `[useDeleteSelectionShortcut]: deleted annotations from ${networkId}`,
+        )
+        return
+      }
+      if (!deleteSelectedElements(networkId)) return
       logUi.info(`[useDeleteSelectionShortcut]: deleted from ${networkId}`)
     }
     window.addEventListener('keydown', handleKeyDown)

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { exportCyNetworkToCx2 } from '../../models/CxModel/impl/exporter'
@@ -32,11 +33,21 @@ vi.mock('../../data/hooks/stores/TableStore', () => ({
 // ── Mock: VisualStyleStore ────────────────────────────────────────────────────
 
 const mockVisualStyles: Record<string, any> = {}
+const mockVisualStyleSet = { activeStyleId: 's1', styles: {} }
 vi.mock('../../data/hooks/stores/VisualStyleStore', () => ({
   useVisualStyleStore: {
     getState: vi.fn(() => ({ visualStyles: mockVisualStyles })),
   },
   getVisualStyleSetSnapshot: vi.fn(() => undefined),
+  // The effective style and its one-entry set (#1060), from the mocked styles
+  resolveEffectiveStyle: vi.fn((networkId: string) =>
+    mockVisualStyles[networkId] === undefined
+      ? undefined
+      : {
+          visualStyle: mockVisualStyles[networkId],
+          visualStyleSet: mockVisualStyleSet,
+        },
+  ),
 }))
 
 // ── Mock: ViewModelStore ──────────────────────────────────────────────────────
@@ -66,6 +77,17 @@ vi.mock('../../data/hooks/stores/NetworkSummaryStore', () => ({
   },
 }))
 
+// ── Mock: UiStateStore ────────────────────────────────────────────────────────
+
+const mockVisualStyleOptions: Record<string, any> = {}
+vi.mock('../../data/hooks/stores/UiStateStore', () => ({
+  useUiStateStore: {
+    getState: vi.fn(() => ({
+      ui: { visualStyleOptions: mockVisualStyleOptions },
+    })),
+  },
+}))
+
 // ── Test setup ────────────────────────────────────────────────────────────────
 
 const mockNetwork = { id: 'net1', nodes: [], edges: [] }
@@ -82,6 +104,9 @@ beforeEach(() => {
   Object.keys(mockVisualStyles).forEach((k) => delete mockVisualStyles[k])
   Object.keys(mockOpaqueAspects).forEach((k) => delete mockOpaqueAspects[k])
   Object.keys(mockSummaries).forEach((k) => delete mockSummaries[k])
+  Object.keys(mockVisualStyleOptions).forEach(
+    (k) => delete mockVisualStyleOptions[k],
+  )
   mockGetViewModel.mockReturnValue(undefined)
   mockExportCyNetworkToCx2.mockReturnValue(mockCx2Result)
 })
@@ -159,6 +184,8 @@ describe('exportToCx2 — happy path', () => {
         nodeTable: mockNodeTable,
         edgeTable: mockEdgeTable,
         visualStyle: mockVisualStyle,
+        // The one-entry set naming the network's registry style (#1060)
+        visualStyleSet: mockVisualStyleSet,
         networkViews: [mockViewModel],
       }),
       undefined, // no summary
@@ -198,6 +225,27 @@ describe('exportToCx2 — happy path', () => {
     exportApi.exportToCx2('net1')
     const [cyNetworkArg] = mockExportCyNetworkToCx2.mock.calls[0]
     expect(cyNetworkArg.otherAspects).toBeUndefined()
+  })
+
+  it('passes the visualStyleOptions of the network, not of another one', () => {
+    const options = {
+      visualEditorProperties: {
+        nodeSizeLocked: true,
+        arrowColorMatchesEdge: true,
+        nodeCustomGraphicsSizeSync: false,
+      },
+    }
+    mockVisualStyleOptions['net1'] = options
+    mockVisualStyleOptions['net2'] = { visualEditorProperties: {} }
+    exportApi.exportToCx2('net1')
+    const [cyNetworkArg] = mockExportCyNetworkToCx2.mock.calls[0]
+    expect(cyNetworkArg.visualStyleOptions).toBe(options)
+  })
+
+  it('leaves visualStyleOptions undefined when the network has none', () => {
+    exportApi.exportToCx2('net1')
+    const [cyNetworkArg] = mockExportCyNetworkToCx2.mock.calls[0]
+    expect(cyNetworkArg.visualStyleOptions).toBeUndefined()
   })
 
   it('returns OperationFailed when exporter throws', () => {

@@ -1,0 +1,274 @@
+{
+  "description": "Measured Desktop-vs-Web scores per render-parity fixture and the limits check-parity.mjs and test/playwright/render-parity.spec.ts enforce. limits = measured loosened by margins. Regenerate with `node scripts/render-parity/check-parity.mjs --update`.",
+  "desktop": "Cytoscape 3.10.5",
+  "web": {
+    "browser": "chromium 149.0.7827.55",
+    "platform": "darwin",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "deviceScaleFactor": 1
+  },
+  "margins": {
+    "ssim": 0.04,
+    "pixelDiffRatio": 0.02,
+    "inkIoU": 0.06,
+    "webInkRatio": 0.2
+  },
+  "fixtures": {
+    "annotations-arrows-groups-parent": {
+      "measured": {
+        "ssim": 0.9546,
+        "pixelDiffRatio": 0.0061,
+        "inkIoU": 0.6012,
+        "webInkRatio": 0.02748
+      },
+      "limits": {
+        "minSsim": 0.9146,
+        "maxPixelDiffRatio": 0.0261,
+        "minInkIoU": 0.5412,
+        "minWebInkRatio": 0.02198
+      }
+    },
+    "annotations-arrows-to-annotations": {
+      "measured": {
+        "ssim": 0.8897,
+        "pixelDiffRatio": 0.0365,
+        "inkIoU": 0.2701,
+        "webInkRatio": 0.0343
+      },
+      "limits": {
+        "minSsim": 0.8497,
+        "maxPixelDiffRatio": 0.0565,
+        "minInkIoU": 0.2101,
+        "minWebInkRatio": 0.02744
+      }
+    },
+    "annotations-arrows-to-node-and-point": {
+      "measured": {
+        "ssim": 0.9138,
+        "pixelDiffRatio": 0.028,
+        "inkIoU": 0.2599,
+        "webInkRatio": 0.01943
+      },
+      "limits": {
+        "minSsim": 0.8738,
+        "maxPixelDiffRatio": 0.048,
+        "minInkIoU": 0.1999,
+        "minWebInkRatio": 0.01554
+      },
+      "measuredNote": "inkIoU and webInkRatio from Linux CI Chromium, the lower of the two platforms: thin arrow lines anti-alias to less ink there than on darwin (0.326, 0.0292)."
+    },
+    "annotations-custom-shape-background": {
+      "measured": {
+        "ssim": 0.9649,
+        "pixelDiffRatio": 0.0064,
+        "inkIoU": 0.8036,
+        "webInkRatio": 0.03572
+      },
+      "limits": {
+        "minSsim": 0.9249,
+        "maxPixelDiffRatio": 0.0264,
+        "minInkIoU": 0.7436,
+        "minWebInkRatio": 0.02858
+      }
+    },
+    "annotations-desktop-rotation-image-group": {
+      "measured": {
+        "ssim": 0.949,
+        "pixelDiffRatio": 0.0589,
+        "inkIoU": 0.6573,
+        "webInkRatio": 0.11038
+      },
+      "limits": {
+        "minSsim": 0.909,
+        "maxPixelDiffRatio": 0.0789,
+        "minInkIoU": 0.5973,
+        "minWebInkRatio": 0.0883
+      }
+    },
+    "annotations-groups-gradient-both-canvases": {
+      "measured": {
+        "ssim": 0.9855,
+        "pixelDiffRatio": 0.0007,
+        "inkIoU": 0.8162,
+        "webInkRatio": 0.02103
+      },
+      "limits": {
+        "minSsim": 0.9455,
+        "maxPixelDiffRatio": 0.0207,
+        "minInkIoU": 0.7562,
+        "minWebInkRatio": 0.01682
+      }
+    },
+    "annotations-image-file-url": {
+      "measured": {
+        "ssim": 0.8933,
+        "pixelDiffRatio": 0.0098,
+        "inkIoU": 0.4963,
+        "webInkRatio": 0.04694
+      },
+      "limits": {
+        "minSsim": 0.8533,
+        "maxPixelDiffRatio": 0.0298,
+        "minInkIoU": 0.4363,
+        "minWebInkRatio": 0.03755
+      }
+    },
+    "annotations-nested-groups": {
+      "measured": {
+        "ssim": 0.979,
+        "pixelDiffRatio": 0.0027,
+        "inkIoU": 0.7347,
+        "webInkRatio": 0.0222
+      },
+      "limits": {
+        "minSsim": 0.939,
+        "maxPixelDiffRatio": 0.0227,
+        "minInkIoU": 0.6747,
+        "minWebInkRatio": 0.01776
+      }
+    },
+    "bypasses": {
+      "measured": {
+        "ssim": 0.9171,
+        "pixelDiffRatio": 0.0201,
+        "inkIoU": 0.8728,
+        "webInkRatio": 0.19859
+      },
+      "limits": {
+        "minSsim": 0.8771,
+        "maxPixelDiffRatio": 0.0401,
+        "minInkIoU": 0.8128,
+        "minWebInkRatio": 0.15887
+      }
+    },
+    "charts": {
+      "measured": {
+        "ssim": 0.8303,
+        "pixelDiffRatio": 0.0521,
+        "inkIoU": 0.6237,
+        "webInkRatio": 0.15365
+      },
+      "limits": {
+        "minSsim": 0.7903,
+        "maxPixelDiffRatio": 0.0721,
+        "minInkIoU": 0.5637,
+        "minWebInkRatio": 0.12292
+      }
+    },
+    "edge-arrows-curves-bends": {
+      "measured": {
+        "ssim": 0.9398,
+        "pixelDiffRatio": 0.0124,
+        "inkIoU": 0.6115,
+        "webInkRatio": 0.04278
+      },
+      "limits": {
+        "minSsim": 0.8998,
+        "maxPixelDiffRatio": 0.0324,
+        "minInkIoU": 0.5515,
+        "minWebInkRatio": 0.03422
+      }
+    },
+    "gradient-positions": {
+      "measured": {
+        "ssim": 0.9027,
+        "pixelDiffRatio": 0.0868,
+        "inkIoU": 0.9564,
+        "webInkRatio": 0.23878
+      },
+      "limits": {
+        "minSsim": 0.8627,
+        "maxPixelDiffRatio": 0.1068,
+        "minInkIoU": 0.8964,
+        "minWebInkRatio": 0.19102
+      }
+    },
+    "images-gradients": {
+      "measured": {
+        "ssim": 0.7329,
+        "pixelDiffRatio": 0.1838,
+        "inkIoU": 0.7193,
+        "webInkRatio": 0.25165
+      },
+      "limits": {
+        "minSsim": 0.6929,
+        "maxPixelDiffRatio": 0.2038,
+        "minInkIoU": 0.6593,
+        "minWebInkRatio": 0.20132
+      }
+    },
+    "mappings": {
+      "measured": {
+        "ssim": 0.9088,
+        "pixelDiffRatio": 0.02,
+        "inkIoU": 0.852,
+        "webInkRatio": 0.19598
+      },
+      "limits": {
+        "minSsim": 0.8688,
+        "maxPixelDiffRatio": 0.04,
+        "minInkIoU": 0.792,
+        "minWebInkRatio": 0.15678
+      }
+    },
+    "node-shapes-borders": {
+      "measured": {
+        "ssim": 0.7762,
+        "pixelDiffRatio": 0.0787,
+        "inkIoU": 0.7458,
+        "webInkRatio": 0.25074
+      },
+      "limits": {
+        "minSsim": 0.7362,
+        "maxPixelDiffRatio": 0.0987,
+        "minInkIoU": 0.6858,
+        "minWebInkRatio": 0.20059
+      }
+    },
+    "placement": {
+      "measured": {
+        "ssim": 0.9475,
+        "pixelDiffRatio": 0.0232,
+        "inkIoU": 0.9413,
+        "webInkRatio": 0.1148
+      },
+      "limits": {
+        "minSsim": 0.9075,
+        "maxPixelDiffRatio": 0.0432,
+        "minInkIoU": 0.8813,
+        "minWebInkRatio": 0.09184
+      }
+    },
+    "placement-fitted": {
+      "measured": {
+        "ssim": 0.8368,
+        "pixelDiffRatio": 0.105,
+        "inkIoU": 0.6077,
+        "webInkRatio": 0.13263
+      },
+      "limits": {
+        "minSsim": 0.7968,
+        "maxPixelDiffRatio": 0.125,
+        "minInkIoU": 0.5477,
+        "minWebInkRatio": 0.1061
+      }
+    },
+    "zorder-background": {
+      "measured": {
+        "ssim": 0.9611,
+        "pixelDiffRatio": 0.0153,
+        "inkIoU": 0.9522,
+        "webInkRatio": 0.3008
+      },
+      "limits": {
+        "minSsim": 0.9211,
+        "maxPixelDiffRatio": 0.0353,
+        "minInkIoU": 0.8922,
+        "minWebInkRatio": 0.24064
+      }
+    }
+  }
+}

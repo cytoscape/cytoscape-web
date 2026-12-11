@@ -16,6 +16,7 @@ import Papa from 'papaparse'
 import { useEffect, useState } from 'react'
 
 import { useMessageStore } from '../../../../data/hooks/stores/MessageStore'
+import { useTableScrollStore } from '../../../../data/hooks/stores/TableScrollStore'
 import { useTableStore } from '../../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../../data/hooks/stores/UiStateStore'
 import { useWorkspaceStore } from '../../../../data/hooks/stores/WorkspaceStore'
@@ -37,6 +38,7 @@ import {
 } from '../../model/impl/DelimiterUtils'
 import {
   findValidRowsToJoin,
+  firstAddedColumn,
   joinRowsToTable,
   selectAllColumns,
   unselectAllColumns,
@@ -206,6 +208,16 @@ export function TableColumnAppendForm(props: BaseMenuItemProps) {
         return
       }
       setTable(currentNetworkId, tableToAppend, nextTable)
+      // Bring the first added column into view when the Table Browser shows
+      // this table; a collapsed browser stays collapsed (#1042)
+      const added = firstAddedColumn(table, nextTable)
+      if (added !== undefined) {
+        useTableScrollStore.getState().requestScrollToColumn({
+          networkId: currentNetworkId,
+          tableType: tableToAppend,
+          columnName: added.name,
+        })
+      }
     }
     setNetworkModified(currentNetworkId, true)
     setLoading(false)

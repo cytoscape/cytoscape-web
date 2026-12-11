@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in Cytoscape Web does not work as it should
+labels: ['bug', 'needs-triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. A maintainer labels each new issue.
+        Only issues labelled `help wanted` or `good first issue` are open
+        for pull requests from outside the core team. See CONTRIBUTING.md.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Number the steps. Attach the network or file if the bug needs one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: What happened. Include console output or a screenshot.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser and OS
+      description: For example Chrome 142 on macOS 15.
+    validations:
+      required: true

@@ -41,6 +41,10 @@ const NetworkPropertyEditor = (
   const [localSummaryState, setLocalSummaryState] = useState(summary)
 
   const open = anchorEl !== undefined
+  // A blank name would leave the network with no title: block Confirm until
+  // one is entered, as the Merge dialog does. Duplicate names stay allowed,
+  // since imported CX2 networks can already share a name.
+  const isNameBlank = (localSummaryState.name ?? '').trim() === ''
   const updateNetworkSummary = useNetworkSummaryStore((state) => state.update)
 
   const editor = useEditor({
@@ -93,8 +97,10 @@ const NetworkPropertyEditor = (
     >
       <Box
         sx={{
-          width: 850,
-          height: 810,
+          // Shrink to fit small windows so Cancel and Confirm stay on
+          // screen; they are the only way to close this popover.
+          width: 'min(850px, calc(100vw - 32px))',
+          height: 'min(810px, calc(100vh - 32px))',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -102,8 +108,10 @@ const NetworkPropertyEditor = (
         <Box
           sx={{
             p: 2,
-            height: 'calc(100% - 60px)',
-            overflow: 'hidden',
+            flex: 1,
+            minHeight: 0,
+            overflowX: 'hidden',
+            overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
           }}
@@ -119,9 +127,14 @@ const NetworkPropertyEditor = (
           />
           <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
             <TextField
+              id="network-property-editor-name"
               data-testid="network-property-editor-name-input"
               size="small"
               label="Name"
+              error={isNameBlank}
+              helperText={
+                isNameBlank ? 'Please enter a name for the network.' : ' '
+              }
               sx={{ width: '60%', mr: 1, fontSize: 12 }}
               value={localSummaryState.name}
               onChange={(e) => {
@@ -151,6 +164,7 @@ const NetworkPropertyEditor = (
           <Box
             sx={{
               height: 290,
+              minHeight: 120,
               overflow: 'hidden',
             }}
           >
@@ -172,6 +186,7 @@ const NetworkPropertyEditor = (
             px: 2,
             py: 1,
             borderTop: (theme) => `1px solid ${theme.palette.divider}`,
+            flexShrink: 0,
             display: 'flex',
             justifyContent: 'flex-end',
           }}
@@ -190,6 +205,7 @@ const NetworkPropertyEditor = (
           <Button
             data-testid="network-property-editor-confirm-button"
             variant="contained"
+            disabled={isNameBlank}
             onClick={(e) => {
               if (isEqual(localSummaryState, summary)) {
                 onClose(e)

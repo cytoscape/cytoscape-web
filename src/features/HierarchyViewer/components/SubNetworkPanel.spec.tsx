@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest'
 
 import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
@@ -10,11 +10,13 @@ import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { CyNetwork } from '../../../models/CyNetworkModel'
 import { IdType } from '../../../models/IdType'
+import { disposeG6LayoutWorker } from '../../../models/LayoutModel/impl/G6/g6LayoutWorkerClient'
 import { useSubNetworkStore } from '../store/SubNetworkStore'
 import {
   fetchNdexSubnetworkByQuery,
   getSubNetworkId,
 } from '../utils/subnetworkQueryUtil'
+import { CirclePackingType } from './CirclePackingLayout/CirclePackingLayout'
 import { SubNetworkPanel } from './SubNetworkPanel'
 
 // The renderers have their own tests and need a real canvas
@@ -188,13 +190,19 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
         networks.map((n) => [n.network.id, n.networkViews]),
       ),
     } as any)
-    useVisualStyleStore.setState({ add: vi.fn(), visualStyles: {} } as any)
+    useVisualStyleStore.setState({
+      bindNetworkStyle: vi.fn(),
+      bindNetworkLike: vi.fn(() => true),
+      bindings: {},
+      visualStyles: {},
+    } as any)
     useCredentialStore.setState({ getToken: async () => 'token' } as any)
     useSubNetworkStore.setState({
       selectedNodes: [],
       selectedHierarchyNodeNames: [],
       selectedNodesTarget: null,
       currentSubNetworkId: '',
+      urlSelection: null,
     } as any)
 
     echoes = []
@@ -375,7 +383,7 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       render(panel(SUBSYSTEM_A))
       await shown(SUB_A)
 
-      await waitFor(() => expect(echoes).toEqual([['DR1']]))
+      await waitFor(() => expect(echoes.at(-1)).toEqual(['DR1']))
     })
   })
 
@@ -405,9 +413,12 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       parameters: {},
     }
     let savedLayout: object
+    // What the Cell View positions worker returns
+    let workerPositions: [IdType, [number, number]][]
 
     beforeEach(() => {
       layoutApply.mockClear()
+      workerPositions = []
       savedLayout = useLayoutStore.getState()
       useLayoutStore.setState({
         layoutEngines: [
@@ -427,7 +438,9 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
           onmessage: ((event: { data: unknown }) => void) | null = null
           postMessage(): void {
             setTimeout(() =>
-              this.onmessage?.({ data: { success: true, positions: [] } }),
+              this.onmessage?.({
+                data: { success: true, positions: workerPositions },
+              }),
             )
           }
           terminate(): void {}
@@ -473,13 +486,41 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       expect(useSubNetworkStore.getState().currentSubNetworkId).toBe(SUB_B)
     })
 
+    // Review on #1063: the root is registered from the whole fetched network,
+    // so one that carried no style binds to Minimal, not the converter's
+    // default
+    it('binds the root to Minimal when the fetched network has no style', async () => {
+      vi.mocked(fetchNdexSubnetworkByQuery).mockImplementation(
+        async ([hierarchyId, , , subsystemId]) => ({
+          ...cyNetworkOf(getSubNetworkId(hierarchyId, subsystemId)),
+          sourceHasStyle: false,
+        }),
+      )
+      const bindStyle = useVisualStyleStore.getState()
+        .bindNetworkStyle as unknown as Mock
+      followHierarchy()
+      render(<FollowsHierarchy />)
+      await shown(SUB_A)
+
+      const rootCalls = bindStyle.mock.calls.filter(([id]) => id === 'root')
+      // bindFallbackStyle: no incoming style at all
+      expect(rootCalls).toEqual([['root']])
+    })
+
     // Review of #985: a service may replace the subnetwork, style included,
     // while its layout waits. The fetched style is added before the wait,
     // and finishing the run must not write it again over the replacement.
     it('adds the fetched style before its layout waits, and not again after', async () => {
-      const addStyle = useVisualStyleStore.getState().add as unknown as Mock
+      // The subnetwork shares the root's style by identity (#1060), so its
+      // style is written through bindNetworkLike
+      const bindLike = useVisualStyleStore.getState()
+        .bindNetworkLike as unknown as Mock
+      const bindStyle = useVisualStyleStore.getState()
+        .bindNetworkStyle as unknown as Mock
       const stylesFor = (id: IdType): number =>
-        addStyle.mock.calls.filter(([networkId]) => networkId === id).length
+        [...bindLike.mock.calls, ...bindStyle.mock.calls].filter(
+          ([networkId]) => networkId === id,
+        ).length
       act(() => {
         useLayoutStore.getState().startLayout('another-network')
       })
@@ -489,6 +530,13 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
         expect(useLayoutStore.getState().layoutQueued).toBe(true),
       )
       expect(stylesFor(SUB_A)).toBe(1)
+      // The root's style, with the subnetwork's own bypasses
+      expect(bindLike).toHaveBeenCalledWith(
+        SUB_A,
+        'root',
+        undefined,
+        expect.any(Object),
+      )
 
       await act(async () => {
         useLayoutStore.getState().setIsRunning(false)
@@ -496,6 +544,37 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       await shown(SUB_A)
 
       expect(stylesFor(SUB_A)).toBe(1)
+    })
+
+    // An interconnect subsystem the Cell View places opens on those
+    // positions, without the preferred layout and its overlay
+    it('skips the preferred layout when Cell View positions cover every node', async () => {
+      workerPositions = [
+        ['a1', [10, 20]],
+        ['a2', [30, 40]],
+      ]
+      followHierarchy()
+      render(<FollowsHierarchy />)
+      await shown(SUB_A)
+
+      expect(layoutApply).not.toHaveBeenCalled()
+      expect(useLayoutStore.getState().isRunning).toBe(false)
+      // The registered view, after the one beforeEach left in the store
+      const { nodeViews } = useViewModelStore
+        .getState()
+        .viewModels[SUB_A]!.at(-1)!
+      expect([nodeViews.a1.x, nodeViews.a1.y]).toEqual([10, 20])
+      expect([nodeViews.a2.x, nodeViews.a2.y]).toEqual([30, 40])
+    })
+
+    it('runs the preferred layout when Cell View positions miss a node', async () => {
+      workerPositions = [['a1', [10, 20]]]
+      followHierarchy()
+      render(<FollowsHierarchy />)
+      await shown(SUB_A)
+
+      expect(layoutApply).toHaveBeenCalledTimes(1)
+      expect(layoutApply.mock.calls[0][4]).toBe(SUB_A)
     })
   })
 
@@ -633,6 +712,149 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
     })
   })
 
+  // Loading used to replace the whole panel with a centered message
+  describe('while a subnetwork loads', () => {
+    const statusText = (): string | null =>
+      screen.queryByTestId('subnetwork-load-status')?.textContent ?? null
+
+    afterEach(() => {
+      // The G6 layout client keeps the worker it created from the stub
+      disposeG6LayoutWorker()
+      vi.unstubAllGlobals()
+    })
+
+    it('shows a status card on an empty canvas, not a message, while downloading', async () => {
+      deferFetches()
+      render(panel(SUBSYSTEM_A))
+
+      await waitFor(() =>
+        expect(statusText()).toContain('Downloading interactions'),
+      )
+      expect(screen.queryByText(/Loading network data/)).toBeNull()
+      expect(screen.queryByTestId('cyjs-renderer')).toBeNull()
+      expect(screen.getByTestId('subnetwork-loading-overlay')).toBeTruthy()
+    })
+
+    it('keeps the previous subnetwork on screen under the overlay', async () => {
+      followHierarchy()
+      render(<FollowsHierarchy />)
+      await shown(SUB_A)
+      const fetches = deferFetches()
+
+      act(() => {
+        selectInHierarchy(SUBSYSTEM_B)
+      })
+      await waitFor(() => expect(fetches.has(SUB_B)).toBe(true))
+
+      expect(statusText()).toContain('Downloading interactions')
+      expect(screen.getByTestId('cyjs-renderer')).toBeTruthy()
+      expect(screen.getByTestId('subnetwork-loading-overlay')).toBeTruthy()
+      expect(screen.queryByText(/Loading network data/)).toBeNull()
+
+      await act(async () => {
+        fetches.get(SUB_B)?.()
+      })
+      await shown(SUB_B)
+      expect(screen.queryByTestId('subnetwork-load-status')).toBeNull()
+      expect(screen.queryByTestId('subnetwork-loading-overlay')).toBeNull()
+    })
+
+    it('names the stage while placing nodes', async () => {
+      let answer: (() => void) | undefined
+      vi.stubGlobal(
+        'Worker',
+        class {
+          onmessage: ((event: { data: unknown }) => void) | null = null
+          postMessage(data: { requestId?: number }): void {
+            // The preferred layout (G6) runs in its own worker after the
+            // Cell View positions: answer it at once, with no positions.
+            if (data?.requestId !== undefined) {
+              setTimeout(() =>
+                this.onmessage?.({
+                  data: {
+                    requestId: data.requestId,
+                    success: true,
+                    positions: [],
+                  },
+                }),
+              )
+              return
+            }
+            answer = () =>
+              this.onmessage?.({ data: { success: true, positions: [] } })
+          }
+          terminate(): void {}
+        },
+      )
+      useNetworkStore.getState().delete(SUB_A)
+      render(panel(SUBSYSTEM_A))
+
+      await waitFor(() => expect(statusText()).toContain('Placing nodes'))
+      expect(screen.queryByText(/Rendering network/)).toBeNull()
+
+      await act(async () => {
+        answer?.()
+      })
+      await shown(SUB_A)
+      expect(screen.queryByTestId('subnetwork-load-status')).toBeNull()
+    })
+  })
+
+  // The Cell View model was read from state an effect set after mount,
+  // so a subnetwork whose data was there at mount got no Cell View positions
+  // and ran the preferred layout
+  describe('Cell View positions', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('come from the Cell View model for data already there at mount', async () => {
+      const posted: { cpViewModel?: { viewId?: string } }[] = []
+      vi.stubGlobal(
+        'Worker',
+        class {
+          onmessage: ((event: { data: unknown }) => void) | null = null
+          postMessage(data: { cpViewModel?: { viewId?: string } }): void {
+            posted.push(data)
+            setTimeout(() =>
+              this.onmessage?.({ data: { success: true, positions: [] } }),
+            )
+          }
+          terminate(): void {}
+        },
+      )
+      act(() => {
+        useViewModelStore.setState(
+          (state) =>
+            ({
+              viewModels: {
+                ...state.viewModels,
+                [HIERARCHY_ID]: [
+                  { id: HIERARCHY_ID, type: 'nodeLink', selectedNodes: [] },
+                  {
+                    id: HIERARCHY_ID,
+                    type: CirclePackingType,
+                    viewId: 'cp-1',
+                    selectedNodes: [],
+                  },
+                ],
+              },
+            }) as any,
+        )
+      })
+      useNetworkStore.getState().delete(SUB_A)
+      client.setQueryData(
+        [HIERARCHY_ID, 'https://ndex.test', 'root', SUBSYSTEM_A, '1,2', ''],
+        cyNetworkOf(SUB_A),
+      )
+
+      render(panel(SUBSYSTEM_A))
+      await waitFor(() => expect(posted).toHaveLength(1))
+
+      expect(posted[0].cpViewModel?.viewId).toBe('cp-1')
+    })
+  })
+
   describe('other selections', () => {
     it('sends a selection made in the viewer to the Cell View by name', async () => {
       render(panel(SUBSYSTEM_A))
@@ -689,6 +911,110 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
 
       expect(selectedIn(SUB_A)).toEqual([])
       expect(echoes).toEqual([[]])
+    })
+  })
+
+  // `selectedSubnetworkNodes` in a link, by node id (#871). The subnetwork is
+  // fetched after the link is read, so the request waits for it.
+  describe('a selection from a link', () => {
+    const requestFromLink = (subNetworkId: IdType, nodeIds: IdType[]) => {
+      act(() => {
+        useSubNetworkStore
+          .getState()
+          .requestUrlSelection({ subNetworkId, nodeIds, edgeIds: [] })
+      })
+    }
+
+    it('selects its nodes once the subnetwork is shown', async () => {
+      const fetches = deferFetches()
+      requestFromLink(SUB_A, ['a2'])
+      render(panel(SUBSYSTEM_A))
+      await waitFor(() => expect(fetches.has(SUB_A)).toBe(true))
+      expect(selectedIn(SUB_A)).toEqual([])
+
+      await act(async () => {
+        fetches.get(SUB_A)?.()
+      })
+      await shown(SUB_A)
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a2']))
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
+    })
+
+    it('is sent to the Cell View by name', async () => {
+      requestFromLink(SUB_A, ['a1'])
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+
+      await waitFor(() => expect(echoes.at(-1)).toEqual(['DR1']))
+    })
+
+    it('skips ids the subnetwork does not have', async () => {
+      requestFromLink(SUB_A, ['a1', 'missing'])
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a1']))
+    })
+
+    it('is not applied by a panel showing another subnetwork', async () => {
+      requestFromLink(SUB_B, ['b2'])
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+
+      expect(selectedIn(SUB_A)).toEqual([])
+      expect(useSubNetworkStore.getState().urlSelection).not.toBeNull()
+    })
+
+    it('retries once the subnetwork table arrives after the view is shown', async () => {
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+      const savedTable = useTableStore.getState().tables[SUB_A]
+
+      // Remove the table while the subnetwork is already shown, then request
+      // a URL selection and restore the table on a later render.
+      act(() => {
+        const rest = { ...useTableStore.getState().tables }
+        delete rest[SUB_A]
+        useTableStore.setState({ tables: rest })
+      })
+      requestFromLink(SUB_A, ['a2'])
+      expect(selectedIn(SUB_A)).toEqual([])
+
+      act(() => {
+        useTableStore.setState({
+          tables: { ...useTableStore.getState().tables, [SUB_A]: savedTable },
+        })
+      })
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a2']))
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
+    })
+
+    it('is discarded when a newer ring click supersedes it', async () => {
+      render(panel(SUBSYSTEM_A))
+      await shown(SUB_A)
+      const savedTable = useTableStore.getState().tables[SUB_A]
+
+      // Simulate a pending URL selection waiting on SUB_A's table.
+      act(() => {
+        const rest = { ...useTableStore.getState().tables }
+        delete rest[SUB_A]
+        useTableStore.setState({ tables: rest })
+      })
+      requestFromLink(SUB_A, ['a2'])
+
+      // A newer ring click arrives before the URL selection applies, then the
+      // table becomes available: the ring click ('a1') must win, not 'a2'.
+      act(() => {
+        useSubNetworkStore.getState().setSelectedNodes(['DR1'], SUB_A)
+        useTableStore.setState({
+          tables: { ...useTableStore.getState().tables, [SUB_A]: savedTable },
+        })
+      })
+
+      await waitFor(() => expect(selectedIn(SUB_A)).toEqual(['a1']))
+      expect(useSubNetworkStore.getState().urlSelection).toBeNull()
     })
   })
 })

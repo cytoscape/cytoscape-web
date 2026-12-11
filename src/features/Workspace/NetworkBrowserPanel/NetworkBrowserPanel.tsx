@@ -2,6 +2,7 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import ChevronLeft from '@mui/icons-material/ChevronLeft'
 import ChevronRight from '@mui/icons-material/ChevronRight'
 import FilterAltIcon from '@mui/icons-material/FilterAlt'
+import LayersIcon from '@mui/icons-material/Layers'
 import PaletteIcon from '@mui/icons-material/Palette'
 import ShareIcon from '@mui/icons-material/Share'
 import {
@@ -20,7 +21,10 @@ import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { IdType } from '../../../models/IdType'
 import { NetworkSummary } from '../../../models/NetworkSummaryModel'
 import { Ui } from '../../../models/UiModel'
-import { LLM_QUERY_TAB_INDEX } from '../../../models/UiModel/impl/panelTabs'
+import {
+  ANNOTATIONS_TAB_INDEX,
+  LLM_QUERY_TAB_INDEX,
+} from '../../../models/UiModel/impl/panelTabs'
 import { Panel } from '../../../models/UiModel/Panel'
 import { PanelState } from '../../../models/UiModel/PanelState'
 import { isHCX } from '../../HierarchyViewer/utils/hierarchyUtil'
@@ -35,6 +39,7 @@ import { WorkspaceNamePanel } from './WorkspaceNamePanel'
 const loadVizmapper = () => import('@/features/Vizmapper')
 const VizmapperView = lazy(loadVizmapper)
 const FilterTab = lazy(() => import('@/features/Filter'))
+const AnnotationPanel = lazy(() => import('@/features/AnnotationPanel'))
 const LLMQueryResultPanel = lazy(() =>
   import('@/features/LLMQuery/components/LLMQueryResultPanel').then((m) => ({
     default: m.LLMQueryResultPanel,
@@ -195,8 +200,16 @@ export const NetworkBrowserPanel = ({
                 icon={<AutoAwesomeIcon />}
                 iconPosition="start"
                 label="LLM QUERY"
+                value={LLM_QUERY_TAB_INDEX}
               />
             )}
+            <Tab
+              data-testid="network-browser-panel-annotations-tab"
+              icon={<LayersIcon />}
+              iconPosition="start"
+              label="ANNOTATIONS"
+              value={ANNOTATIONS_TAB_INDEX}
+            />
           </Tabs>
           {panels.left === PanelState.OPEN ? (
             <Tooltip title="Close panel">
@@ -286,6 +299,20 @@ export const NetworkBrowserPanel = ({
           {currentTabIndex === LLM_QUERY_TAB_INDEX && (
             <Suspense fallback={tabContentFallback}>
               <LLMQueryResultPanel height={allotmentDimensions[0]} />
+            </Suspense>
+          )}
+        </Box>
+        <Box
+          hidden={currentTabIndex !== ANNOTATIONS_TAB_INDEX}
+          sx={{
+            flexGrow: 1,
+            minHeight: 0,
+            width: '100%',
+          }}
+        >
+          {currentTabIndex === ANNOTATIONS_TAB_INDEX && (
+            <Suspense fallback={tabContentFallback}>
+              <AnnotationPanel networkId={targetNetworkId} />
             </Suspense>
           )}
         </Box>

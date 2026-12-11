@@ -4,6 +4,7 @@
  * External apps should use the App API (e.g., `cyweb/NetworkApi`) instead of importing this store directly.
  * This cyweb/ViewModelStore Module Federation export will be removed after 2 release cycles.
  */
+import { Draft, freeze, isDraft, original } from 'immer'
 import { create, StateCreator } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { immer } from 'zustand/middleware/immer'
@@ -19,9 +20,15 @@ import {
   putNetworkViewsToDb,
   putViewSelectionToDb,
 } from '../../db'
+import { useAnnotationStore } from './AnnotationStore'
 import { isHydrating } from './hydrationContext'
 import { persistNetworkSlices } from './persistNetworkSlices'
 import { scheduleWrite } from './persistenceScheduler'
+
+const primaryView = (
+  views: readonly NetworkView[] | undefined,
+): NetworkView | undefined =>
+  views?.find((v) => v.type !== 'circlePacking') ?? views?.[0]
 
 // Re-export for compatibility
 export const DEF_VIEW_TYPE = ViewModelImpl.DEF_VIEW_TYPE
@@ -95,6 +102,89 @@ const withoutSelection = (view: NetworkView): NetworkView => ({
   selectedEdges: [],
 })
 
+/**
+ * True while `setComputedView` replaces a stored view.
+ *
+ * Such a write changes only per-element `values`, which `serializeNetworkView`
+ * does not store, so the view row would be rewritten unchanged. Same
+ * synchronous-`set` reasoning as {@link selectionOnlySet}.
+ */
+let computedOnlySet = false
+
+/**
+ * Freeze each element view and its computed `values` Map one level deep.
+ *
+ * Immer deep-freezes every new object put into the store, and stops at an
+ * object that is already frozen. Without this it walks about 20 computed
+ * values per element on every style or table change: 830–900 ms at 80k
+ * elements. The entries themselves stay unfrozen; nothing mutates them.
+ */
+const freezeElementViews = (networkView: NetworkView): void => {
+  for (const views of [networkView.nodeViews, networkView.edgeViews]) {
+    for (const id in views) {
+      const view = views[id]
+      if (Object.isFrozen(view)) continue
+      freeze(view.values)
+      freeze(view)
+    }
+  }
+}
+
+/**
+ * Add a view, or replace the stored view with the same `viewId`.
+ */
+const addView = (
+  state: Draft<ViewModelStore>,
+  networkId: IdType,
+  incoming: NetworkView,
+): Draft<ViewModelStore> => {
+  if (incoming === undefined) {
+    throw new Error('Cannot add view model: networkView is undefined')
+  }
+  let networkView = incoming
+  if ((networkView.type ?? '') === '') {
+    networkView.type = ViewModelImpl.DEF_VIEW_TYPE
+  }
+  if ((networkView.viewId ?? '') === '') {
+    networkView.viewId = ViewModelImpl.getNetworkViewId(
+      networkView,
+      (state.viewModels[networkId] ?? []) as NetworkView[],
+    )
+  }
+
+  const viewList = state.viewModels[networkId]
+  const index =
+    viewList?.findIndex((view) => view.viewId === networkView.viewId) ?? -1
+  if (viewList !== undefined && index >= 0) {
+    // The base object, not the draft: reading element views through the draft
+    // would create a proxy for every one of them
+    const stored = viewList[index]
+    const existing = (
+      isDraft(stored) ? original(stored) : stored
+    ) as NetworkView
+    // Replace the existing view, but always carry selection over. Selection
+    // has its own row since v11, so a view arriving from the DB (or from
+    // another tab's change) carries empty arrays — adopting those would
+    // silently clear the user's selection. Cross-tab selection updates arrive
+    // through the `viewSelections` hydration case instead. The same holds for
+    // computed values, which the view row does not store either.
+    networkView = ViewModelImpl.carryComputedValues(networkView, existing)
+    networkView.selectedNodes = existing.selectedNodes
+    networkView.selectedEdges = existing.selectedEdges
+    freezeElementViews(networkView)
+    viewList[index] = networkView as Draft<NetworkView>
+    return state
+  }
+
+  freezeElementViews(networkView)
+  if (viewList !== undefined) {
+    viewList.push(networkView as Draft<NetworkView>)
+  } else {
+    state.viewModels[networkId] = [networkView] as Draft<NetworkView>[]
+  }
+  return state
+}
+
 const persist = (config: StateCreator<ViewModelStore>) =>
   persistNetworkSlices<ViewModelStore, NetworkView[]>(config, {
     label: 'ViewModelStore',
@@ -110,7 +200,7 @@ const persist = (config: StateCreator<ViewModelStore>) =>
       }
       return putNetworkViewsToDb(networkId, persistable)
     },
-    skipPersist: () => selectionOnlySet,
+    skipPersist: () => selectionOnlySet || computedOnlySet,
   })
 
 export const useViewModelStore = create(
@@ -120,58 +210,28 @@ export const useViewModelStore = create(
         viewModels: {},
 
         add: (networkId: IdType, networkView: NetworkView) => {
-          set((state) => {
-            // Should be a defined object
-            if (networkView === undefined) {
-              throw new Error('Cannot add view model: networkView is undefined')
-            } else {
-              // Validate the view model
-              // const viewModelId: string = networkView.id
-              const viewId: string = networkView.viewId ?? ''
-              let viewModelType: string = networkView.type ?? ''
-              if (viewModelType === '') {
-                networkView.type = ViewModelImpl.DEF_VIEW_TYPE
-                viewModelType = ViewModelImpl.DEF_VIEW_TYPE
-              }
+          set((state) => addView(state, networkId, networkView))
+        },
 
-              if (viewId === '') {
-                networkView.viewId = ViewModelImpl.getNetworkViewId(
-                  networkView,
-                  state.viewModels[networkId] ?? [],
-                )
-              }
-
-              // Check if the view model already exists
-              const existingViewModel: NetworkView | undefined =
-                state.viewModels[networkId]?.find(
-                  (viewModel) => viewModel.viewId === networkView.viewId,
-                )
-              if (existingViewModel !== undefined) {
-                // Replace the existing one if it already exists, but always
-                // carry selection over. Selection has its own row since v11, so
-                // a view arriving from the DB (or from another tab's change)
-                // carries empty arrays — adopting those would silently clear the
-                // user's selection. Cross-tab selection updates arrive through
-                // the `viewSelections` hydration case instead.
-                const index =
-                  state.viewModels[networkId]?.indexOf(existingViewModel)
-                networkView.selectedNodes = existingViewModel.selectedNodes
-                networkView.selectedEdges = existingViewModel.selectedEdges
-                state.viewModels[networkId][index] = networkView
-                return state
-              }
-            }
-
-            const viewList: NetworkView[] | undefined =
-              state.viewModels[networkId]
-            if (viewList !== undefined) {
-              viewList.push(networkView)
-            } else {
-              state.viewModels[networkId] = [networkView]
-            }
-
-            return state
-          })
+        setComputedView: (networkId: IdType, networkView: NetworkView) => {
+          const replacesStored =
+            networkView?.viewId !== undefined &&
+            useViewModelStore
+              .getState()
+              .viewModels[
+                networkId
+              ]?.some((view) => view.viewId === networkView.viewId) === true
+          if (!replacesStored) {
+            // A first view still needs its row
+            set((state) => addView(state, networkId, networkView))
+            return
+          }
+          computedOnlySet = true
+          try {
+            set((state) => addView(state, networkId, networkView))
+          } finally {
+            computedOnlySet = false
+          }
         },
 
         getViewModel: (
@@ -277,6 +337,9 @@ export const useViewModelStore = create(
           persistSelection(networkId)
         },
         setNodePosition(networkId, eleId, position) {
+          const beforeView = primaryView(
+            useViewModelStore.getState().viewModels[networkId],
+          )
           set((state) => {
             const viewList: NetworkView[] | undefined =
               state.viewModels[networkId]
@@ -290,8 +353,19 @@ export const useViewModelStore = create(
             )
             return state
           })
+          const afterView = primaryView(
+            useViewModelStore.getState().viewModels[networkId],
+          )
+          if (afterView !== undefined) {
+            useAnnotationStore
+              .getState()
+              .retargetNodeArrows(networkId, afterView, beforeView)
+          }
         },
         updateNodePositions(networkId, positions) {
+          const beforeView = primaryView(
+            useViewModelStore.getState().viewModels[networkId],
+          )
           set((state) => {
             const viewList: NetworkView[] | undefined =
               state.viewModels[networkId]
@@ -305,6 +379,14 @@ export const useViewModelStore = create(
             )
             return state
           })
+          const afterView = primaryView(
+            useViewModelStore.getState().viewModels[networkId],
+          )
+          if (afterView !== undefined) {
+            useAnnotationStore
+              .getState()
+              .retargetNodeArrows(networkId, afterView, beforeView)
+          }
         },
         deleteObjects(networkId, ids) {
           set((state) => {

@@ -8,6 +8,7 @@ import packageJson from '../../../../package.json'
 import appConfig from '../../../assets/config.json'
 import { logDb } from '../../../debug'
 import { getDatabaseVersion, getDb, ObjectStoreNames } from '../../db'
+import { readInstalledApps } from '../../db/profileDb'
 import type { DatabaseSnapshot } from '../../db/snapshot'
 
 /**
@@ -294,16 +295,22 @@ export const exportPartialSnapshotForNetwork = async (
       data[ObjectStoreNames.CyTables] = []
     }
 
-    // Export visual style
+    // Export the network's style binding and the style it names (#1060)
     try {
-      const visualStyle = await db.cyVisualStyles.get({ id: networkId })
-      data[ObjectStoreNames.CyVisualStyles] = visualStyle ? [visualStyle] : []
+      const binding = await db.cyStyleBindings.get(networkId)
+      data[ObjectStoreNames.StyleBindings] = binding ? [binding] : []
+      const style =
+        binding === undefined
+          ? undefined
+          : await db.cyStyles.get(binding.styleId)
+      data[ObjectStoreNames.SharedStyles] = style ? [style] : []
     } catch (error) {
       logDb.warn(
-        `[exportPartialSnapshotForNetwork] Failed to export visual style:`,
+        `[exportPartialSnapshotForNetwork] Failed to export the style:`,
         error,
       )
-      data[ObjectStoreNames.CyVisualStyles] = []
+      data[ObjectStoreNames.StyleBindings] = []
+      data[ObjectStoreNames.SharedStyles] = []
     }
 
     // Export network views
@@ -371,30 +378,19 @@ export const exportPartialSnapshotForNetwork = async (
       data[ObjectStoreNames.UndoStacks] = []
     }
 
-    // Apps and ServiceApps are global, include them but they're usually small
-    try {
-      data[ObjectStoreNames.Apps] = await db.apps.toArray()
-    } catch (error) {
-      logDb.warn(
-        `[exportPartialSnapshotForNetwork] Failed to export apps:`,
-        error,
-      )
-      data[ObjectStoreNames.Apps] = []
-    }
-
-    try {
-      data[ObjectStoreNames.ServiceApps] = await db.serviceApps.toArray()
-    } catch (error) {
-      logDb.warn(
-        `[exportPartialSnapshotForNetwork] Failed to export service apps:`,
-        error,
-      )
-      data[ObjectStoreNames.ServiceApps] = []
-    }
-
     const snapshot: DatabaseSnapshot = {
       metadata,
       data: data as DatabaseSnapshot['data'],
+    }
+    // Installed apps, client and service, live in the profile database since
+    // #1026. Left out when it cannot be read: the report must still go.
+    try {
+      snapshot.profile = { installedApps: await readInstalledApps() }
+    } catch (error) {
+      logDb.warn(
+        `[exportPartialSnapshotForNetwork] Failed to export installed apps:`,
+        error,
+      )
     }
 
     return snapshot

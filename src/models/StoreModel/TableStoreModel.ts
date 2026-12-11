@@ -79,11 +79,16 @@ export interface TableAction {
     tableType: TableType,
     column: AttributeName,
   ) => Set<ValueType>
+  /**
+   * Add a copy of `column` right after it in the table, with the same values.
+   * Returns the copy's name, or undefined when there is no such table or
+   * column and nothing was added.
+   */
   duplicateColumn: (
     networkId: IdType,
     tableType: TableType,
     column: AttributeName,
-  ) => void
+  ) => AttributeName | undefined
   editRows: (
     networkId: IdType,
     tableType: TableType,

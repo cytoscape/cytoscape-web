@@ -10,6 +10,7 @@ export * from './VisualPropertyValueTypeName'
 export * from './VisualStyle'
 export * from './VisualStyleFn'
 export * from './VisualStyleSet'
+export * from './SharedStyle'
 export {
   collectVisualStyleWarnings,
   type VisualStyleWarning,

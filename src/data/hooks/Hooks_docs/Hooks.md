@@ -26,7 +26,7 @@ Hooks typically follow a consistent pattern:
 
 - `useLoadCyNetwork`, `useLoadNetworkSummaries`: Load network entities and summaries
 - `useServiceTaskRunner`: Execute and monitor long-running service tasks
-- `useSaveCyNetworkToNDEx`, `useSaveCyNetworkCopyToNDEx`, `useSaveWorkspaceToNDEx`: Persist to NDEx
+- `useSaveCyNetworkToNDEx`, `useSaveCyNetworkCopyToNDEx`, `useSaveWorkspaceToNDEx`: Persist to NDEx. They write a network's effective style (`resolveEffectiveStyle`), not the one the caller passed or read back: a shared style edited through another network is newer than any stored copy (#1060)
 - `useOpenInCytoscapeDesktop`: Hand off to Cytoscape Desktop
 
 ### Network Modification
@@ -103,27 +103,25 @@ Hooks typically follow a consistent pattern:
 
 Loads a remote workspace from NDEx into the local database. This hook provides a function that:
 
-1. Clears the current database
+1. Clears the current database (`cyweb-db`)
 2. Writes the workspace metadata to the database
-3. Updates app statuses based on the workspace's active apps list
-4. Updates service apps (fetches metadata for new ones, removes ones not in the list)
-5. Handles errors gracefully (continues with workspace write even if app/service app updates fail)
-6. Reloads the page after successful completion
+
+The caller reloads the page afterwards. Installed apps and their on/off states
+are not touched: they live in the browser-level profile database, and the
+remote workspace's app lists are ignored (#1026).
 
 **Usage:**
 
 ```typescript
 import { useLoadWorkspace } from '../data/hooks/useLoadWorkspace'
-import { useAppStore } from '../data/hooks/stores/AppStore'
 
 const MyComponent = () => {
   const loadWorkspace = useLoadWorkspace()
-  const apps = useAppStore((state) => state.apps)
-  const serviceApps = useAppStore((state) => state.serviceApps)
 
   const handleLoad = async (remoteWorkspace: RemoteWorkspace) => {
     try {
-      await loadWorkspace(remoteWorkspace, apps, serviceApps)
+      await loadWorkspace(remoteWorkspace)
+      window.location.reload()
     } catch (error) {
       // Handle error
     }
@@ -134,15 +132,6 @@ const MyComponent = () => {
 **Parameters:**
 
 - `selectedWorkspace`: The remote workspace object from NDEx
-- `currentApps`: Current apps from the app store (used for status updates)
-- `currentServiceApps`: Current service apps from the app store
-
-**Behavior:**
-
-- App statuses are updated in the database to match the workspace's `activeApps` list
-- Service apps are synchronized: removed if not in workspace list, fetched and added if new
-- Errors in app/service app updates are logged but don't prevent workspace loading
-- Page reloads automatically after successful completion to apply all changes
 
 **See also:** `Hooks_docs/useLoadWorkspace.md` for detailed documentation
 
