@@ -16,6 +16,7 @@ import { Network } from '../../../models/NetworkModel'
 import { SharedStyle } from '../../../models/VisualStyleModel'
 import {
   createBuiltinStyles,
+  isBuiltinStyleId,
   isFavoriteStyle,
   uniqueRegistryStyleName,
 } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
@@ -23,6 +24,7 @@ import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyle
 import {
   getDatabaseVersion,
   getDb,
+  getStoredStyle,
   ObjectStoreNames,
   type ObjectStoreNames as ObjectStoreNamesType,
   usesLegacyStyleTable,
@@ -43,11 +45,12 @@ import {
   isProfileStyle,
   putInstalledApps,
   putProfileSetting,
-  putProfileStyles,
+  putProfileStyle,
   readInstalledApps,
   readProfileStyles,
 } from '../profileDb'
 import { announceProfileStyleChange } from '../profileStyleChannel'
+import { withStyleWriteLock } from '../styleWriteLock'
 import {
   rowToSharedStyle,
   SharedStyleRow,
@@ -334,16 +337,77 @@ export const buildDatabaseSnapshot = async (
       }
     }
 
+    const section = await profileSection(options.profileSettings)
+    await addMissingBoundStyles(data, section)
     const snapshot: DatabaseSnapshot = {
       metadata,
       data: data as DatabaseSnapshot['data'],
-      ...(await profileSection(options.profileSettings)),
+      ...section,
     }
 
     return snapshot
   } catch (e) {
     logDb.error('[exportDatabaseSnapshot] error:', e)
     throw e
+  }
+}
+
+/**
+ * Styles that a binding row names but neither the `cyStyles` rows nor the
+ * profile section holds, read again and added where they belong (review on
+ * #1083). The two databases are read at different moments, and a favorite
+ * moving between them in that gap would be in neither. Built-ins are always
+ * there, so they are never missing. A style still found nowhere is left out:
+ * the binding then names a deleted style, as it would have anyway.
+ */
+const addMissingBoundStyles = async (
+  data: Record<string, any[]>,
+  section: Pick<DatabaseSnapshot, 'profile'>,
+): Promise<void> => {
+  const rowId = (row: unknown): unknown =>
+    typeof row === 'object' && row !== null
+      ? (row as { id?: unknown }).id
+      : undefined
+  const present = new Set<unknown>([
+    ...(data[ObjectStoreNames.SharedStyles] ?? []).map(rowId),
+    ...(section.profile?.styles ?? []).map(rowId),
+  ])
+  const missing = new Set<IdType>()
+  for (const binding of data[ObjectStoreNames.StyleBindings] ?? []) {
+    const styleId: unknown =
+      typeof binding === 'object' && binding !== null
+        ? (binding as { styleId?: unknown }).styleId
+        : undefined
+    if (
+      typeof styleId === 'string' &&
+      !present.has(styleId) &&
+      !isBuiltinStyleId(styleId)
+    ) {
+      missing.add(styleId)
+    }
+  }
+  for (const styleId of missing) {
+    let style: SharedStyle | undefined
+    try {
+      style = await getStoredStyle(styleId)
+    } catch (error) {
+      logDb.warn(
+        `[exportDatabaseSnapshot] Could not read style ${styleId}; leaving it out`,
+        error,
+      )
+      continue
+    }
+    if (style === undefined) {
+      continue
+    }
+    if (isFavoriteStyle(style)) {
+      section.profile ??= {}
+      ;(section.profile.styles ??= []).push(sharedStyleToRow(style))
+    } else {
+      ;(data[ObjectStoreNames.SharedStyles] ??= []).push(
+        sharedStyleToRow(style),
+      )
+    }
   }
 }
 
@@ -474,6 +538,71 @@ export const profileStylesOfSnapshot = (
     }
   }
   return styles
+}
+
+/**
+ * The snapshot's data with each `cyStyles` row whose id a favorite in this
+ * browser's profile database has moved to a new id, and the binding rows
+ * naming it updated; a row whose id the snapshot's own favorites carry is
+ * dropped as their leftover copy. Unchanged when the profile database
+ * cannot be read: the import then restores the rows as they are.
+ */
+const withFavoriteIdsFreed = async (
+  data: Record<string, any>,
+  importedProfileIds: ReadonlySet<IdType>,
+): Promise<Record<string, any>> => {
+  const rows: unknown = data[ObjectStoreNames.SharedStyles]
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return data
+  }
+  let favoriteIds: Set<IdType>
+  try {
+    favoriteIds = new Set(
+      (await readProfileStyles())
+        .filter(isFavoriteStyle)
+        .map((style) => style.id),
+    )
+  } catch {
+    return data
+  }
+  for (const id of importedProfileIds) {
+    favoriteIds.add(id)
+  }
+  const moved = new Map<IdType, IdType>()
+  const styles = rows.flatMap((row: unknown) => {
+    const id: unknown =
+      typeof row === 'object' && row !== null
+        ? (row as { id?: unknown }).id
+        : undefined
+    if (typeof id !== 'string' || !favoriteIds.has(id)) {
+      return [row]
+    }
+    if (importedProfileIds.has(id)) {
+      return []
+    }
+    const newId = createStyleId()
+    moved.set(id, newId)
+    return [{ ...(row as object), id: newId }]
+  })
+  if (styles.length === rows.length && moved.size === 0) {
+    return data
+  }
+  const bindings: unknown = data[ObjectStoreNames.StyleBindings]
+  return {
+    ...data,
+    [ObjectStoreNames.SharedStyles]: styles,
+    ...(Array.isArray(bindings) && {
+      [ObjectStoreNames.StyleBindings]: bindings.map((binding: unknown) => {
+        const styleId: unknown =
+          typeof binding === 'object' && binding !== null
+            ? (binding as { styleId?: unknown }).styleId
+            : undefined
+        return typeof styleId === 'string' && moved.has(styleId)
+          ? { ...(binding as object), styleId: moved.get(styleId) }
+          : binding
+      }),
+    }),
+  }
 }
 
 /**
@@ -822,10 +951,54 @@ export const importDatabaseSnapshot = async (
         )
       }
     }
-    const snapshotData = withLegacyStylesMigrated(
+    const importedCounts: Record<string, number> = {}
+    const skippedCounts: Record<string, number> = {}
+    const errors: string[] = []
+
+    let snapshotData = withLegacyStylesMigrated(
       snapshot.data as Record<string, any>,
       takenStyleIds,
     )
+
+    // Edited built-in styles and favorites belong to the profile database too
+    // (#1071, #1070). They are merged: the snapshot's version of a style
+    // replaces this browser's, and one the snapshot does not carry is kept.
+    // Written before any cyweb-db row (review on #1083): a tab that boots
+    // meanwhile must not find bindings to a favorite whose row is not there
+    // yet, and call them orphaned. Each style is written under its write
+    // lock, so a move of the same style in another tab cannot interleave.
+    let importedProfileStyles: number | undefined
+    if (profileImport !== undefined && profileImport.styles.length > 0) {
+      try {
+        const styles = await withUniqueFavoriteNames(profileImport.styles)
+        for (const style of styles) {
+          await withStyleWriteLock(style.id, () => putProfileStyle(style))
+        }
+        importedProfileStyles = styles.length
+        // Only the importing tab reloads: the others re-read these styles
+        // (review on #1077). Announced after the write, so they find it.
+        styles.forEach((style) => announceProfileStyleChange(style.id))
+      } catch (profileError) {
+        errors.push(
+          `Styles: ${profileError instanceof Error ? profileError.message : String(profileError)}`,
+        )
+      }
+    }
+
+    // A workspace style whose id a favorite here has would be hidden by it:
+    // the next start lets the profile row win (review on #1083). It gets a
+    // new id, and its bindings follow, so the snapshot's look is restored.
+    // One the snapshot itself carries as a favorite is that favorite's
+    // leftover copy, and is dropped.
+    if (
+      objectStores === undefined ||
+      objectStores.includes(ObjectStoreNames.SharedStyles)
+    ) {
+      snapshotData = await withFavoriteIdsFreed(
+        snapshotData,
+        new Set((profileImport?.styles ?? []).map((style) => style.id)),
+      )
+    }
 
     // Only clear existing data once the snapshot is known to be valid —
     // never before (a corrupt file must not destroy user data). All app
@@ -844,10 +1017,6 @@ export const importDatabaseSnapshot = async (
       }
       logDb.info('[importDatabaseSnapshot] Existing app stores cleared')
     }
-
-    const importedCounts: Record<string, number> = {}
-    const skippedCounts: Record<string, number> = {}
-    const errors: string[] = []
 
     // Keys mapping for each object store (primary keys)
     // This is a fallback for known stores; we'll try to get the primary key from the table schema if not found
@@ -1003,25 +1172,6 @@ export const importDatabaseSnapshot = async (
       } catch (profileError) {
         errors.push(
           `Installed apps: ${profileError instanceof Error ? profileError.message : String(profileError)}`,
-        )
-      }
-    }
-
-    // Edited built-in styles and favorites belong to the profile database too
-    // (#1071, #1070). They are merged: the snapshot's version of a style
-    // replaces this browser's, and one the snapshot does not carry is kept.
-    let importedProfileStyles: number | undefined
-    if (profileImport !== undefined && profileImport.styles.length > 0) {
-      try {
-        const styles = await withUniqueFavoriteNames(profileImport.styles)
-        await putProfileStyles(styles)
-        importedProfileStyles = styles.length
-        // Only the importing tab reloads: the others re-read these presets
-        // (review on #1077). Announced after the write, so they find it.
-        styles.forEach((style) => announceProfileStyleChange(style.id))
-      } catch (profileError) {
-        errors.push(
-          `Styles: ${profileError instanceof Error ? profileError.message : String(profileError)}`,
         )
       }
     }

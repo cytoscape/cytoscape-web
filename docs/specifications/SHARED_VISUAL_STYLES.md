@@ -234,6 +234,17 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
     under the style's lock, after checking again: the repair only when the
     profile database lacks the style too; the deletion only while the profile
     still holds the favorite and this tab still has it as one.
+  - `getStoredStyle` itself runs under the style's write lock, so it never
+    reads between a move's two writes; with `strict` it rejects for a
+    built-in whose row cannot be read, which cross-tab sync uses. `hydrate()`
+    reads again, under the lock, any style a binding names that neither
+    database read found, before calling the binding orphaned.
+  - Parallel writes inside a locked write wait for every branch
+    (`settleAll`). A Remove from Favorites whose profile delete failed is
+    remembered, and the next write of the style deletes that row first. A
+    session held at v14 refuses Remove from Favorites (an unused style would
+    keep no copy). The `cyStyles` peer handler applies a read only if the
+    style did not change here while its batch waited.
   - Favorite names are unique like any other. `hydrate()` adds favorites
     oldest first (`createdAt`, then id), renaming a later one whose name is
     taken and saving the rename, so every tab names them alike. Snapshot

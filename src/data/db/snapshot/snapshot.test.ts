@@ -14,6 +14,7 @@ import {
   getSharedStyleFromDb,
   getStyleBindingFromDb,
   putSharedStyleToDb,
+  putStyleBindingToDb,
   getUndoRedoStackFromDb,
   getWorkspaceFromDb,
   DB_NAME,
@@ -39,6 +40,7 @@ import {
   readProfileStyle,
   readProfileStyles,
 } from '../profileDb'
+import { withStyleWriteLock } from '../styleWriteLock'
 import { parseManifestSource } from '../../../models/AppModel/impl/installedAppRecord'
 import {
   InstalledClientApp,
@@ -73,6 +75,11 @@ vi.mock(import('../profileStyleChannel'), async (importOriginal) => ({
   ...(await importOriginal()),
   announceProfileStyleChange: vi.fn(),
 }))
+// Pass-through, so a test can make one profile read fail
+vi.mock(import('../profileDb'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, readProfileStyles: vi.fn(actual.readProfileStyles) }
+})
 
 describe('Database Snapshot Import/Export', () => {
   beforeEach(async () => {
@@ -1166,6 +1173,98 @@ describe('Database Snapshot Import/Export', () => {
 
       expect((await readProfileStyle('mine'))?.name).toBe('Lab')
       expect((await readProfileStyle('theirs'))?.name).toBe('lab 2')
+    })
+
+    const favoriteStyle = (id: string, color: string): SharedStyle => ({
+      ...edited(FALLBACK_STYLE_ID, color),
+      id,
+      name: `Favorite ${id}`,
+      kind: 'workspace',
+      favorite: true,
+      createdAt: 9,
+    })
+
+    // Review on #1083: a tab booting between the import's binding rows and
+    // its profile rows would find the bindings orphaned and repair them to
+    // Minimal. The profile styles are written first, each under its lock.
+    it('writes the profile styles before the workspace rows, under each style lock', async () => {
+      let release: () => void = () => {}
+      const held = withStyleWriteLock(
+        'fav-1',
+        () =>
+          new Promise<void>((resolve) => {
+            release = resolve
+          }),
+      )
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {
+          [ObjectStoreNames.StyleBindings]: [
+            { id: 'net-1', styleId: 'fav-1', bypasses: [] },
+          ],
+        },
+        profile: { styles: [sharedStyleToRow(favoriteStyle('fav-1', '#1'))] },
+      })
+
+      const importing = importDatabaseSnapshot(snapshotJson)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(await getStyleBindingFromDb('net-1')).toBeUndefined()
+      expect(await readProfileStyle('fav-1')).toBeUndefined()
+
+      release()
+      await held
+      await importing
+      expect(await readProfileStyle('fav-1')).toBeDefined()
+      expect((await getStyleBindingFromDb('net-1'))?.styleId).toBe('fav-1')
+    })
+
+    // Review on #1083: restoring a workspace style whose id is now a
+    // favorite here must not let the favorite's content replace it
+    it('gives a restored workspace style a new id when a favorite here has its id', async () => {
+      await putProfileStyle(favoriteStyle('shared-id', '#0000FF'))
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {
+          [ObjectStoreNames.SharedStyles]: [
+            sharedStyleToRow({
+              ...favoriteStyle('shared-id', '#FF0000'),
+              favorite: undefined,
+              name: 'Restored',
+            }),
+          ],
+          [ObjectStoreNames.StyleBindings]: [
+            { id: 'net-1', styleId: 'shared-id', bypasses: [] },
+          ],
+        },
+      })
+
+      await importDatabaseSnapshot(snapshotJson, { clearExisting: true })
+
+      const binding = await getStyleBindingFromDb('net-1')
+      expect(binding?.styleId).not.toBe('shared-id')
+      const restored = await getSharedStyleFromDb(binding!.styleId)
+      expect(restored?.name).toBe('Restored')
+      expect(restored?.visualStyle[BG].defaultValue).toBe('#FF0000')
+      expect(await getSharedStyleFromDb('shared-id')).toBeUndefined()
+      expect(await colorOf('shared-id')).toBe('#0000FF')
+    })
+
+    // Review on #1083: the two databases are read at different moments; a
+    // bound style missing from both sections is read again
+    it('exports a bound favorite the profile read missed', async () => {
+      await putProfileStyle(favoriteStyle('fav-1', '#123456'))
+      await putStyleBindingToDb({
+        networkId: 'net-1',
+        styleId: 'fav-1',
+        bypasses: {},
+      })
+      vi.mocked(readProfileStyles).mockResolvedValueOnce([])
+
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+
+      expect(
+        snapshot.profile.styles.map((row: { id: string }) => row.id),
+      ).toContain('fav-1')
     })
 
     it('skips unreadable rows and styles that are neither presets nor favorites', async () => {
