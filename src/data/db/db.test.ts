@@ -43,6 +43,10 @@ import {
   clearAppDataFromDb,
   clearAppliedWorkspaceFiltersFromDb,
   clearMatchingUndoStacksInDb,
+  clearSharedStylesFromDb,
+  clearStyleBindingsFromDb,
+  deleteStyleBindingFromDb,
+  deleteStyleBindingsFromDb,
   deleteAppliedWorkspaceFiltersFromDb,
   deleteNetworkAppliedWorkspaceFiltersFromDb,
   getAllAppliedWorkspaceFiltersFromDb,
@@ -1878,6 +1882,63 @@ describe('schema upgrade from v13', () => {
     expect((await getStyleBindingFromDb('net-a'))?.styleId).toBe('style-a')
     const { visualStyle } = await getNetworkStyleFromDb('net-a')
     expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#777777')
+  })
+
+  // A held session keeps each network's style in its legacy row, so the
+  // binding and style deletes must remove that row, or the style survives.
+  it('removes the legacy style rows on a binding or style delete in a session held at v14', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    const colorOf = async (networkId: string) =>
+      (await getNetworkStyleFromDb(networkId)).visualStyle.nodeBackgroundColor
+        .defaultValue
+    const putAll = async (ids: string[]) => {
+      for (const id of ids) {
+        await putLegacyNetworkStyleToDb(id, {
+          id: `style-${id}`,
+          name: id,
+          visualStyle: {
+            ...createVisualStyle(),
+            nodeBackgroundColor: {
+              ...createVisualStyle().nodeBackgroundColor,
+              defaultValue: '#777777',
+            },
+          },
+        })
+      }
+    }
+    try {
+      await initializeDb()
+      const db = await getDb()
+      // A network with no legacy row reads as Minimal
+      const minimal = await colorOf('no-row')
+      expect(minimal).not.toBe('#777777')
+      await putAll(['net-a', 'net-b', 'net-c'])
+      expect(await colorOf('net-a')).toBe('#777777')
+
+      await deleteStyleBindingFromDb('net-a')
+      expect(await colorOf('net-a')).toBe(minimal)
+      expect(await colorOf('net-b')).toBe('#777777')
+
+      await deleteStyleBindingsFromDb(['net-b'])
+      expect(await colorOf('net-b')).toBe(minimal)
+      expect(await colorOf('net-c')).toBe('#777777')
+
+      await clearStyleBindingsFromDb()
+      expect(await db.table('cyVisualStyles').count()).toBe(0)
+
+      await putAll(['net-a'])
+      await db.table('cyStyleLibrary').put({ id: 'template-1', name: 'T' })
+      await clearSharedStylesFromDb()
+      expect(await db.table('cyVisualStyles').count()).toBe(0)
+      expect(await db.table('cyStyleLibrary').count()).toBe(0)
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
   })
 
   // A held session writes only the network's active style. The row's other

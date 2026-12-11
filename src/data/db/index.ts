@@ -1230,23 +1230,38 @@ export const putStyleBindingToDb = async (
   await db.cyStyleBindings.put(bindingToRow(binding))
 }
 
+// In a session held at v14 a network's legacy `cyVisualStyles` row is both
+// its binding and its style: unbinding the network deletes the row.
+
 export const deleteStyleBindingFromDb = async (
   networkId: IdType,
 ): Promise<void> => {
-  if (usesLegacyStyleTable()) return
+  if (usesLegacyStyleTable()) {
+    await db.table('cyVisualStyles').delete(networkId)
+    return
+  }
   await db.cyStyleBindings.delete(networkId)
 }
 
 export const deleteStyleBindingsFromDb = async (
   networkIds: readonly IdType[],
 ): Promise<void> => {
-  if (usesLegacyStyleTable()) return
+  if (usesLegacyStyleTable()) {
+    await db.table('cyVisualStyles').bulkDelete([...networkIds])
+    return
+  }
   await db.cyStyleBindings.bulkDelete([...networkIds])
 }
 
-/** Delete every binding row (every network removed). Styles stay. */
+/**
+ * Delete every binding row (every network removed). Styles stay, except in a
+ * session held at v14, where every legacy `cyVisualStyles` row goes.
+ */
 export const clearStyleBindingsFromDb = async (): Promise<void> => {
-  if (usesLegacyStyleTable()) return
+  if (usesLegacyStyleTable()) {
+    await db.table('cyVisualStyles').clear()
+    return
+  }
   await db.cyStyleBindings.clear()
 }
 
@@ -1369,9 +1384,21 @@ export const getNetworkStyleFromDb = async (
   }
 }
 
-/** Empty both shared-style tables in one transaction. */
+/**
+ * Empty both shared-style tables in one transaction. In a session held at
+ * v14, empty the legacy `cyVisualStyles` and `cyStyleLibrary` tables instead,
+ * which the v17 upgrade would otherwise migrate back.
+ */
 export const clearSharedStylesFromDb = async (): Promise<void> => {
-  if (usesLegacyStyleTable()) return
+  if (usesLegacyStyleTable()) {
+    const styles = db.table('cyVisualStyles')
+    const library = db.table('cyStyleLibrary')
+    await db.transaction('rw', styles, library, async () => {
+      await styles.clear()
+      await library.clear()
+    })
+    return
+  }
   await db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
     await db.cyStyles.clear()
     await db.cyStyleBindings.clear()

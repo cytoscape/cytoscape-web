@@ -281,7 +281,13 @@ export const buildDatabaseSnapshot = async (
     // deliberately excluded — they are per-browser change-tracking state,
     // and importing them into another profile corrupts cross-tab sync
     // (REVIEW.md R2-7).
-    const appStoreNames = new Set<string>(Object.values(ObjectStoreNames))
+    // A session held at v14 keeps its styles in the pre-v17 tables; import
+    // migrates them (withLegacyStylesMigrated). At v17 they do not exist.
+    const appStoreNames = new Set<string>([
+      ...Object.values(ObjectStoreNames),
+      'cyVisualStyles',
+      'cyStyleLibrary',
+    ])
     const data: Record<string, any[]> = {}
     for (const table of db.tables) {
       if (!appStoreNames.has(table.name)) {

@@ -177,6 +177,12 @@ one keeps it at v14 too. While the tables are kept:
     still migrates them.
   - The shared-style reads return nothing and the shared-style writes store
     nothing.
+  - The binding deletes (`deleteStyleBindingFromDb`,
+    `deleteStyleBindingsFromDb`, `clearStyleBindingsFromDb`) delete the
+    networks' legacy rows. `clearSharedStylesFromDb` empties
+    `cyVisualStyles` and `cyStyleLibrary`.
+  - `exportDatabaseSnapshot` includes `cyVisualStyles` and `cyStyleLibrary`.
+    Import migrates them as it does a pre-v17 snapshot.
   - `importDatabaseSnapshot` refuses to run and asks for a reload. The
     snapshot's styles and bindings would have no table to go to.
   - The next start's v17 upgrade migrates the legacy rows. It keeps any

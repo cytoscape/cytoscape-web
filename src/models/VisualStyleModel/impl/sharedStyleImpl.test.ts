@@ -101,6 +101,13 @@ describe('splitBypasses / projectEffectiveStyle', () => {
     expect(bypasses).toEqual({})
   })
 
+  it('leaves a top-level value that is not an object alone', () => {
+    const withLabel = { ...createVisualStyle(), label: 'v1' } as VisualStyle
+    const { visualStyle, bypasses } = splitBypasses(withLabel)
+    expect((visualStyle as unknown as Record<string, unknown>).label).toBe('v1')
+    expect(bypasses).toEqual({})
+  })
+
   it('round-trips: projecting the split gives the original back', () => {
     const { visualStyle, bypasses } = splitBypasses(bypassed)
     expect(projectEffectiveStyle(visualStyle, bypasses)).toEqual(bypassed)

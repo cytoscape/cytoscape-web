@@ -158,6 +158,36 @@ describe('Database Snapshot Import/Export', () => {
     }
   })
 
+  // A session held at v14 keeps its styles in the legacy rows. A snapshot
+  // without them resets every network to Minimal on import.
+  it('exports the legacy style rows in a session held at v14', async () => {
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      const db = await getDb()
+      await db.table('cyVisualStyles').put({
+        id: 'net-a',
+        visualStyle: serializeVisualStyle(createVisualStyle()),
+      })
+      await db.table('cyStyleLibrary').put({ id: 'template-1', name: 'T' })
+
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+
+      expect(snapshot.data.cyVisualStyles.map((row: any) => row.id)).toEqual([
+        'net-a',
+      ])
+      expect(snapshot.data.cyStyleLibrary.map((row: any) => row.id)).toEqual([
+        'template-1',
+      ])
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  })
+
   describe('importDatabaseSnapshot', () => {
     it('should import a valid snapshot', async () => {
       // Create a test snapshot

@@ -255,7 +255,10 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   the installed apps, `keepAppTablesThisSession`) has no binding table:
   `getNetworkStyleFromDb` reads the network's legacy `cyVisualStyles` row
   instead, `hydrate()` reads the missing tables as empty (nothing stored yet,
-  not a failed read), and the next start migrates it.
+  not a failed read), and the next start migrates it. Unbinding a network
+  deletes its legacy row; deleting every style empties `cyVisualStyles` and
+  `cyStyleLibrary`. A snapshot exported there carries both legacy tables, and
+  import migrates them.
 
 ### 3.2 Where a network's style comes from
 

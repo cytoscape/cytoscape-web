@@ -141,7 +141,8 @@ export const isSameVisualStyle = (a: VisualStyle, b: VisualStyle): boolean =>
  *
  * The returned style shares every visual property object that had no bypass
  * with the input; a property that had one, or whose `bypassMap` is missing
- * or not a Map, is copied with an empty map.
+ * or not a Map, is copied with an empty map. A top-level value that is not
+ * an object is left as it is.
  */
 export const splitBypasses = (
   visualStyle: VisualStyle,
@@ -150,7 +151,9 @@ export const splitBypasses = (
   let changed = false
   const style = { ...visualStyle }
   for (const [vpName, vp] of Object.entries(visualStyle)) {
-    if (vp === undefined || vp === null) continue
+    // Not a visual property: an app's style can carry extra keys. Spreading
+    // a primitive would turn 'v1' into { 0: 'v', 1: '1' }.
+    if (typeof vp !== 'object' || vp === null) continue
     const isMap = vp.bypassMap instanceof Map
     if (!isMap || vp.bypassMap.size > 0) {
       // A missing or non-Map bypassMap (an app's JSON round-tripped style)
