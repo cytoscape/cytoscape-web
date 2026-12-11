@@ -658,6 +658,86 @@ describe('SharedStyleStore', () => {
     })
   })
 
+  // #1070
+  describe('favorites', () => {
+    const state = () => useSharedStyleStore.getState()
+
+    it('marks a workspace style a favorite and back, in place', () => {
+      let styleId = ''
+      act(() => {
+        styleId = state().createStyle('Mine', red())
+        state().bindNetworkStyle('a')
+        state().assignStyle('a', styleId)
+      })
+      const visualStyle = state().styles[styleId].visualStyle
+      let added = false
+      act(() => {
+        added = state().setFavorite(styleId, true)
+      })
+      expect(added).toBe(true)
+      expect(state().styles[styleId].favorite).toBe(true)
+      // Nothing copied: same content, same networks
+      expect(state().styles[styleId].visualStyle).toBe(visualStyle)
+      expect(state().bindings.a.styleId).toBe(styleId)
+      expect(workspaceStyles()).toHaveLength(1)
+
+      act(() => {
+        state().setFavorite(styleId, false)
+      })
+      expect(state().styles[styleId].favorite).toBeFalsy()
+    })
+
+    it('changes nothing when the style already is, or is not, a favorite', () => {
+      let styleId = ''
+      act(() => {
+        styleId = state().createStyle('Mine', red())
+      })
+      const before = state().styles[styleId]
+      let result = false
+      act(() => {
+        result = state().setFavorite(styleId, false)
+      })
+      expect(result).toBe(true)
+      expect(state().styles[styleId]).toBe(before)
+    })
+
+    it('refuses built-ins and unknown styles', () => {
+      let builtin = true
+      let unknown = true
+      act(() => {
+        builtin = state().setFavorite(FALLBACK_STYLE_ID, true)
+        unknown = state().setFavorite('nope', true)
+      })
+      expect(builtin).toBe(false)
+      expect(unknown).toBe(false)
+      expect(state().styles[FALLBACK_STYLE_ID].favorite).toBeUndefined()
+    })
+
+    it('duplicates a favorite as a plain workspace style', () => {
+      let copy: string | undefined
+      act(() => {
+        const styleId = state().createStyle('Mine', red())
+        state().setFavorite(styleId, true)
+        copy = state().duplicateStyle(styleId)
+      })
+      expect(state().styles[copy!].favorite).toBeFalsy()
+    })
+
+    it('never deletes a favorite as unused', () => {
+      let styleId = ''
+      act(() => {
+        styleId = state().createStyle('Mine', red())
+        state().setFavorite(styleId, true)
+      })
+      let deleted: string[] = []
+      act(() => {
+        deleted = state().deleteUnusedStyles([styleId])
+      })
+      expect(deleted).toEqual([])
+      expect(state().styles[styleId]).toBeDefined()
+    })
+  })
+
   describe('built-ins', () => {
     it('can be edited and reset, restyling their networks', () => {
       const { result } = setup()
@@ -895,6 +975,14 @@ describe('SharedStyleStore', () => {
     it('never offers a built-in', () => {
       act(() => {
         state().assignStyle('c', FALLBACK_STYLE_ID)
+      })
+      expect(getStylesOnlyUsedBy(state(), ['c'], ['a', 'b', 'c'])).toEqual([])
+    })
+
+    // #1070: a favorite is kept on purpose, like a built-in
+    it('never offers a favorite', () => {
+      act(() => {
+        state().setFavorite(solo, true)
       })
       expect(getStylesOnlyUsedBy(state(), ['c'], ['a', 'b', 'c'])).toEqual([])
     })

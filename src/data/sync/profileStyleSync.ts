@@ -1,4 +1,5 @@
-import { readProfileStyle, readProfileStyles } from '@/data/db/profileDb'
+import { getStoredStyle } from '@/data/db'
+import { readProfileStyles } from '@/data/db/profileDb'
 import { subscribeToProfileStyleChanges } from '@/data/db/profileStyleChannel'
 import { setHydrating } from '@/data/hooks/stores/hydrationContext'
 import {
@@ -8,26 +9,32 @@ import {
 import { logStore } from '@/debug'
 import { IdType } from '@/models/IdType'
 import { SharedStyle } from '@/models/VisualStyleModel'
-import { isSameVisualStyle } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import {
+  isFavoriteStyle,
+  isSameVisualStyle,
+} from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 
 import { isCrossTabSyncReady, onCrossTabSyncReady } from './crossTabSyncGate'
 
 /**
- * Applies another tab's edits of built-in styles (presets) to this tab
- * (#1071).
+ * Applies another tab's changes to the styles kept in `cyweb-profile-db`:
+ * edited built-ins (presets, #1071) and favorites (#1070).
  *
- * Edited presets live in `cyweb-profile-db`, which has no change tracking, so
- * `SyncTabs`' dexie-observable listener never sees them. A peer announces each
- * write on `profileStyleChannel`; this reads the row again and applies it the
- * way a peer's `cyStyles` row is applied (`applyStoredStyle`): a row replaces
- * the preset and re-projects its networks, no row resets it. Nothing is
- * written back (`setHydrating`).
+ * That database has no change tracking, so `SyncTabs`' dexie-observable
+ * listener never sees them. A peer announces each write on
+ * `profileStyleChannel`; this reads the style again wherever it is kept now
+ * (`getStoredStyle`) and applies it the way a peer's `cyStyles` row is
+ * applied (`applyStoredStyle`): a style replaces this tab's and re-projects
+ * its networks; none resets a preset, or deletes a style (its networks move
+ * to Minimal, as the peer's binding rows will). A favorite that stopped
+ * being one is read back from `cyStyles`. Nothing is written back
+ * (`setHydrating`).
  *
  * Two gaps are covered:
  * - Before boot has read the stored styles (`isCrossTabSyncReady`), changes
- *   are held, by preset, and applied once it has.
+ *   are held, by style, and applied once it has.
  * - BroadcastChannel has no replay, so a tab frozen or discarded while a peer
- *   wrote misses the message. When the tab is shown again, every preset is
+ *   wrote misses the message. When the tab is shown again, every profile style is
  *   read again and any that differs is applied.
  *
  * Returns the function that stops it.
@@ -97,7 +104,8 @@ export const startProfileStyleSync = (): (() => void) => {
     }
     let stored: SharedStyle | undefined
     try {
-      stored = await readProfileStyle(styleId)
+      // Strict: an unreadable profile must not reset an edited built-in
+      stored = await getStoredStyle(styleId, { strict: true })
     } catch (e) {
       logStore.warn(
         `[profileStyleSync] Could not read the style ${styleId} another tab changed`,
@@ -135,17 +143,24 @@ export const startProfileStyleSync = (): (() => void) => {
     try {
       stored = await readProfileStyles()
     } catch (e) {
-      logStore.warn('[profileStyleSync] Could not read the stored presets', e)
+      logStore.warn('[profileStyleSync] Could not read the profile styles', e)
       return
     }
     if (stopped) {
       return
     }
     const byId = new Map(stored.map((style) => [style.id, style]))
-    for (const local of Object.values(useSharedStyleStore.getState().styles)) {
+    const beforeOf = (styleId: IdType): SharedStyle | undefined =>
+      Object.prototype.hasOwnProperty.call(before, styleId)
+        ? before[styleId]
+        : undefined
+    const current = Object.values(useSharedStyleStore.getState().styles)
+
+    // Presets: a row replaces the preset, no row resets an edited one
+    for (const local of current) {
       if (
         local.kind !== 'builtin' ||
-        editedLocallySince(local.id, before[local.id])
+        editedLocallySince(local.id, beforeOf(local.id))
       ) {
         continue
       }
@@ -156,6 +171,46 @@ export const startProfileStyleSync = (): (() => void) => {
         }
       } else if (isBuiltinEdited(local)) {
         apply(local.id, undefined)
+      }
+    }
+
+    // Favorites stored: added here, or updated when they differ (#1070)
+    for (const row of stored) {
+      if (
+        !isFavoriteStyle(row) ||
+        editedLocallySince(row.id, beforeOf(row.id))
+      ) {
+        continue
+      }
+      const local = entryOf(row.id)
+      if (
+        local === undefined ||
+        !isFavoriteStyle(local) ||
+        local.name !== row.name ||
+        !isSameVisualStyle(row.visualStyle, local.visualStyle)
+      ) {
+        apply(row.id, row)
+      }
+    }
+
+    // Favorites here that the profile no longer has: unmarked or deleted in
+    // another tab. Read them where they are kept now.
+    for (const local of current) {
+      if (!isFavoriteStyle(local) || byId.has(local.id)) {
+        continue
+      }
+      let now: SharedStyle | undefined
+      try {
+        now = await getStoredStyle(local.id, { strict: true })
+      } catch (e) {
+        logStore.warn(
+          `[profileStyleSync] Could not read the style ${local.id}`,
+          e,
+        )
+        continue
+      }
+      if (!stopped && !editedLocallySince(local.id, beforeOf(local.id))) {
+        apply(local.id, now)
       }
     }
   }

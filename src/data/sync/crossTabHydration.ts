@@ -6,6 +6,7 @@ import {
   getNetworkViewsFromDb,
   getOpaqueAspectsFromDb,
   getSharedStyleFromDb,
+  getStoredStyle,
   getStyleBindingFromDb,
   getTablesFromDb,
   getUiStateFromDb,
@@ -31,7 +32,16 @@ import {
   reportHydrationBatchSuccess,
 } from './crossTabSyncHealth'
 import type { NetworkView } from '@/models/ViewModel'
+import type { SharedStyle } from '@/models/VisualStyleModel'
 import { isBuiltinStyleId } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+
+/** This tab's registry entry for a style; store state is immutable. */
+const ownStyleOf = (styleId: string): SharedStyle | undefined => {
+  const { styles } = useSharedStyleStore.getState()
+  return Object.prototype.hasOwnProperty.call(styles, styleId)
+    ? styles[styleId]
+    : undefined
+}
 
 /**
  * Mirrors dexie-observable's `DatabaseChangeType`. Declared locally rather than
@@ -255,15 +265,27 @@ const prepareChange = async (
       if (isBuiltinStyleId(key)) {
         return null
       }
+      // The batch waits for all its reads before applying. A style changed
+      // here meanwhile (profileStyleSync applying a favorite, or a local
+      // edit) is newer than this read: it is not replaced (review on #1083).
+      const before = ownStyleOf(key)
+      const applyIfUnchanged =
+        (stored: SharedStyle | undefined) => (): void => {
+          if (ownStyleOf(key) === before) {
+            useSharedStyleStore.getState().applyStoredStyle(key, stored)
+          }
+        }
       if (type === ChangeType.DELETED) {
-        return () =>
-          useSharedStyleStore.getState().applyStoredStyle(key, undefined)
+        // A style that became a favorite moved to cyweb-profile-db, which
+        // deleted this row (#1070): read it where it is kept now. Stored
+        // nowhere means deleted.
+        return applyIfUnchanged(await getStoredStyle(key))
       }
       const style = await getSharedStyleFromDb(key)
       if (!style) {
         return null
       }
-      return () => useSharedStyleStore.getState().applyStoredStyle(key, style)
+      return applyIfUnchanged(style)
     }
 
     case 'cyStyleBindings': {

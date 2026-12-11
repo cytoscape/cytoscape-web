@@ -53,6 +53,7 @@ import {
   clearHistoryWithStyleSwitches,
 } from './legacyStyleRows'
 import { readProfileStyle } from './profileDb'
+import { withStyleWriteLock } from './styleWriteLock'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
 import { decodeRichValues, encodeRichValues } from './serialization/richValues'
@@ -1318,6 +1319,67 @@ export const putLegacyNetworkStyleToDb = async (
 }
 
 /**
+ * A style as stored, wherever it is kept (#1070, #1071):
+ * - a built-in: its edited row in `cyweb-profile-db`, or the built-in as it
+ *   ships (also when the profile database cannot be read). A built-in row in
+ *   `cyStyles` is a development build's leftover and is not read;
+ * - another style: its favorite row in `cyweb-profile-db`, else its
+ *   `cyStyles` row. A favorite whose move between the two databases was cut
+ *   short has both rows: the profile one wins, as in `hydrate()`;
+ * - undefined when it is stored nowhere (deleted, or never stored).
+ *
+ * An unreadable profile database is not a deletion (review on #1083): a
+ * built-in then reads as it ships and another style from its `cyStyles` copy,
+ * and with no copy this rejects, so a caller never deletes a favorite it
+ * could not read. `strict` makes it reject for a built-in too: cross-tab sync
+ * must not reset an edited built-in to what it ships with.
+ *
+ * Runs under the style's write lock, so it never reads between the two writes
+ * of a move.
+ *
+ * A built-in's name never changes, whatever its row says.
+ */
+export const getStoredStyle = (
+  styleId: IdType,
+  options: { strict?: boolean } = {},
+): Promise<SharedStyle | undefined> =>
+  // Under the style's write lock (review on #1083): read between a move's
+  // two writes, both databases could lack the style
+  withStyleWriteLock(styleId, () => readStoredStyle(styleId, options))
+
+const readStoredStyle = async (
+  styleId: IdType,
+  { strict = false }: { strict?: boolean },
+): Promise<SharedStyle | undefined> => {
+  const builtin = getBuiltinStyle(styleId)
+  let profile: SharedStyle | undefined
+  let profileError: unknown
+  try {
+    profile = await readProfileStyle(styleId)
+  } catch (e) {
+    profileError = e
+    logDb.warn(
+      `[getStoredStyle] Could not read ${styleId} from the profile database`,
+      e,
+    )
+  }
+  if (builtin !== undefined) {
+    if (strict && profileError !== undefined) {
+      throw profileError
+    }
+    return profile === undefined ? builtin : { ...profile, name: builtin.name }
+  }
+  if (profile !== undefined) {
+    return profile
+  }
+  const copy = await getSharedStyleFromDb(styleId)
+  if (copy === undefined && profileError !== undefined) {
+    throw profileError
+  }
+  return copy
+}
+
+/**
  * A network's effective style as stored: its binding's style (a workspace
  * style's `cyStyles` row; for a built-in, its edited row in `cyweb-profile-db`
  * (#1071) or the built-in itself) with its bypasses, plus a one-entry
@@ -1358,28 +1420,19 @@ export const getNetworkStyleFromDb = async (
     }
   }
   const binding = await getStyleBindingFromDb(networkId)
-  const styleFor = async (styleId: IdType) => {
-    const builtin = getBuiltinStyle(styleId)
-    if (builtin === undefined) {
-      return await getSharedStyleFromDb(styleId)
-    }
-    // An edited built-in is in the profile database. A built-in row in
-    // cyStyles is a development build's leftover and is not read.
-    let edited: SharedStyle | undefined
+  // A style that cannot be read now (an unreadable profile database) is drawn
+  // with Minimal here; the binding itself is kept, and memory, which the
+  // loader prefers, still names its style.
+  const readable = async (styleId: IdType) => {
     try {
-      edited = await readProfileStyle(styleId)
-    } catch (e) {
-      logDb.warn(
-        `[getNetworkStyleFromDb] Could not read the edits of ${styleId}; using the original`,
-        e,
-      )
+      return await getStoredStyle(styleId)
+    } catch {
+      return undefined
     }
-    // A built-in's name never changes, whatever the row says.
-    return edited === undefined ? builtin : { ...edited, name: builtin.name }
   }
   const style =
-    (binding === undefined ? undefined : await styleFor(binding.styleId)) ??
-    (await styleFor(FALLBACK_STYLE_ID))!
+    (binding === undefined ? undefined : await readable(binding.styleId)) ??
+    (await readable(FALLBACK_STYLE_ID))!
   // Bypasses belong to the network, whichever style it ends up drawn with.
   const visualStyle = projectEffectiveStyle(
     style.visualStyle,

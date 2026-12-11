@@ -97,6 +97,72 @@ describe('StyleManager', () => {
     }
   })
 
+  // #1070
+  describe('favorites', () => {
+    it('adds the current style to Favorites, and removes it', () => {
+      render(<StyleManager networkId={NETWORK_ID} />)
+      expect(screen.queryByTestId('style-manager-favorite-star')).toBeNull()
+
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+      const add = screen.getByTestId('style-manager-favorite-menu-item')
+      expect(add.textContent).toBe('Add Current Style to Favorites')
+      fireEvent.click(add)
+
+      expect(store().styles[defaultId].favorite).toBe(true)
+      expect(screen.getByTestId('style-manager-favorite-star')).toBeDefined()
+      // The flag is not in any network's CX2
+      expect(modified(NETWORK_ID)).toBeFalsy()
+
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+      const remove = screen.getByTestId('style-manager-favorite-menu-item')
+      expect(remove.textContent).toBe('Remove Current Style from Favorites')
+      fireEvent.click(remove)
+
+      expect(store().styles[defaultId].favorite).toBeFalsy()
+      expect(screen.queryByTestId('style-manager-favorite-star')).toBeNull()
+    })
+
+    it('offers no favorite item for a preset', () => {
+      act(() => {
+        store().assignStyle(NETWORK_ID, FALLBACK_STYLE_ID)
+      })
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+
+      expect(
+        screen.queryByTestId('style-manager-favorite-menu-item'),
+      ).toBeNull()
+    })
+
+    it('toggles a favorite from a tile of the Styles dialog', () => {
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-active-name'))
+      fireEvent.click(
+        screen.getByTestId(`style-picker-workspace-${defaultId}-menu-button`),
+      )
+      fireEvent.click(
+        screen.getByTestId(
+          `style-picker-workspace-${defaultId}-action-Add to Favorites`,
+        ),
+      )
+
+      expect(store().styles[defaultId].favorite).toBe(true)
+    })
+
+    it('says deleting a favorite also removes it from Favorites', () => {
+      act(() => {
+        store().setFavorite(defaultId, true)
+      })
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-menu-button'))
+      fireEvent.click(screen.getByTestId('style-manager-delete-menu-item'))
+
+      expect(
+        screen.getByTestId('style-manager-delete-dialog').textContent,
+      ).toContain('It is also removed from your Favorites.')
+    })
+  })
+
   it('duplicates the style without changing what the network uses', () => {
     render(<StyleManager networkId={NETWORK_ID} />)
     fireEvent.click(screen.getByTestId('style-manager-menu-button'))

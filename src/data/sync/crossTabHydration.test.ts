@@ -22,6 +22,7 @@ vi.mock('@/data/db', () => ({
   putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
   putUndoRedoStackToDb: vi.fn().mockResolvedValue(undefined),
   getSharedStyleFromDb: vi.fn(),
+  getStoredStyle: vi.fn(),
   getStyleBindingFromDb: vi.fn(),
   putSharedStyleToDb: vi.fn().mockResolvedValue(undefined),
   deleteSharedStyleFromDb: vi.fn().mockResolvedValue(undefined),
@@ -34,6 +35,7 @@ vi.mock('@/data/db', () => ({
 
 import {
   getSharedStyleFromDb,
+  getStoredStyle,
   getStyleBindingFromDb,
   putSharedStyleToDb,
   putStyleBindingToDb,
@@ -375,6 +377,72 @@ describe('@/data/sync/crossTabHydration', () => {
       expect(useSharedStyleStore.getState().bindings['net-3'].styleId).toBe(
         FALLBACK_STYLE_ID,
       )
+    })
+
+    // #1070: favoriting a style moves its row to cyweb-profile-db, which
+    // deletes the cyStyles row. That deletion must not delete the style.
+    it('keeps a deleted cyStyles style that is now a favorite', async () => {
+      useSharedStyleStore.getState().applyStoredStyle('peer-style', {
+        ...peerStyle('#123456'),
+      })
+      vi.mocked(getStoredStyle).mockResolvedValueOnce({
+        ...peerStyle('#123456'),
+        favorite: true,
+      })
+
+      await hydrateFromCrossTabChange([
+        { type: 3, table: 'cyStyles', key: 'peer-style' },
+      ])
+
+      expect(getStoredStyle).toHaveBeenCalledWith('peer-style')
+      expect(useSharedStyleStore.getState().styles['peer-style'].favorite).toBe(
+        true,
+      )
+    })
+
+    // Review on #1083: the batch waits for all its reads; a newer style
+    // applied meanwhile (by profileStyleSync, or a local edit) wins
+    it('does not apply a style read before the style changed here', async () => {
+      useSharedStyleStore.getState().applyStoredStyle('peer-style', {
+        ...peerStyle('#123456'),
+      })
+      let finishRead: (style: SharedStyle | undefined) => void = () => {}
+      vi.mocked(getStoredStyle).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishRead = resolve
+        }),
+      )
+
+      const hydrating = hydrateFromCrossTabChange([
+        { type: 3, table: 'cyStyles', key: 'peer-style' },
+      ])
+      // The read is in flight when the newer style lands
+      await vi.waitFor(() => expect(getStoredStyle).toHaveBeenCalled())
+      useSharedStyleStore.getState().applyStoredStyle('peer-style', {
+        ...peerStyle('#ABCDEF'),
+        favorite: true,
+      })
+      finishRead(undefined)
+      await hydrating
+
+      expect(useSharedStyleStore.getState().styles['peer-style'].favorite).toBe(
+        true,
+      )
+    })
+
+    it('deletes a cyStyles style that is stored nowhere now', async () => {
+      useSharedStyleStore.getState().applyStoredStyle('peer-style', {
+        ...peerStyle('#123456'),
+      })
+      vi.mocked(getStoredStyle).mockResolvedValueOnce(undefined)
+
+      await hydrateFromCrossTabChange([
+        { type: 3, table: 'cyStyles', key: 'peer-style' },
+      ])
+
+      expect(
+        useSharedStyleStore.getState().styles['peer-style'],
+      ).toBeUndefined()
     })
 
     // #1071: edited built-ins live in cyweb-profile-db. A built-in row in

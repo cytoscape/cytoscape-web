@@ -38,6 +38,13 @@ export interface SharedStyle {
    * arriving from CX2 matches several registry styles: the oldest wins.
    */
   readonly createdAt: number
+  /**
+   * A workspace style the user marked as a favorite (#1070). Favorites belong
+   * to the browser, not to the workspace: they are stored in
+   * `cyweb-profile-db` and survive Open Workspace from NDEx. Absent means
+   * not a favorite; never set on a built-in.
+   */
+  readonly favorite?: boolean
 }
 
 /** A network's bypass values, per visual property. Only non-empty maps. */

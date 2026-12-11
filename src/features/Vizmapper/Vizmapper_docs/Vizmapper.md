@@ -53,12 +53,15 @@ Every network uses one style from the workspace registry (`useSharedStyleStore`,
 #1060); several networks can share one, and editing it restyles all of them.
 
 - **StyleManager/StyleManager.tsx**: Selector row rendered above the tabs
-  - Shows the network's style; clicking it opens the Styles dialog
+  - Shows the network's style, with a star after a favorite's name (#1070);
+    clicking it opens the Styles dialog
   - When other workspace networks use the same style, a notice under the row:
     "Used by N networks — changes apply to all"
-  - Menu: New Style (copy of current), Duplicate Current Style, Rename Current
-    Style, Delete Current Style, and Reset to Original for a built-in (enabled
-    once it is edited). Rename and Delete are disabled for built-ins
+  - Menu: New Style (copy of current), Duplicate Current Style, Add Current
+    Style to Favorites (or Remove Current Style from Favorites; not for
+    built-ins), Rename Current Style, Delete Current Style, and Reset to
+    Original for a built-in (enabled once it is edited). Rename and Delete are
+    disabled for built-ins. Deleting a favorite says it also leaves Favorites
   - New Style creates a workspace style and assigns it; Duplicate only adds a
     style. Assigning a style posts an undoable `ASSIGN_STYLE` edit
     (`Use style "…"`), which marks the network modified
@@ -69,14 +72,19 @@ Every network uses one style from the workspace registry (`useSharedStyleStore`,
   - Usage counts are of workspace networks only (`getStyleUsage`)
 - **StyleManager/StyleNameDialog.tsx**: Name prompt shared by create/rename
 - **StyleManager/StylePickerDialog.tsx**: The Styles dialog, a grid of style
-  tiles in two groups: the workspace styles by name (no header), then
-  **Presets** (built-ins, each with its one-line description)
+  tiles in up to three groups: the workspace styles by name (no header, its
+  hint says "Click to use" for every group), **Favorites** (#1070, shown when
+  there is one, starred tiles, hint "Kept in this browser when you open
+  another workspace."), then **Presets** (built-ins, each with its one-line
+  description). With no plain workspace style listed, the click hint stands on
+  its own line.
   - The network's style has a ring and a check badge (top-left); a tile used
     by any workspace network shows how many in a badge at the bottom-right of
     its thumbnail, with "Used by N networks" on hover
   - Clicking any tile assigns that style; nothing is copied
-  - Workspace style tiles have a ⋮ menu with Rename, Duplicate and Delete;
-    built-in tiles offer Duplicate and Reset to Original (enabled once edited)
+  - Workspace style tiles have a ⋮ menu with Rename, Duplicate, Add to
+    Favorites (or Remove from Favorites) and Delete; built-in tiles offer
+    Duplicate and Reset to Original (enabled once edited)
   - The Styles dialog stays open under the Rename / Delete / Reset dialogs and
     shows the result; only Close or assigning a style closes it
 - **StyleManager/StyleTile.tsx**: one tile: thumbnail, name, second line,

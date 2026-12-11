@@ -165,6 +165,16 @@ export interface SharedStyleAction {
   resetBuiltinStyle: (styleId: IdType) => boolean
 
   /**
+   * Make a workspace style a favorite, or a plain workspace style again
+   * (#1070). In place: nothing is copied and its networks keep it. A
+   * favorite is stored in `cyweb-profile-db` and survives Open Workspace.
+   * Not undoable; marks no network modified (the flag is not in CX2).
+   * Returns false for an unknown id or a built-in; true otherwise, also
+   * when the style already is (or is not) a favorite.
+   */
+  setFavorite: (styleId: IdType, favorite: boolean) => boolean
+
+  /**
    * Drop every workspace style and binding; built-ins return to original in
    * memory. Clears `cyweb-db` only: the edited built-ins stored in
    * `cyweb-profile-db` are browser-level and stay (#1071).

@@ -20,6 +20,7 @@ import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { IdType } from '@/models/IdType'
 import { SharedStyle } from '@/models/VisualStyleModel'
+import { isFavoriteStyle } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { PRESET_VISUAL_STYLES } from '@/models/VisualStyleModel/impl/presetVisualStyles'
 import { useStylePreviewSample } from './preview/useStylePreviewSample'
 import { StyleTile, StyleTileAction } from './StyleTile'
@@ -35,6 +36,8 @@ export interface StylePickerDialogProps {
   onDelete: (styleId: IdType) => void
   /** Reset an edited built-in to what it ships with. */
   onReset: (styleId: IdType) => void
+  /** Make a workspace style a favorite, or a plain style again (#1070). */
+  onToggleFavorite: (styleId: IdType) => void
 }
 
 const matches = (name: string, query: string): boolean =>
@@ -74,6 +77,14 @@ const Section = (props: {
   </Box>
 )
 
+/**
+ * What a click does, said once, in the first section: it holds for every
+ * section. A style is shared, so using one here also ties this network to its
+ * later edits.
+ */
+const CLICK_HINT =
+  'Click to use — changes to a style apply to every network using it'
+
 /** One line on what a built-in is for, shown as its tile's secondary text. */
 const PRESET_DESCRIPTIONS: ReadonlyMap<IdType, string> = new Map(
   PRESET_VISUAL_STYLES.map((preset) => [preset.id, preset.description]),
@@ -85,7 +96,8 @@ const PRESET_DESCRIPTIONS: ReadonlyMap<IdType, string> = new Map(
  * assigns the style to this network; nothing is copied. Editing a style then
  * restyles every network that uses it.
  *
- * Two groups: the workspace styles, by name and with no header, then the
+ * Three groups: the workspace styles, by name and with no header; the user's
+ * **Favorites** (#1070), by name, starred, shown when there is one; then the
  * built-in **Presets**. The network's own style is marked by its ring and
  * check badge, wherever it sits; every tile used by a workspace network
  * shows how many.
@@ -102,6 +114,7 @@ export const StylePickerDialog = (
     onDuplicate,
     onDelete,
     onReset,
+    onToggleFavorite,
   } = props
 
   const styles = useVisualStyleStore((state) => state.styles)
@@ -124,9 +137,12 @@ export const StylePickerDialog = (
     ? bindings[networkId].styleId
     : undefined
   const all = Object.values(styles)
+  const byName = (a: SharedStyle, b: SharedStyle): number =>
+    a.name.localeCompare(b.name)
   const workspace = all
-    .filter((style) => style.kind === 'workspace')
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .filter((style) => style.kind === 'workspace' && !isFavoriteStyle(style))
+    .sort(byName)
+  const favorites = all.filter(isFavoriteStyle).sort(byName)
   const builtins = all.filter((style) => style.kind === 'builtin')
   // Workspace networks only: Hierarchy Viewer subnetworks are not counted
   const usage = getStyleUsage({ bindings }, networkIds)
@@ -135,6 +151,7 @@ export const StylePickerDialog = (
     matches(style.name, query) ||
     matches(PRESET_DESCRIPTIONS.get(style.id) ?? '', query)
   const visibleWorkspace = workspace.filter(visible)
+  const visibleFavorites = favorites.filter(visible)
   const visibleBuiltins = builtins.filter(visible)
 
   // A network never opened has no binding yet: its style is still in the CX2
@@ -157,6 +174,12 @@ export const StylePickerDialog = (
       : [
           { label: 'Rename', onSelect: () => onRename(style.id) },
           { label: 'Duplicate', onSelect: () => onDuplicate(style.id) },
+          {
+            label: isFavoriteStyle(style)
+              ? 'Remove from Favorites'
+              : 'Add to Favorites',
+            onSelect: () => onToggleFavorite(style.id),
+          },
           { label: 'Delete', onSelect: () => onDelete(style.id) },
         ]
 
@@ -175,12 +198,15 @@ export const StylePickerDialog = (
           ? usage[style.id]
           : 0
       }
+      favorite={isFavoriteStyle(style)}
       testId={`${testPrefix}-${style.id}`}
     />
   )
 
   const nothingMatches =
-    visibleWorkspace.length === 0 && visibleBuiltins.length === 0
+    visibleWorkspace.length === 0 &&
+    visibleFavorites.length === 0 &&
+    visibleBuiltins.length === 0
 
   return (
     <CyDialog
@@ -211,13 +237,34 @@ export const StylePickerDialog = (
         />
       </Box>
       <DialogContent sx={{ pt: 0 }}>
-        {visibleWorkspace.length > 0 && (
-          <Section
-            hint="Click to use — changes to a style apply to every network using it"
-            testId="style-picker-section-workspace"
-          >
+        {visibleWorkspace.length > 0 ? (
+          <Section hint={CLICK_HINT} testId="style-picker-section-workspace">
             {visibleWorkspace.map((style) =>
               tile(style, 'style-picker-workspace'),
+            )}
+          </Section>
+        ) : (
+          !nothingMatches && (
+            // No plain workspace style shown: the hint, which holds for
+            // every section, stands on its own
+            <Typography
+              variant="caption"
+              data-testid="style-picker-click-hint"
+              sx={{ color: 'text.secondary', display: 'block', mb: 1 }}
+            >
+              {CLICK_HINT}
+            </Typography>
+          )
+        )}
+
+        {visibleFavorites.length > 0 && (
+          <Section
+            title="Favorites"
+            hint="Kept in this browser when you open another workspace."
+            testId="style-picker-section-favorites"
+          >
+            {visibleFavorites.map((style) =>
+              tile(style, 'style-picker-favorite'),
             )}
           </Section>
         )}
@@ -225,7 +272,8 @@ export const StylePickerDialog = (
         {visibleBuiltins.length > 0 && (
           <Section
             title="Presets"
-            hint="Styles that come with Cytoscape Web. Click to use; you can change them, and reset them to the original"
+            // "Click to use" once, in the first section's hint: it holds for all
+            hint="Styles that come with Cytoscape Web. You can change them, and reset them to the original."
             testId="style-picker-section-presets"
           >
             {visibleBuiltins.map((style) => tile(style, 'style-picker-preset'))}

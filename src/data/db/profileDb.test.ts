@@ -310,7 +310,28 @@ describe('profile database', () => {
       expect(warn).toHaveBeenCalled()
     })
 
-    it('stores only presets', async () => {
+    // #1070: favorites are workspace styles the user keeps in this browser
+    it('stores and reads back a favorite', async () => {
+      const favorite: SharedStyle = {
+        ...editedPreset(),
+        id: 'my-favorite',
+        name: 'Mine',
+        kind: 'workspace',
+        favorite: true,
+        createdAt: 7,
+      }
+      await putProfileStyles([favorite, editedPreset()])
+
+      expect(await readProfileStyle('my-favorite')).toEqual(
+        expect.objectContaining({ id: 'my-favorite', favorite: true }),
+      )
+      expect((await readProfileStyles()).map((s) => s.id).sort()).toEqual([
+        'my-favorite',
+        FALLBACK_STYLE_ID,
+      ])
+    })
+
+    it('stores only presets and favorites', async () => {
       vi.spyOn(logDb, 'error').mockImplementation(() => {})
       await expect(
         putProfileStyle({ ...editedPreset(), id: 'mine', kind: 'workspace' }),

@@ -2,8 +2,8 @@ import { act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useSharedStyleStore } from '@/data/hooks/stores/SharedStyleStore'
+import { getStoredStyle } from '@/data/db'
 import {
-  readProfileStyle,
   readProfileStyles,
   putProfileStyle,
   deleteProfileStyle,
@@ -25,7 +25,12 @@ import {
 } from './crossTabSyncGate'
 import { startProfileStyleSync } from './profileStyleSync'
 
+vi.mock(import('@/data/db'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getStoredStyle: vi.fn(),
+}))
 vi.mock('@/data/db/profileDb', () => ({
+  PROFILE_DB_NAME: 'cyweb-profile-db',
   readProfileStyle: vi.fn(),
   readProfileStyles: vi.fn(),
   putProfileStyle: vi.fn(() => Promise.resolve()),
@@ -92,12 +97,14 @@ describe('profile style sync', () => {
   it('applies a peer’s edited preset to the networks using it, without writing', async () => {
     markCrossTabSyncReady()
     stop = startProfileStyleSync()
-    vi.mocked(readProfileStyle).mockResolvedValueOnce(edited('#123456'))
+    vi.mocked(getStoredStyle).mockResolvedValueOnce(edited('#123456'))
 
     peerChange(FALLBACK_STYLE_ID)
     await flush()
 
-    expect(readProfileStyle).toHaveBeenCalledWith(FALLBACK_STYLE_ID)
+    expect(getStoredStyle).toHaveBeenCalledWith(FALLBACK_STYLE_ID, {
+      strict: true,
+    })
     expect(colorOf()).toBe('#123456')
     expect(
       useSharedStyleStore.getState().visualStyles['net-1'][BG].defaultValue,
@@ -114,7 +121,7 @@ describe('profile style sync', () => {
       useSharedStyleStore.getState().setDefault('net-1', BG, '#ABCDEF')
     })
     vi.mocked(putProfileStyle).mockClear()
-    vi.mocked(readProfileStyle).mockResolvedValueOnce(undefined)
+    vi.mocked(getStoredStyle).mockResolvedValueOnce(undefined)
 
     peerChange(FALLBACK_STYLE_ID)
     await flush()
@@ -126,7 +133,7 @@ describe('profile style sync', () => {
   it('changes nothing when the row cannot be read', async () => {
     markCrossTabSyncReady()
     stop = startProfileStyleSync()
-    vi.mocked(readProfileStyle).mockRejectedValueOnce(new Error('unavailable'))
+    vi.mocked(getStoredStyle).mockRejectedValueOnce(new Error('unavailable'))
     const before = colorOf()
 
     peerChange(FALLBACK_STYLE_ID)
@@ -141,7 +148,7 @@ describe('profile style sync', () => {
     markCrossTabSyncReady()
     stop = startProfileStyleSync()
     let finishRead: (style: SharedStyle) => void = () => {}
-    vi.mocked(readProfileStyle).mockReturnValueOnce(
+    vi.mocked(getStoredStyle).mockReturnValueOnce(
       new Promise((resolve) => {
         finishRead = resolve
       }),
@@ -163,7 +170,7 @@ describe('profile style sync', () => {
     markCrossTabSyncReady()
     stop = startProfileStyleSync()
     const reads: Array<(style: SharedStyle) => void> = []
-    vi.mocked(readProfileStyle).mockImplementation(
+    vi.mocked(getStoredStyle).mockImplementation(
       () =>
         new Promise((resolve) => {
           reads.push(resolve)
@@ -191,7 +198,7 @@ describe('profile style sync', () => {
     markCrossTabSyncReady()
     stop = startProfileStyleSync()
     const reads: Array<(style: SharedStyle) => void> = []
-    vi.mocked(readProfileStyle).mockImplementation(
+    vi.mocked(getStoredStyle).mockImplementation(
       () =>
         new Promise((resolve) => {
           reads.push(resolve)
@@ -216,17 +223,17 @@ describe('profile style sync', () => {
   // overwritten, or overwrite them
   it('holds peer changes until the tab is ready for sync', async () => {
     stop = startProfileStyleSync()
-    vi.mocked(readProfileStyle).mockResolvedValue(edited('#123456'))
+    vi.mocked(getStoredStyle).mockResolvedValue(edited('#123456'))
 
     peerChange(FALLBACK_STYLE_ID)
     peerChange(FALLBACK_STYLE_ID)
     await flush()
-    expect(readProfileStyle).not.toHaveBeenCalled()
+    expect(getStoredStyle).not.toHaveBeenCalled()
 
     markCrossTabSyncReady()
     await flush()
 
-    expect(readProfileStyle).toHaveBeenCalledTimes(1)
+    expect(getStoredStyle).toHaveBeenCalledTimes(1)
     expect(colorOf()).toBe('#123456')
   })
 
@@ -240,6 +247,8 @@ describe('profile style sync', () => {
         useSharedStyleStore.getState().assignStyle('net-1', 'preset-dark')
         useSharedStyleStore.getState().setDefault('net-1', BG, '#ABCDEF')
       })
+      // The local edit's own write runs once its style write lock is free
+      await flush()
       vi.mocked(putProfileStyle).mockClear()
       vi.mocked(readProfileStyles).mockResolvedValueOnce([edited('#123456')])
 
@@ -283,6 +292,104 @@ describe('profile style sync', () => {
       await flush()
 
       expect(readProfileStyles).not.toHaveBeenCalled()
+    })
+  })
+
+  // #1070: favorites are profile styles too
+  describe('favorites', () => {
+    const favorite = (
+      id: string,
+      color: string,
+      extra: Partial<SharedStyle> = {},
+    ): SharedStyle => ({
+      id,
+      name: `Favorite ${id}`,
+      kind: 'workspace',
+      favorite: true,
+      createdAt: 5,
+      visualStyle: edited(color).visualStyle,
+      ...extra,
+    })
+    const styleOf = (id: string) =>
+      Object.prototype.hasOwnProperty.call(
+        useSharedStyleStore.getState().styles,
+        id,
+      )
+        ? useSharedStyleStore.getState().styles[id]
+        : undefined
+
+    beforeEach(() => {
+      markCrossTabSyncReady()
+      stop = startProfileStyleSync()
+    })
+
+    it('adds a favorite another tab made', async () => {
+      vi.mocked(getStoredStyle).mockResolvedValueOnce(favorite('f1', '#123456'))
+
+      peerChange('f1')
+      await flush()
+
+      expect(styleOf('f1')).toEqual(
+        expect.objectContaining({ favorite: true, name: 'Favorite f1' }),
+      )
+    })
+
+    it('unmarks a favorite another tab removed from favorites', async () => {
+      act(() => {
+        useSharedStyleStore
+          .getState()
+          .applyStoredStyle('f1', favorite('f1', '#123456'))
+      })
+      vi.mocked(getStoredStyle).mockResolvedValueOnce(
+        favorite('f1', '#123456', { favorite: undefined }),
+      )
+
+      peerChange('f1')
+      await flush()
+
+      expect(styleOf('f1')?.favorite).toBeFalsy()
+    })
+
+    it('deletes a favorite another tab deleted, moving its networks to Minimal', async () => {
+      act(() => {
+        useSharedStyleStore
+          .getState()
+          .applyStoredStyle('f1', favorite('f1', '#123456'))
+        useSharedStyleStore.getState().assignStyle('net-1', 'f1')
+      })
+      vi.mocked(getStoredStyle).mockResolvedValueOnce(undefined)
+
+      peerChange('f1')
+      await flush()
+
+      expect(styleOf('f1')).toBeUndefined()
+      expect(useSharedStyleStore.getState().bindings['net-1'].styleId).toBe(
+        FALLBACK_STYLE_ID,
+      )
+    })
+
+    it('catches up on favorites when the tab is shown again', async () => {
+      act(() => {
+        useSharedStyleStore
+          .getState()
+          .applyStoredStyle('gone', favorite('gone', '#000000'))
+      })
+      vi.mocked(readProfileStyles).mockResolvedValueOnce([
+        favorite('new', '#123456'),
+      ])
+      // No longer in the profile: read where it is kept now
+      vi.mocked(getStoredStyle).mockResolvedValueOnce(
+        favorite('gone', '#000000', { favorite: undefined }),
+      )
+
+      setVisibility('hidden')
+      setVisibility('visible')
+      await flush()
+      await flush()
+
+      expect(styleOf('new')?.favorite).toBe(true)
+      expect(styleOf('gone')?.favorite).toBeFalsy()
+      expect(getStoredStyle).toHaveBeenCalledWith('gone', { strict: true })
     })
   })
 

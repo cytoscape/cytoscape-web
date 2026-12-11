@@ -373,20 +373,30 @@ before, even if you have changed the same property through another network
 since.
 
 The **Styles** dialog lists the styles in your workspace first, used or not,
-then the **Presets** that come with Cytoscape Web. The style this network uses
+then your **Favorites**, then the **Presets** that come with Cytoscape Web.
+The style this network uses
 has a check mark and a colored border. A number at the bottom right of a style
 says how many networks use it; point at it to see "Used by 3 networks". When
 other networks use the same style as this one, a line under the bar says so:
 "Used by 3 networks — changes apply to all."
 
-Point at a style to show its ⋮ button, with **Rename**, **Duplicate** and
-**Delete**. The **Styles** dialog stays open while you use them. Presets offer
+Point at a style to show its ⋮ button, with **Rename**, **Duplicate**,
+**Add to Favorites** and **Delete**. The **Styles** dialog stays open while
+you use them. Presets offer
 only **Duplicate** and **Reset to Original**: they cannot be renamed or
 deleted, but you can change them like any other style, and **Reset to
 Original** puts back the preset as it comes with Cytoscape Web. Presets you
 change belong to this browser, not to the workspace: they keep your changes
 when you open another workspace, and in your other Cytoscape Web tabs. Only
-**Help → Developer → Clear Local Cache** removes them. Changing or
+**Help → Developer → Clear Local Cache** removes them.
+
+**Add to Favorites** keeps one of your styles in this browser. It moves to
+the **Favorites** section and gets a star, and the bar shows a star after its
+name. Nothing is copied: the networks that use it keep it, and you can still
+change, rename or delete it. A favorite stays when you open another workspace,
+and is in your other Cytoscape Web tabs too. **Remove from Favorites** makes
+it an ordinary style of your workspace again. Removing networks never offers
+to remove a favorite with them. Changing or
 renaming a style marks every network that uses it as modified, so **Save
 Workspace** saves them all. Deleting or resetting a style asks first and cannot
 be undone. The networks that used a deleted style switch to **Minimal**, and
@@ -411,6 +421,8 @@ The ⋮ button at the right of the bar manages the network's style:
 - **New Style (copy of current)…** makes a copy under a name you choose, and
   the network uses the copy;
 - **Duplicate Current Style** makes a copy that no network uses yet;
+- **Add Current Style to Favorites** or **Remove Current Style from
+  Favorites**, which presets do not offer;
 - **Rename Current Style…** and **Delete Current Style…**, which presets do
   not offer;
 - **Reset to Original…**, for a preset you have changed.

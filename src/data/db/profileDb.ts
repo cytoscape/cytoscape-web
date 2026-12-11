@@ -10,6 +10,7 @@ import { parseInstalledApps } from '../../models/AppModel/impl/installedAppRecor
 import { ServiceMetadata } from '../../models/AppModel/ServiceMetadata'
 import { IdType } from '../../models/IdType'
 import { SharedStyle } from '../../models/VisualStyleModel'
+import { isFavoriteStyle } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { currentDbScope, isInMemoryScope, profileDbNameFor } from './dbScope'
 import { loadInMemoryBackend } from './inMemoryBackend'
 import { toPlainObject } from './serialization/immerSerialization'
@@ -65,10 +66,10 @@ export const ProfileStoreNames = {
   // Client and service apps installed in this browser, one record type keyed
   // by `[type+id]` (`InstalledApp`).
   InstalledApps: 'installedApps',
-  // Edited built-in styles (presets), one `SharedStyleRow` per style id, kept
-  // only while the preset differs from what it ships with (#1071). Open
-  // Workspace from NDEx deletes `cyweb-db`, so an edit stored there was lost
-  // with every workspace loaded.
+  // One `SharedStyleRow` per style id: edited built-in styles (presets), kept
+  // only while the preset differs from what it ships with (#1071), and the
+  // user's favorite styles (#1070). Open Workspace from NDEx deletes
+  // `cyweb-db`, so styles stored there are lost with every workspace loaded.
   Styles: 'styles',
 } as const
 
@@ -353,18 +354,25 @@ export const commitAppsMove = async (
 }
 
 /**
- * A stored style row as a preset, or undefined (logged) when it is unreadable
- * or not a preset. Favorites (#1070) will be the first other kind stored here.
+ * Whether a style belongs in this database: an edited built-in (preset), or
+ * a workspace style the user made a favorite (#1070).
  */
-const presetOfRow = (row: unknown): SharedStyle | undefined => {
+export const isProfileStyle = (style: SharedStyle): boolean =>
+  style.kind === 'builtin' || isFavoriteStyle(style)
+
+/**
+ * A stored style row, or undefined (logged) when it is unreadable or neither
+ * a preset nor a favorite.
+ */
+const profileStyleOfRow = (row: unknown): SharedStyle | undefined => {
   const result = rowToSharedStyle(row)
   if (!result.ok) {
     logDb.warn(`[profileDb] Skipping an unreadable style: ${result.reason}`)
     return undefined
   }
-  if (result.value.kind !== 'builtin') {
+  if (!isProfileStyle(result.value)) {
     logDb.warn(
-      `[profileDb] Skipping style ${result.value.id}: only presets are stored here`,
+      `[profileDb] Skipping style ${result.value.id}: only presets and favorites are stored here`,
     )
     return undefined
   }
@@ -372,41 +380,43 @@ const presetOfRow = (row: unknown): SharedStyle | undefined => {
 }
 
 /**
- * Every stored preset. Rejects when the database cannot be read, so the
- * caller can tell "nothing edited" from "could not read".
+ * Every stored preset and favorite. Rejects when the database cannot be
+ * read, so the caller can tell "nothing stored" from "could not read".
  *
  * Rows are checked like `cyStyles` rows (`rowToSharedStyle`); an unreadable
- * one, or one that is not a preset, is skipped and logged.
+ * one, or one that is neither a preset nor a favorite, is skipped and logged.
  */
 export const readProfileStyles = async (): Promise<SharedStyle[]> => {
   const db = await getProfileDb()
   const rows: unknown[] = await db[ProfileStoreNames.Styles].toArray()
   return rows
-    .map(presetOfRow)
+    .map(profileStyleOfRow)
     .filter((style): style is SharedStyle => style !== undefined)
 }
 
-/** One stored preset, or undefined when absent or unreadable. Rejects like
- * {@link readProfileStyles}. */
+/**
+ * One stored preset or favorite, or undefined when absent or unreadable.
+ * Rejects like {@link readProfileStyles}.
+ */
 export const readProfileStyle = async (
   id: IdType,
 ): Promise<SharedStyle | undefined> => {
   const db = await getProfileDb()
   const row: unknown = await db[ProfileStoreNames.Styles].get(id)
-  return row === undefined ? undefined : presetOfRow(row)
+  return row === undefined ? undefined : profileStyleOfRow(row)
 }
 
-const presetRow = (style: SharedStyle): SharedStyleRow => {
-  if (style.kind !== 'builtin') {
-    throw new Error(`Style ${style.id} is not a preset`)
+const profileRow = (style: SharedStyle): SharedStyleRow => {
+  if (!isProfileStyle(style)) {
+    throw new Error(`Style ${style.id} is neither a preset nor a favorite`)
   }
   return sharedStyleToRow(style)
 }
 
-/** Save one edited preset, replacing the row with the same id. */
+/** Save one edited preset or favorite, replacing the row with the same id. */
 export const putProfileStyle = async (style: SharedStyle): Promise<void> => {
   try {
-    const row = presetRow(style)
+    const row = profileRow(style)
     const db = await getProfileDb()
     await db[ProfileStoreNames.Styles].put(row)
   } catch (e) {
@@ -416,7 +426,7 @@ export const putProfileStyle = async (style: SharedStyle): Promise<void> => {
 }
 
 /**
- * Save several edited presets, adding or replacing by id and removing
+ * Save several edited presets or favorites, adding or replacing by id and removing
  * nothing. Snapshot import merges with this.
  */
 export const putProfileStyles = async (
@@ -424,7 +434,7 @@ export const putProfileStyles = async (
 ): Promise<void> => {
   if (styles.length === 0) return
   try {
-    const rows = styles.map(presetRow)
+    const rows = styles.map(profileRow)
     const db = await getProfileDb()
     await db[ProfileStoreNames.Styles].bulkPut(rows)
   } catch (e) {
@@ -433,7 +443,10 @@ export const putProfileStyles = async (
   }
 }
 
-/** Remove one preset's row: it is back to what it ships with. */
+/**
+ * Remove one style's row: a preset back to what it ships with, or a style
+ * that is no longer a favorite.
+ */
 export const deleteProfileStyle = async (id: IdType): Promise<void> => {
   try {
     const db = await getProfileDb()

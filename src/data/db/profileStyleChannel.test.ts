@@ -74,9 +74,25 @@ describe('profile style channel', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  // #1070: favorites are announced too, under their own ids
+  it('hands on a favorite’s id', async () => {
+    const onChange = vi.fn()
+    const unsubscribe = subscribeToProfileStyleChanges(onChange)
+
+    peerChannel().postMessage({
+      type: PROFILE_STYLE_MESSAGE,
+      styleId: 'my-style',
+      tabId: 'cyweb-peer',
+    })
+    await settle()
+    unsubscribe()
+
+    expect(onChange).toHaveBeenCalledWith('my-style')
+  })
+
   // Any script on the origin can post on the channel. The message only names
-  // a preset to read again, and anything else is dropped.
-  it('ignores malformed messages and ids that are not presets', async () => {
+  // a style to read again, and anything else is dropped.
+  it('ignores malformed messages and unusable ids', async () => {
     const onChange = vi.fn()
     const unsubscribe = subscribeToProfileStyleChanges(onChange)
     const peer = peerChannel()
@@ -85,7 +101,8 @@ describe('profile style channel', () => {
       null,
       'preset-minimal',
       { type: 'other', styleId: 'preset-dark', tabId: 'cyweb-peer' },
-      { type: PROFILE_STYLE_MESSAGE, styleId: 'my-style', tabId: 'cyweb-peer' },
+      { type: PROFILE_STYLE_MESSAGE, styleId: 'not ok!', tabId: 'cyweb-peer' },
+      { type: PROFILE_STYLE_MESSAGE, styleId: '', tabId: 'cyweb-peer' },
       { type: PROFILE_STYLE_MESSAGE, styleId: '__proto__', tabId: 'x' },
       { type: PROFILE_STYLE_MESSAGE, styleId: 42, tabId: 'cyweb-peer' },
       { type: PROFILE_STYLE_MESSAGE, styleId: 'preset-dark' },

@@ -51,9 +51,15 @@ const snapshotJson = await exportDatabaseSnapshot()
 service, from `cyweb-profile-db` (#1026). It is left out when the profile
 database cannot be read.
 
-`profile.styles` holds the edited built-in styles (presets) from
-`cyweb-profile-db` (#1071), in the `cyStyles` row shape. They were `cyStyles`
-rows before #1071, so a snapshot keeps carrying them; it is left out when the
+Export reads `cyweb-db` and the profile database at different moments: a
+style that a binding row names but neither section holds (a favorite moving
+between the two databases meanwhile) is read again with `getStoredStyle` and
+added where it belongs.
+
+`profile.styles` holds the edited built-in styles (presets, #1071) and the
+favorite styles (#1070) from `cyweb-profile-db`, in the `cyStyles` row shape.
+They are styles like the workspace's, so a snapshot carries them; it is left
+out when the
 profile database cannot be read.
 
 `profile.settings` holds browser-level settings, by key, and only those the
@@ -125,9 +131,15 @@ made before #1026 has its catalog source in `appSettings`, which import reads
 for the listed `manifestSource`. A snapshot made before #1026 has them in
 `workspace[].installedApps` and `serviceApps`; import converts those into
 profile records. Edited built-in styles are merged the same way: each row is
-sanitized and checked with `rowToSharedStyle`, rows that are not presets are
-skipped, and the snapshot's version of a preset replaces this browser's while
-presets it does not carry keep their edits. Each preset written is announced
+sanitized and checked with `rowToSharedStyle`, rows that are neither presets
+nor favorites are skipped, and the snapshot's version of a style replaces this
+browser's while those it does not carry are kept. They are written before
+any `cyweb-db` row, each under its style's write lock (`withStyleWriteLock`),
+so a tab booting meanwhile never finds bindings to a favorite that is not
+there yet. A `cyStyles` row whose id a favorite in this browser has gets a
+new id, and the binding rows naming it follow, so the restored look is not
+hidden by the favorite; a row the snapshot's own favorites carry is dropped
+as their leftover copy. Each style written is announced
 to the other tabs (`profileStyleChannel.ts`), since only the importing tab
 reloads. A built-in row in an older
 snapshot's `cyStyles` is imported as it is and then ignored and deleted at the
@@ -143,7 +155,7 @@ interface ImportResult {
   importedCounts: Record<ObjectStoreNames, number>
   importedInstalledApps?: number // merged into the profile database
   importedSettings?: string[] // keys of the settings the import saved
-  importedProfileStyles?: number // edited presets merged into the profile database
+  importedProfileStyles?: number // presets and favorites merged into the profile database
   skippedCounts?: Record<ObjectStoreNames, number>
   errors?: string[]
 }
