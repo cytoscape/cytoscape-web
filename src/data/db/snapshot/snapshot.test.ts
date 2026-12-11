@@ -34,17 +34,26 @@ import {
   getProfileSetting,
   putInstalledApps,
   putProfileSetting,
+  putProfileStyle,
   readInstalledApps,
+  readProfileStyle,
+  readProfileStyles,
 } from '../profileDb'
 import { parseManifestSource } from '../../../models/AppModel/impl/installedAppRecord'
 import {
   InstalledClientApp,
   InstalledServiceApp,
 } from '../../../models/AppModel/InstalledApp'
-import { VisualPropertyName } from '../../../models/VisualStyleModel'
+import {
+  FALLBACK_STYLE_ID,
+  SharedStyle,
+  VisualPropertyName,
+} from '../../../models/VisualStyleModel'
+import { getBuiltinStyle } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { serializeVisualStyle } from '../serialization/mapSerialization'
+import { sharedStyleToRow } from '../serialization/sharedStyleRows'
 import {
   exportDatabaseSnapshot,
   importDatabaseSnapshot,
@@ -1014,6 +1023,105 @@ describe('Database Snapshot Import/Export', () => {
 
       await expect(importDatabaseSnapshot(snapshotJson)).rejects.toThrow(
         /[Pp]rofile/,
+      )
+    })
+  })
+
+  // #1071: edited built-in styles (presets) live in the profile database.
+  // Snapshots carry them, and import merges them, as for installed apps.
+  describe('edited built-in styles', () => {
+    const BG = VisualPropertyName.NodeBackgroundColor
+    const edited = (id: string, color: string): SharedStyle => {
+      const preset = getBuiltinStyle(id)!
+      return {
+        ...preset,
+        visualStyle: VisualStyleImpl.setDefault(preset.visualStyle, BG, color),
+      }
+    }
+    const colorOf = async (id: string) =>
+      (await readProfileStyle(id))?.visualStyle[BG].defaultValue
+    const metadata = {
+      version: 17,
+      exportDate: new Date().toISOString(),
+      exportVersion: 'test',
+    }
+
+    beforeEach(async () => {
+      await deleteProfileDb()
+    })
+
+    afterEach(async () => {
+      await deleteProfileDb()
+    })
+
+    it('round-trips edited presets through export → import', async () => {
+      await putProfileStyle(edited(FALLBACK_STYLE_ID, '#123456'))
+
+      const snapshotJson = await exportDatabaseSnapshot()
+      expect(JSON.parse(snapshotJson).profile.styles).toHaveLength(1)
+      await deleteProfileDb()
+
+      const result = await importDatabaseSnapshot(snapshotJson, {
+        clearExisting: true,
+      })
+
+      expect(result.success).toBe(true)
+      expect(result.importedProfileStyles).toBe(1)
+      expect(await colorOf(FALLBACK_STYLE_ID)).toBe('#123456')
+    })
+
+    it('merges on import: the snapshot’s preset wins, others are kept', async () => {
+      await putProfileStyle(edited(FALLBACK_STYLE_ID, '#111111'))
+      await putProfileStyle(edited('preset-dark', '#222222'))
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          styles: [sharedStyleToRow(edited(FALLBACK_STYLE_ID, '#333333'))],
+        },
+      })
+
+      await importDatabaseSnapshot(snapshotJson, { clearExisting: true })
+
+      expect(await colorOf(FALLBACK_STYLE_ID)).toBe('#333333')
+      expect(await colorOf('preset-dark')).toBe('#222222')
+    })
+
+    it('skips unreadable rows and styles that are not presets', async () => {
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: {
+          styles: [
+            sharedStyleToRow(edited(FALLBACK_STYLE_ID, '#123456')),
+            sharedStyleToRow({
+              ...edited('preset-dark', '#000000'),
+              id: 'my-style',
+              kind: 'workspace',
+            }),
+            { id: 'preset-dark', name: 'Dark', kind: 'builtin' },
+            'not a row',
+          ],
+        },
+      })
+
+      const result = await importDatabaseSnapshot(snapshotJson)
+
+      expect(result.importedProfileStyles).toBe(1)
+      expect((await readProfileStyles()).map((style) => style.id)).toEqual([
+        FALLBACK_STYLE_ID,
+      ])
+    })
+
+    it('rejects profile styles that are not a list', async () => {
+      const snapshotJson = JSON.stringify({
+        metadata,
+        data: {},
+        profile: { styles: { [FALLBACK_STYLE_ID]: {} } },
+      })
+
+      await expect(importDatabaseSnapshot(snapshotJson)).rejects.toThrow(
+        /[Pp]rofile styles/,
       )
     })
   })
