@@ -27,6 +27,12 @@ import {
 import * as React from 'react'
 import { useState } from 'react'
 
+import {
+  SpacerRow,
+  useWindowedRows,
+} from '@/components/virtual/useWindowedRows'
+import { Table as DataTable } from '@/models/TableModel'
+
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
@@ -56,6 +62,68 @@ import {
   EmptyVisualPropertyViewBox,
   VisualPropertyViewBox,
 } from './VisualPropertyViewBox'
+
+/** Fixed height of one element row in px; the table windows on it. */
+export const BYPASS_ROW_HEIGHT = 44
+
+const ELLIPSIS = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+} as const
+
+type BypassTableRow =
+  | { kind: 'element'; id: IdType; label: string; hasBypass: boolean }
+  | { kind: 'divider' }
+
+const DIVIDER_ROW: BypassTableRow = { kind: 'divider' }
+
+/**
+ * Element rows sorted by their label in the chosen column. Empty labels go
+ * last. Each label is computed once, not once per comparison.
+ */
+const sortedRows = (
+  ids: readonly IdType[],
+  hasBypass: boolean,
+  table: DataTable,
+  column: string,
+): BypassTableRow[] => {
+  const rows = ids.map((id) => ({
+    kind: 'element' as const,
+    id,
+    label: getKeybyAttribute(table.rows.get(id)?.[column] ?? '').toString(),
+    hasBypass,
+  }))
+  return rows.sort((a, b) => {
+    if (a.label === '' && b.label !== '') return 1
+    if (b.label === '' && a.label !== '') return -1
+    return a.label.localeCompare(b.label)
+  })
+}
+
+/**
+ * The keys of `elements` as an array that keeps its identity while the keys
+ * and their order stay the same. A bypass edit replaces the map but only
+ * flips one value, so memos keyed on this array skip the re-sort.
+ */
+const useElementIds = (elements: Map<IdType, boolean>): readonly IdType[] => {
+  const idsRef = React.useRef<readonly IdType[]>([])
+  const previous = idsRef.current
+  let same = previous.length === elements.size
+  if (same) {
+    let i = 0
+    for (const id of elements.keys()) {
+      if (id !== previous[i++]) {
+        same = false
+        break
+      }
+    }
+  }
+  if (!same) {
+    idsRef.current = Array.from(elements.keys())
+  }
+  return idsRef.current
+}
 
 function BypassFormContent(props: {
   currentNetworkId: IdType
@@ -201,113 +269,131 @@ function BypassFormContent(props: {
       </Typography>
     </>
   )
-  const renderTableRows = (
-    elements: Map<string, boolean>,
-    hasBypass: boolean,
-  ) => {
-    // Sort the elements alphabetically according to the selected column
-    const sortedElements = Array.from(elements.keys()).sort((idA, idB) => {
-      const nameA: string = getKeybyAttribute(
-        selectedElementTable.rows.get(idA)?.[eleNameByCol] ?? '',
-      ).toString()
-      const nameB: string = getKeybyAttribute(
-        selectedElementTable.rows.get(idB)?.[eleNameByCol] ?? '',
-      ).toString()
-      if (nameA === '' && nameB !== '') return 1
-      if (nameB === '' && nameA !== '') return -1
-      return nameA.localeCompare(nameB)
-    })
+  // Keyed on the id lists, not the maps: a single bypass edit replaces a map
+  // without changing which elements it holds.
+  const withBypassIds = useElementIds(elementsWithBypass)
+  const withoutBypassIds = useElementIds(elementsWithoutBypass)
+  const withBypassRows = React.useMemo(
+    () => sortedRows(withBypassIds, true, selectedElementTable, eleNameByCol),
+    [withBypassIds, selectedElementTable, eleNameByCol],
+  )
+  const withoutBypassRows = React.useMemo(
+    () =>
+      sortedRows(withoutBypassIds, false, selectedElementTable, eleNameByCol),
+    [withoutBypassIds, selectedElementTable, eleNameByCol],
+  )
+  // Elements with a bypass first, then a divider row, then the rest.
+  const tableRows: BypassTableRow[] = React.useMemo(
+    () =>
+      withBypassRows.length > 0 && withoutBypassRows.length > 0
+        ? [...withBypassRows, DIVIDER_ROW, ...withoutBypassRows]
+        : [...withBypassRows, ...withoutBypassRows],
+    [withBypassRows, withoutBypassRows],
+  )
 
-    return sortedElements.map((id) => {
-      const bypassValue = visualProperty.bypassMap?.get(id) ?? null
+  const {
+    start,
+    end,
+    topSpacer,
+    bottomSpacer,
+    containerRef: tableRef,
+  } = useWindowedRows({
+    count: tableRows.length,
+    rowHeight: BYPASS_ROW_HEIGHT,
+  })
+
+  const renderTableRow = (row: BypassTableRow) => {
+    if (row.kind === 'divider') {
       return (
-        <TableRow
-          key={id}
-          sx={{
-            backgroundColor: elements.get(id)
-              ? 'rgba(233, 242, 249)'
-              : 'inherit',
-          }}
-        >
-          <TableCell
-            sx={{
-              maxWidth: 185,
-              overflow: 'auto',
-            }}
-          >
-            <Box display="flex" justifyContent="flex-start" sx={{ pl: 1.75 }}>
-              {getKeybyAttribute(
-                selectedElementTable.rows.get(id)?.[eleNameByCol] ?? '',
-              ).toString()}
-            </Box>
-          </TableCell>
-
-          <TableCell sx={{ paddingLeft: '15%' }}>
-            <Box display="flex" justifyContent="flex-start">
-              <VisualPropertyValueForm
-                visualProperty={visualProperty}
-                currentValue={bypassValue}
-                currentNetworkId={currentNetworkId}
-                onValueChange={(value) => {
-                  postEdit(
-                    UndoCommandType.SET_BYPASS,
-                    `Set ${visualProperty.name} bypass`,
-                    [
-                      currentNetworkId,
-                      visualProperty.name,
-                      visualProperty?.bypassMap ?? new Map(),
-                    ],
-                    [currentNetworkId, visualProperty.name, [id], value],
-                  )
-                  setBypass(currentNetworkId, visualProperty.name, [id], value)
-                  if (hasBypass) {
-                    setElementsWithBypass((prev) => new Map(prev).set(id, true))
-                  } else {
-                    setElementsWithoutBypass((prev) =>
-                      new Map(prev).set(id, true),
-                    )
-                  }
-                }}
-              />
-            </Box>
-          </TableCell>
-
-          <TableCell sx={{ textAlign: 'center' }}>
-            <Box display="flex" justifyContent="center">
-              <IconButton
-                data-testid={`bypass-form-delete-button-${id}`}
-                onClick={() => {
-                  postEdit(
-                    UndoCommandType.DELETE_BYPASS,
-                    `Delete ${visualProperty.name} bypass`,
-                    [
-                      currentNetworkId,
-                      visualProperty.name,
-                      [id],
-                      visualProperty?.bypassMap.get(id) ?? null,
-                    ],
-                    [currentNetworkId, visualProperty.name, [id]],
-                  )
-                  deleteBypass(currentNetworkId, visualProperty.name, [id])
-                  if (hasBypass) {
-                    setElementsWithBypass((prev) =>
-                      new Map(prev).set(id, false),
-                    )
-                  } else {
-                    setElementsWithoutBypass((prev) =>
-                      new Map(prev).set(id, false),
-                    )
-                  }
-                }}
-                disabled={!elements.get(id)}
-              >
-                <DeleteIcon />
-              </IconButton>
-            </Box>
+        // Element rows are keyed `element:<id>`, so this key cannot collide
+        // with an element whose id is "divider"
+        <TableRow key="divider" sx={{ height: BYPASS_ROW_HEIGHT }}>
+          <TableCell colSpan={3} sx={{ py: 0 }}>
+            <Divider />
           </TableCell>
         </TableRow>
       )
-    })
+    }
+    const { id, label, hasBypass } = row
+    const elements = hasBypass ? elementsWithBypass : elementsWithoutBypass
+    const bypassValue = visualProperty.bypassMap?.get(id) ?? null
+    return (
+      <TableRow
+        key={`element:${id}`}
+        sx={{
+          height: BYPASS_ROW_HEIGHT,
+          backgroundColor: elements.get(id) ? 'rgba(233, 242, 249)' : 'inherit',
+        }}
+      >
+        <TableCell sx={{ maxWidth: 185, py: 0 }}>
+          <Box title={label} sx={{ pl: 1.75, ...ELLIPSIS }}>
+            {label}
+          </Box>
+        </TableCell>
+
+        <TableCell sx={{ paddingLeft: '15%', py: 0 }}>
+          <Box display="flex" justifyContent="flex-start">
+            <VisualPropertyValueForm
+              visualProperty={visualProperty}
+              currentValue={bypassValue}
+              currentNetworkId={currentNetworkId}
+              onValueChange={(value) => {
+                postEdit(
+                  UndoCommandType.SET_BYPASS,
+                  `Set ${visualProperty.name} bypass`,
+                  [
+                    currentNetworkId,
+                    visualProperty.name,
+                    visualProperty?.bypassMap ?? new Map(),
+                  ],
+                  [currentNetworkId, visualProperty.name, [id], value],
+                )
+                setBypass(currentNetworkId, visualProperty.name, [id], value)
+                if (hasBypass) {
+                  setElementsWithBypass((prev) => new Map(prev).set(id, true))
+                } else {
+                  setElementsWithoutBypass((prev) =>
+                    new Map(prev).set(id, true),
+                  )
+                }
+              }}
+            />
+          </Box>
+        </TableCell>
+
+        <TableCell sx={{ textAlign: 'center', py: 0 }}>
+          <Box display="flex" justifyContent="center">
+            <IconButton
+              data-testid={`bypass-form-delete-button-${id}`}
+              onClick={() => {
+                postEdit(
+                  UndoCommandType.DELETE_BYPASS,
+                  `Delete ${visualProperty.name} bypass`,
+                  [
+                    currentNetworkId,
+                    visualProperty.name,
+                    [id],
+                    visualProperty?.bypassMap.get(id) ?? null,
+                  ],
+                  [currentNetworkId, visualProperty.name, [id]],
+                )
+                deleteBypass(currentNetworkId, visualProperty.name, [id])
+                if (hasBypass) {
+                  setElementsWithBypass((prev) => new Map(prev).set(id, false))
+                } else {
+                  setElementsWithoutBypass((prev) =>
+                    new Map(prev).set(id, false),
+                  )
+                }
+              }}
+              disabled={!elements.get(id)}
+            >
+              <DeleteIcon />
+            </IconButton>
+          </Box>
+        </TableCell>
+      </TableRow>
+    )
   }
 
   const nonEmptyBypassForm = (
@@ -398,6 +484,8 @@ function BypassFormContent(props: {
         </AccordionSummary>
         <AccordionDetails sx={{ p: 1, maxHeight: '350px', overflow: 'auto' }}>
           <TableContainer
+            ref={tableRef}
+            data-testid="bypass-form-table"
             sx={{ overflow: 'auto', maxHeight: '325px', maxWidth: '475px' }}
           >
             <Table size={'small'} stickyHeader>
@@ -435,17 +523,10 @@ function BypassFormContent(props: {
                   <TableCell sx={{ minWidth: 85 }}>Remove</TableCell>
                 </TableRow>
               </TableHead>
-              <TableBody sx={{ overflow: 'auto' }}>
-                {renderTableRows(elementsWithBypass, true)}
-                {elementsWithBypass.size > 0 &&
-                  elementsWithoutBypass.size > 0 && (
-                    <TableRow>
-                      <TableCell colSpan={3}>
-                        <Divider />
-                      </TableCell>
-                    </TableRow>
-                  )}
-                {renderTableRows(elementsWithoutBypass, false)}
+              <TableBody>
+                <SpacerRow height={topSpacer} colSpan={3} />
+                {tableRows.slice(start, end).map(renderTableRow)}
+                <SpacerRow height={bottomSpacer} colSpan={3} />
               </TableBody>
             </Table>
           </TableContainer>
@@ -627,6 +708,7 @@ export function BypassForm(props: {
     <Box sx={props.sx ?? {}}>
       <Box
         ref={viewBoxRef}
+        data-testid="bypass-form-view-box"
         onClick={(e) => {
           showForm(e.currentTarget)
         }}

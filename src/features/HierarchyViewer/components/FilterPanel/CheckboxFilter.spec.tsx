@@ -1,6 +1,6 @@
 import { fireEvent, render, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useFilterStore } from '@/data/hooks/stores/FilterStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
@@ -192,6 +192,96 @@ describe('CheckboxFilter', () => {
     expect(
       getByTestId('checkbox-filter-option-true').closest('label'),
     ).toHaveProperty('textContent', 'true')
+  })
+
+  it('shows the full text of a long option label on hover', () => {
+    const long = 'a very long interaction name '.repeat(6).trim()
+    const longTable = {
+      id: networkId,
+      columns: [{ name: 'interaction', type: 'string' }],
+      rows: new Map([['e1', { interaction: long }]]),
+    } as unknown as Table
+
+    const { getByTestId } = renderFilterWith(longTable, 'interaction', [long])
+
+    const label = getByTestId(`checkbox-filter-option-${long}`).closest('label')
+    expect(label?.querySelector(`[title="${long}"]`)).not.toBeNull()
+  })
+
+  describe('a long option list', () => {
+    const optionCount = 5000
+    const optionName = (i: number): string => `v${String(i).padStart(4, '0')}`
+    const longTable = {
+      id: networkId,
+      columns: [{ name: 'interaction', type: 'string' }],
+      rows: new Map(
+        Array.from({ length: optionCount }, (_, i) => [
+          `e${i}`,
+          { interaction: optionName(i) },
+        ]),
+      ),
+    } as unknown as Table
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('mounts only the visible options in a 320px scroll container', () => {
+      // jsdom does no layout: give the scroll container the height it has
+      // in a browser at its maximum
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(
+        320,
+      )
+      const selected = [optionName(1), optionName(3)]
+
+      const { getByTestId } = renderFilterWith(
+        longTable,
+        'interaction',
+        selected,
+      )
+
+      const list = getByTestId('checkbox-filter-options')
+      expect(getComputedStyle(list).maxHeight).toBe('320px')
+      expect(getComputedStyle(list).overflowY).toBe('auto')
+
+      const boxes = within(list).getAllByRole('checkbox')
+      expect(boxes.length).toBeGreaterThan(0)
+      expect(boxes.length).toBeLessThan(100)
+
+      const checked = boxes
+        .filter((box) => (box as HTMLInputElement).checked)
+        .map((box) => box.closest('label')?.textContent)
+      expect(checked).toEqual(selected)
+    })
+
+    it('does not mount every option when the list first lays out at 0px', () => {
+      // A browser lays out the empty option list at 0px before the options
+      // fill in. jsdom does no layout: report a laid-out box that is 0px
+      // tall while empty, and has no ResizeObserver to report the 320px.
+      const isList = (el: Element): boolean =>
+        (el as HTMLElement).dataset?.testid === 'checkbox-filter-options'
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(
+        function (this: HTMLElement) {
+          return isList(this) && this.childElementCount > 0 ? 320 : 0
+        },
+      )
+      const realRects = Element.prototype.getClientRects
+      vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(
+        function (this: Element) {
+          return isList(this)
+            ? ([{}] as unknown as DOMRectList)
+            : realRects.call(this)
+        },
+      )
+
+      const { getByTestId } = renderFilterWith(longTable, 'interaction', [])
+
+      const boxes = within(getByTestId('checkbox-filter-options')).getAllByRole(
+        'checkbox',
+      )
+      expect(boxes.length).toBeGreaterThan(0)
+      expect(boxes.length).toBeLessThan(100)
+    })
   })
 
   describe('elements without a value', () => {
