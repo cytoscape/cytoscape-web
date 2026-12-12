@@ -142,3 +142,46 @@ describe('a missing cell', () => {
     ])
   })
 })
+
+// An empty cell holds no value: it is skipped when values are checked and
+// written (#1036), so it must not decide the column type either (#1059)
+describe('an empty cell', () => {
+  it('does not stop type inference', () => {
+    const rows = [
+      { name: 'a', score: '1.5', count: '3', ok: 'true' },
+      { name: 'b', score: '', count: '', ok: '' },
+      { name: 'c', score: '2.5', count: '4', ok: 'false' },
+    ]
+
+    expect(
+      generateInferredColumnAppend(rows).map((c) => [c.name, c.dataType]),
+    ).toEqual([
+      ['name', ValueTypeName.String],
+      ['score', ValueTypeName.Double],
+      ['count', ValueTypeName.Double],
+      ['ok', ValueTypeName.Boolean],
+    ])
+    expect(
+      generateInferredColumnAssignment(rows).map((c) => c.dataType),
+    ).toEqual([
+      ValueTypeName.String,
+      ValueTypeName.Double,
+      ValueTypeName.Double,
+      ValueTypeName.Boolean,
+    ])
+  })
+
+  it('leaves a column with no values as String', () => {
+    const rows = [
+      { name: 'a', note: '' },
+      { name: 'b', note: '' },
+    ]
+
+    expect(generateInferredColumnAppend(rows)[1].dataType).toBe(
+      ValueTypeName.String,
+    )
+    expect(generateInferredColumnAssignment(rows)[1].dataType).toBe(
+      ValueTypeName.String,
+    )
+  })
+})
