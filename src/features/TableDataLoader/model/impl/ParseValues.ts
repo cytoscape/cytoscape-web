@@ -143,8 +143,13 @@ export const typeOrder: ValueTypeName[] = [
   ValueTypeName.ListString,
 ]
 
-// given a list of string values from a column, infer the type of the column
-export function inferColumnType(values: string[]): TypeInferenceResult {
+// given a list of string values from a column, infer the type of the column.
+// An empty cell holds no value, as in validateColumnValues, so it is left out:
+// it would match only String and ListString and outvote every other type
+// (#1059). A column with no values at all gets no inferred type, and callers
+// fall back to String.
+export function inferColumnType(cells: string[]): TypeInferenceResult {
+  const values = cells.filter((value) => value !== '')
   // record of how many column values match each value type
   const valueTypeCounts: Map<ValueTypeName, number> = new Map()
 

@@ -235,7 +235,8 @@ row can hold the column names.
     **Select All** marks every column as an attribute; **Select None** marks
     every column as not imported. Both reset the data types to String.
 11. Check each column's **Data Type**. Cytoscape Web guesses the type from
-    the values. Click a header to change it. For a list type, set the **List
+    the values; empty cells do not count, and a column with no values at all
+    is String. Click a header to change it. For a list type, set the **List
     Delimiter** that separates the items within a cell (default `|`). Spaces
     around each list item, and around a Boolean value, are ignored; a String
     value is kept exactly as it is in the file.
