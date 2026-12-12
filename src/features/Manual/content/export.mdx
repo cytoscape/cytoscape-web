@@ -3,7 +3,8 @@
 <a id="export_your_data" />
 
 Cytoscape Web exports the current network view as an image (PNG, SVG or
-PDF), and the network itself as a CX2 file.
+PDF), the node or edge table as a CSV or TSV file, and the network itself as
+a CX2 file.
 
 ## Exporting Networks as Static Images
 
@@ -80,6 +81,39 @@ SVG has only Export full network image. The image has the network's background c
   them in programs such as Adobe Illustrator or Inkscape. We recommend PDF or
   SVG for publications.
 </Note>
+
+<a id="export_tables" />
+
+## Exporting Tables
+
+To use the node or edge data in a spreadsheet or a script, choose
+**Data → Export → Table to File...**. The **Export Table To File** window
+opens:
+
+1. Choose the **Table**: **Nodes** or **Edges**.
+2. Choose the **File type**: **CSV (comma-separated)** or
+   **TSV (tab-separated)**.
+3. To export only part of the table, select nodes or edges in the network
+   view first, then check **Selected nodes only** or **Selected edges only**.
+4. Click **Export CSV** or **Export TSV**. The browser saves the file to your
+   downloads, or asks where to save it, depending on your browser settings.
+
+The file is named after the network and the table, for example
+`My Network node table.csv`. Its first row holds the column names, and each
+row after it holds one node or edge. Every column of the table is written,
+including columns hidden in the table panel. The items of a list value are
+separated by `|`, and a cell with no value is left empty. A table that has no
+columns cannot be exported.
+
+The file loads back through **Data → Import → Table from File...**; see
+[Import Data Table Files](node-and-edge-column-data#import_data_table_files).
+Check each column's **Data Type** there, because the import guesses it from
+the values: it reads an Integer or Long integer column as Double, and a list
+column as String. For a list column, choose its list data type and check that
+the **List Delimiter** is `|`. If the columns of a TSV file are not split
+correctly, set **File Delimiter** to **Tab**.
+
+<Note>A list item that itself contains `|` is read back as two items.</Note>
 
 ## Exporting Network Files
 

@@ -44,10 +44,17 @@ const ExportImage = lazy(() =>
     default: m.ExportImage,
   })),
 )
+// Lazy: keeps the CSV writer (papaparse) out of the eager toolbar chunk.
+const ExportTable = lazy(() =>
+  import('./ExportTableToFile/ExportTable').then((m) => ({
+    default: m.ExportTable,
+  })),
+)
 import { CopyNetworkToNDExMenuItem } from './CopyNetworkToNDExMenuItem'
 import { DownloadNetworkMenuItem } from './DownloadNetworkMenuItem'
 import { DuplicateNetworkMenuItem } from './DuplicateNetworkMenuItem'
 import { ExportImageMenuItem } from './ExportNetworkToImage/ExportNetworkToImageMenuItem'
+import { ExportTableToFileMenuItem } from './ExportTableToFile/ExportTableToFileMenuItem'
 import { UploadNetworkMenuItem } from './ImportNetworkFromFileMenuItem'
 import { LoadDemoNetworksMenuItem } from './LoadDemoNetworksMenuItem'
 import { LoadFromNdexDialog } from './LoadFromNdexDialog'
@@ -144,6 +151,14 @@ export const DataMenu = () => {
     handleClose()
     setHasOpenedExportImage(true)
     setOpenExportImage(true)
+  }
+
+  // Export table dialog, mounted only while open so every open starts from
+  // the default options.
+  const [openExportTable, setOpenExportTable] = useState(false)
+  const handleOpenExportTable = (): void => {
+    handleClose()
+    setOpenExportTable(true)
   }
 
   // Open in Cytoscape Desktop: on first use, the permission notice explains
@@ -329,6 +344,11 @@ export const DataMenu = () => {
         {
           template: <ExportImageMenuItem onClick={handleOpenExportImage} />,
         },
+        {
+          template: (
+            <ExportTableToFileMenuItem onClick={handleOpenExportTable} />
+          ),
+        },
       ],
     },
     {
@@ -403,6 +423,13 @@ export const DataMenu = () => {
               open={openExportImage}
               handleClose={() => setOpenExportImage(false)}
             />
+          </Suspense>
+        </LazyDialogBoundary>
+      )}
+      {openExportTable && (
+        <LazyDialogBoundary name="Export Table to File">
+          <Suspense fallback={null}>
+            <ExportTable handleClose={() => setOpenExportTable(false)} />
           </Suspense>
         </LazyDialogBoundary>
       )}

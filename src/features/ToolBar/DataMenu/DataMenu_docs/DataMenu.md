@@ -29,6 +29,7 @@ The `DataMenu` feature implements the **Data** toolbar menu. It centralizes all 
     - `SaveWorkspaceToNDExMenuItem`: Save current workspace to NDEx.
     - `SaveWorkspaceToNDExOverwriteMenuItem`: Overwrite an existing NDEx workspace.
     - `ExportNetworkToImageMenuItem` (`ExportImageMenuItem`): Opens the `ExportImage` dialog (`PdfExportForm`/`PngExportForm`/`SvgExportForm`) to export the network view as an image or PDF. An outlined info box above the actions shows the Cytoscape Web citation, links its DOI, and copies the references as text or BibTeX (`HelpMenu/useCopyCitations`). Each form writes the citation into the saved file's metadata (`citationMetadata.ts`: PNG `tEXt` chunks, SVG `<metadata>`, PDF `/Info` via an incremental update).
+    - `ExportTableToFileMenuItem`: Opens the `ExportTable` dialog (`ExportTableToFile/`), which saves the current network's node or edge table as a CSV or TSV file: every column of the table, and all rows or only the rows of the nodes or edges selected in the network view. `tableToDelimitedText` writes the text: one header row, list items joined with `|`, a missing value as an empty cell, and cells quoted where the format needs it (papaparse). **Import › Table from File** reads the file back with the same values once each column is given its data type there (the import guesses an Integer or Long column as Double and a list column as String) with `|` as the list delimiter; a list item that itself holds `|` is not kept as one item. The read-only ID, Source Node and Target Node columns of the Table Browser are not table columns and are not written. A table with no columns cannot be exported: the dialog says so and disables Export.
   - **Cleanup**
     - `RemoveNetworkMenuItem`: Remove the current network from the workspace.
     - `RemoveAllNetworksMenuItem`: Remove all networks.
@@ -74,6 +75,7 @@ No row renders a dialog. A row is unmounted with the menu, and a dialog rendered
 | Save Copy to NDEx                          | HCX warning, from `useSaveNetworkCopyToNDExFlow`                                           |
 | Save Workspace / Save Workspace As         | `WorkspaceNamingDialog`, mounted only while open                                           |
 | Export › Network to Image                  | `ExportImage` (lazy, re-keyed on every open)                                               |
+| Export › Table to File                     | `ExportTable` (lazy, mounted only while open)                                              |
 | Remove / Remove All                        | `ConfirmationDialog`                                                                       |
 
 - A flow whose dialog opens only after async work (the NDEx saves) lives in a hook the menu calls. It returns `{ start, dialogs }` and reads network data from the stores when the save runs, so the always-mounted menu subscribes to none of it.
