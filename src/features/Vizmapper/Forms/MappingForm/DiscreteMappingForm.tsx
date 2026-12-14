@@ -443,6 +443,7 @@ export function DiscreteMappingForm(props: {
       >
         <Box>
           <Button
+            data-testid="discrete-mapping-remove-selected-button"
             size="small"
             variant="outlined"
             color="error"
@@ -482,6 +483,7 @@ export function DiscreteMappingForm(props: {
             }
           />
           <Button
+            data-testid="discrete-mapping-apply-selected-button"
             sx={{ ml: 1 }}
             size="small"
             variant="contained"

@@ -52,25 +52,33 @@ test.describe('Style mapping form', () => {
       .locator('[data-testid="network-browser-panel-style-tab"]')
       .click()
     await page.locator('[data-testid="vizmapper-nodes-tab"]').click()
+    // Rows have no test id; the row is the one labelled by the property.
     await page
-      .locator(
-        '[data-testid="vizmapper"] div:has(> :text-is("Fill Color")) > div',
-      )
-      .nth(1)
+      .locator('[data-testid="vizmapper"] div:has(> :text-is("Fill Color"))')
+      .getByTestId('mapping-form-view-box')
       .click()
 
-    const form = page.locator('[data-testid="mapping-form-content"]')
-    await expect(
-      page.locator('[data-testid="discrete-mapping-table"]'),
-    ).toBeVisible()
-    const formBox = await form.boundingBox()
-    expect(formBox).not.toBeNull()
-    for (const name of ['Remove selected', 'Apply to selected']) {
-      const box = await form.getByRole('button', { name }).boundingBox()
-      expect(box, name).not.toBeNull()
-      expect(box!.y + box!.height, name).toBeLessThanOrEqual(
-        formBox!.y + formBox!.height,
+    await expect(page.getByTestId('discrete-mapping-table')).toBeVisible()
+    // The popover opens with a Grow transition, so measure the form and both
+    // buttons in one evaluation and retry until the layout has settled.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const bottom = (testId: string): number | null =>
+            document
+              .querySelector(`[data-testid="${testId}"]`)
+              ?.getBoundingClientRect().bottom ?? null
+          const form = bottom('mapping-form-content')
+          const ids = [
+            'discrete-mapping-remove-selected-button',
+            'discrete-mapping-apply-selected-button',
+          ]
+          return ids.map((id) => {
+            const button = bottom(id)
+            return form !== null && button !== null && button <= form
+          })
+        }),
       )
-    }
+      .toEqual([true, true])
   })
 })
