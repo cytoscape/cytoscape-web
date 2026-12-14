@@ -19,6 +19,7 @@ export const ExportTableToFileMenuItem: FC<BaseMenuItemProps> = ({
   return (
     <DropdownMenuItem
       label="Table to File..."
+      dataTestId="export-table-to-file"
       icon={<TableChartOutlinedIcon />}
       disabled={currentNetworkId === ''}
       onClick={onClick}

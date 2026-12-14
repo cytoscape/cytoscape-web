@@ -46,6 +46,7 @@ const handleClose = vi.fn()
 let downloads: Array<{ fileName: string; blob: Blob }> = []
 // jsdom has no URL.createObjectURL; put back whatever was there
 const originalCreateObjectURL = URL.createObjectURL
+const originalRevokeObjectURL = URL.revokeObjectURL
 
 const readText = (blob: Blob): Promise<string> =>
   new Promise((resolve) => {
@@ -87,6 +88,7 @@ describe('ExportTable', () => {
       pending = blob
       return 'blob:export-table'
     })
+    URL.revokeObjectURL = vi.fn()
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
       this: HTMLAnchorElement,
     ) {
@@ -96,6 +98,7 @@ describe('ExportTable', () => {
 
   afterEach(() => {
     URL.createObjectURL = originalCreateObjectURL
+    URL.revokeObjectURL = originalRevokeObjectURL
     vi.restoreAllMocks()
   })
 
@@ -108,8 +111,10 @@ describe('ExportTable', () => {
     expect(downloads[0].fileName).toBe('My Network node table.csv')
     expect(downloads[0].blob.type).toBe('text/csv')
     expect(await readText(downloads[0].blob)).toBe(
-      'name,degree\r\na,1\r\nb,2\r\nc,3',
+      'id,name,degree\r\n1,a,1\r\n2,b,2\r\n3,c,3',
     )
+    // The blob URL is released once the download is handed over
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:export-table')
     expect(addMessage).toHaveBeenCalledWith(
       expect.objectContaining({ severity: MessageSeverity.SUCCESS }),
     )
@@ -125,7 +130,20 @@ describe('ExportTable', () => {
 
     expect(downloads[0].fileName).toBe('My Network edge table.tsv')
     expect(downloads[0].blob.type).toBe('text/tab-separated-values')
-    expect(await readText(downloads[0].blob)).toBe('interaction\r\nbinds')
+    expect(await readText(downloads[0].blob)).toBe(
+      'id\tinteraction\r\ne1\tbinds',
+    )
+  })
+
+  it('leaves out the element ID column when unchecked', async () => {
+    render(<ExportTable handleClose={handleClose} />)
+
+    fireEvent.click(screen.getByLabelText('Include element ID'))
+    confirm()
+
+    expect(await readText(downloads[0].blob)).toBe(
+      'name,degree\r\na,1\r\nb,2\r\nc,3',
+    )
   })
 
   it('exports only the rows of the selected nodes when asked to', async () => {
@@ -135,7 +153,9 @@ describe('ExportTable', () => {
     fireEvent.click(screen.getByLabelText('Selected nodes only (2 selected)'))
     confirm()
 
-    expect(await readText(downloads[0].blob)).toBe('name,degree\r\na,1\r\nc,3')
+    expect(await readText(downloads[0].blob)).toBe(
+      'id,name,degree\r\n1,a,1\r\n3,c,3',
+    )
   })
 
   it('offers no selected-only export while nothing is selected', () => {
@@ -157,20 +177,30 @@ describe('ExportTable', () => {
     fireEvent.click(screen.getByLabelText('Edges'))
     confirm()
 
-    expect(await readText(downloads[0].blob)).toBe('interaction\r\nbinds')
+    expect(await readText(downloads[0].blob)).toBe('id,interaction\r\ne1,binds')
   })
 
-  it('does not export a table that has no columns', () => {
+  it('exports only the element IDs of a table that has no columns', async () => {
+    nodeTable = { id: 'net1-nodes', columns: [], rows: new Map([['1', {}]]) }
+    render(<ExportTable handleClose={handleClose} />)
+
+    expect(
+      screen.getByTestId('export-table-to-file-no-columns-message'),
+    ).toBeTruthy()
+    confirm()
+
+    expect(await readText(downloads[0].blob)).toBe('id\r\n1')
+  })
+
+  it('does not export a table with no columns and no element ID', () => {
     nodeTable = { id: 'net1-nodes', columns: [], rows: new Map([['1', {}]]) }
     render(<ExportTable handleClose={handleClose} />)
 
     const button = screen.getByTestId(
       'export-table-to-file-confirm-button',
     ) as HTMLButtonElement
+    fireEvent.click(screen.getByLabelText('Include element ID'))
     expect(button.disabled).toBe(true)
-    expect(
-      screen.getByText('The node table has no columns to export.'),
-    ).toBeTruthy()
 
     fireEvent.click(screen.getByLabelText('Edges'))
     expect(button.disabled).toBe(false)

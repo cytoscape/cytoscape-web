@@ -94,14 +94,35 @@ test.describe('Table Export', () => {
   })
 
   // The seeded edge list has no edge attributes, so the edge table has no
-  // columns and there is nothing to write.
-  test('does not export a table without columns', async ({ page }) => {
+  // columns: only the element IDs can be written.
+  test('exports only the IDs of a table without columns', async ({ page }) => {
+    const edgeIds = await page.evaluate(() => {
+      const api = (window as unknown as { CyWebApi: any }).CyWebApi
+      const id = api.workspace.getCurrentNetworkId().data.networkId as string
+      const rows: { id: string }[] = api.table.getTable(id, 'edge').data.rows
+      return rows.map((row) => String(row.id))
+    })
     await openExportTableDialog(page)
-    await page.getByLabel('Edges').check()
+    await page
+      .locator('[data-testid="export-table-to-file-edges-radio"]')
+      .click()
 
     await expect(
-      page.getByText('The edge table has no columns to export.'),
+      page.locator('[data-testid="export-table-to-file-no-columns-message"]'),
     ).toBeVisible()
+    const { lines } = await exportTable(page)
+    expect(lines).toEqual(['id', ...edgeIds])
+  })
+
+  test('does not export a table without columns or IDs', async ({ page }) => {
+    await openExportTableDialog(page)
+    await page
+      .locator('[data-testid="export-table-to-file-edges-radio"]')
+      .click()
+    await page
+      .locator('[data-testid="export-table-to-file-include-id-checkbox"]')
+      .click()
+
     await expect(
       page.locator('[data-testid="export-table-to-file-confirm-button"]'),
     ).toBeDisabled()

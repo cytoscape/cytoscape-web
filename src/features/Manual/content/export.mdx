@@ -93,9 +93,13 @@ opens:
 1. Choose the **Table**: **Nodes** or **Edges**.
 2. Choose the **File type**: **CSV (comma-separated)** or
    **TSV (tab-separated)**.
-3. To export only part of the table, select nodes or edges in the network
+3. Keep **Include element ID** checked to write each node's or edge's ID in a
+   first `id` column. Names can repeat and an edge table may have no columns
+   at all, so the ID is what tells the rows apart. Uncheck it for the table
+   columns only.
+4. To export only part of the table, select nodes or edges in the network
    view first, then check **Selected nodes only** or **Selected edges only**.
-4. Click **Export CSV** or **Export TSV**. The browser saves the file to your
+5. Click **Export CSV** or **Export TSV**. The browser saves the file to your
    downloads, or asks where to save it, depending on your browser settings.
 
 The file is named after the network and the table, for example
@@ -103,7 +107,7 @@ The file is named after the network and the table, for example
 row after it holds one node or edge. Every column of the table is written,
 including columns hidden in the table panel. The items of a list value are
 separated by `|`, and a cell with no value is left empty. A table that has no
-columns cannot be exported.
+columns can be exported only with Include element ID.
 
 The file loads back through **Data → Import → Table from File...**; see
 [Import Data Table Files](node-and-edge-column-data#import_data_table_files).
@@ -111,9 +115,23 @@ Check each column's **Data Type** there, because the import guesses it from
 the values: it reads an Integer or Long integer column as Double, and a list
 column as String. For a list column, choose its list data type and check that
 the **List Delimiter** is `|`. If the columns of a TSV file are not split
-correctly, set **File Delimiter** to **Tab**.
+correctly, set **File Delimiter** to **Tab**. The **Key Column for Network**
+there lists table columns only, not the element ID, so join on a column such
+as `name` and set the file's `id` column to **Not imported**.
 
-<Note>A list item that itself contains `|` is read back as two items.</Note>
+<Note>
+  Not everything reads back the same. A list item that itself contains `|` is
+  read back as two items, and the spaces around list items are trimmed. An empty
+  text value or an empty list is an empty cell, which the import skips, so the
+  column has no value there after the import.
+</Note>
+
+<Note>
+  The file holds your values as they are. A spreadsheet program may run a cell
+  that starts with `=`, `+`, `-` or `@` as a formula when it opens the file.
+  Open a table from a source you do not trust as text, or check such cells
+  first.
+</Note>
 
 ## Exporting Network Files
 

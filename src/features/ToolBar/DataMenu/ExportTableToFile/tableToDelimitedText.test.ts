@@ -116,10 +116,55 @@ describe('tableToDelimitedText', () => {
   })
 
   it('writes only the rows asked for, in table order', () => {
-    const text = tableToDelimitedText(makeTable(), 'csv', ['3', '1', 'gone'])
+    const text = tableToDelimitedText(makeTable(), 'csv', {
+      rowIds: ['3', '1', 'gone'],
+    })
 
     const parsed = Papa.parse<ParsedRow>(text, { header: true })
     expect(parsed.data.map((row) => row.name)).toEqual(['TP53', 'BRCA1'])
+  })
+
+  it('writes the element id first when asked to', () => {
+    const table: Table = {
+      id: 'edges',
+      columns: [{ name: 'interaction', type: ValueTypeName.String }],
+      rows: new Map<string, Record<string, ValueType>>([
+        ['e1', { interaction: 'binds' }],
+        ['e2', {}],
+      ]),
+    }
+
+    expect(tableToDelimitedText(table, 'csv', { includeId: true })).toBe(
+      'id,interaction\r\ne1,binds\r\ne2,',
+    )
+    expect(
+      tableToDelimitedText(table, 'tsv', { rowIds: ['e2'], includeId: true }),
+    ).toBe('id\tinteraction\r\ne2\t')
+    // No columns: the ids alone
+    expect(
+      tableToDelimitedText({ ...table, columns: [] }, 'csv', {
+        includeId: true,
+      }),
+    ).toBe('id\r\ne1\r\ne2')
+  })
+
+  // A column named like an Object.prototype member, with no value in a row
+  it('writes an empty cell for a column the row has no value for', () => {
+    const table: Table = {
+      id: 'nodes',
+      columns: [
+        { name: 'toString', type: ValueTypeName.String },
+        { name: 'constructor', type: ValueTypeName.String },
+      ],
+      rows: new Map<string, Record<string, ValueType>>([
+        ['1', {}],
+        ['2', { toString: 'kept', constructor: 'too' }],
+      ]),
+    }
+
+    expect(tableToDelimitedText(table, 'csv')).toBe(
+      'toString,constructor\r\n,\r\nkept,too',
+    )
   })
 
   // What the import cannot tell apart again
@@ -186,5 +231,45 @@ describe('tableToDelimitedText', () => {
 
     expect(joined.columns).toEqual(columns)
     expect(joined.rows).toEqual(table.rows)
+  })
+
+  // An empty String, an empty list and no value all write an empty cell, and
+  // the import skips empty cells: the read-back row has no value there.
+  it('reads an empty String or empty list back as no value', () => {
+    const fileColumns = [
+      { name: 'name', type: ValueTypeName.String },
+      { name: 'note', type: ValueTypeName.String },
+      { name: 'aliases', type: ValueTypeName.ListString },
+    ]
+    const table: Table = {
+      id: 'nodes',
+      columns: fileColumns,
+      rows: new Map<string, Record<string, ValueType>>([
+        ['1', { name: 'a', note: '', aliases: [] }],
+      ]),
+    }
+    const text = tableToDelimitedText(table, 'csv')
+    expect(text).toBe('name,note,aliases\r\na,,')
+
+    const parsed = Papa.parse<ParsedRow>(text, { header: true })
+    const joined = joinRowsToTable(
+      {
+        id: 'nodes',
+        columns: [fileColumns[0]],
+        rows: new Map([['1', { name: 'a' }]]),
+      },
+      parsed.data,
+      fileColumns.map((column, i) => ({
+        name: column.name,
+        dataType: column.type,
+        meaning: i === 0 ? ColumnAppendType.Key : ColumnAppendType.Attribute,
+        delimiter: LIST_ITEM_DELIMITER,
+        invalidValues: [],
+        rowsToJoin: [],
+      })),
+      fileColumns[0],
+    )
+
+    expect(joined.rows.get('1')).toEqual({ name: 'a' })
   })
 })

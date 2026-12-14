@@ -73,30 +73,33 @@ export const ExportTable = ({
   const [tableType, setTableType] = useState<TableType>('node')
   const [format, setFormat] = useState<TableFileFormat>(TableFileFormats.CSV)
   const [selectedOnly, setSelectedOnly] = useState(false)
+  // On by default: names can repeat and an edge table may have no columns,
+  // so the element id is what joins a row back to its node or edge
+  const [includeId, setIncludeId] = useState(true)
 
   const table = tableType === 'node' ? tables?.nodeTable : tables?.edgeTable
   const selectedIds = tableType === 'node' ? selectedNodes : selectedEdges
   const elements = tableType === 'node' ? 'nodes' : 'edges'
-  // A table without columns would give an empty file (an edge list import
-  // leaves the edge table like this).
+  // A table without columns and without the id column would give an empty
+  // file (an edge list import leaves the edge table like this).
   const hasColumns = table !== undefined && table.columns.length > 0
+  const canExport = table !== undefined && (hasColumns || includeId)
   // The checkbox keeps its state across a table switch; it only applies
   // while the chosen table has selected rows.
   const exportSelected = selectedOnly && selectedIds.length > 0
 
   const handleExport = (): void => {
-    if (!hasColumns) return
+    if (!canExport) return
+    let url: string | undefined
     try {
-      const text = tableToDelimitedText(
-        table,
-        format,
-        exportSelected ? selectedIds : undefined,
-      )
+      const text = tableToDelimitedText(table, format, {
+        rowIds: exportSelected ? selectedIds : undefined,
+        includeId,
+      })
+      url = URL.createObjectURL(new Blob([text], { type: MIME_TYPE[format] }))
       const link = document.createElement('a')
       link.download = `${networkName || 'network'} ${tableType} table.${format}`
-      link.href = URL.createObjectURL(
-        new Blob([text], { type: MIME_TYPE[format] }),
-      )
+      link.href = url
       link.click()
       addMessage({
         message: `Exported the ${tableType} table to ${link.download}.`,
@@ -113,6 +116,9 @@ export const ExportTable = ({
         duration: 5000,
         severity: MessageSeverity.ERROR,
       })
+    } finally {
+      // click() hands the download to the browser synchronously
+      if (url !== undefined) URL.revokeObjectURL(url)
     }
     handleClose()
   }
@@ -137,18 +143,24 @@ export const ExportTable = ({
             >
               <FormControlLabel
                 value="node"
+                data-testid="export-table-to-file-nodes-radio"
                 control={<Radio size="small" />}
                 label="Nodes"
               />
               <FormControlLabel
                 value="edge"
+                data-testid="export-table-to-file-edges-radio"
                 control={<Radio size="small" />}
                 label="Edges"
               />
             </RadioGroup>
             {table !== undefined && !hasColumns && (
-              <FormHelperText sx={{ mx: 0 }}>
-                The {tableType} table has no columns to export.
+              <FormHelperText
+                data-testid="export-table-to-file-no-columns-message"
+                sx={{ mx: 0 }}
+              >
+                The {tableType} table has no columns. Only the element ID column
+                can be exported.
               </FormHelperText>
             )}
           </FormControl>
@@ -162,17 +174,32 @@ export const ExportTable = ({
             >
               <FormControlLabel
                 value={TableFileFormats.CSV}
+                data-testid="export-table-to-file-csv-radio"
                 control={<Radio size="small" />}
                 label="CSV (comma-separated)"
               />
               <FormControlLabel
                 value={TableFileFormats.TSV}
+                data-testid="export-table-to-file-tsv-radio"
                 control={<Radio size="small" />}
                 label="TSV (tab-separated)"
               />
             </RadioGroup>
           </FormControl>
           {/* Wrapped: a Stack child loses the label's own left margin */}
+          <div>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  data-testid="export-table-to-file-include-id-checkbox"
+                  size="small"
+                  checked={includeId}
+                  onChange={(e) => setIncludeId(e.target.checked)}
+                />
+              }
+              label="Include element ID"
+            />
+          </div>
           <div>
             <FormControlLabel
               control={
@@ -201,7 +228,7 @@ export const ExportTable = ({
         <Button
           data-testid="export-table-to-file-confirm-button"
           variant="contained"
-          disabled={!hasColumns}
+          disabled={!canExport}
           onClick={handleExport}
         >
           Export {format.toUpperCase()}

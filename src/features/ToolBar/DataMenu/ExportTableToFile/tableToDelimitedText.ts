@@ -34,22 +34,31 @@ const cellText = (value: ValueType | undefined | null): string => {
  * Data → Import → Table from File reads the file back with the same values
  * once each column is given its data type there, with `|` as the list
  * delimiter. Not kept: a list item that itself holds `|` reads back as two
- * items, and the import trims spaces around list items.
+ * items, the import trims spaces around list items, and an empty String or
+ * empty list is an empty cell, which the import skips (no value).
  *
  * `rowIds` limits the file to those rows; rows the table does not have are
- * skipped.
+ * skipped. `includeId` adds a first `id` column with each row's element id,
+ * as `tableApi.exportTableToTsv` does. The Table Browser rejects `id` as a
+ * column name, but a CX2 file can bring an `id` column (#949); it is written
+ * too, under the same header.
  */
 export const tableToDelimitedText = (
   table: Table,
   format: TableFileFormat,
-  rowIds?: readonly IdType[],
+  options: { rowIds?: readonly IdType[]; includeId?: boolean } = {},
 ): string => {
+  const { rowIds, includeId = false } = options
   const wanted = rowIds === undefined ? undefined : new Set(rowIds)
   const names = table.columns.map((column) => column.name)
-  const lines: string[][] = [names]
+  const lines: string[][] = [includeId ? ['id', ...names] : names]
   table.rows.forEach((row, id) => {
     if (wanted !== undefined && !wanted.has(id)) return
-    lines.push(names.map((name) => cellText(row[name])))
+    // Own cells only: a row without `toString` must not export the prototype's
+    const cells = names.map((name) =>
+      cellText(Object.hasOwn(row, name) ? row[name] : undefined),
+    )
+    lines.push(includeId ? [String(id), ...cells] : cells)
   })
   return Papa.unparse(lines, { delimiter: FIELD_DELIMITER[format] })
 }
