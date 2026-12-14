@@ -31,7 +31,6 @@ import { IdType } from '@/models/IdType'
 import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
 import { FALLBACK_STYLE_ID, SharedStyle } from '@/models/VisualStyleModel'
 import { previewBackgroundColor } from './preview/previewBackground'
-import { useStylePreviewSample } from './preview/useStylePreviewSample'
 import { useStyleThumbnail } from './preview/useStyleThumbnail'
 import { StyleNameDialog } from './StyleNameDialog'
 import { StylePickerDialog } from './StylePickerDialog'
@@ -78,7 +77,6 @@ export const StyleManager = (props: {
   )
 
   const { postEdit } = useUndoStack()
-  const sample = useStylePreviewSample(networkId)
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [dialog, setDialog] = useState<DialogKind>('none')
@@ -103,10 +101,7 @@ export const StyleManager = (props: {
   const activeEntry = ownStyle(binding?.styleId) ?? ownStyle(FALLBACK_STYLE_ID)
   const activeStyleId = binding?.styleId ?? ''
 
-  const { dataUrl: activeThumbnail } = useStyleThumbnail(
-    activeVisualStyle,
-    sample,
-  )
+  const { dataUrl: activeThumbnail } = useStyleThumbnail(activeVisualStyle)
 
   if (binding === undefined || activeEntry === undefined) {
     return <></>

@@ -125,6 +125,30 @@ describe('SharedStyleStore', () => {
       expect(mapping?.vpValueMap.get('protein')).toBe('#00FF00')
     })
 
+    it.each([
+      [MappingFunctionType.Discrete, ValueTypeName.Boolean],
+      [MappingFunctionType.Continuous, ValueTypeName.Integer],
+      [MappingFunctionType.Passthrough, ValueTypeName.Boolean],
+    ])('records the column type of a new %s mapping', (mappingType, type) => {
+      const { result } = setup()
+      act(() => {
+        result.current.bindNetworkStyle('a')
+        result.current.createMapping(
+          'a',
+          'nodeWidth',
+          result.current.styles[FALLBACK_STYLE_ID].visualStyle.nodeWidth.type,
+          mappingType,
+          'col',
+          type,
+          [1, 2, 3],
+        )
+      })
+
+      expect(
+        result.current.visualStyles.a.nodeWidth.mapping?.attributeType,
+      ).toBe(type)
+    })
+
     it('keeps bypasses per network and out of the shared style', () => {
       const { result } = setup()
       act(() => {
