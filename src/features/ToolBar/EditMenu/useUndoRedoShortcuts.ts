@@ -6,8 +6,10 @@ import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useUndoStack } from '../../../data/hooks/useUndoStack'
 import { logUi } from '../../../debug'
 import { IdType } from '../../../models'
+import type { Edit } from '../../../models/StoreModel/UndoStoreModel'
 import { isEdgeCreationActive } from '../../NetworkPanel/CyjsRenderer/edgeCreationMode'
 import { isApplePlatform } from '../SelectMenu/useSelectAllShortcut'
+import { useRedoConfirmation } from './redoConfirmation'
 
 /** The Undo shortcut as the menu shows it */
 export const undoShortcutLabel = (): string =>
@@ -148,12 +150,22 @@ const stackLength = (stack: 'undoStack' | 'redoStack'): number =>
  * the same network as the menu rows. They change nothing while an edge is
  * being drawn ("Create Edge from this Node").
  */
-export const useUndoRedoShortcuts = (): void => {
+export const useUndoRedoShortcuts = () => {
   const { undoLastEdit, redoLastEdit } = useUndoStack()
+  const targetNetworkId = getUndoTargetNetworkId()
+  const redoEdit = useUndoStore((state) =>
+    state.undoRedoStacks[targetNetworkId]?.redoStack.at(-1),
+  )
+  const redoCommandRef = useRef(redoLastEdit)
+  redoCommandRef.current = redoLastEdit
+  const { confirmation, requestRedo, askForConfirmation } = useRedoConfirmation(
+    () => redoCommandRef.current(),
+  )
   // The listener is installed once; the commands change with the stores
   const commandsRef = useRef({ undoLastEdit, redoLastEdit })
   useEffect(() => {
     commandsRef.current = { undoLastEdit, redoLastEdit }
+    redoCommandRef.current = redoLastEdit
   }, [undoLastEdit, redoLastEdit])
 
   useEffect(() => {
@@ -171,11 +183,21 @@ export const useUndoRedoShortcuts = (): void => {
       if (undo) {
         commandsRef.current.undoLastEdit()
       } else {
-        commandsRef.current.redoLastEdit()
+        const edit = useUndoStore
+          .getState()
+          .undoRedoStacks[getUndoTargetNetworkId()]?.redoStack.at(-1)
+        requestRedo(edit, askForConfirmation)
       }
       logUi.info(`[useUndoRedoShortcuts]: ${undo ? 'undo' : 'redo'}`)
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [requestRedo, askForConfirmation])
+
+  return {
+    confirmation,
+    redoEdit,
+    requestRedo: (edit: Edit | undefined) =>
+      requestRedo(edit, askForConfirmation),
+  }
 }

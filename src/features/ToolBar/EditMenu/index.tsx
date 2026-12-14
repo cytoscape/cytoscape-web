@@ -2,6 +2,7 @@ import { ToolbarMenuItem as MenuItem } from '@/features/ToolBar/menuItemModel'
 import { useCallback } from 'react'
 
 import { RootMenu } from '../../../models/AppModel/RootMenu'
+import { ConfirmationDialog } from '../../ConfirmationDialog'
 import { appendServiceMenuItems } from '../AppMenu/appendServiceMenuItems'
 import { useServiceAppMenu } from '../AppMenu/useServiceAppMenu'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
@@ -24,7 +25,7 @@ import {
 
 export const EditMenu = () => {
   const { open, setOpen } = useMenuBarMenu('edit-menu')
-  useUndoRedoShortcuts()
+  const { confirmation, requestRedo } = useUndoRedoShortcuts()
   useDeleteSelectionShortcut()
   useAnnotationShortcuts()
   useAnnotationClipboardShortcuts()
@@ -67,7 +68,9 @@ export const EditMenu = () => {
       keyShortcuts: UNDO_KEY_SHORTCUTS,
     },
     {
-      template: <RedoMenuItem onClick={handleClose} />,
+      template: (
+        <RedoMenuItem onClick={handleClose} requestRedo={requestRedo} />
+      ),
       keyShortcuts: REDO_KEY_SHORTCUTS,
     },
   ]
@@ -85,6 +88,17 @@ export const EditMenu = () => {
         onOpenChange={setOpen}
       />
       {dialogs}
+      {confirmation !== null && (
+        <ConfirmationDialog
+          open
+          setOpen={() => confirmation.onCancel()}
+          title="Confirm Redo"
+          message={`Redoing “${confirmation.edit.description}” will delete network elements. Continue?`}
+          buttonTitle="Redo"
+          onConfirm={confirmation.onConfirm}
+          onCancel={confirmation.onCancel}
+        />
+      )}
     </>
   )
 }

@@ -4,14 +4,19 @@ import { ReactElement } from 'react'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useUndoStore } from '../../../data/hooks/stores/UndoStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
-import { useUndoStack } from '../../../data/hooks/useUndoStack'
-import { IdType } from '../../../models'
+import type { IdType } from '../../../models'
+import type { Edit } from '../../../models/StoreModel/UndoStoreModel'
 import { BaseMenuItemProps } from '../BaseMenuItemProps'
 import { DropdownMenuItem } from '../DropdownMenu'
+import { needsRedoConfirmation } from './redoConfirmation'
 import { redoShortcutLabel } from './useUndoRedoShortcuts'
 
-export const RedoMenuItem = (props: BaseMenuItemProps): ReactElement => {
-  const { redoLastEdit } = useUndoStack()
+interface RedoMenuItemProps extends BaseMenuItemProps {
+  requestRedo: (edit: Edit | undefined) => void
+}
+
+export const RedoMenuItem = (props: RedoMenuItemProps): ReactElement => {
+  const { requestRedo } = props
   const activeNetworkId: IdType = useUiStateStore(
     (state) => state.ui.activeNetworkView,
   )
@@ -29,9 +34,9 @@ export const RedoMenuItem = (props: BaseMenuItemProps): ReactElement => {
   ) ?? { undoStack: [], redoStack: [] }
 
   const handleRedo = (): void => {
-    // TODO: ask user to confirm deletion
-    redoLastEdit()
-    props.onClick()
+    const edit = undoRedoStack.redoStack.at(-1)
+    requestRedo(edit)
+    if (edit !== undefined && !needsRedoConfirmation(edit)) props.onClick()
   }
 
   const disabled = (undoRedoStack?.redoStack ?? []).length === 0

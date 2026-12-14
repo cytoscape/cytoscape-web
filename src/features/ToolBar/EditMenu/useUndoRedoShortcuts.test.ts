@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
@@ -204,11 +204,14 @@ describe('canUndoFromKeyboard', () => {
 
 describe('useUndoRedoShortcuts', () => {
   const NET = 'net_1'
-  const edit = { description: 'Delete nodes' } as Edit
+  const edit = {
+    description: 'Delete nodes',
+    undoCommand: 'DELETE_NODES',
+  } as Edit
 
   const press = (init: KeyboardEventInit): KeyboardEvent => {
     const event = keydown(init)
-    window.dispatchEvent(event)
+    act(() => window.dispatchEvent(event))
     return event
   }
 
@@ -251,6 +254,14 @@ describe('useUndoRedoShortcuts', () => {
   })
 
   it('undoes and redoes, and keeps the key from the browser', () => {
+    useUndoStore.setState({
+      undoRedoStacks: {
+        [NET]: {
+          undoStack: [{ ...edit, undoCommand: 'MOVE_NODES' } as Edit],
+          redoStack: [{ ...edit, undoCommand: 'MOVE_NODES' } as Edit],
+        },
+      },
+    })
     const { unmount } = renderHook(() => useUndoRedoShortcuts())
 
     expect(press({ key: 'z', ctrlKey: true }).defaultPrevented).toBe(true)
@@ -265,6 +276,36 @@ describe('useUndoRedoShortcuts', () => {
     unmount()
     press({ key: 'z', ctrlKey: true })
     expect(undoLastEdit).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks before redoing a deletion from the keyboard', () => {
+    const { result } = renderHook(() => useUndoRedoShortcuts())
+
+    expect(press({ key: 'y', ctrlKey: true }).defaultPrevented).toBe(true)
+    expect(redoLastEdit).not.toHaveBeenCalled()
+    expect(result.current.confirmation).toBeTruthy()
+
+    act(() => result.current.confirmation?.onCancel())
+    expect(redoLastEdit).not.toHaveBeenCalled()
+  })
+
+  it('confirms a deletion redo and leaves other redo actions immediate', () => {
+    const { result, rerender } = renderHook(() => useUndoRedoShortcuts())
+    press({ key: 'y', ctrlKey: true })
+    act(() => result.current.confirmation?.onConfirm())
+    expect(redoLastEdit).toHaveBeenCalledTimes(1)
+
+    useUndoStore.setState({
+      undoRedoStacks: {
+        [NET]: {
+          undoStack: [edit],
+          redoStack: [{ ...edit, undoCommand: 'MOVE_NODES' } as Edit],
+        },
+      },
+    })
+    rerender()
+    press({ key: 'y', ctrlKey: true })
+    expect(redoLastEdit).toHaveBeenCalledTimes(2)
   })
 
   it("uses the active view's stack, and leaves the key alone when it is empty", () => {

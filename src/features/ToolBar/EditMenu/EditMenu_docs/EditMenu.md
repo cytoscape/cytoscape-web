@@ -49,6 +49,7 @@ Each menu item is a thin wrapper that invokes the appropriate store actions and 
 - **Undo / Redo**
   - Integrates with the global `UndoStore`.
   - `UndoMenuItem` triggers `undo()`; `RedoMenuItem` triggers `redo()`.
+  - Redoing node or edge deletion asks for confirmation from the menu or keyboard shortcut. Cancel keeps the network and redo history unchanged; other redo commands run immediately.
   - These operations affect both network structure and view model (node positions, selection state) depending on the original command.
 
 ### Delete and Backspace
