@@ -8,7 +8,8 @@
  * first time the renderer changed.
  *
  * The DOM/cytoscape dependency is confined here; the graph a style is drawn on
- * is built by previewSample.ts, which stays pure and unit-testable.
+ * is built from the style by previewSample.ts, which stays pure and
+ * unit-testable.
  */
 import cytoscape, { Core } from 'cytoscape'
 
@@ -16,11 +17,16 @@ import { IdType } from '../../../../models/IdType'
 import { NetworkView } from '../../../../models/ViewModel'
 import { VisualStyle } from '../../../../models/VisualStyleModel'
 import VisualStyleFn from '../../../../models/VisualStyleModel'
-import { stripBypasses } from '../../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import { VisualEditorProperties } from '../../../../models/VisualStyleModel/VisualStyleOptions'
 import { createCyElements } from '../../../NetworkPanel/CyjsRenderer/cyjsFactoryUtil'
 import { previewBackgroundColor } from './previewBackground'
-import { PreviewSample } from './previewSample'
+import {
+  buildStyleSample,
+  PreviewSample,
+  previewPositions,
+  STYLE_SAMPLE_NODE_IDS,
+  toPreviewStyle,
+} from './previewSample'
 
 const PREVIEW_WIDTH = 300
 const PREVIEW_HEIGHT = 200
@@ -101,32 +107,21 @@ const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
  * middleware hands out a fresh object on every mutation, so an edited style is
  * automatically a cache miss and an unedited one is automatically a hit. No
  * hashing of ~100 visual properties, and no chance of a stale thumbnail
- * surviving an edit.
- *
- * The inner key is the sample's key, so the same style previewed against a
- * different network is a separate entry.
+ * surviving an edit. The preview graph is built from the style alone, so the
+ * style is the whole key.
  */
-const cache = new WeakMap<VisualStyle, Map<string, string>>()
+const cache = new WeakMap<VisualStyle, string>()
 
-const cached = (
-  visualStyle: VisualStyle,
-  sampleKey: string,
-): string | undefined => cache.get(visualStyle)?.get(sampleKey)
-
-const putInCache = (
-  visualStyle: VisualStyle,
-  sampleKey: string,
-  dataUrl: string,
-): void => {
-  const bySample = cache.get(visualStyle) ?? new Map<string, string>()
-  bySample.set(sampleKey, dataUrl)
-  cache.set(visualStyle, bySample)
+/** A node's computed width, for spacing the two nodes. */
+const nodeWidth = (view: NetworkView, nodeId: IdType): number => {
+  const width = view.nodeViews[nodeId]?.values.get('nodeWidth')
+  return typeof width === 'number' ? width : 0
 }
 
 /**
- * Build the NetworkView for a sample, stamping the sample's positions onto the
- * node views. applyVisualStyle computes the visual values but knows nothing
- * about layout.
+ * Build the NetworkView for a sample and position its nodes. applyVisualStyle
+ * computes the visual values but knows nothing about layout; the positions
+ * come from the computed widths, so large mapped sizes keep the nodes apart.
  */
 const buildPreviewView = (
   sample: PreviewSample,
@@ -139,7 +134,12 @@ const buildPreviewView = (
     visualStyle,
   })
 
-  Object.entries(sample.positions).forEach(([nodeId, position]) => {
+  const [left, right] = STYLE_SAMPLE_NODE_IDS
+  const positions = previewPositions(
+    nodeWidth(view, left),
+    nodeWidth(view, right),
+  )
+  Object.entries(positions).forEach(([nodeId, position]) => {
     const nodeView = view.nodeViews[nodeId as IdType]
     if (nodeView !== undefined) {
       nodeView.x = position.x
@@ -151,17 +151,15 @@ const buildPreviewView = (
 }
 
 /**
- * Render `visualStyle` on `sample` and return a PNG data URL.
+ * Render `visualStyle` on its two-node preview graph and return a PNG data URL.
  *
- * Bypasses are stripped first: a bypass keys off the element ids of one
- * specific network, so on a sample graph it would either miss entirely or paint
- * a meaningless one-off override.
+ * The style is drawn as {@link toPreviewStyle} copies it: no bypasses, no
+ * passthrough mappings, and made-up node labels (see previewSample.ts).
  */
 export const renderStylePreview = async (
   visualStyle: VisualStyle,
-  sample: PreviewSample,
 ): Promise<string> => {
-  const hit = cached(visualStyle, sample.key)
+  const hit = cache.get(visualStyle)
   if (hit !== undefined) {
     return hit
   }
@@ -169,13 +167,14 @@ export const renderStylePreview = async (
   return await enqueue(async () => {
     // Re-check inside the queue: several tiles can ask for the same style
     // before any of them has rendered.
-    const queuedHit = cached(visualStyle, sample.key)
+    const queuedHit = cache.get(visualStyle)
     if (queuedHit !== undefined) {
       return queuedHit
     }
 
     const cy = getPreviewCy()
-    const previewStyle = stripBypasses(visualStyle)
+    const previewStyle = toPreviewStyle(visualStyle)
+    const sample = buildStyleSample(previewStyle)
     const view = buildPreviewView(sample, previewStyle)
 
     const { nodes, edges, stylesheet } = createCyElements(
@@ -202,7 +201,7 @@ export const renderStylePreview = async (
       bg: previewBackgroundColor(previewStyle),
     })
 
-    putInCache(visualStyle, sample.key, dataUrl)
+    cache.set(visualStyle, dataUrl)
     return dataUrl
   })
 }

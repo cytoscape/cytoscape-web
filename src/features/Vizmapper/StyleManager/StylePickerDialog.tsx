@@ -21,7 +21,6 @@ import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { IdType } from '@/models/IdType'
 import { SharedStyle } from '@/models/VisualStyleModel'
 import { PRESET_VISUAL_STYLES } from '@/models/VisualStyleModel/impl/presetVisualStyles'
-import { useStylePreviewSample } from './preview/useStylePreviewSample'
 import { StyleTile, StyleTileAction } from './StyleTile'
 
 export interface StylePickerDialogProps {
@@ -108,8 +107,6 @@ export const StylePickerDialog = (
   const bindings = useVisualStyleStore((state) => state.bindings)
   const networkIds = useWorkspaceStore((state) => state.workspace.networkIds)
 
-  const sample = useStylePreviewSample(networkId)
-
   const [query, setQuery] = useState('')
 
   // Reset the query on each open: a stale filter from last time reads as an
@@ -166,7 +163,6 @@ export const StylePickerDialog = (
       name={style.name}
       provenance={PRESET_DESCRIPTIONS.get(style.id)}
       visualStyle={style.visualStyle}
-      sample={sample}
       selected={style.id === assignedId}
       onClick={() => onSwitch(style.id)}
       actions={actionsFor(style)}

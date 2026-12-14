@@ -81,6 +81,22 @@ Every network uses one style from the workspace registry (`useSharedStyleStore`,
     shows the result; only Close or assigning a style closes it
 - **StyleManager/StyleTile.tsx**: one tile: thumbnail, name, second line,
   selected badge, usage badge (`usageCount`), and the ⋮ menu
+- **StyleManager/preview/**: thumbnails, shared by the tiles and the style
+  button. `previewSample.ts` builds the graph from the style alone, never
+  from the network: node 1 on the left, node 2 on the right, three edges from
+  1 to 2. Each Discrete or Continuous mapping gets a column of the same name
+  and type. Discrete: node 1 gets the first key and node 2 the last; edges get
+  the first, middle (lower middle for an even count) and last key; with fewer
+  keys than elements, the rest get no cell and draw the default. Continuous:
+  nodes get min and max, edges min, midpoint (rounded for an integer column)
+  and max. The first mapping in visual-property order to name a column fills
+  it. `toPreviewStyle` drops the bypasses and every passthrough mapping. A
+  Node Label passthrough becomes a bypass on both nodes reading
+  `Source`/`Target`, `1`/`2`, `0.1`/`0.2` or `true`/`false` by its column
+  type (none for a list column), never the column's values: those can be long
+  enough to zoom the thumbnail out. Edge labels are not shown.
+  `renderStylePreview.ts` spaces the nodes by their computed widths and
+  caches one PNG per style object
 - See `docs/specifications/SHARED_VISUAL_STYLES.md` for the model,
   persistence and CX2 rules
 
