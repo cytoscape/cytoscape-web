@@ -444,6 +444,22 @@ describe('toPreviewStyle', () => {
     expect(toPreviewStyle(style).edgeLabel.bypassMap.size).toBe(0)
   })
 
+  it.each([
+    ['a default', undefined],
+    ['a discrete mapping', discrete('kind', [['a', 'a long edge label']])],
+    ['a continuous mapping', continuous('weight', 0, 1)],
+  ])('draws no edge label set by %s', (_case, mapping) => {
+    const style = unmappedStyle()
+    style.edgeLabel.defaultValue = 'interacts with'
+    if (mapping !== undefined) withMapping(style, 'edgeLabel', mapping)
+
+    const preview = toPreviewStyle(style)
+
+    expect(preview.edgeLabel.defaultValue).toBe('')
+    expect(preview.edgeLabel.mapping).toBeUndefined()
+    expect(preview.edgeLabel.bypassMap.size).toBe(0)
+  })
+
   it('labels the default style with Source and Target', () => {
     expect(labels(toPreviewStyle(createVisualStyle()))).toEqual([
       'Source',

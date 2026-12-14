@@ -30,8 +30,9 @@
  * thumbnail would show edges linking nothing. The label only has to show its
  * font, size and color, so its text never comes from the column, whose values
  * (another mapping's keys) can be long enough to zoom the thumbnail out until
- * the nodes are tiny again. Edge Label is not shown: in a thumbnail this small
- * it is clutter, and Cytoscape Desktop does not preview it either.
+ * the nodes are tiny again. Edge labels are not shown at all, whether set by
+ * the default or a mapping: in a thumbnail this small they are clutter, and
+ * Cytoscape Desktop does not preview them either.
  */
 import { IdType } from '../../../../models/IdType'
 import NetworkFn, { Edge, Network, Node } from '../../../../models/NetworkModel'
@@ -63,6 +64,8 @@ export const STYLE_SAMPLE_EDGE_IDS = ['e1', 'e2', 'e3'] as const
 
 /** The passthrough a thumbnail replaces with labels; see the file comment. */
 const NODE_LABEL: VisualPropertyName = 'nodeLabel'
+/** Never drawn in a thumbnail; see the file comment. */
+const EDGE_LABEL: VisualPropertyName = 'edgeLabel'
 
 /** Half the distance between the node centers when the nodes are small. */
 export const MIN_HALF_DISTANCE = 60
@@ -302,6 +305,8 @@ const LABEL_TEXT: Partial<Record<ValueTypeName, [string, string]>> = {
  *   properties they drive show their defaults.
  * - A Node Label passthrough becomes a bypass on both nodes with made-up text
  *   for its column type. A list column gets no label. See the file comment.
+ * - No edge labels, whether set by the default or by any mapping: a long one
+ *   widens what the renderer fits, which shrinks the nodes again.
  */
 export const toPreviewStyle = (style: VisualStyle): VisualStyle => {
   const copy = cloneVisualStyle(style)
@@ -320,6 +325,12 @@ export const toPreviewStyle = (style: VisualStyle): VisualStyle => {
         STYLE_SAMPLE_NODE_IDS.map((id, i) => [id, text[i]]),
       )
     }
+  }
+
+  const edgeLabel = copy[EDGE_LABEL]
+  if (edgeLabel !== undefined) {
+    delete edgeLabel.mapping
+    edgeLabel.defaultValue = ''
   }
   return copy
 }
