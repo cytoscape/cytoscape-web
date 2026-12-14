@@ -26,6 +26,7 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 
 - **Support Components**
   - `VisualPropertyViewBox`: Compact view to display current VP value/state.
+  - `TableLoadingMessage`: Shown in a form's popover while the network's table is not loaded yet.
 
 ## Behavior
 
@@ -36,6 +37,10 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 3. Edits are confirmed or cancelled:
    - Confirm → store updates via `VisualStyleStore` and undo stack push if applicable
    - Cancel → local state reset; no store updates
+
+### Before the Network's Table Loads
+
+A network can be current before its node and edge tables are in `TableStore`: after a page reload a workspace network has none until its load lands. `MappingForm` and `BypassForm` read the table for the property's group in the wrapper and, while it is missing, show `TableLoadingMessage` in the popover instead of the form (the Close button stays). The form opens on its own once the table lands. They used to read `table.columns` regardless, and the throw sent the app to its error page.
 
 ### Column and Mapping Type
 

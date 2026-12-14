@@ -12,6 +12,7 @@ Navigation is organized around a small set of modules:
 - `useUrlNavigation.ts`: Hook wrapper that exposes imperative navigation helpers
 - `NavigationFunctions.ts`: Typed function surface for common navigation actions
 - `NavigationConfig.ts`: Centralized route/param configuration
+- `networkLoadRequests.ts`: `requestNetworkLoad` lets code with no router (the App API) ask the editor to load a network; `WorkspaceEditor`'s `useUrlFollowsNetworkLoadRequest` answers by navigating to it, since the URL is the only network-load trigger
 
 The flow:
 

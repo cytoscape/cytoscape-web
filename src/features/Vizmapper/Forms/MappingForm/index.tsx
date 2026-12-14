@@ -19,7 +19,7 @@ import { useVisualStyleStore } from '../../../../data/hooks/stores/VisualStyleSt
 import { useUndoStack } from '../../../../data/hooks/useUndoStack'
 import { IdType } from '../../../../models/IdType'
 import { UndoCommandType } from '../../../../models/StoreModel/UndoStoreModel'
-import { AttributeName } from '../../../../models/TableModel'
+import { AttributeName, Table } from '../../../../models/TableModel'
 import {
   EdgeVisualPropertyName,
   NodeVisualPropertyName,
@@ -42,6 +42,7 @@ import {
   DiscreteMappingIcon,
   PassthroughMappingIcon,
 } from '../../VisualStyleIcons'
+import { TableLoadingMessage } from '../TableLoadingMessage'
 import {
   EmptyVisualPropertyViewBox,
   VisualPropertyViewBox,
@@ -66,7 +67,10 @@ function MappingFormContent(props: {
   currentNetworkId: IdType
   visualProperty: VisualProperty<VisualPropertyValueType>
   repositionPopover: () => void
+  /** The table the mapping reads: node or edge, by the property's group */
+  currentTable: Table
 }): React.ReactElement {
+  const { currentTable, ...formProps } = props
   const { postEdit } = useUndoStack()
   const [column, setColumn] = useState<AttributeName | ''>(
     props.visualProperty.mapping?.attribute ?? '',
@@ -75,26 +79,17 @@ function MappingFormContent(props: {
     props.visualProperty.mapping?.type ?? '',
   )
 
-  const { columnValues, tables } = useTableStore((state) => ({
-    columnValues: state.columnValues,
-    tables: state.tables,
-  }))
+  const columnValues = useTableStore((state) => state.columnValues)
   const { removeMapping, createMapping } = useVisualStyleStore((state) => ({
     removeMapping: state.removeMapping,
     createMapping: state.createMapping,
   }))
 
-  const nodeTable = tables[props.currentNetworkId]?.nodeTable
-  const edgeTable = tables[props.currentNetworkId]?.edgeTable
-  const currentTable =
-    props.visualProperty.group === VisualPropertyGroup.Node
-      ? nodeTable
-      : edgeTable
   const columns = Array.from(currentTable.columns.values())
 
   const mappingFnContent = {
-    [MappingFunctionType.Discrete]: <DiscreteMappingForm {...props} />,
-    [MappingFunctionType.Continuous]: <ContinuousMappingForm {...props} />,
+    [MappingFunctionType.Discrete]: <DiscreteMappingForm {...formProps} />,
+    [MappingFunctionType.Continuous]: <ContinuousMappingForm {...formProps} />,
     [MappingFunctionType.Passthrough]: <Box></Box>,
     '': <Box></Box>,
   }
@@ -516,6 +511,13 @@ export function MappingForm(props: {
   const showForm = (value: Element | null): void => {
     setFormAnchorEl(value)
   }
+  // Undefined while the network's data is still loading: a network can be
+  // current before its tables are in the store (after a page reload)
+  const currentTable: Table | undefined = useTableStore((state) =>
+    props.visualProperty.group === VisualPropertyGroup.Node
+      ? state.tables[props.currentNetworkId]?.nodeTable
+      : state.tables[props.currentNetworkId]?.edgeTable,
+  )
   const viewBox =
     props.visualProperty.mapping?.type == null ? (
       <EmptyVisualPropertyViewBox
@@ -545,7 +547,15 @@ export function MappingForm(props: {
         onClose={() => showForm(null)}
         anchorOrigin={{ vertical: 'top', horizontal: 55 }}
       >
-        <MappingFormContent {...props} repositionPopover={repositionPopover} />
+        {currentTable === undefined ? (
+          <TableLoadingMessage data-testid="mapping-form-table-loading" />
+        ) : (
+          <MappingFormContent
+            {...props}
+            currentTable={currentTable}
+            repositionPopover={repositionPopover}
+          />
+        )}
 
         {(isSize || isEdgeLineColor) && (
           <Box sx={{ pl: 2, pr: 2 }}>

@@ -44,6 +44,31 @@ vi.mock('../../data/hooks/stores/NetworkSummaryStore', () => ({
   },
 }))
 
+// ── Mock: TableStore / ViewModelStore (what a loaded network has) ─────────────
+
+let mockTables: Record<string, any> = {}
+let mockViewModels: Record<string, any[]> = {}
+
+vi.mock('../../data/hooks/stores/TableStore', () => ({
+  useTableStore: {
+    getState: vi.fn(() => ({ tables: mockTables })),
+  },
+}))
+
+vi.mock('../../data/hooks/stores/ViewModelStore', () => ({
+  useViewModelStore: {
+    getState: vi.fn(() => ({ viewModels: mockViewModels })),
+  },
+}))
+
+// ── Mock: load requests (the editor answers them by navigating) ──────────────
+
+const mockRequestNetworkLoad = vi.fn((_networkId: string) => true)
+
+vi.mock('../../data/hooks/navigation/networkLoadRequests', () => ({
+  requestNetworkLoad: (networkId: string) => mockRequestNetworkLoad(networkId),
+}))
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function makeNetworkSummary(overrides: Partial<any> = {}) {
@@ -269,6 +294,9 @@ describe('switchCurrentNetwork', () => {
     mockWorkspace.networkIds = ['net-1', 'net-2']
     mockWorkspace.currentNetworkId = 'net-1'
     mockSetCurrentNetworkId.mockClear()
+    mockRequestNetworkLoad.mockClear()
+    mockTables = {}
+    mockViewModels = {}
   })
 
   it('switches to a valid network and calls setCurrentNetworkId', () => {
@@ -293,6 +321,40 @@ describe('switchCurrentNetwork', () => {
       expect(result.error.code).toBe(AppCodes.NETWORK_NOT_FOUND.code)
     }
     expect(mockSetCurrentNetworkId).not.toHaveBeenCalled()
+  })
+
+  // Regression: after a reload a workspace network has no data until it is
+  // loaded, and only the editor's route loads one. Switching made it current
+  // and nothing loaded it.
+  it('asks for a load when the network is not loaded yet', () => {
+    const result = workspaceApi.switchCurrentNetwork('net-2')
+    expect(result.success).toBe(true)
+    expect(mockRequestNetworkLoad).toHaveBeenCalledWith('net-2')
+    // Made current first, so the editor can check it is still the one wanted
+    expect(mockSetCurrentNetworkId.mock.invocationCallOrder[0]).toBeLessThan(
+      mockRequestNetworkLoad.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('asks for a load when only part of the network is loaded', () => {
+    mockTables = { 'net-2': { nodeTable: {}, edgeTable: {} } }
+    workspaceApi.switchCurrentNetwork('net-2')
+    expect(mockRequestNetworkLoad).toHaveBeenCalledWith('net-2')
+  })
+
+  // A load reads IndexedDB over the stores and would replace what an app
+  // writes to the network right after switching.
+  it('does not ask for a load when the network is already loaded', () => {
+    mockTables = { 'net-2': { nodeTable: {}, edgeTable: {} } }
+    mockViewModels = { 'net-2': [{ id: 'net-2' }] }
+    const result = workspaceApi.switchCurrentNetwork('net-2')
+    expect(result.success).toBe(true)
+    expect(mockRequestNetworkLoad).not.toHaveBeenCalled()
+  })
+
+  it('does not ask for a load when the switch fails', () => {
+    workspaceApi.switchCurrentNetwork('net-999')
+    expect(mockRequestNetworkLoad).not.toHaveBeenCalled()
   })
 })
 

@@ -21,6 +21,7 @@ import { OpenRightPanelButton } from './SidePanel/OpenRightPanelButton'
 import { SidePanel } from './SidePanel/SidePanel'
 import { usePanelEntries } from './SidePanel/TabContents'
 import { toVerticalPaneSizes } from './splitPaneSizes'
+import { useUrlFollowsNetworkLoadRequest } from './useUrlFollowsNetworkLoadRequest'
 import { useUrlFollowsNetworkRemoval } from './useUrlFollowsNetworkRemoval'
 import { useLoadNetworkIntoStores } from './useLoadNetworkIntoStores'
 import { useUrlNetworkLoad } from './useUrlNetworkLoad'
@@ -187,8 +188,10 @@ const WorkSpaceEditor = (): JSX.Element => {
 
   // The swap effect below is the only thing that loads a network, and it
   // follows the URL. Removals that do not navigate (the App API's deletes)
-  // must still move the URL off the removed network.
+  // must still move the URL off the removed network, and a network the App
+  // API switched to before it loaded must still get the URL, to load.
   useUrlFollowsNetworkRemoval(params.networkId)
+  useUrlFollowsNetworkLoadRequest(params.networkId)
 
   // Loads the network the URL names: an expensive operation that fills the
   // network data, styles, tables and views. The hook runs one load at a time

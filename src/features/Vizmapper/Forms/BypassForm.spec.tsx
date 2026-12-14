@@ -230,6 +230,30 @@ describe('BypassForm with an element named like the divider row', () => {
   })
 })
 
+// Regression: a network can be current before its tables are in the store
+// (after a reload, switched to through the App API). The form read the
+// element table's columns regardless and threw.
+describe('BypassForm before the network table has loaded', () => {
+  beforeEach(() => {
+    act(() => {
+      useTableStore.setState({ tables: {} } as any)
+      useViewModelStore.setState({ viewModels: {} } as any)
+      useVisualStyleStore.setState({ visualStyles: {} } as any)
+    })
+  })
+
+  it('shows a loading state instead of throwing', () => {
+    render(
+      <BypassForm currentNetworkId={NETWORK_ID} visualProperty={fillColor()} />,
+    )
+    fireEvent.click(screen.getByTestId('bypass-form-view-box'))
+
+    expect(screen.getByTestId('bypass-form-table-loading')).toBeTruthy()
+    expect(screen.queryByTestId(TABLE_TEST_ID)).toBeNull()
+    expect(screen.getByTestId('bypass-form-close-button')).toBeTruthy()
+  })
+})
+
 describe('BypassForm clientHeight stub', () => {
   it('is gone after the windowing tests', () => {
     expect(
