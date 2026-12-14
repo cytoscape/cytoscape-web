@@ -2,10 +2,17 @@
 import { describe, expect, it } from 'vitest'
 
 import { ValueTypeName } from '../../../models/TableModel'
+import { ColumnAppendState } from '../model/ColumnAppendState'
+import { ColumnAppendType } from '../model/ColumnAppendType'
+import { ColumnAssignmentState } from '../model/ColumnAssignmentState'
+import { ColumnAssignmentType } from '../model/ColumnAssignmentType'
 import { DelimiterType } from '../model/DelimiterType'
+import { createNetworkFromTableData } from '../model/impl/CreateNetworkFromTable'
+import { joinRowsToTable } from '../model/impl/JoinTableToNetwork'
 import {
   generateInferredColumnAppend,
   generateInferredColumnAssignment,
+  validateColumnValues,
   valueMatchesType,
 } from '../model/impl/ParseValues'
 
@@ -183,5 +190,111 @@ describe('an empty cell', () => {
     expect(generateInferredColumnAssignment(rows)[1].dataType).toBe(
       ValueTypeName.String,
     )
+  })
+})
+
+// A cell of only spaces or tabs holds no value either. Inference, the
+// invalid-value check and both writers must agree on that, or a column
+// inferred as a number would be written with NaN for such a cell.
+describe('a whitespace-only cell', () => {
+  it('does not stop type inference', () => {
+    const rows = [
+      { name: 'a', count: '3', ok: 'true' },
+      { name: 'b', count: '  ', ok: '\t' },
+      { name: 'c', count: '4', ok: 'false' },
+    ]
+
+    expect(generateInferredColumnAppend(rows).map((c) => c.dataType)).toEqual([
+      ValueTypeName.String,
+      ValueTypeName.Double,
+      ValueTypeName.Boolean,
+    ])
+    expect(
+      generateInferredColumnAssignment(rows).map((c) => c.dataType),
+    ).toEqual([
+      ValueTypeName.String,
+      ValueTypeName.Double,
+      ValueTypeName.Boolean,
+    ])
+  })
+
+  it('is not reported as an invalid value', () => {
+    const column: ColumnAssignmentState = {
+      name: 'count',
+      dataType: ValueTypeName.Integer,
+      meaning: ColumnAssignmentType.EdgeAttribute,
+      invalidValues: [],
+    }
+
+    expect(
+      validateColumnValues(column, [
+        { count: '1' },
+        { count: '  ' },
+        { count: 'x' },
+      ]),
+    ).toEqual([2])
+  })
+
+  it('writes nothing when a table is joined to a network', () => {
+    const columns: ColumnAppendState[] = [
+      {
+        name: 'key',
+        dataType: ValueTypeName.String,
+        meaning: ColumnAppendType.Key,
+        rowsToJoin: [],
+        invalidValues: [],
+      },
+      {
+        name: 'count',
+        dataType: ValueTypeName.Integer,
+        meaning: ColumnAppendType.Attribute,
+        rowsToJoin: [],
+        invalidValues: [],
+      },
+    ]
+
+    const result = joinRowsToTable(
+      {
+        id: 'nodes',
+        columns: [{ name: 'name', type: ValueTypeName.String }],
+        rows: new Map([['1', { name: 'A' }]]),
+      },
+      [{ key: 'A', count: '  ' }],
+      columns,
+      { name: 'name', type: ValueTypeName.String },
+    )
+
+    expect(result.rows.get('1')).toEqual({ name: 'A' })
+  })
+
+  it('writes nothing when a network is created from a table', () => {
+    const columns: ColumnAssignmentState[] = [
+      {
+        name: 'source',
+        dataType: ValueTypeName.String,
+        meaning: ColumnAssignmentType.SourceNode,
+        invalidValues: [],
+      },
+      {
+        name: 'target',
+        dataType: ValueTypeName.String,
+        meaning: ColumnAssignmentType.TargetNode,
+        invalidValues: [],
+      },
+      {
+        name: 'count',
+        dataType: ValueTypeName.Integer,
+        meaning: ColumnAssignmentType.EdgeAttribute,
+        invalidValues: [],
+      },
+    ]
+
+    const result = createNetworkFromTableData(
+      [{ source: 'A', target: 'B', count: '  ' }],
+      columns,
+      'test',
+    )
+
+    expect(result.cyNetwork.edgeTable.rows.get('e0')).toEqual({})
   })
 })

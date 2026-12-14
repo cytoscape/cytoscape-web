@@ -98,6 +98,14 @@ export function parseValue(
   }
 }
 
+// A missing, empty or whitespace-only cell holds no value. Type inference,
+// the invalid-value check and both writers use this one rule, so a column
+// inferred as a number is never written with NaN for a blank cell.
+export const isEmptyCell = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  (typeof value === 'string' && value.trim() === '')
+
 export const validateColumnValues = (
   column: ColumnAssignmentState | ColumnAppendState,
   rows: ParsedRow[],
@@ -107,10 +115,8 @@ export const validateColumnValues = (
 
   values.forEach((value, index) => {
     if (
-      !valueMatchesType(value, column.dataType, column.delimiter) &&
-      value !== '' &&
-      value !== undefined &&
-      value !== null
+      !isEmptyCell(value) &&
+      !valueMatchesType(value, column.dataType, column.delimiter)
     ) {
       invalidRows.push(index)
     }
@@ -144,12 +150,12 @@ export const typeOrder: ValueTypeName[] = [
 ]
 
 // given a list of string values from a column, infer the type of the column.
-// An empty cell holds no value, as in validateColumnValues, so it is left out:
-// it would match only String and ListString and outvote every other type
-// (#1059). A column with no values at all gets no inferred type, and callers
-// fall back to String.
+// An empty cell (see isEmptyCell) holds no value, so it is left out: it would
+// match only String and ListString and outvote every other type (#1059). A
+// column with no values at all gets no inferred type, and callers fall back
+// to String.
 export function inferColumnType(cells: string[]): TypeInferenceResult {
-  const values = cells.filter((value) => value !== '')
+  const values = cells.filter((value) => !isEmptyCell(value))
   // record of how many column values match each value type
   const valueTypeCounts: Map<ValueTypeName, number> = new Map()
 
