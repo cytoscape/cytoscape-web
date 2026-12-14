@@ -258,6 +258,27 @@ describe('buildStyleSample', () => {
     })
   })
 
+  it('stores a column named __proto__ as an own cell', () => {
+    const style = unmappedStyle()
+    withMapping(
+      style,
+      'nodeBackgroundColor',
+      discrete('__proto__', [
+        ['a', '#ff0000'],
+        ['b', '#00ff00'],
+      ]),
+    )
+    const sample = buildStyleSample(style)
+
+    STYLE_SAMPLE_NODE_IDS.forEach((id, i) => {
+      const row = sample.nodeTable.rows.get(id) ?? {}
+      expect(Object.hasOwn(row, '__proto__')).toBe(true)
+      expect(row.__proto__).toBe(['a', 'b'][i])
+      // The row keeps the ordinary prototype.
+      expect(Object.getPrototypeOf(row)).toBe(Object.prototype)
+    })
+  })
+
   describe('shared columns', () => {
     it('lets the first mapping in visual-property order fill the column', () => {
       const style = unmappedStyle()

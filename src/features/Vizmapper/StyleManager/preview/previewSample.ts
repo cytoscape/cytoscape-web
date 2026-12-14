@@ -42,6 +42,7 @@ import TableFn, {
   ValueType,
   ValueTypeName,
 } from '../../../../models/TableModel'
+import { setCellValue } from '../../../../models/TableModel/impl/columnNames'
 import {
   ContinuousMappingFunction,
   DiscreteMappingFunction,
@@ -222,7 +223,9 @@ const buildTable = (
   filled.forEach(({ cells }, name) => {
     cells.forEach((value, id) => {
       const row = rows.get(id)
-      if (row !== undefined) row[name] = value
+      // setCellValue: a plain assignment to `__proto__` would replace the
+      // row's prototype instead of storing the cell.
+      if (row !== undefined) setCellValue(row, name, value)
     })
   })
 
