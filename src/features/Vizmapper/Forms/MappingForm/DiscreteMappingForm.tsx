@@ -12,9 +12,16 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TextField,
   Tooltip,
+  Typography,
 } from '@mui/material'
 import * as React from 'react'
+
+import {
+  SpacerRow,
+  useWindowedRows,
+} from '@/components/virtual/useWindowedRows'
 
 import { useTableStore } from '../../../../data/hooks/stores/TableStore'
 import { useVisualStyleStore } from '../../../../data/hooks/stores/VisualStyleStore'
@@ -22,6 +29,7 @@ import { useUndoStack } from '../../../../data/hooks/useUndoStack'
 import { IdType } from '../../../../models/IdType'
 import { UndoCommandType } from '../../../../models/StoreModel/UndoStoreModel'
 import { ValueType } from '../../../../models/TableModel'
+import { columnValueSet } from '../../../../models/TableModel/impl/inMemoryTable'
 import {
   VisualProperty,
   VisualPropertyValueType,
@@ -29,6 +37,36 @@ import {
 import { DiscreteMappingFunction } from '../../../../models/VisualStyleModel/VisualMappingFunction'
 import { VisualPropertyGroup } from '../../../../models/VisualStyleModel/VisualPropertyGroup'
 import { VisualPropertyValueForm } from '../VisualPropertyValueForm'
+
+/** Fixed height of one value row in px; the table windows on it. */
+export const DISCRETE_ROW_HEIGHT = 44
+
+const ELLIPSIS = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+} as const
+
+interface DiscreteRow {
+  key: ValueType
+  inColumn: boolean
+  /** Tooltip text for a mapping key the column no longer holds. */
+  warning?: string
+}
+
+/**
+ * React key of one value row. The type prefix tells the number 1 from the
+ * string '1'. List values use JSON, because String() joins items with commas
+ * and maps ['a,b'] and ['a', 'b'] to the same text.
+ */
+export const rowKey = (key: ValueType): string =>
+  Array.isArray(key)
+    ? `list:${JSON.stringify(key)}`
+    : `${typeof key}:${String(key)}`
+
+/** Case-insensitive substring match of a row value against the search text. */
+const matchesSearch = (key: ValueType, query: string): boolean =>
+  String(key).toLowerCase().includes(query)
 
 export function DiscreteMappingForm(props: {
   currentNetworkId: IdType
@@ -57,10 +95,118 @@ export function DiscreteMappingForm(props: {
     (state) => state.setDiscreteMappingValue,
   )
 
-  const columnValues = useTableStore((state) => state.columnValues)
-  const existingMappingKeys = Array.from(
-    mapping?.vpValueMap?.keys() ?? new Set(),
+  const { group } = props.visualProperty
+  const attribute = mapping?.attribute ?? ''
+  const table = useTableStore((state) =>
+    group === VisualPropertyGroup.Node
+      ? state.tables[props.currentNetworkId]?.nodeTable
+      : state.tables[props.currentNetworkId]?.edgeTable,
   )
+  const vpValueMap = mapping?.vpValueMap
+
+  // Column values first, then mapping keys the column no longer holds. Each
+  // missing key carries its warning text. Rows are deduped by rowKey:
+  // columnValueSet keeps list values by reference, so equal-content arrays
+  // from different rows arrive as separate values. A mapping key wins over
+  // an equal column value, because vpValueMap looks lists up by reference.
+  const elementsToRender: DiscreteRow[] = React.useMemo(() => {
+    if (group === VisualPropertyGroup.Network) {
+      return []
+    }
+    // all values found in the mapped column
+    const networkAttributeValues: Set<ValueType> =
+      table === undefined ? new Set() : columnValueSet(table, attribute)
+    const columnRowKeys = new Set<string>()
+    for (const value of networkAttributeValues) {
+      columnRowKeys.add(rowKey(value))
+    }
+    const allKeys = new Map<string, ValueType>()
+    for (const key of [
+      ...(vpValueMap?.keys() ?? []),
+      ...networkAttributeValues,
+    ]) {
+      const k = rowKey(key)
+      if (!allKeys.has(k)) {
+        allKeys.set(k, key)
+      }
+    }
+    const inColumn: DiscreteRow[] = []
+    const notInColumn: DiscreteRow[] = []
+    for (const [k, key] of allKeys) {
+      if (columnRowKeys.has(k)) {
+        inColumn.push({ key, inColumn: true })
+      } else {
+        notInColumn.push({
+          key,
+          inColumn: false,
+          warning: `Value '${String(key)}' is not found in the column '${attribute}'.  You will not be able to re-edit this entry if you delete this value from the discrete mapping. `,
+        })
+      }
+    }
+    return [...inColumn, ...notInColumn]
+  }, [group, attribute, vpValueMap, table])
+
+  // The search text belongs to one column of one network. The form stays
+  // mounted across column and network changes, so a new column or network
+  // replaces the state with an empty field; switching back does not restore
+  // the old text. Two networks can share a column name, so the network id is
+  // part of the owner.
+  const networkId = props.currentNetworkId
+  const [search, setSearch] = React.useState({ networkId, attribute, text: '' })
+  const ownsSearch =
+    search.networkId === networkId && search.attribute === attribute
+  if (!ownsSearch) {
+    setSearch({ networkId, attribute, text: '' })
+  }
+  const searchText = ownsSearch ? search.text : ''
+  const query = searchText.trim().toLowerCase()
+  const filtering = query !== ''
+
+  const visibleRows: DiscreteRow[] = React.useMemo(
+    () =>
+      filtering
+        ? elementsToRender.filter((row) => matchesSearch(row.key, query))
+        : elementsToRender,
+    [elementsToRender, filtering, query],
+  )
+
+  const {
+    start,
+    end,
+    topSpacer,
+    bottomSpacer,
+    containerRef: windowRef,
+  } = useWindowedRows({
+    count: visibleRows.length,
+    rowHeight: DISCRETE_ROW_HEIGHT,
+  })
+
+  const tableElement = React.useRef<HTMLElement | null>(null)
+  const tableRef = React.useCallback(
+    (element: HTMLElement | null) => {
+      tableElement.current = element
+      windowRef(element)
+    },
+    [windowRef],
+  )
+
+  // Bulk actions act on the selection, so a row the filter hides leaves it.
+  const changeSearch = (text: string): void => {
+    setSearch({ networkId, attribute, text })
+    const nextQuery = text.trim().toLowerCase()
+    if (nextQuery !== '' && selectedDiscreteMappingEntries.size > 0) {
+      setSelectedDiscreteMappingEntries(
+        new Set(
+          Array.from(selectedDiscreteMappingEntries).filter((key) =>
+            matchesSearch(key as ValueType, nextQuery),
+          ),
+        ),
+      )
+    }
+    if (tableElement.current !== null) {
+      tableElement.current.scrollTop = 0
+    }
+  }
 
   const toggleSelected = (key: ValueType, selected: boolean): void => {
     const nextDiscreteMappingEntries = new Set(selectedDiscreteMappingEntries)
@@ -72,56 +218,50 @@ export function DiscreteMappingForm(props: {
     setSelectedDiscreteMappingEntries(nextDiscreteMappingEntries)
   }
 
-  if (props.visualProperty.group === VisualPropertyGroup.Network) {
+  if (group === VisualPropertyGroup.Network) {
     return <Box></Box>
   }
 
-  // all values found in the specific column
-  const networkAttributeValues = columnValues(
-    props.currentNetworkId,
-    props.visualProperty.group,
-    mapping?.attribute ?? '',
-  )
-
-  // get set of all keys in the mapping and the set of values in the column
-  const allMappingKeys = Array.from(
-    new Set([...existingMappingKeys, ...Array.from(networkAttributeValues)]),
-  )
-
-  // const allMappingKeys = Array.from(
-  //   new Set([
-  //     ...existingMappingKeys,
-  //     ...Array.from(networkAttributeValues).map((v) =>
-  //       Array.isArray(v) ? v.join(',') : v,
-  //     ),
-  //   ]),
-  // )
-
-  const mappingKeysNotInColumn = allMappingKeys.filter(
-    (mk) => !networkAttributeValues.has(mk),
-  )
-  const mappingKeysInColumn = allMappingKeys.filter((mk) =>
-    networkAttributeValues.has(mk),
-  )
-
-  // order elements by whether they are in the column or not first
-  // all other mapping keys not in the column are at the end
-  const elementsToRender = [
-    ...mappingKeysInColumn,
-    ...mappingKeysNotInColumn,
-  ].map((k) => {
-    return {
-      key: k,
-      inColumn: networkAttributeValues.has(k),
-    }
-  })
-
   const allSelected =
-    elementsToRender.length === selectedDiscreteMappingEntries.size
+    visibleRows.length > 0 &&
+    visibleRows.every((row) => selectedDiscreteMappingEntries.has(row.key))
   const someSelected = selectedDiscreteMappingEntries.size > 0
   return (
     <Box>
-      <TableContainer sx={{ width: '460px', height: '400px' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          mb: 1,
+          width: '460px',
+        }}
+      >
+        <TextField
+          data-testid="discrete-mapping-search"
+          size="small"
+          placeholder="Search values"
+          value={searchText}
+          onChange={(e) => changeSearch(e.target.value)}
+          inputProps={{ 'aria-label': 'Search values' }}
+          sx={{ flex: 1 }}
+        />
+        {filtering && (
+          <Typography
+            data-testid="discrete-mapping-filter-count"
+            variant="body2"
+            color="text.secondary"
+            sx={{ whiteSpace: 'nowrap' }}
+          >
+            {`${visibleRows.length} of ${elementsToRender.length} values`}
+          </Typography>
+        )}
+      </Box>
+      <TableContainer
+        ref={tableRef}
+        data-testid="discrete-mapping-table"
+        sx={{ width: '460px', height: '400px' }}
+      >
         <Table size={'small'} stickyHeader>
           <TableHead>
             <TableRow>
@@ -135,7 +275,7 @@ export function DiscreteMappingForm(props: {
                       setSelectedDiscreteMappingEntries(new Set())
                     } else {
                       setSelectedDiscreteMappingEntries(
-                        new Set(elementsToRender.map((e) => e.key)),
+                        new Set(visibleRows.map((e) => e.key)),
                       )
                     }
                   }}
@@ -164,62 +304,51 @@ export function DiscreteMappingForm(props: {
               </TableCell>
             </TableRow>
           </TableHead>
-          <TableBody sx={{ overflowY: 'auto' }}>
-            {elementsToRender.map(({ key, inColumn }, index) => {
+          <TableBody>
+            <SpacerRow height={topSpacer} colSpan={4} />
+            {visibleRows.slice(start, end).map(({ key, inColumn, warning }) => {
               const value = mapping?.vpValueMap?.get(key) ?? null
               const selected = selectedDiscreteMappingEntries.has(key)
               return (
-                <TableRow key={index} hover={true} selected={false}>
-                  <TableCell sx={{ maxWidth: '55px' }} padding="checkbox">
+                <TableRow
+                  key={rowKey(key)}
+                  hover={true}
+                  selected={false}
+                  sx={{ height: DISCRETE_ROW_HEIGHT }}
+                >
+                  <TableCell
+                    sx={{ maxWidth: '55px', py: 0 }}
+                    padding="checkbox"
+                  >
                     <Checkbox
                       data-testid={`discrete-mapping-checkbox-${key}`}
                       onClick={() => toggleSelected(key, selected)}
                       checked={selected}
                     />
                   </TableCell>
-                  <TableCell sx={{ maxWidth: '205px' }}>
-                    {!inColumn ? (
-                      <Box
-                        sx={{
-                          maxWidth: '220px',
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                        }}
-                      >
-                        <Tooltip
-                          title={`Value '${String(
-                            key,
-                          )}' is not found in the column '${
-                            mapping?.attribute ?? ''
-                          }'.  You will not be able to re-edit this entry if you delete this value from the discrete mapping. `}
-                        >
+                  <TableCell sx={{ maxWidth: '205px', py: 0 }}>
+                    <Box
+                      sx={{
+                        maxWidth: '220px',
+                        display: 'flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      {!inColumn && (
+                        <Tooltip title={warning}>
                           <WarningAmberIcon sx={{ color: '#f0ad4e', mr: 1 }} />
                         </Tooltip>
-                        <Box
-                          sx={{
-                            mt: 0.2,
-                            maxWidth: '180px',
-                            overflowX: 'auto',
-                          }}
-                        >
-                          {key}
-                        </Box>
+                      )}
+                      <Box title={String(key)} sx={ELLIPSIS}>
+                        {`${key}`}
                       </Box>
-                    ) : (
-                      <Box
-                        sx={{
-                          maxWidth: '220px',
-                          overflowX: 'auto',
-                        }}
-                        display="flex"
-                        justifyContent="flex-start"
-                      >{`${key}`}</Box>
-                    )}
+                    </Box>
                   </TableCell>
                   <TableCell
                     align="center"
                     sx={{
                       minWidth: '100px',
+                      py: 0,
                     }}
                   >
                     <Box display="flex" justifyContent="center">
@@ -255,7 +384,7 @@ export function DiscreteMappingForm(props: {
                       />
                     </Box>
                   </TableCell>
-                  <TableCell sx={{ maxWidth: '85px' }} align="center">
+                  <TableCell sx={{ maxWidth: '85px', py: 0 }} align="center">
                     <IconButton
                       data-testid={`discrete-mapping-delete-button-${key}`}
                       disabled={value == null}
@@ -290,6 +419,7 @@ export function DiscreteMappingForm(props: {
                 </TableRow>
               )
             })}
+            <SpacerRow height={bottomSpacer} colSpan={4} />
           </TableBody>
         </Table>
       </TableContainer>

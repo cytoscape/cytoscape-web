@@ -1516,6 +1516,7 @@ export const useSharedStyleStore = create(
         vpType,
         attribute,
         attributeValues,
+        attributeType,
       ) =>
         editStyleOf(networkId, 'createContinuousMapping', (vs) =>
           VisualStyleImpl.createContinuousMapping(
@@ -1524,6 +1525,7 @@ export const useSharedStyleStore = create(
             vpType,
             attribute,
             attributeValues,
+            attributeType,
           ),
         ),
 

@@ -60,6 +60,15 @@ Each mapping type accepts only some columns:
 A column or mapping type that cannot apply is grayed out. Hover over it to
 see why.
 
+A discrete mapping lists every distinct value of the column. Type in the
+**Search values** field above the list to show only the values that contain
+the text; case does not matter. While the field holds text, the form shows
+how many values match, such as **12 of 3,400 values**. The header checkbox
+then selects only the matching values, and **Remove selected** and **Apply
+to selected** change only those. Clear the field to see every value again;
+values you set while searching stay set. Choosing a different column, or
+switching to another network, clears the field.
+
 For a continuous color mapping you can pick a palette. Click the button
 next to **Current Palette:**. The **Set Palette** dialog has three tabs:
 **Sequential**, **Diverging** and **Viridis**. It opens on Diverging when the
@@ -379,6 +388,15 @@ has a check mark and a colored border. A number at the bottom right of a style
 says how many networks use it; point at it to see "Used by 3 networks". When
 other networks use the same style as this one, a line under the bar says so:
 "Used by 3 networks — changes apply to all."
+
+Each style's picture draws the same two nodes joined by three edges, not your
+network, so styles are easy to compare. A mapping shows a few of its values:
+the left node takes the first value of a discrete mapping and the right node
+the last; the edges take the first, a middle and the last value. A continuous
+mapping shows its lowest value on the left and its highest on the right, with
+the middle value on the middle edge. Passthrough mappings show their default,
+except the node label, which shows sample text such as "Source" and "Target"
+in the style's label font, size and color. Edge labels are not shown.
 
 Point at a style to show its ⋮ button, with **Rename**, **Duplicate**,
 **Add to Favorites** and **Delete**. The **Styles** dialog stays open while

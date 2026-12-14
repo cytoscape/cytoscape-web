@@ -229,6 +229,7 @@ gene-set queries, on a build that loads faster and ships 25% less code.
 **Appearance**
 
 - Dark mode, following the operating system preference (#543)
+- Switch between light and dark mode from a toolbar button (#607)
 
 **Layout**
 
@@ -248,7 +249,8 @@ gene-set queries, on a build that loads faster and ships 25% less code.
 - Opaque CX2 aspects survive Merge Networks (#609)
 - Paste bare base64 image bytes as a node image, without a `data:` prefix (#743)
 - Show an image in each node: map a column of image URLs or base64 data onto Image/Chart 1
-  with a passthrough mapping (#612)
+  with a passthrough mapping. The Custom Graphics picker offers only Pie and Ring charts;
+  URL and local upload appear only when editing an image value that already exists (#612)
 - Image custom graphics are carried through CX2 import and export (#612)
 - Cytoscape Web warns when exported content may not render in Cytoscape Desktop (#612)
 
@@ -292,7 +294,7 @@ gene-set queries, on a build that loads faster and ships 25% less code.
 - Service apps receive the NDEx access token and the current network's NDEx URL (#608)
 - A service app's description appears at the top of its input dialog (#608)
 - Service apps appear under the menu named by `cyWebMenuItem.root`, defaulting to
-  Tools (#608)
+  Apps (#608)
 - Service app column selectors list only columns of the required data type (#608)
 - Layout and service app parameters show readable names, and column pickers offer a
   "(none)" choice (#746)
@@ -326,8 +328,10 @@ gene-set queries, on a build that loads faster and ships 25% less code.
   dialog buttons, and one set of theme colors across every panel (#543)
 - "Style Library" is now called "Workspace Styles" (#713)
 - Switching visual styles is now undoable (#656)
-- Every app install now asks for confirmation first (#657)
-- The red "modified" dot is now a save button that shows the network's status (#606)
+- An `?installApp=` link now asks for confirmation before installing; the App Manager's
+  Install from URL and the service app Add button still install immediately (#657)
+- Unsaved changes now show as an orange dot on each network row's Network actions (⋮)
+  button, and Save is the first item in that menu (#606)
 - The About box links the version to its release notes (#606)
 - The disabled LLM query item now explains that it needs an HCX network (#606)
 - The Cytoscape Desktop local-network permission is explained where it is requested (#606)

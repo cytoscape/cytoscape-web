@@ -202,6 +202,19 @@ describe('VisualStyleImpl', () => {
   })
 
   describe('createDiscreteMapping', () => {
+    it('records the column type', () => {
+      const result = createDiscreteMapping(
+        createVisualStyle(),
+        'nodeShape',
+        'rank',
+        ValueTypeName.Integer,
+      )
+
+      expect(result.nodeShape.mapping?.attributeType).toBe(
+        ValueTypeName.Integer,
+      )
+    })
+
     it('should create a discrete mapping function', () => {
       const visualStyle = createVisualStyle()
       const attributeName: AttributeName = 'type'
@@ -429,6 +442,21 @@ describe('VisualStyleImpl', () => {
   })
 
   describe('createContinuousMapping', () => {
+    it('records the column type', () => {
+      const result = createContinuousMapping(
+        createVisualStyle(),
+        'nodeWidth',
+        VisualPropertyValueTypeName.Number,
+        'degree',
+        [1, 2, 3],
+        ValueTypeName.Integer,
+      )
+
+      expect(result.nodeWidth.mapping?.attributeType).toBe(
+        ValueTypeName.Integer,
+      )
+    })
+
     it('should create a continuous mapping for color type', () => {
       const visualStyle = createVisualStyle()
       const attributeValues: ValueType[] = [-10, 0, 10, 20, 30]
@@ -558,6 +586,20 @@ describe('VisualStyleImpl', () => {
   })
 
   describe('createPassthroughMapping', () => {
+    it.each([ValueTypeName.Boolean, ValueTypeName.Integer])(
+      'records a %s column type',
+      (type) => {
+        const result = createPassthroughMapping(
+          createVisualStyle(),
+          'nodeLabel',
+          'col',
+          type,
+        )
+
+        expect(result.nodeLabel.mapping?.attributeType).toBe(type)
+      },
+    )
+
     it('should create a passthrough mapping function', () => {
       const visualStyle = createVisualStyle()
       const attributeName: AttributeName = 'name'
