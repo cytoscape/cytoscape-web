@@ -213,7 +213,7 @@ export const createDiscreteMapping = (
   visualStyle: VisualStyle,
   vpName: VisualPropertyName,
   attributeName: AttributeName,
-  _attributeType: ValueTypeName,
+  attributeType: ValueTypeName,
 ): VisualStyle => {
   const visualProperty = visualStyle[vpName]
   const { defaultValue } = visualProperty
@@ -221,6 +221,7 @@ export const createDiscreteMapping = (
 
   const discreteMapping: DiscreteMappingFunction = {
     attribute: attributeName,
+    attributeType,
     type: MappingFunctionType.Discrete,
     vpValueMap,
     visualPropertyType: visualProperty.type,
@@ -245,6 +246,7 @@ export const createContinuousMapping = (
   vpType: VisualPropertyValueTypeName,
   attributeName: AttributeName,
   attributeValues: ValueType[],
+  attributeType?: ValueTypeName,
 ): VisualStyle => {
   const DEFAULT_COLOR_SCHEME = ['#2166ac', 'white', '#b2182b']
   const DEFAULT_NUMBER_RANGE =
@@ -381,6 +383,7 @@ export const createContinuousMapping = (
     const { min, max, ctrlPts } = createColorMapping()
     const continuousMapping: ContinuousMappingFunction = {
       attribute: attributeName,
+      ...(attributeType === undefined ? {} : { attributeType }),
       type: MappingFunctionType.Continuous,
       min,
       max,
@@ -402,6 +405,7 @@ export const createContinuousMapping = (
     const { min, max, ctrlPts } = createNumberMapping()
     const continuousMapping: ContinuousMappingFunction = {
       attribute: attributeName,
+      ...(attributeType === undefined ? {} : { attributeType }),
       type: MappingFunctionType.Continuous,
       min,
       max,
@@ -435,6 +439,7 @@ export const createContinuousMapping = (
 
     const continuousMapping: ContinuousMappingFunction = {
       attribute: attributeName,
+      ...(attributeType === undefined ? {} : { attributeType }),
       type: MappingFunctionType.Continuous,
       min: { value: minValue, vpValue: lowVp, inclusive: false },
       max: { value: maxValue, vpValue: highVp, inclusive: false },
@@ -469,6 +474,7 @@ export const createContinuousMapping = (
     const maxValue = attributeValues[attributeValues.length - 1] as number
     const continuousMapping: ContinuousMappingFunction = {
       attribute: attributeName,
+      ...(attributeType === undefined ? {} : { attributeType }),
       type: MappingFunctionType.Continuous,
       min: { value: minValue, vpValue: defaultValue, inclusive: false },
       max: { value: maxValue, vpValue: defaultValue, inclusive: false },
@@ -498,7 +504,7 @@ export const createPassthroughMapping = (
   visualStyle: VisualStyle,
   vpName: VisualPropertyName,
   attributeName: AttributeName,
-  _attributeType: ValueTypeName,
+  attributeType: ValueTypeName,
 ): VisualStyle => {
   const visualProperty = visualStyle[vpName]
   const { defaultValue, type } = visualProperty
@@ -506,6 +512,7 @@ export const createPassthroughMapping = (
   const passthroughMapping: PassthroughMappingFunction = {
     type: MappingFunctionType.Passthrough,
     attribute: attributeName,
+    attributeType,
     visualPropertyType: type,
     defaultValue,
   }
