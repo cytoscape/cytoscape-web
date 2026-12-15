@@ -329,6 +329,7 @@ function MappingFormContent(props: {
     }
   return (
     <Box
+      data-testid="mapping-form-content"
       sx={{
         display: 'flex',
         flexDirection: 'column',
@@ -484,7 +485,13 @@ function MappingFormContent(props: {
           </FormControl>
         </Box>
       </Box>
-      <Box>{mappingFnContent[mappingType as MappingFunctionType]}</Box>
+      {/* Fills the rest of a fixed-height form (discrete) so its content can
+          size itself to it; with an `auto` height it just wraps the content. */}
+      <Box
+        sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+      >
+        {mappingFnContent[mappingType as MappingFunctionType]}
+      </Box>
     </Box>
   )
 }

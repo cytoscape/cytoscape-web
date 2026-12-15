@@ -819,6 +819,7 @@ export const visualStyleApi: VisualStyleApi = {
       const changed = changedStyleOf(networkId, () =>
         store.setMapping(networkId, vpName, {
           attribute,
+          attributeType,
           type: MappingFunctionType.Discrete,
           vpValueMap,
           visualPropertyType: visualProperty.type,
@@ -876,6 +877,7 @@ export const visualStyleApi: VisualStyleApi = {
         vpType,
         attribute,
         attributeValues,
+        attributeType,
       )
       const defaults = generated[vpName].mapping as
         | ContinuousMappingFunction
