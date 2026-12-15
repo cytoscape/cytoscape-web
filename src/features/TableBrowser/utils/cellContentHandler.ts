@@ -73,6 +73,17 @@ export const handleGetCellContent = ({
   // Handle regular columns
   const cellValue = (dataRow as any)?.[columnKey]
   if (cellValue == null) {
+    // A blank number cell opens the number editor, so the edit arrives
+    // in onCellEdited as a number.
+    if (getCellKind(column.type) === GridCellKind.Number) {
+      return {
+        allowOverlay: true,
+        readonly: false,
+        kind: GridCellKind.Number,
+        displayData: '',
+        data: undefined,
+      }
+    }
     return {
       allowOverlay: true,
       readonly: false,
