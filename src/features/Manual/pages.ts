@@ -250,6 +250,7 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
     group: 'Working with Networks',
     sources: [
       'src/features/ToolBar/DataMenu/ExportNetworkToImage/**',
+      'src/features/ToolBar/DataMenu/ExportTableToFile/**',
       'src/features/NetworkPanel/CyjsRenderer/CyjsRenderer.tsx',
     ],
     load: () => import('./content/export.mdx'),

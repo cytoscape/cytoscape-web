@@ -176,7 +176,7 @@ The TableBrowser is a complex component that manages three separate data grids:
 ## Future Improvements
 
 - Add filtering/search capabilities to tables
-- Support for exporting table data to CSV/Excel
+- Support for exporting table data to Excel (CSV and TSV: **Data → Export → Table to File...**, see `DataMenu.md`)
 - Column reordering with drag-and-drop
 - Bulk edit operations for selected rows
 - Custom cell renderers for specific data types (e.g., URLs, images)

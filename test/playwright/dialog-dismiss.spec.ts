@@ -91,6 +91,22 @@ const CASES: DialogCase[] = [
     },
   },
   {
+    name: 'Export Table to File',
+    testId: 'export-table-to-file-dialog',
+    open: async (page) => {
+      await page
+        .locator('[data-testid="toolbar-data-menu-menu-button"]')
+        .click()
+      await page.getByRole('menuitem', { name: 'Export' }).click()
+      await page.getByText('Table to File...', { exact: true }).click()
+    },
+    close: async (page) => {
+      await page
+        .locator('[data-testid="export-table-to-file-cancel-button"]')
+        .click()
+    },
+  },
+  {
     name: 'New filter (FILTER tab)',
     testId: 'filter-name-dialog',
     open: async (page) => {
