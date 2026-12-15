@@ -1,3 +1,4 @@
+import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined'
 import { Box, Button, Tooltip } from '@mui/material'
 import React from 'react'
 import { CompactSelection, GridSelection } from '@glideapps/glide-data-grid'
@@ -23,6 +24,7 @@ import {
 } from '../../../models/TableModel/impl/tableDisplayConfiguration'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useJoinTableToNetworkStore } from '../../TableDataLoader/store/joinTableToNetworkStore'
+import { ExportTable } from '../../ToolBar/DataMenu/ExportTableToFile/ExportTable'
 import { VisualProperty } from '../../../models/VisualStyleModel'
 import { columnNameProblem } from '../utils/columnNameProblem'
 import { rowsOfSelectedElements } from '../utils/contextMenuActions'
@@ -237,6 +239,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
 
   // Modals state
   const [showCreateColumnForm, setShowCreateColumnForm] = React.useState(false)
+  const [showExportTable, setShowExportTable] = React.useState(false)
   const [createColumnFormError, setCreateColumnFormError] = React.useState<
     string | undefined
   >(undefined)
@@ -773,6 +776,20 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
       >
         <span className="icon">{IMPORT_TABLE_GLYPH}</span>
       </ToolbarIconButton>
+      <ToolbarIconButton
+        testId="export-table-button"
+        title="Export table to file..."
+        disabled={currentTable === undefined}
+        onClick={() => setShowExportTable(true)}
+      >
+        <FileDownloadOutlined />
+      </ToolbarIconButton>
+      {showExportTable && (
+        <ExportTable
+          initialTableType={currentTable === nodeTable ? 'node' : 'edge'}
+          handleClose={() => setShowExportTable(false)}
+        />
+      )}
       <CreateTableColumnForm
         error={createColumnFormError}
         open={showCreateColumnForm}

@@ -30,6 +30,15 @@ vi.mock('../TableColumnForm', () => ({
   DeleteTableColumnForm: () => null,
 }))
 
+const exportTable = vi.hoisted(() => ({ props: undefined as any }))
+
+vi.mock('../../ToolBar/DataMenu/ExportTableToFile/ExportTable', () => ({
+  ExportTable: (props: any) => {
+    exportTable.props = props
+    return null
+  },
+}))
+
 const nodeTable: Table = {
   id: 'net-nodes',
   columns: [
@@ -462,5 +471,30 @@ describe('TableToolbar apply value to selected (#848)', () => {
       'a',
       ['n2'],
     )
+  })
+})
+
+describe('TableToolbar export button', () => {
+  beforeEach(() => {
+    exportTable.props = undefined
+  })
+
+  it('opens Export Table on the table shown', () => {
+    const edgeTable: Table = { id: 'net-edges', columns: [], rows: new Map() }
+    renderToolbar(1, { currentTable: edgeTable, edgeTable })
+    expect(exportTable.props).toBeUndefined()
+
+    fireEvent.click(screen.getByTestId('export-table-button'))
+
+    expect(exportTable.props.initialTableType).toBe('edge')
+    act(() => exportTable.props.handleClose())
+  })
+
+  it('opens on the node table from the Nodes tab', () => {
+    renderToolbar()
+
+    fireEvent.click(screen.getByTestId('export-table-button'))
+
+    expect(exportTable.props.initialTableType).toBe('node')
   })
 })

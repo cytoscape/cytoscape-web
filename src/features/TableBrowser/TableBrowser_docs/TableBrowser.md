@@ -95,6 +95,9 @@ The TableBrowser is a complex component that manages three separate data grids:
 - **Sort**: Sort table rows by column values (ascending/descending)
 - **Resize**: Adjust column widths
 
+### Exporting the Table
+- The toolbar's **Export table to file...** button (`export-table-button`) opens Export Table to File (`ExportTable`, `src/features/ToolBar/DataMenu/ExportTableToFile/`) with `initialTableType` set to the tab shown, node or edge. The Network tab has no toolbar; its table is exported from the Data menu
+
 ### Integration Points
 
 - **NetworkStore**: Reads network data (nodes, edges)
