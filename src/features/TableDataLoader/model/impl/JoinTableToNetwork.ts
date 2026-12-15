@@ -1,6 +1,7 @@
 import cloneDeep from 'lodash/cloneDeep'
 import type { ParsedRow } from '@/features/TableDataLoader/model/ParsedRow'
 
+import { IdType } from '../../../../models/IdType'
 import { Column, Table, ValueTypeName } from '../../../../models/TableModel'
 import {
   assertSameColumnType,
@@ -140,6 +141,31 @@ export function validNetworkKeyColumns(columns: Column[]): Column[] {
 }
 
 /**
+ * The network key that matches each file row against the element id (the
+ * row id of the node or edge table), not a table column. Export Table to File
+ * writes the id in an `id` column, so an exported file joins back on it.
+ * Compared by identity: a table column named `id` (#949) is a column, not
+ * this key.
+ */
+export const ELEMENT_ID_KEY: Column = Object.freeze({
+  name: 'Element ID',
+  type: ValueTypeName.String,
+})
+
+/** The key options for a table: the element id, then the key columns. */
+export const networkKeyOptions = (columns: Column[] | undefined): Column[] => [
+  ELEMENT_ID_KEY,
+  ...validNetworkKeyColumns(columns ?? []),
+]
+
+// The value a network row matches on
+const networkKeyValue = (
+  row: Record<string, unknown>,
+  rowId: IdType,
+  networkKey: Column,
+): unknown => (networkKey === ELEMENT_ID_KEY ? rowId : row[networkKey.name])
+
+/**
  * Key used to match a tabular row against a network row. Case-insensitive
  * matching lower-cases both sides; case-sensitive matching compares the raw
  * stringified value.
@@ -171,12 +197,11 @@ export const findValidRowsToJoin = (
     }
   })
 
-  table.rows.forEach((row) => {
-    // assume that the column is a key column which should mean that the data type is
-    // string, integer or long
-
-    // TODO figure out how I know what the networkKeyColumn is?
-    const value = joinKey(row[networkKeyColumn.name], caseSensitive)
+  table.rows.forEach((row, rowId) => {
+    const value = joinKey(
+      networkKeyValue(row, rowId, networkKeyColumn),
+      caseSensitive,
+    )
     if (keyValues[value] !== undefined) {
       rowsToJoin.push(...keyValues[value])
     }
@@ -247,11 +272,10 @@ export const joinRowsToTable = (
 
   newTable.rows.forEach((row, rowId) => {
     const newRow: Record<string, any> = { ...row }
-    // Assume that the column is a key column which should mean that the data type is
-    // string, integer or long
-
-    // How do I know which columnn is the key column in the network?
-    const rowKey = joinKey(row[networkKeyColumn.name], caseSensitive)
+    const rowKey = joinKey(
+      networkKeyValue(row, rowId, networkKeyColumn),
+      caseSensitive,
+    )
     if (keyValues[rowKey] !== undefined) {
       keyValues[rowKey].forEach((v) => {
         columnsToAppend.forEach((c) => {
@@ -290,16 +314,12 @@ export const firstAddedColumn = (
   return joined.columns.find((c) => !existing.has(c.name))
 }
 
-export const submitDisabled = (
-  columns: ColumnAppendState[],
-  selectedTable: Table,
-) => {
+// Every table has a network key: the element id (ELEMENT_ID_KEY)
+export const submitDisabled = (columns: ColumnAppendState[]) => {
   const keyCol = columns.find((c) => c.meaning === ColumnAppendType.Key)
   const rowValuesAreValid = columns
     .filter((c) => c.meaning !== ColumnAppendType.NotImported)
     .every((c) => c.invalidValues.length === 0)
-  const networkHasKeyColumns =
-    validNetworkKeyColumns(selectedTable?.columns).length > 0
 
-  return !(rowValuesAreValid && keyCol !== undefined && networkHasKeyColumns)
+  return !(rowValuesAreValid && keyCol !== undefined)
 }

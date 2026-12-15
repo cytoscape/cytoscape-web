@@ -114,9 +114,9 @@ The file loads back through **Data → Import → Table from File...**; see
 Check each column's **Data Type** there, because the import guesses it from
 the values: it reads a list column as String. For a list column, choose its list data type and check that
 the **List Delimiter** is `|`. If the columns of a TSV file are not split
-correctly, set **File Delimiter** to **Tab**. The **Key Column for Network**
-there lists table columns only, not the element ID, so join on a column such
-as `name` and set the file's `id` column to **Not imported**.
+correctly, set **File Delimiter** to **Tab**. To join the rows back on the
+element ID, choose **Element ID** under **Key Column for Network** and make
+the file's `id` column the key.
 
 <Note>
   Not everything reads back the same. A list item that itself contains `|` is

@@ -5,7 +5,13 @@ import { Table, ValueTypeName } from '../../../../models/TableModel'
 import { ColumnTypeConflictError } from '../../../../models/TableModel/impl/columnNames'
 import { ColumnAppendState } from '../ColumnAppendState'
 import { ColumnAppendType } from '../ColumnAppendType'
-import { firstAddedColumn, joinRowsToTable } from './JoinTableToNetwork'
+import {
+  ELEMENT_ID_KEY,
+  findValidRowsToJoin,
+  firstAddedColumn,
+  joinRowsToTable,
+  networkKeyOptions,
+} from './JoinTableToNetwork'
 
 const append = (
   name: string,
@@ -293,5 +299,62 @@ describe('firstAddedColumn (#1042)', () => {
     )
 
     expect(firstAddedColumn(before, joined)).toBeUndefined()
+  })
+})
+
+// Export Table to File writes the element id in an `id` column; Table from
+// File joins such a file back on the element id
+describe('joining on the element id', () => {
+  const idKey: ColumnAppendState = { ...key, name: 'id' }
+
+  it('is offered first, before the key columns of the table', () => {
+    const options = networkKeyOptions(makeTable().columns)
+    expect(options[0]).toBe(ELEMENT_ID_KEY)
+    expect(options.slice(1).map((c) => c.name)).toEqual([
+      'key',
+      'label',
+      'count',
+    ])
+  })
+
+  it('is offered for a table with no columns', () => {
+    expect(networkKeyOptions([])).toEqual([ELEMENT_ID_KEY])
+  })
+
+  it('matches file rows to the row ids', () => {
+    const rows = [
+      { id: '2', label: 'from file' },
+      { id: '9', label: 'no such element' },
+    ]
+    expect(
+      findValidRowsToJoin(makeTable(), rows, idKey, ELEMENT_ID_KEY),
+    ).toEqual([0])
+
+    const joined = joinRowsToTable(
+      makeTable(),
+      rows,
+      [idKey, append('label')],
+      ELEMENT_ID_KEY,
+    )
+    expect(joined.rows.get('1')?.label).toBe('old')
+    expect(joined.rows.get('2')?.label).toBe('from file')
+  })
+
+  it('does not read a table column named like the option', () => {
+    const table = makeTable()
+    table.columns.push({
+      name: ELEMENT_ID_KEY.name,
+      type: ValueTypeName.String,
+    })
+    table.rows.set('1', { ...table.rows.get('1'), [ELEMENT_ID_KEY.name]: '2' })
+    const rows = [{ id: '1', label: 'by id' }]
+
+    const joined = joinRowsToTable(
+      table,
+      rows,
+      [idKey, append('label')],
+      ELEMENT_ID_KEY,
+    )
+    expect(joined.rows.get('1')?.label).toBe('by id')
   })
 })

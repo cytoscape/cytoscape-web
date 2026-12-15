@@ -128,7 +128,10 @@ The TableDataLoader feature consists of two main workflows:
 
 2. **Key Column Selection**
    - User selects key column from uploaded table
-   - System matches key column to network table column
+   - System matches key column to network table column, or to the element
+     id when the network key is **Element ID** (`ELEMENT_ID_KEY`, listed
+     first by `networkKeyOptions`). The form defaults to the first table
+     column that can be a key, and to Element ID when there is none
    - Validates key column type compatibility
 
 3. **Column Selection**

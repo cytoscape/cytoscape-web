@@ -37,9 +37,11 @@ import {
   convertFileDelimiterToStorageValue,
 } from '../../model/impl/DelimiterUtils'
 import {
+  ELEMENT_ID_KEY,
   findValidRowsToJoin,
   firstAddedColumn,
   joinRowsToTable,
+  networkKeyOptions,
   selectAllColumns,
   unselectAllColumns,
   updateColumnAppend,
@@ -63,6 +65,11 @@ import {
 } from '../previewTableParts'
 import { ValueTypeForm, ValueTypeNameRender } from '../ValueTypeNameForm'
 import { ColumnAppendForm, ColumnAppendTypeRender } from './ColumnAppendForm'
+
+// Select values: a column's value carries a prefix, so no column name can
+// equal the element id option's
+const keyOptionValue = (column: CyWebColumn): string =>
+  column === ELEMENT_ID_KEY ? 'element-id' : `column:${column.name}`
 
 export function TableColumnAppendForm(props: BaseMenuItemProps) {
   const addMessage = useMessageStore((state) => state.addMessage)
@@ -258,8 +265,11 @@ export function TableColumnAppendForm(props: BaseMenuItemProps) {
   useEffect(() => {
     const table = tableToAppend === 'node' ? nodeTable : edgeTable
 
-    const nextKeyColumn = validNetworkKeyColumns(table.columns)[0] ?? null
-    setNetworkKeyColumn(nextKeyColumn)
+    // A table column first, as before; the element id when there is none
+    // (an edge table with no name column)
+    setNetworkKeyColumn(
+      validNetworkKeyColumns(table.columns)[0] ?? ELEMENT_ID_KEY,
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on node/edge toggle; tables would reset user's key choice
   }, [tableToAppend])
 
@@ -412,13 +422,7 @@ export function TableColumnAppendForm(props: BaseMenuItemProps) {
   const rowValuesAreValid = columnsToImport.every(
     (c) => c.invalidValues.length === 0,
   )
-  const networkHasKeyColumns =
-    validNetworkKeyColumns(selectedTable?.columns).length > 0
-  const submitDisabled = !(
-    rowValuesAreValid &&
-    keyCol !== undefined &&
-    networkHasKeyColumns
-  )
+  const submitDisabled = !(rowValuesAreValid && keyCol !== undefined)
 
   const rowsToJoin = findValidRowsToJoin(
     tableToAppend === 'node' ? nodeTable : edgeTable,
@@ -456,18 +460,31 @@ export function TableColumnAppendForm(props: BaseMenuItemProps) {
             // The dialog sits at zIndex 2000; the list must open above it,
             // as the column popovers do (previewTableParts.tsx).
             MenuProps={{ sx: { zIndex: 2001 } }}
-            value={networkKeyColumn?.name ?? ''}
+            data-testid="table-column-append-network-key-select"
+            value={
+              networkKeyColumn === undefined
+                ? ''
+                : keyOptionValue(networkKeyColumn)
+            }
             onChange={(event) =>
               setNetworkKeyColumn(
-                selectedTable?.columns.find(
-                  (c) => c.name === event.target.value,
-                ) ?? undefined,
+                networkKeyOptions(selectedTable?.columns).find(
+                  (c) => keyOptionValue(c) === event.target.value,
+                ),
               )
             }
           >
-            {validNetworkKeyColumns(selectedTable?.columns).map((c) => (
-              <MenuItem key={c.name} value={c.name}>
-                {c.name}
+            {networkKeyOptions(selectedTable?.columns).map((c) => (
+              <MenuItem
+                key={keyOptionValue(c)}
+                value={keyOptionValue(c)}
+                data-testid={
+                  c === ELEMENT_ID_KEY
+                    ? 'table-column-append-network-key-element-id'
+                    : undefined
+                }
+              >
+                {c === ELEMENT_ID_KEY ? <em>Element ID</em> : c.name}
               </MenuItem>
             ))}
           </Select>
@@ -595,12 +612,6 @@ export function TableColumnAppendForm(props: BaseMenuItemProps) {
             .join(', ')}`}
         </InfoAlert>
       ) : null}
-      {!networkHasKeyColumns ? (
-        <InfoAlert>
-          {`The network doesn't have any columns that can be used as a key column to join the data onto the table.  Please select a column to use as the key column`}
-        </InfoAlert>
-      ) : null}
-
       {rowsToJoin.length > 0 ? (
         <InfoAlert>
           {`${rowsToJoin.length} / ${rows.length} rows will be joined to the table`}
