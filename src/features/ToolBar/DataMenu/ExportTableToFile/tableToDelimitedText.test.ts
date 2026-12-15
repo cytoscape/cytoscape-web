@@ -64,6 +64,17 @@ const makeTable = (): Table => ({
         flags: [false],
       },
     ],
+    // Whole numbers that String() writes with an exponent (1e+21)
+    [
+      '4',
+      {
+        name: 'EGFR',
+        degree: -1e21,
+        count: 1e21,
+        ranks: [1e21, 1],
+        ids: [2, -1e21],
+      },
+    ],
     // No value in any column but the name
     ['3', { name: 'BRCA1' }],
   ]),

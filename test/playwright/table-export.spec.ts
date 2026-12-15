@@ -10,7 +10,7 @@ import { expect, gotoAndSeedNetwork, test } from './fixtures'
 const openExportTableDialog = async (page: Page): Promise<void> => {
   await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
   await page.getByRole('menuitem', { name: 'Export' }).click()
-  await page.getByText('Table to File...', { exact: true }).click()
+  await page.locator('[data-testid="export-table-to-file"]').click()
   await expect(
     page.locator('[data-testid="export-table-to-file-dialog"]'),
   ).toBeVisible()
@@ -55,7 +55,9 @@ test.describe('Table Export', () => {
 
   test('exports the node table as a TSV file', async ({ page }) => {
     await openExportTableDialog(page)
-    await page.getByLabel('TSV (tab-separated)').check()
+    await page
+      .locator('[data-testid="export-table-to-file-tsv-radio"] input')
+      .check()
     const { fileName, lines } = await exportTable(page)
 
     expect(fileName).toBe('Test Network node table.tsv')
@@ -84,7 +86,11 @@ test.describe('Table Export', () => {
     expect(selected).toBe(true)
 
     await openExportTableDialog(page)
-    await page.getByLabel('Selected nodes only (1 selected)').check()
+    await page
+      .locator(
+        '[data-testid="export-table-to-file-selected-only-checkbox"] input',
+      )
+      .check()
     const { lines } = await exportTable(page)
 
     const nameIndex = lines[0].split(',').indexOf('name')
