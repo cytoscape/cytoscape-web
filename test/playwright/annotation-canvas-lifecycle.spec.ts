@@ -6,7 +6,7 @@ import {
   gotoAndWaitReady,
   test,
 } from './fixtures'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 // Regression: #675 — annotation canvases from earlier renders were orphaned.
 // `renderNetwork` called `cyCanvas()` on every render, which appends a new
@@ -161,6 +161,48 @@ const waitForRenderedNetwork = async (page: Page): Promise<void> => {
   throw new Error(
     `the network never rendered ${EXPECTED_CANVAS_COUNT} canvases`,
   )
+}
+
+interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/**
+ * The selection outline of annotation `uuid`, in page coordinates.
+ *
+ * The edit overlay rebuilds its outline rects after every paint of the
+ * annotation layers, and a selection change can bring a few paints in a row.
+ * `locator.boundingBox()` finds a rect and measures it in two protocol calls;
+ * when a paint replaces the rect in between, WebKit measures a detached node
+ * and returns null. Finding and measuring in one page step always reads the
+ * current rect. The overlay `<svg>` itself lives as long as the editor.
+ */
+const outlineBox = async (
+  overlay: Locator,
+  uuid: string | null,
+): Promise<Box> => {
+  if (uuid === null || uuid === '') throw new Error('nothing selected')
+  let found = null as Box | null
+  await expect
+    .poll(
+      async () => {
+        found = await overlay.evaluate((svg, id) => {
+          const rect = svg
+            .querySelector(`rect[data-annotation="${CSS.escape(id)}"]`)
+            ?.getBoundingClientRect()
+          return rect === undefined
+            ? null
+            : { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+        }, uuid)
+        return found !== null
+      },
+      { message: `no selection outline for ${uuid}`, timeout: 10000 },
+    )
+    .toBe(true)
+  return found as Box
 }
 
 /**
@@ -410,9 +452,7 @@ test.describe('Annotation canvas lifecycle', () => {
     await expect(overlay).toHaveAttribute('data-selected', EDIT_UUID)
 
     // Drag the shape by its centre.
-    const outline = overlay.locator(`rect[data-annotation="${EDIT_UUID}"]`)
-    const shapeBox = await outline.boundingBox({ timeout: 10000 })
-    if (shapeBox === null) throw new Error('no selection outline')
+    const shapeBox = await outlineBox(overlay, EDIT_UUID)
     const cx = shapeBox.x + shapeBox.width / 2
     const cy = shapeBox.y + shapeBox.height / 2
     await page.mouse.move(cx, cy)
@@ -1066,10 +1106,7 @@ test.describe('Annotation canvas lifecycle', () => {
     await expect.poll(types, { timeout: 10000 }).toEqual(['Shape'])
     const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
     const shapeUuid = await overlay.getAttribute('data-selected')
-    const shapeBox = await overlay
-      .locator(`rect[data-annotation="${shapeUuid}"]`)
-      .boundingBox({ timeout: 10000 })
-    if (shapeBox === null) throw new Error('no selection outline')
+    const shapeBox = await outlineBox(overlay, shapeUuid)
     await expect(
       page.locator('[data-testid="annotation-create-hint"]'),
     ).toBeHidden()
@@ -1157,10 +1194,7 @@ test.describe('Annotation canvas lifecycle', () => {
     // Double-click edits the text in place; Esc keeps the old text, Enter
     // writes the new one as one undo entry.
     const boundedUuid = await overlay.getAttribute('data-selected')
-    const boundedBox = await overlay
-      .locator(`rect[data-annotation="${boundedUuid}"]`)
-      .boundingBox({ timeout: 10000 })
-    if (boundedBox === null) throw new Error('no Bounded Text outline')
+    const boundedBox = await outlineBox(overlay, boundedUuid)
     const boundedCentre = {
       x: boundedBox.x + boundedBox.width / 2,
       y: boundedBox.y + boundedBox.height / 2,

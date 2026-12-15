@@ -226,8 +226,13 @@ export function DiscreteMappingForm(props: {
     visibleRows.length > 0 &&
     visibleRows.every((row) => selectedDiscreteMappingEntries.has(row.key))
   const someSelected = selectedDiscreteMappingEntries.size > 0
+  // The form fills the height its parent gives it: the search row and the
+  // bulk-action row keep their size and the table takes what is left, so
+  // nothing is pushed past the popover's clipped edge.
   return (
-    <Box>
+    <Box
+      sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+    >
       <Box
         sx={{
           display: 'flex',
@@ -235,6 +240,7 @@ export function DiscreteMappingForm(props: {
           gap: 1,
           mb: 1,
           width: '460px',
+          flexShrink: 0,
         }}
       >
         <TextField
@@ -260,7 +266,7 @@ export function DiscreteMappingForm(props: {
       <TableContainer
         ref={tableRef}
         data-testid="discrete-mapping-table"
-        sx={{ width: '460px', height: '400px' }}
+        sx={{ width: '460px', flex: 1, minHeight: 0 }}
       >
         <Table size={'small'} stickyHeader>
           <TableHead>
@@ -432,10 +438,12 @@ export function DiscreteMappingForm(props: {
           justifyContent: 'space-between',
           alignItems: 'center',
           mt: 2.2,
+          flexShrink: 0,
         }}
       >
         <Box>
           <Button
+            data-testid="discrete-mapping-remove-selected-button"
             size="small"
             variant="outlined"
             color="error"
@@ -475,6 +483,7 @@ export function DiscreteMappingForm(props: {
             }
           />
           <Button
+            data-testid="discrete-mapping-apply-selected-button"
             sx={{ ml: 1 }}
             size="small"
             variant="contained"

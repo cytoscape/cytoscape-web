@@ -14,7 +14,6 @@ import { useEffect, useRef, useState } from 'react'
 
 import { VisualStyle } from '@/models/VisualStyleModel'
 import { previewBackgroundColor } from './preview/previewBackground'
-import { PreviewSample } from './preview/previewSample'
 import { useStyleThumbnail } from './preview/useStyleThumbnail'
 
 export interface StyleTileAction {
@@ -30,7 +29,6 @@ export interface StyleTileProps {
    * being read from IndexedDB, which shows a spinner rather than an empty tile.
    */
   visualStyle?: VisualStyle
-  sample: PreviewSample
   selected: boolean
   /** Secondary line, e.g. the network a style was copied from. */
   provenance?: string
@@ -83,14 +81,13 @@ const useHasBeenVisible = (
 }
 
 /**
- * One style in the picker grid: a thumbnail of the style rendered on the sample
- * graph, its name, and an optional management menu.
+ * One style in the picker grid: a thumbnail of the style rendered on the
+ * two-node preview graph, its name, and an optional management menu.
  */
 export const StyleTile = (props: StyleTileProps): React.ReactElement => {
   const {
     name,
     visualStyle,
-    sample,
     selected,
     provenance,
     onClick,
@@ -106,7 +103,6 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
   // has scrolled to.
   const { dataUrl: thumbnail, failed: thumbnailFailed } = useStyleThumbnail(
     visualStyle,
-    sample,
     hasBeenVisible,
   )
 
