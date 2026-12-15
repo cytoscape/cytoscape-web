@@ -59,9 +59,8 @@ export const handleCellEdit = ({
       column.type === ValueTypeName.Long) &&
     typeof data === 'string'
   ) {
-    const parsed = Number(data)
-    if (data.trim() === '' || !Number.isFinite(parsed)) return
-    data = parsed
+    if (!serializedStringIsValid(column.type, data)) return
+    data = +data
   }
 
   const prevCellValue = (rowData as any)?.[columnKey]

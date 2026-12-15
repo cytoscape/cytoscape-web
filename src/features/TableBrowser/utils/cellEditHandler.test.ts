@@ -203,6 +203,24 @@ describe('handleCellEdit', () => {
       },
     )
 
+    it.each([
+      [ValueTypeName.Integer, '12.5'],
+      [ValueTypeName.Integer, 'abc'],
+      [ValueTypeName.Long, '12.5'],
+      [ValueTypeName.Long, 'abc'],
+    ])('rejects the text for a %s column: %j', (type, text) => {
+      handleCellEdit({
+        ...baseArgs,
+        cell: [0, 0] as Item,
+        newValue: { data: text } as any,
+        rows: [{ id: 'node-1' }],
+        allColumns: [{ id: 'count', type }],
+      })
+
+      expect(mockPostEdit).not.toHaveBeenCalled()
+      expect(mockSetCellValue).not.toHaveBeenCalled()
+    })
+
     it('exports an edited blank Double cell as a number that re-imports', () => {
       const source: Cx2 = [
         { CXVersion: '2.0' },
