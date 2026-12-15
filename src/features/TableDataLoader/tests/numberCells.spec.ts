@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { Table, ValueTypeName } from '../../../models/TableModel'
 import { ColumnAppendState } from '../model/ColumnAppendState'
 import { ColumnAppendType } from '../model/ColumnAppendType'
+import { ColumnAssignmentState } from '../model/ColumnAssignmentState'
+import { ColumnAssignmentType } from '../model/ColumnAssignmentType'
+import { createNetworkFromTableData } from '../model/impl/CreateNetworkFromTable'
 import { joinRowsToTable } from '../model/impl/JoinTableToNetwork'
 import {
   inferColumnType,
@@ -44,7 +47,40 @@ describe('a whole-number column', () => {
   })
 })
 
+describe('a list of whole numbers', () => {
+  it('checks the Integer range of each item', () => {
+    expect(valueMatchesType('1,2', ValueTypeName.ListInteger)).toBe(true)
+    expect(valueMatchesType('1,3000000000', ValueTypeName.ListInteger)).toBe(
+      false,
+    )
+    expect(valueMatchesType('1,3000000000', ValueTypeName.ListLong)).toBe(true)
+  })
+})
+
 describe('a number with spaces around it', () => {
+  it('names one node in a number-typed node column', () => {
+    const columns: ColumnAssignmentState[] = [
+      {
+        name: 'source',
+        dataType: ValueTypeName.Integer,
+        meaning: ColumnAssignmentType.SourceNode,
+        invalidValues: [],
+      },
+      {
+        name: 'target',
+        dataType: ValueTypeName.Integer,
+        meaning: ColumnAssignmentType.TargetNode,
+        invalidValues: [],
+      },
+    ]
+    const rows = [
+      { source: ' 1', target: '2' },
+      { source: '1', target: '2 ' },
+    ]
+    const { cyNetwork } = createNetworkFromTableData(rows, columns, 'test')
+    expect(cyNetwork.network.nodes).toHaveLength(2)
+  })
+
   it('matches the number types', () => {
     expect(valueMatchesType(' 5', ValueTypeName.Integer)).toBe(true)
     expect(valueMatchesType('5 ', ValueTypeName.Long)).toBe(true)
@@ -69,7 +105,22 @@ describe('a missing-number token', () => {
 
   it('stays text in a text column, and alone', () => {
     expect(inferred(['a', 'NA', 'b'])).toBe(ValueTypeName.String)
+    expect(inferred(['abc', 'NA'])).toBe(ValueTypeName.String)
+    expect(inferred(['foo', 'NA', 'NA'])).toBe(ValueTypeName.String)
+    expect(inferred(['1', 'abc', 'NA'])).toBe(ValueTypeName.String)
     expect(inferred(['NA', 'NaN'])).toBe(ValueTypeName.String)
+  })
+
+  it('is invalid in a source or target node column of a number type', () => {
+    const column: ColumnAssignmentState = {
+      name: 'source',
+      dataType: ValueTypeName.Integer,
+      meaning: ColumnAssignmentType.SourceNode,
+      invalidValues: [],
+    }
+    expect(
+      validateColumnValues(column, [{ source: '1' }, { source: 'NA' }]),
+    ).toEqual([1])
   })
 
   it('is matched exactly, so Na (sodium) is text', () => {

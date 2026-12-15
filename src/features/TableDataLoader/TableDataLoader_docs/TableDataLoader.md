@@ -98,8 +98,11 @@ The TableDataLoader feature consists of two main workflows:
      the type most values match wins, and a tie goes to the more specific
      type in `typeOrder` (Integer, then Long, then Double, as in Cytoscape
      Desktop). Empty cells do not count. A missing-number token (`NA`,
-     `NaN`, `#NUM!`, `null`, matched exactly) counts as a number, so it
-     does not make a numeric column String
+     `NaN`, `#NUM!`, `null`, matched exactly) counts as a match for the
+     number types and for String, so `1, NA` is Integer and `abc, NA` is
+     String. In a source or target node column a token is a node name, so it
+     must fit the column type (`validateColumnValues`), and a number-typed
+     node column names nodes from the trimmed text
    - Numbers are matched with spaces around them ignored
    - User can override inferences
 

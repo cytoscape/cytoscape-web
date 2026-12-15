@@ -290,11 +290,24 @@ export function createNetworkFromTableData(
     return nodeId
   }
 
+  // A number column matches its values with spaces around them ignored, so
+  // ` 1` and `1` name the same node there. A String column keeps the text.
+  const nodeName = (row: ParsedRow, column: ColumnAssignmentState): string => {
+    const raw = row[column.name]
+    return column.dataType !== ValueTypeName.String && typeof raw === 'string'
+      ? raw.trim()
+      : raw
+  }
+
   rows.forEach((row) => {
     const srcNodeId: number | undefined =
-      srcNodeCol === undefined ? undefined : ensureNode(row[srcNodeCol.name])
+      srcNodeCol === undefined
+        ? undefined
+        : ensureNode(nodeName(row, srcNodeCol))
     const tgtNodeId: number | undefined =
-      tgtNodeCol === undefined ? undefined : ensureNode(row[tgtNodeCol.name])
+      tgtNodeCol === undefined
+        ? undefined
+        : ensureNode(nodeName(row, tgtNodeCol))
     let eId: number | undefined = undefined
 
     // This row's node values, per node and in file order across the source

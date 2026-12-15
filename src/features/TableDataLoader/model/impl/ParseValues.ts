@@ -42,6 +42,14 @@ export const MISSING_NUMBER_TOKENS: ReadonlySet<string> = new Set([
   'null',
 ])
 
+// Types a missing-number token matches in type inference: as no value, or
+// as text
+const TOKEN_TYPES: ReadonlySet<ValueTypeName> = new Set([
+  ...NUMBER_TYPES,
+  ValueTypeName.String,
+  ValueTypeName.ListString,
+])
+
 export const isMissingNumberToken = (value: unknown): boolean =>
   typeof value === 'string' && MISSING_NUMBER_TOKENS.has(value.trim())
 
@@ -68,14 +76,13 @@ export function valueMatchesType(
     case ValueTypeName.ListString:
       return typeof value === 'string'
     case ValueTypeName.ListInteger:
+      return value
+        .split(delimiter)
+        .every((item) => isWholeNumberIn(item, INTEGER_MIN, INTEGER_MAX))
     case ValueTypeName.ListLong:
-      try {
-        return value
-          .split(delimiter)
-          .every((item) => WHOLE_NUMBER_PATTERN.test(item.trim()))
-      } catch {
-        return false
-      }
+      return value
+        .split(delimiter)
+        .every((item) => isWholeNumberIn(item, LONG_MIN, LONG_MAX))
     case ValueTypeName.ListDouble:
       try {
         return value
@@ -150,16 +157,27 @@ export const isEmptyCell = (value: unknown): boolean =>
 export const isNoValue = (value: unknown, type: ValueTypeName): boolean =>
   isEmptyCell(value) || (NUMBER_TYPES.has(type) && isMissingNumberToken(value))
 
+// A source or target node column names nodes from its cells, so a
+// missing-number token there is a node name, not a missing value: it must fit
+// the column type like any other cell.
+const NODE_COLUMN_MEANINGS: ReadonlySet<string> = new Set([
+  ColumnAssignmentType.SourceNode,
+  ColumnAssignmentType.TargetNode,
+])
+
 export const validateColumnValues = (
   column: ColumnAssignmentState | ColumnAppendState,
   rows: ParsedRow[],
 ): number[] => {
   const values = rows.map((row) => row[column.name])
   const invalidRows: number[] = []
+  const holdsNoValue = NODE_COLUMN_MEANINGS.has(column.meaning)
+    ? isEmptyCell
+    : (value: unknown) => isNoValue(value, column.dataType)
 
   values.forEach((value, index) => {
     if (
-      !isNoValue(value, column.dataType) &&
+      !holdsNoValue(value) &&
       !valueMatchesType(value, column.dataType, column.delimiter)
     ) {
       invalidRows.push(index)
@@ -199,8 +217,9 @@ export const typeOrder: ValueTypeName[] = [
 // match only String and ListString and outvote every other type (#1059). A
 // column with no values at all gets no inferred type, and callers fall back
 // to String. A missing-number token (see MISSING_NUMBER_TOKENS) counts as a
-// match for Integer, Long and Double, so `1, NA, 3` is Integer; a column of
-// tokens only is String.
+// match for Integer, Long and Double, and for String and ListString, which
+// hold it as text: `1, NA, 3` is Integer, while `abc, NA` and a column of
+// tokens only are String.
 export function inferColumnType(cells: string[]): TypeInferenceResult {
   const nonEmpty = cells.filter((value) => !isEmptyCell(value))
   const numbers = nonEmpty.filter((value) => !isMissingNumberToken(value))
@@ -217,7 +236,7 @@ export function inferColumnType(cells: string[]): TypeInferenceResult {
   let winningType: ValueTypeName | undefined
 
   for (const type of typeOrder) {
-    let numValuesMatchingCurrentType = NUMBER_TYPES.has(type) ? tokenCount : 0
+    let numValuesMatchingCurrentType = TOKEN_TYPES.has(type) ? tokenCount : 0
 
     for (const value of values) {
       // Check if the value matches the current type
