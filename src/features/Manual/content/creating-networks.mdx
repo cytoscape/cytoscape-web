@@ -214,6 +214,11 @@ A table may hold columns you do not want; you can leave them out.
 Delimiter** that separates the items in each cell. Source and target node
 columns must be String, Integer or Long integer.
 
+A column of whole numbers starts as Integer, or Long integer when a value is
+too large for Integer. Spaces around a number are ignored. In an Integer, Long
+integer or Double column, a cell of `NA`, `NaN`, `#NUM!` or `null`
+counts as empty.
+
 **Select All** marks every column for import. **Select None** marks every
 column Not imported.
 

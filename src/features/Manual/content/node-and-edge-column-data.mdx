@@ -237,11 +237,14 @@ row can hold the column names.
     every column as not imported. Both reset the data types to String.
 11. Check each column's **Data Type**. Cytoscape Web guesses the type from
     the values; empty or space-only cells do not count, and a column with no
-    values at all is String. Click a header to change it. For a list type, set the **List
-    Delimiter** that separates the items within a cell (default `|`). Spaces
-    around each list item, and around a Boolean value, are ignored; a String
-    value is kept exactly as it is in the file, except a cell of only spaces,
-    which counts as empty.
+    values at all is String. A column of whole numbers is Integer, or Long
+    integer when a value is too large for Integer. Click a header to change
+    it. For a list type, set the **List Delimiter** that separates the items
+    within a cell (default `|`). Spaces around a number, a Boolean value or a
+    list item are ignored; a String value is kept exactly as it is in the
+    file, except a cell of only spaces, which counts as empty. In an Integer,
+    Long integer or Double column, a cell of `NA`, `NaN`, `#NUM!`
+    or `null` counts as empty.
 12. Check the preview. Rows that match a node or edge are shown in bold;
     rows that match nothing are dimmed. Values that do not fit their
     column's data type are shown in red, and the column header shows a

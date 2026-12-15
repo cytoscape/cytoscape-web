@@ -25,7 +25,7 @@ import { VisualStyleOptions } from '../../../../models/VisualStyleModel/VisualSt
 import { ColumnAssignmentState } from '../ColumnAssignmentState'
 import { ColumnAssignmentType } from '../ColumnAssignmentType'
 import { DelimiterType } from '../DelimiterType'
-import { isEmptyCell, parseValue } from './ParseValues'
+import { isNoValue, parseValue } from './ParseValues'
 
 export const DEFAULT_COLUMN_MEANING = ColumnAssignmentType.EdgeAttribute
 export const DEFAULT_COLUMN_DATA_TYPE = ValueTypeName.String
@@ -181,7 +181,8 @@ const declareColumn = (c: ColumnAssignmentState): TabularColumn => ({
   source: c,
 })
 
-// An empty cell (see isEmptyCell) means "no value": it writes nothing, so a
+// An empty cell, or a missing-number token in a number column (see isNoValue),
+// means "no value": it writes nothing, so a
 // typed column never gets NaN, an empty Boolean is not false, and a later
 // row's value is kept
 
@@ -309,7 +310,7 @@ export function createNetworkFromTableData(
       if (
         nodeId === undefined ||
         nodeColumn === undefined ||
-        isEmptyCell(raw) ||
+        isNoValue(raw, c.dataType) ||
         kept === undefined
       ) {
         return
@@ -369,7 +370,7 @@ export function createNetworkFromTableData(
       edgeColumnsInFileOrder.forEach((c) => {
         const raw = row[c.name]
         const kept = edgeColumnMerge.keptColumn(c.name) as TabularColumn
-        if (isEmptyCell(raw)) return
+        if (isNoValue(raw, c.dataType)) return
         if (edgeColumnMerge.isMerged(c.name)) {
           assertSameColumnType(kept, declareColumn(c))
         }

@@ -12,7 +12,7 @@ import {
 import { ColumnAppendState } from '../ColumnAppendState'
 import { ColumnAppendType } from '../ColumnAppendType'
 import { DelimiterType } from '../DelimiterType'
-import { isEmptyCell, parseValue } from './ParseValues'
+import { isNoValue, parseValue } from './ParseValues'
 
 export const columnAppendType2Label = {
   [ColumnAppendType.NotImported]: 'Not imported',
@@ -256,7 +256,7 @@ export const joinRowsToTable = (
       keyValues[rowKey].forEach((v) => {
         columnsToAppend.forEach((c) => {
           const value = v.value[c.name]
-          if (isEmptyCell(value)) return
+          if (isNoValue(value, c.dataType)) return
           const target = targetColumnOf(c)
           if (target.name !== c.name || columnMerge.isMerged(c.name)) {
             assertSameColumnType(target, { name: c.name, type: c.dataType })

@@ -112,8 +112,7 @@ columns can be exported only with Include element ID.
 The file loads back through **Data → Import → Table from File...**; see
 [Import Data Table Files](node-and-edge-column-data#import_data_table_files).
 Check each column's **Data Type** there, because the import guesses it from
-the values: it reads an Integer or Long integer column as Double, and a list
-column as String. For a list column, choose its list data type and check that
+the values: it reads a list column as String. For a list column, choose its list data type and check that
 the **List Delimiter** is `|`. If the columns of a TSV file are not split
 correctly, set **File Delimiter** to **Tab**. The **Key Column for Network**
 there lists table columns only, not the element ID, so join on a column such
