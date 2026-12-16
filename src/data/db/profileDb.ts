@@ -385,7 +385,11 @@ export const saveKeptStyles = async (
   styles: readonly SharedStyle[],
 ): Promise<void> => {
   const db = await getProfileDb()
-  await db[ProfileStoreNames.Styles].bulkPut(styles.map(sharedStyleToRow))
+  const table = db[ProfileStoreNames.Styles]
+  // Outside a transaction, bulkPut keeps the rows it wrote before one failed
+  await db.transaction('rw', table, () =>
+    table.bulkPut(styles.map(sharedStyleToRow)),
+  )
 }
 
 /** Remove copies by style id. */

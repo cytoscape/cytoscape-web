@@ -1341,8 +1341,9 @@ describe('Database Snapshot Import/Export', () => {
       expect(await getSharedStyleFromDb('fav')).toEqual(
         style('fav', { favorite: true }),
       )
-      expect(result.success).toBe(false)
-      expect(result.errors?.join()).toMatch(/fav/)
+      // Not an import error: the dialog reloads the page only after a success,
+      // and the rest of the snapshot is imported
+      expect(result.success).toBe(true)
     })
 
     it('keep their id from a migrated legacy style of a replace import', async () => {

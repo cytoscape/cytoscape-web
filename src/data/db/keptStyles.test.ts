@@ -135,6 +135,15 @@ describe('deleteDbKeepingStyles', () => {
     expect(await storedIds()).toEqual(['fav', 'plain'])
   })
 
+  // Part of a copy would bring back a style the user deletes later
+  it('leaves no part of a copy that cannot be saved whole', async () => {
+    const unusable = { ...favorite('bad'), id: undefined as unknown as string }
+
+    await expect(saveKeptStyles([favorite('fav'), unusable])).rejects.toThrow()
+
+    expect(await copyIds()).toEqual([])
+  })
+
   it('discards the copy when nothing was deleted', async () => {
     await putSharedStyleToDb(favorite('fav'))
     vi.spyOn(dbModule, 'deleteDb').mockResolvedValue('delete-failed')

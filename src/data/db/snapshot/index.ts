@@ -837,8 +837,10 @@ export const importDatabaseSnapshot = async (
               // would lose it: the next start skips such a row
               const incoming = rowToSharedStyle(record)
               if (!incoming.ok) {
-                errors.push(
-                  `Store ${storeName}: Kept the current style "${record.id}": ${incoming.reason}`,
+                // Not an error of the import: the rest goes in, and the dialog
+                // reloads the page only after a success
+                logDb.warn(
+                  `[importDatabaseSnapshot] Kept the current style ${String(record.id)}: ${incoming.reason}`,
                 )
                 return false
               }
