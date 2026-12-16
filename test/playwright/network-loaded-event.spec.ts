@@ -107,8 +107,8 @@ const recordedEvents = (page: Page): Promise<RecordedEvent[]> =>
 
 /**
  * Open a network by clicking its entry in the workspace panel — the path the
- * bug report takes. `workspace.switchCurrentNetwork` moves the store but does
- * not drive the loader, so it cannot reproduce this.
+ * bug report takes. `workspace.switchCurrentNetwork` loads a network too, when
+ * it is not loaded yet (#1050), but this spec is about the click.
  */
 const openNetwork = async (page: Page, name: string): Promise<void> => {
   await page

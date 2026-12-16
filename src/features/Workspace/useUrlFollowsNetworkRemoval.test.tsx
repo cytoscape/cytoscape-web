@@ -166,7 +166,8 @@ describe('useUrlFollowsNetworkRemoval', () => {
     expect(seen.navigationType).toBe('POP')
   })
 
-  // workspaceApi.switchCurrentNetwork does not move the URL either, so the
+  // workspaceApi.switchCurrentNetwork leaves the URL alone when the network
+  // is already loaded (and this probe mounts no load-request hook), so the
   // URL can name a network that is no longer current when it is deleted.
   it('follows the current network when the URL names a deleted non-current one', async () => {
     seedLoaded('net-1')
