@@ -216,22 +216,20 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
         {favorite === true && (
           // Bottom-left: the other corners hold the check badge, the menu
           // button and the usage count
-          <Tooltip title="Favorite">
-            <StarIcon
-              fontSize="small"
-              data-testid={`${testId}-favorite-star`}
-              aria-label="Favorite"
-              sx={{
-                position: 'absolute',
-                bottom: 4,
-                left: 4,
-                color: 'warning.main',
-                backgroundColor: 'background.paper',
-                borderRadius: '50%',
-                p: '1px',
-              }}
-            />
-          </Tooltip>
+          <StarIcon
+            fontSize="small"
+            titleAccess="Favorite"
+            data-testid={`${testId}-favorite-star`}
+            sx={{
+              position: 'absolute',
+              bottom: 4,
+              left: 4,
+              color: 'warning.main',
+              backgroundColor: 'background.paper',
+              borderRadius: '50%',
+              p: '1px',
+            }}
+          />
         )}
       </Box>
 

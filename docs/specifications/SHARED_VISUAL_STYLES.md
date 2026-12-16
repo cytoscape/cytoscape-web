@@ -221,6 +221,13 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   than the choice. As with a merge import, a favorite kept from before can have
   the same name as an imported style; both stay, told apart by id.
 - **A session held at v14** has no `cyStyles` table and refuses `setFavorite`.
+  It writes an edited built-in to the copy's store as well as to the networks'
+  legacy rows, which go when the networks do; the next start moves it to
+  `cyStyles`.
+- **The favorite flag is written on its own** (`setStyleFavoriteInDb`), and
+  every other write of a style keeps the stored flag (`putSharedStyleToDb`). A
+  tab that has not heard of another tab's change yet neither undoes that
+  tab's edit by adding a favorite, nor removes a favorite by editing.
 - **Reading is checked.** A database snapshot import can put anything in these
   tables, so `serialization/sharedStyleRows.ts` checks every field (safe ids,
   known kind, a built-in kind only on a built-in id, a complete visual style,
@@ -258,6 +265,9 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   style lands, which re-projects it; meanwhile it follows Minimal's changes,
   and style edits on it are ignored. A peer's built-in row never renames the
   built-in.
+  A peer's style row is read again when this tab changed the style during the
+  read, and a deletion is applied only if the row is still gone: an older row
+  must not replace a newer edit made here.
   `applyStoredStyle` / `applyStoredBinding` never write; a deleted built-in row
   means the built-in was reset, and a deleted workspace style moves its
   networks to Minimal, as the peer's binding rows will.

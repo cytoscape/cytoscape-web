@@ -16,6 +16,7 @@ import {
   getSharedStyleFromDb,
   getStyleBindingFromDb,
   putSharedStyleToDb,
+  setStyleFavoriteInDb,
   getUndoRedoStackFromDb,
   getWorkspaceFromDb,
   DB_NAME,
@@ -1311,7 +1312,8 @@ describe('Database Snapshot Import/Export', () => {
     it('stay favorites when the snapshot has them from before they were', async () => {
       await putSharedStyleToDb(style('fav', { name: 'Old name' }))
       const json = await exportDatabaseSnapshot()
-      await putSharedStyleToDb(style('fav', { favorite: true }))
+      await putSharedStyleToDb(style('fav'))
+      await setStyleFavoriteInDb('fav', true)
 
       await importDatabaseSnapshot(json, { clearExisting: true })
 

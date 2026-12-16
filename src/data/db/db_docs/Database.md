@@ -84,8 +84,9 @@ rather than to a workspace (#705, #849, #1026):
   new setting is a new key and needs no version bump. `installedApps` (added in
   version 2, #1026) holds installed apps, keyed by `[type+id]`. `styles`
   (added in version 3, #1071) holds a copy of the favorite styles and edited
-  built-ins while Open Workspace replaces `cyweb-db`, and is empty at any other
-  time (`keptStyles.ts`; `saveKeptStyles`, `readKeptStyles`,
+  built-ins while Open Workspace replaces `cyweb-db`, and the built-ins edited
+  in a session held at v14, until the next start. It is empty at any other time
+  (`keptStyles.ts`; `saveKeptStyles`, `readKeptStyles`,
   `deleteKeptStyles`). Rows have the `cyStyles` shape and are read with
   `rowToSharedStyle`. A new store needs a new version number: version 1 is on
   disk in every browser that ran v1.1.1 or a `development` deploy since #849,

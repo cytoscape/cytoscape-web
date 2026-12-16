@@ -10,7 +10,8 @@
  * 2. `cyweb-db` is deleted
  * 3. put back, and the copy removed
  *
- * The copy is only for a tab that stops between 2 and 3. It is empty at any
+ * The copy is only for a tab that stops between 2 and 3 (and for presets edited
+ * in a session held at v14, which has no table for them). It is empty at any
  * other time, and the next start finishes the job ({@link restoreKeptStyles},
  * called by `SharedStyleStore.hydrate()`). Other tabs have closed their
  * connections by then (`announceDatabaseReset`), so nothing writes a style

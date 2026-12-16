@@ -267,9 +267,12 @@ describe('StylePickerDialog', () => {
       const favId = favorite('Lab style')
       renderDialog()
 
-      expect(
-        screen.getByTestId(`style-picker-favorite-${favId}-favorite-star`),
-      ).toBeDefined()
+      const star = screen.getByTestId(
+        `style-picker-favorite-${favId}-favorite-star`,
+      )
+      // Read out by a screen reader, not only drawn (review on #1106)
+      expect(star.getAttribute('aria-hidden')).toBeNull()
+      expect(star.querySelector('title')?.textContent).toBe('Favorite')
       expect(
         screen.queryByTestId(`style-picker-workspace-${ownId}-favorite-star`),
       ).toBeNull()

@@ -1185,9 +1185,34 @@ export const getSharedStyleFromDb = async (
   return result.value
 }
 
+/**
+ * Write a style. A stored row keeps its own favorite flag, which only
+ * {@link setStyleFavoriteInDb} changes: this tab may not have heard yet that
+ * another one made the style a favorite.
+ */
 export const putSharedStyleToDb = async (style: SharedStyle): Promise<void> => {
   if (usesLegacyStyleTable()) return
-  await db.cyStyles.put(sharedStyleToRow(style))
+  await db.transaction('rw', db.cyStyles, async () => {
+    const stored = await db.cyStyles.get(style.id)
+    const { favorite, ...row } = sharedStyleToRow(style)
+    const isFavorite = (stored ?? { favorite }).favorite === true
+    await db.cyStyles.put(isFavorite ? { ...row, favorite: true } : row)
+  })
+}
+
+/**
+ * Change only the favorite flag of a stored style, so an edit another tab
+ * made, and this one has not heard of yet, is not undone.
+ */
+export const setStyleFavoriteInDb = async (
+  id: IdType,
+  favorite: boolean,
+): Promise<void> => {
+  if (usesLegacyStyleTable()) return
+  await db.transaction('rw', db.cyStyles, () =>
+    // Undefined removes the key: only a favorite's row has one
+    db.cyStyles.update(id, { favorite: favorite ? true : undefined }),
+  )
 }
 
 /**
@@ -1225,7 +1250,9 @@ export const clearReplaceableStylesFromDb = async (): Promise<void> => {
 
 export const deleteSharedStyleFromDb = async (id: IdType): Promise<void> => {
   if (usesLegacyStyleTable()) return
-  await db.cyStyles.delete(id)
+  // In a transaction like the two writes above: a bare call can overtake one
+  // issued just before it, and the deleted style would come back
+  await db.transaction('rw', db.cyStyles, () => db.cyStyles.delete(id))
 }
 
 /** Every readable `cyStyleBindings` row. */

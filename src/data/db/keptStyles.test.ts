@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { logDb } from '../../debug'
@@ -10,11 +11,13 @@ import { getBuiltinStyle } from '../../models/VisualStyleModel/impl/sharedStyleI
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import * as dbModule from './index'
 import {
+  closeDb,
   DB_NAME,
   deleteDb,
   getAllSharedStylesFromDb,
   getDb,
   initializeDb,
+  keepAppTablesThisSession,
   putSharedStyleToDb,
 } from './index'
 import { deleteDbKeepingStyles, restoreKeptStyles } from './keptStyles'
@@ -101,6 +104,26 @@ describe('deleteDbKeepingStyles', () => {
     expect(save).not.toHaveBeenCalled()
     expect(await storedIds()).toEqual([])
   })
+
+  // Such a session keeps its edited presets in the copy all along (persistStyle
+  // in SharedStyleStore), since it has no table for them (review on #1106)
+  it('leaves the presets a session held at v14 edited for the next start', async () => {
+    await saveKeptStyles([editedPreset()])
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+
+      expect(await deleteDbKeepingStyles()).toBe('deleted')
+
+      expect(await copyIds()).toEqual([FALLBACK_STYLE_ID])
+    } finally {
+      await keepAppTablesThisSession(false)
+    }
+    await restoreKeptStyles()
+    expect(await storedIds()).toEqual([FALLBACK_STYLE_ID])
+  }, 5000)
 
   it('deletes nothing when the copy cannot be saved', async () => {
     await putSharedStyleToDb(favorite('fav'))

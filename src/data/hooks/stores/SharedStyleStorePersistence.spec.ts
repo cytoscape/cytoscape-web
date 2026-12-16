@@ -113,6 +113,65 @@ describe('SharedStyleStore persistence', () => {
     }
   }, 5000)
 
+  // Review on #1106: the legacy rows belong to the networks, so removing them
+  // all would take the edit of a preset along
+  it('keeps an edited preset of a session held at v14 for the next start', async () => {
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      act(() => {
+        store().bindNetworkStyle('net-1')
+        store().setDefault('net-1', BG, '#123456')
+      })
+      await eventually(async () => {
+        expect(await readKeptStyles()).toHaveLength(1)
+      })
+      act(() => {
+        store().unbindAll()
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+
+    // The next start, which finishes the upgrade
+    await initializeDb()
+    resetStore()
+    await store().hydrate()
+
+    expect(store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue).toBe(
+      '#123456',
+    )
+    expect(await readKeptStyles()).toEqual([])
+  }, 5000)
+
+  it('drops the kept edit of a preset that is reset in a session held at v14', async () => {
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      act(() => {
+        store().bindNetworkStyle('net-1')
+        store().setDefault('net-1', BG, '#123456')
+      })
+      await eventually(async () => {
+        expect(await readKeptStyles()).toHaveLength(1)
+      })
+      act(() => {
+        store().resetBuiltinStyle(FALLBACK_STYLE_ID)
+      })
+      await eventually(async () => {
+        expect(await readKeptStyles()).toEqual([])
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  }, 5000)
+
   it('writes new styles and bindings through', async () => {
     let styleId: string | undefined
     act(() => {
@@ -185,6 +244,52 @@ describe('SharedStyleStore persistence', () => {
         const stored = await getSharedStyleFromDb(styleId)
         expect(stored).toBeDefined()
         expect(stored?.favorite).toBeUndefined()
+      })
+    })
+
+    // Another tab's change is in the database before this tab hears of it
+    // (review on #1106)
+    describe('changed while this tab is behind another', () => {
+      let styleId = ''
+      beforeEach(async () => {
+        act(() => {
+          styleId = store().createStyle('Mine', red())
+          store().bindNetworkStyle('a')
+          store().assignStyle('a', styleId)
+        })
+        await eventually(async () => {
+          expect(await getSharedStyleFromDb(styleId)).toBeDefined()
+        })
+      })
+
+      it('do not undo its edit of the style', async () => {
+        const db = await getDb()
+        await db.cyStyles.update(styleId, { name: 'Renamed there' })
+
+        act(() => {
+          store().setFavorite(styleId, true)
+        })
+
+        await eventually(async () => {
+          const stored = await getSharedStyleFromDb(styleId)
+          expect(stored?.favorite).toBe(true)
+          expect(stored?.name).toBe('Renamed there')
+        })
+      })
+
+      it('stay favorites when this tab edits the style', async () => {
+        const db = await getDb()
+        await db.cyStyles.update(styleId, { favorite: true })
+
+        act(() => {
+          store().setDefault('a', BG, '#123456')
+        })
+
+        await eventually(async () => {
+          const stored = await getSharedStyleFromDb(styleId)
+          expect(stored?.visualStyle[BG].defaultValue).toBe('#123456')
+          expect(stored?.favorite).toBe(true)
+        })
       })
     })
 

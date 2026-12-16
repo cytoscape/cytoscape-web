@@ -72,11 +72,13 @@ import {
   getSharedStyleTablesFromDb,
   putLegacyNetworkStyleToDb,
   putSharedStyleToDb,
+  setStyleFavoriteInDb,
   putStyleBindingToDb,
   repairStyleBindingInDb,
   usesLegacyStyleTable,
 } from '../../db'
 import { restoreKeptStyles } from '../../db/keptStyles'
+import { deleteKeptStyles, saveKeptStyles } from '../../db/profileDb'
 import { isHydrating } from './hydrationContext'
 import { useWorkspaceStore } from './WorkspaceStore'
 
@@ -218,7 +220,6 @@ const networksDrawnWith = (styleId: IdType): IdType[] => {
     .map((binding) => binding.networkId)
 }
 
-/** A built-in is stored only while it differs from its original. */
 /**
  * Write a style the store just set, unless it is no longer the registry's
  * entry: the update notifies subscribers synchronously, and one that renames
@@ -226,6 +227,8 @@ const networksDrawnWith = (styleId: IdType): IdType[] => {
  * written the newer row, or deleted it. Writing the older one after it would
  * put it back for reloads and other tabs (review on #1067), as for bindings
  * (persistBinding).
+ *
+ * A built-in is stored only while it differs from its original.
  */
 const persistStyle = (style: SharedStyle): void => {
   const current = useSharedStyleStore.getState().styles
@@ -235,13 +238,22 @@ const persistStyle = (style: SharedStyle): void => {
   ) {
     return
   }
-  persist(`style ${style.id}`, () => {
-    if (usesLegacyStyleTable()) {
-      return writeLegacyStyles(networksDrawnWith(style.id))
+  persist(`style ${style.id}`, async () => {
+    const resetBuiltin = style.kind === 'builtin' && isBuiltinUnchanged(style)
+    if (!usesLegacyStyleTable()) {
+      return resetBuiltin
+        ? deleteSharedStyleFromDb(style.id)
+        : putSharedStyleToDb(style)
     }
-    return style.kind === 'builtin' && isBuiltinUnchanged(style)
-      ? deleteSharedStyleFromDb(style.id)
-      : putSharedStyleToDb(style)
+    const writes = [writeLegacyStyles(networksDrawnWith(style.id))]
+    if (style.kind === 'builtin') {
+      // The legacy rows go with their networks, so an edited preset is also
+      // kept apart. The next start puts it in place (restoreKeptStyles).
+      writes.push(
+        resetBuiltin ? deleteKeptStyles([style.id]) : saveKeptStyles([style]),
+      )
+    }
+    await Promise.all(writes)
   })
 }
 
@@ -1101,7 +1113,9 @@ export const useSharedStyleStore = create(
         set((state) => {
           state.styles[styleId] = next
         })
-        persistStyle(next)
+        persist(`favorite flag of ${styleId}`, () =>
+          setStyleFavoriteInDb(styleId, favorite),
+        )
         return true
       },
 

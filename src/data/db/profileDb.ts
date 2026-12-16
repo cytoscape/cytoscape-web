@@ -24,7 +24,8 @@ import {
  * The browser-level database: settings and installed apps that belong to this
  * browser, not to a workspace (#705, #849, #1026). Favorite styles and edited
  * presets live in `cyweb-db` with every other style; this database only holds
- * a copy of them while Open Workspace replaces that one (`keptStyles.ts`).
+ * a copy of them while Open Workspace replaces that one (`keptStyles.ts`), and
+ * the presets edited in a session held at v14, until the next start.
  *
  * `cyweb-db` is deleted whole by Load Workspace. Anything the user set up once
  * for this browser has to live somewhere that path does not reach, and that is
@@ -70,8 +71,8 @@ export const ProfileStoreNames = {
   // by `[type+id]` (`InstalledApp`).
   InstalledApps: 'installedApps',
   // Favorite styles and edited presets, one `SharedStyleRow` per style id,
-  // only while Open Workspace from NDEx replaces `cyweb-db` (keptStyles.ts).
-  // Empty at any other time.
+  // only while Open Workspace from NDEx replaces `cyweb-db` (keptStyles.ts),
+  // or presets edited in a session held at v14. Empty at any other time.
   Styles: 'styles',
 } as const
 
