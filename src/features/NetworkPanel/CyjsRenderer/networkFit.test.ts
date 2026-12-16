@@ -180,6 +180,41 @@ describe('fitAfterPositionSync', () => {
     expect(showsEveryNode(cy)).toBe(true)
   })
 
+  it('keeps the camera of a network opened empty while every node is in frame', () => {
+    const cy = sized(400, 300)
+    const sync = (positions: { x: number; y: number }[]): boolean =>
+      fitAfterPositionSync(cy, positions, {
+        hasSavedViewport: false,
+        openedEmpty: true,
+        moved: false,
+      })
+    cy.add({ group: 'nodes', data: { id: 'a' }, position: { x: 60, y: 60 } })
+    expect(sync([{ x: 60, y: 60 }])).toBe(false)
+    expect(cy.zoom()).toBe(1)
+    // One node in frame is not enough
+    cy.add({ group: 'nodes', data: { id: 'b' }, position: { x: 900, y: 60 } })
+    expect(
+      sync([
+        { x: 60, y: 60 },
+        { x: 900, y: 60 },
+      ]),
+    ).toBe(true)
+    expect(shows(cy, { x: 60, y: 60, width: 840, height: 0 })).toBe(true)
+  })
+
+  // An app that gives no positions stacks its nodes on the canvas corner
+  it('fits nodes on the edge of a network opened empty', () => {
+    const cy = sized(400, 300)
+    cy.add({ group: 'nodes', data: { id: 'a' }, position: { x: 0, y: 0 } })
+    expect(
+      fitAfterPositionSync(cy, [{ x: 0, y: 0 }], {
+        hasSavedViewport: false,
+        openedEmpty: true,
+        moved: false,
+      }),
+    ).toBe(true)
+  })
+
   it('fits a framed network from positions without measuring elements', () => {
     const cy = spread()
     const positions = positionsOf(cy)
