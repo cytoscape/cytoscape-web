@@ -26,6 +26,7 @@ const noopHandlers = {
   onDuplicate: vi.fn(),
   onDelete: vi.fn(),
   onReset: vi.fn(),
+  onToggleFavorite: vi.fn(),
 }
 
 const renderDialog = (
@@ -220,7 +221,161 @@ describe('StylePickerDialog', () => {
     })
   })
 
+  // #1070
+  describe('favorites', () => {
+    const favorite = (name: string): IdType => {
+      const id = addStyle(name)
+      act(() => {
+        store().setFavorite(id, true)
+      })
+      return id
+    }
+
+    it('groups favorites in their own section, between the workspace styles and the presets', () => {
+      const favId = favorite('Lab style')
+      renderDialog()
+
+      const workspace = screen.getByTestId('style-picker-section-workspace')
+      const favorites = screen.getByTestId('style-picker-section-favorites')
+      const presets = screen.getByTestId('style-picker-section-presets')
+      expect(favorites.textContent).toContain('Favorites')
+      expect(favorites.textContent).toContain(
+        'Kept in this browser when you open another workspace.',
+      )
+      expect(favorites.textContent).not.toContain('Click to use')
+      expect(
+        favorites.querySelector(
+          `[data-testid="style-picker-favorite-${favId}"]`,
+        ),
+      ).not.toBeNull()
+      expect(
+        workspace.querySelector(
+          `[data-testid="style-picker-workspace-${favId}"]`,
+        ),
+      ).toBeNull()
+      expect(
+        workspace.compareDocumentPosition(favorites) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(
+        favorites.compareDocumentPosition(presets) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    })
+
+    it('stars favorite tiles only', () => {
+      const favId = favorite('Lab style')
+      renderDialog()
+
+      expect(
+        screen.getByTestId(`style-picker-favorite-${favId}-favorite-star`),
+      ).toBeDefined()
+      expect(
+        screen.queryByTestId(`style-picker-workspace-${ownId}-favorite-star`),
+      ).toBeNull()
+      expect(
+        screen.queryByTestId(
+          `style-picker-preset-${FALLBACK_STYLE_ID}-favorite-star`,
+        ),
+      ).toBeNull()
+    })
+
+    // The workspace section's hint says what a click does, for every
+    // section. With no plain workspace style shown, it stands on its own.
+    it('keeps the click hint when only favorites and presets are listed', () => {
+      act(() => {
+        store().setFavorite(ownId, true)
+      })
+      renderDialog()
+
+      expect(screen.queryByTestId('style-picker-section-workspace')).toBeNull()
+      expect(
+        screen.getByTestId('style-picker-click-hint').textContent,
+      ).toContain('Click to use')
+      expect(
+        screen.getByTestId('style-picker-section-favorites').textContent,
+      ).not.toContain('Click to use')
+    })
+
+    it('shows no Favorites section until there is a favorite', () => {
+      renderDialog()
+
+      expect(screen.queryByTestId('style-picker-section-favorites')).toBeNull()
+    })
+
+    it('filters favorites by the search query too', () => {
+      const favId = favorite('Lab style')
+      renderDialog()
+
+      fireEvent.change(screen.getByTestId('style-picker-search'), {
+        target: { value: 'nothing like it' },
+      })
+      expect(screen.queryByTestId(`style-picker-favorite-${favId}`)).toBeNull()
+      fireEvent.change(screen.getByTestId('style-picker-search'), {
+        target: { value: 'lab' },
+      })
+      expect(screen.getByTestId(`style-picker-favorite-${favId}`)).toBeDefined()
+    })
+
+    it('offers Add to Favorites on a workspace style and Remove from Favorites on a favorite', () => {
+      const favId = favorite('Lab style')
+      const handlers = renderDialog()
+
+      fireEvent.click(
+        screen.getByTestId(`style-picker-workspace-${ownId}-menu-button`),
+      )
+      fireEvent.click(
+        screen.getByTestId(
+          `style-picker-workspace-${ownId}-action-Add to Favorites`,
+        ),
+      )
+      fireEvent.click(
+        screen.getByTestId(`style-picker-favorite-${favId}-menu-button`),
+      )
+      for (const label of ['Rename', 'Duplicate', 'Delete']) {
+        expect(
+          screen.getByTestId(`style-picker-favorite-${favId}-action-${label}`),
+        ).toBeDefined()
+      }
+      fireEvent.click(
+        screen.getByTestId(
+          `style-picker-favorite-${favId}-action-Remove from Favorites`,
+        ),
+      )
+
+      expect(handlers.onToggleFavorite).toHaveBeenNthCalledWith(1, ownId)
+      expect(handlers.onToggleFavorite).toHaveBeenNthCalledWith(2, favId)
+      expect(handlers.onSwitch).not.toHaveBeenCalled()
+    })
+
+    it('offers no favorite action on a preset', () => {
+      renderDialog()
+
+      fireEvent.click(
+        screen.getByTestId(
+          `style-picker-preset-${FALLBACK_STYLE_ID}-menu-button`,
+        ),
+      )
+      expect(
+        screen.queryByTestId(
+          `style-picker-preset-${FALLBACK_STYLE_ID}-action-Add to Favorites`,
+        ),
+      ).toBeNull()
+    })
+  })
+
   describe('built-in presets', () => {
+    // One "Click to use" is enough: the first section's hint says it for all
+    it('says what presets are without repeating "Click to use"', () => {
+      renderDialog()
+
+      const presets = screen.getByTestId('style-picker-section-presets')
+      expect(presets.textContent).toContain(
+        'Styles that come with Cytoscape Web.',
+      )
+      expect(presets.textContent).not.toContain('Click to use')
+    })
+
     it('always offers the shipped catalogue', () => {
       renderDialog()
 
