@@ -152,6 +152,63 @@ describe('deleteDbKeepingStyles', () => {
   })
 })
 
+// jsdom has no Web Locks: the least of them this needs, one holder at a time
+const stubLocks = () => {
+  let last: Promise<unknown> = Promise.resolve()
+  const request = vi.fn((_name: string, callback: () => Promise<unknown>) => {
+    const result = last.then(callback)
+    last = result.catch(() => undefined)
+    return result
+  })
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: { request },
+  })
+  return request
+}
+
+// Review on #1106: a tab starting now finds the copy, and the styles still
+// stored in the database about to be deleted
+describe('a tab that starts while another opens a workspace', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'locks')
+  })
+
+  it('leaves the copy alone until the styles are back', async () => {
+    stubLocks()
+    await putSharedStyleToDb(favorite('fav'))
+    const realDeleteDb = deleteDb
+    let starting: Promise<void> | undefined
+    let copyBeforeDelete: string[] = []
+    let copyAfterDelete: string[] = []
+    vi.spyOn(dbModule, 'deleteDb').mockImplementation(async () => {
+      starting = restoreKeptStyles()
+      // Long enough for a start that does not wait
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      copyBeforeDelete = await copyIds()
+      const outcome = await realDeleteDb()
+      copyAfterDelete = await copyIds()
+      return outcome
+    })
+
+    await deleteDbKeepingStyles()
+    await starting
+
+    expect(copyBeforeDelete).toEqual(['fav'])
+    expect(copyAfterDelete).toEqual(['fav'])
+    expect(await storedIds()).toEqual(['fav'])
+    expect(await copyIds()).toEqual([])
+  })
+
+  it('does not wait for a lock when there is no copy', async () => {
+    const request = stubLocks()
+
+    await restoreKeptStyles()
+
+    expect(request).not.toHaveBeenCalled()
+  })
+})
+
 describe('restoreKeptStyles', () => {
   // The tab closed between the delete and the restore
   it('puts back what an interrupted Open Workspace left', async () => {

@@ -199,7 +199,11 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
 
   The other tabs have closed their connections by then
   (`announceDatabaseReset`), and reload only after step 3, so no tab writes or
-  reads a style meanwhile. If step 1 fails, nothing is deleted and the
+  reads a style meanwhile. A tab that starts in between has not heard the
+  announcement: if it finds the copy, it waits for step 3 (a Web Lock, which
+  the browser releases if the first tab dies) before it uses or removes it.
+  Without Web Locks (a page not served over HTTPS) it does not wait. If step 1
+  fails, nothing is deleted and the
   workspace is not opened. If this tab stops between 2 and 3, or step 3 fails,
   the copy is still there and the next start's `hydrate()` finishes the job
   (`restoreKeptStyles`); a style already stored wins over its copy. If the
@@ -283,10 +287,9 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   failed migration is logged, and the networks then use Minimal.
 - **Snapshot import.** A snapshot made before v17 gets the same conversion,
   before anything is cleared: a legacy table that is present but not an array
-  rejects the import and leaves the current data alone. Importing without
-  clearing, a migrated style whose id the destination already has gets a free
-  id, and its bindings follow. If the destination's style ids cannot be read,
-  the import stops before writing anything. The snapshot's undo history
+  rejects the import and leaves the current data alone. Every migrated style
+  gets a new id, and its bindings follow, so it never replaces a style the
+  destination has. The snapshot's undo history
   holding a style switch is cleared, as in the upgrade, whatever the
   snapshot's version.
 - **A tab that cannot upgrade** (an older app holding the database at v16)

@@ -125,8 +125,10 @@ workspace rows' `installedApps` field is not written back.
 Favorite styles (#1070) and edited built-in styles are ordinary `cyStyles`
 rows, so a snapshot carries them with the other styles. They belong to the user
 too: a replace import keeps the ones the snapshot does not have, updates the
-ones it has, and never turns a favorite into a plain style. A style migrated
-from a legacy snapshot never takes the id of one that is kept.
+ones it has, and never turns a favorite into a plain style. A snapshot row that
+cannot be read never replaces one of them: the current style stays, and the
+result lists an error. Every style migrated from a legacy snapshot gets a new
+id, so it never takes the id of one that is kept.
 
 **Returns**: `Promise<ImportResult>`
 

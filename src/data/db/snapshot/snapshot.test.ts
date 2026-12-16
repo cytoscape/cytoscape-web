@@ -1,5 +1,5 @@
 import Dexie from 'dexie'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Network } from '../../../models/NetworkModel'
 import { Table } from '../../../models/TableModel'
@@ -374,7 +374,7 @@ describe('Database Snapshot Import/Export', () => {
       },
     )
 
-    // A v10 row: its style keeps its own id when that id is free
+    // A v10 row
     const v10Row = (networkId: string, styleId: string, color: string) => ({
       id: networkId,
       activeStyleId: styleId,
@@ -467,45 +467,21 @@ describe('Database Snapshot Import/Export', () => {
       }
     })
 
-    it('stops when it cannot check the destination style ids', async () => {
-      await putNetworkToDb({ id: 'keep-me', nodes: [], edges: [] })
-      const snapshotJson = await snapshotWith({
-        cyVisualStyles: [v10Row('net-in', 'some-id', '#ABCDEF')],
-      })
-      const db = await getDb()
-      const read = vi
-        .spyOn(db.cyStyles, 'toCollection')
-        .mockImplementation(() => {
-          throw new Error('read failed')
-        })
-      try {
-        await expect(
-          importDatabaseSnapshot(snapshotJson, { merge: true }),
-        ).rejects.toThrow('Could not check the snapshot styles')
-      } finally {
-        read.mockRestore()
-      }
-      expect(await getStyleBindingFromDb('net-in')).toBeUndefined()
-    })
-
-    it('gives a migrated style a free id when the destination has its id', () => {
-      // A v10 row, so the style keeps the same id on every conversion
-      const data = {
+    // No id to compare with the destination's, where another tab may add a
+    // style at any moment (review on #1106)
+    it('gives every migrated style an id of its own', () => {
+      const migrated = withLegacyStylesMigrated({
         workspace: [{ id: 'ws', networkIds: ['net-a'] }],
-        cyVisualStyles: [v10Row('net-a', 'fixed-style-id', '#123123')],
-      }
-      const free = withLegacyStylesMigrated(data)
-      const styleId: string = free.cyStyles[0].id
-      expect(styleId).toBe('fixed-style-id')
-      expect(free.cyStyleBindings[0].styleId).toBe(styleId)
+        cyVisualStyles: [v10Row('net-a', 'legacy-style-id', '#123123')],
+      })
 
-      const taken = withLegacyStylesMigrated(data, new Set([styleId]))
-      expect(taken.cyStyles[0].id).not.toBe(styleId)
+      expect(migrated.cyStyles).toHaveLength(1)
+      expect(migrated.cyStyles[0].id).not.toBe('legacy-style-id')
       // The binding follows the style to its new id
-      expect(taken.cyStyleBindings[0].styleId).toBe(taken.cyStyles[0].id)
-      expect(taken.cyStyles[0].visualStyle).toEqual(
-        free.cyStyles[0].visualStyle,
-      )
+      expect(migrated.cyStyleBindings[0].styleId).toBe(migrated.cyStyles[0].id)
+      expect(
+        migrated.cyStyles[0].visualStyle.nodeBackgroundColor.defaultValue,
+      ).toBe('#123123')
     })
   })
 
@@ -1342,6 +1318,29 @@ describe('Database Snapshot Import/Export', () => {
       const stored = await getSharedStyleFromDb('fav')
       expect(stored?.name).toBe('Old name')
       expect(stored?.favorite).toBe(true)
+    })
+
+    // Written over one, it would be skipped at the next start, and the style
+    // lost (review on #1106)
+    it('are not replaced by a snapshot row that cannot be read', async () => {
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+      snapshot.data.cyStyles = [
+        { id: 'fav', name: 'Broken', kind: 'workspace', createdAt: 1 },
+        { id: FALLBACK_STYLE_ID, name: 'Minimal', kind: 'builtin' },
+      ]
+      await putSharedStyleToDb(style('fav', { favorite: true }))
+      await putSharedStyleToDb(editedPreset())
+
+      const result = await importDatabaseSnapshot(JSON.stringify(snapshot), {
+        clearExisting: true,
+      })
+
+      expect(await storedIds()).toEqual(['fav', FALLBACK_STYLE_ID])
+      expect(await getSharedStyleFromDb('fav')).toEqual(
+        style('fav', { favorite: true }),
+      )
+      expect(result.success).toBe(false)
+      expect(result.errors?.join()).toMatch(/fav/)
     })
 
     it('keep their id from a migrated legacy style of a replace import', async () => {

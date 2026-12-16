@@ -74,12 +74,14 @@ describe('shared style rows', () => {
   it('write no flag for a style that is not a favorite', () => {
     expect('favorite' in sharedStyleToRow(workspaceStyle())).toBe(false)
     const read = rowToSharedStyle(row({ favorite: false }))
+    expect(read.ok).toBe(true)
     expect(read.ok && read.value.favorite).toBeFalsy()
   })
 
   it('read only a true boolean as a favorite', () => {
     for (const value of ['true', 1, {}, null]) {
       const read = rowToSharedStyle(row({ favorite: value }))
+      expect(read.ok).toBe(true)
       expect(read.ok && read.value.favorite).toBeFalsy()
     }
   })

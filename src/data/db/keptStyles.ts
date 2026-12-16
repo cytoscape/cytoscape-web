@@ -14,19 +14,34 @@
  * other time, and the next start finishes the job ({@link restoreKeptStyles},
  * called by `SharedStyleStore.hydrate()`). Other tabs have closed their
  * connections by then (`announceDatabaseReset`), so nothing writes a style
- * while it is carried.
+ * while it is carried. A tab that starts in the meantime has not heard the
+ * announcement: it waits for step 3 before it touches the copy
+ * ({@link withCopyLock}).
  */
 import { logDb } from '../../debug'
 import { SharedStyle } from '../../models/VisualStyleModel'
 import { isKeptStyle } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
 import {
   addMissingSharedStylesToDb,
+  DB_NAME,
   deleteDb,
   type DeleteDbOutcome,
   getAllSharedStylesFromDb,
   usesLegacyStyleTable,
 } from './index'
 import { deleteKeptStyles, readKeptStyles, saveKeptStyles } from './profileDb'
+
+/**
+ * Run `task` while no other tab is using the copy. The browser releases the
+ * lock when the tab holding it closes or crashes, which is when the copy is
+ * needed. Without Web Locks (a page not served over HTTPS) it just runs.
+ */
+const withCopyLock = async <T>(task: () => Promise<T>): Promise<T> => {
+  const locks = navigator.locks as LockManager | undefined
+  return locks === undefined
+    ? task()
+    : locks.request(`${DB_NAME}-kept-styles`, task)
+}
 
 const discardCopy = async (styles: readonly SharedStyle[]): Promise<void> => {
   try {
@@ -57,7 +72,10 @@ const putBack = async (styles: readonly SharedStyle[]): Promise<void> => {
  *
  * Rejects, with nothing deleted, when they cannot be read or copied first.
  */
-export const deleteDbKeepingStyles = async (): Promise<DeleteDbOutcome> => {
+export const deleteDbKeepingStyles = (): Promise<DeleteDbOutcome> =>
+  withCopyLock(carryStylesAcrossDelete)
+
+const carryStylesAcrossDelete = async (): Promise<DeleteDbOutcome> => {
   let kept: SharedStyle[]
   try {
     kept = (await getAllSharedStylesFromDb()).filter(isKeptStyle)
@@ -98,15 +116,20 @@ export const restoreKeptStyles = async (): Promise<void> => {
     // Held at v14, with no table to put them in
     return
   }
-  let styles: SharedStyle[]
   try {
-    styles = await readKeptStyles()
+    // Nearly every start: nothing to put back, so no lock to wait for
+    if ((await readKeptStyles()).length === 0) {
+      return
+    }
+    await withCopyLock(async () => {
+      // Again: the tab that held the lock may have put them back
+      const styles = await readKeptStyles()
+      if (styles.length > 0) {
+        logDb.info(`[keptStyles] Putting back ${styles.length} style(s)`)
+        await putBack(styles)
+      }
+    })
   } catch (e) {
     logDb.error('[keptStyles] Could not read the copy of the styles', e)
-    return
-  }
-  if (styles.length > 0) {
-    logDb.info(`[keptStyles] Putting back ${styles.length} style(s)`)
-    await putBack(styles)
   }
 }

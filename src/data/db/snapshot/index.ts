@@ -12,11 +12,13 @@ import { logDb, registerDebugTool } from '../../../debug'
 import { InstalledApp } from '../../../models/AppModel/InstalledApp'
 import { parseInstalledApps } from '../../../models/AppModel/impl/installedAppRecord'
 import { Network } from '../../../models/NetworkModel'
-import { isKeptStyle } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
+import {
+  isFavoriteStyle,
+  isKeptStyle,
+} from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   clearReplaceableStylesFromDb,
-  getAllSharedStylesFromDb,
   getDatabaseVersion,
   getDb,
   ObjectStoreNames,
@@ -40,6 +42,7 @@ import {
   putProfileSetting,
   readInstalledApps,
 } from '../profileDb'
+import { rowToSharedStyle } from '../serialization/sharedStyleRows'
 
 /**
  * Snapshot format version (REVIEW.md R2-14).
@@ -516,14 +519,12 @@ export const exportDatabaseSnapshotToFile = async (
  * the snapshot already has; the old tables are not imported.
  *
  * Runs before anything is cleared: it throws on a legacy table that is present
- * but not an array, which must leave the current data alone. A migrated style
- * whose id is in `takenStyleIds` (a style the destination already has, when
- * importing without clearing) gets a fresh id, and its bindings follow: style
- * rows are keyed by style id now, not by network id, so they can collide.
+ * but not an array, which must leave the current data alone. Every migrated
+ * style gets a fresh id, and its bindings follow: style rows are keyed by style
+ * id now, not by network id, so a legacy id could be one the destination uses.
  */
 export const withLegacyStylesMigrated = (
   data: Record<string, any>,
-  takenStyleIds: ReadonlySet<string> = new Set(),
 ): Record<string, any> => {
   for (const key of ['cyVisualStyles', 'cyStyleLibrary']) {
     if (data[key] !== undefined && !Array.isArray(data[key])) {
@@ -571,23 +572,19 @@ export const withLegacyStylesMigrated = (
     legacyTemplates,
     networkIds,
   )
-  const renamedIds = new Map<string, string>()
-  for (const style of converted.styles) {
-    if (takenStyleIds.has(style.id)) {
-      renamedIds.set(style.id, createStyleId())
-    }
-  }
+  const newIds = new Map(
+    converted.styles.map((style) => [style.id, createStyleId()]),
+  )
   const migrated = {
-    styles: converted.styles.map((style) =>
-      renamedIds.has(style.id)
-        ? { ...style, id: renamedIds.get(style.id)! }
-        : style,
-    ),
-    bindings: converted.bindings.map((binding) =>
-      renamedIds.has(binding.styleId)
-        ? { ...binding, styleId: renamedIds.get(binding.styleId)! }
-        : binding,
-    ),
+    styles: converted.styles.map((style) => ({
+      ...style,
+      id: newIds.get(style.id)!,
+    })),
+    // A binding to a built-in keeps its id
+    bindings: converted.bindings.map((binding) => ({
+      ...binding,
+      styleId: newIds.get(binding.styleId) ?? binding.styleId,
+    })),
   }
   logDb.info(
     `[importDatabaseSnapshot] Migrated the snapshot's styles: ${migrated.bindings.length} network(s), ${migrated.styles.length} style(s)`,
@@ -688,37 +685,9 @@ export const importDatabaseSnapshot = async (
         : undefined
 
     // Converted before anything is cleared: a snapshot whose legacy styles
-    // cannot be converted must leave the current data alone. Without
-    // clearing, migrated styles must not take an id the destination uses.
-    const legacyData = snapshot.data as Record<string, unknown>
-    const hasLegacyStyles = ['cyVisualStyles', 'cyStyleLibrary'].some(
-      (key) =>
-        Array.isArray(legacyData[key]) &&
-        (legacyData[key] as unknown[]).length > 0,
-    )
-    let takenStyleIds = new Set<string>()
-    if (hasLegacyStyles) {
-      try {
-        // A replace import keeps the styles that are not the workspace's
-        takenStyleIds = new Set(
-          clearExisting
-            ? (await getAllSharedStylesFromDb())
-                .filter(isKeptStyle)
-                .map((style) => style.id)
-            : (await db.cyStyles.toCollection().primaryKeys()).map(String),
-        )
-      } catch (e) {
-        // Unchecked, a migrated style could take a destination style's id:
-        // stop before anything is written
-        logDb.error('[importDatabaseSnapshot] Could not read style ids', e)
-        throw new Error(
-          'Could not check the snapshot styles against the current ones',
-        )
-      }
-    }
+    // cannot be converted must leave the current data alone.
     const snapshotData = withLegacyStylesMigrated(
       snapshot.data as Record<string, any>,
-      takenStyleIds,
     )
 
     // Only clear existing data once the snapshot is known to be valid —
@@ -838,7 +807,7 @@ export const importDatabaseSnapshot = async (
 
           // Sanitize records (prototype-pollution protection) and drop
           // records without a primary key
-          const sanitizedRecords: any[] = []
+          let sanitizedRecords: any[] = []
           for (const record of records) {
             const sanitizedRecord = sanitizeRecord(record)
             if (storeName === ObjectStoreNames.Workspace) {
@@ -856,15 +825,29 @@ export const importDatabaseSnapshot = async (
           }
 
           if (storeName === ObjectStoreNames.SharedStyles) {
-            // A style this browser has as a favorite stays one, whatever the
-            // snapshot says: it may be older than the choice (#1070)
             const stored = await db.cyStyles.bulkGet(
               sanitizedRecords.map((record) => String(record.id)),
             )
-            sanitizedRecords.forEach((record, index) => {
-              if (stored[index]?.favorite === true) {
+            sanitizedRecords = sanitizedRecords.filter((record, index) => {
+              const current = rowToSharedStyle(stored[index])
+              if (!current.ok || !isKeptStyle(current.value)) {
+                return true
+              }
+              // An unreadable row written over a favorite or an edited preset
+              // would lose it: the next start skips such a row
+              const incoming = rowToSharedStyle(record)
+              if (!incoming.ok) {
+                errors.push(
+                  `Store ${storeName}: Kept the current style "${record.id}": ${incoming.reason}`,
+                )
+                return false
+              }
+              // A style this browser has as a favorite stays one, whatever
+              // the snapshot says: it may be older than the choice (#1070)
+              if (isFavoriteStyle(current.value)) {
                 record.favorite = true
               }
+              return true
             })
           }
 
