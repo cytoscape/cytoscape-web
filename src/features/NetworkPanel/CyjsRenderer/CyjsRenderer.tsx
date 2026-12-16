@@ -216,6 +216,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // names the current network, there is nothing on screen to update in place.
   const renderedRef = useRef<RenderedNetwork | null>(null)
 
+  // Whether the network on screen had no nodes when it was rendered. Such a
+  // render fits nothing, so it leaves no saved viewport (#1102).
+  const openedEmptyRef = useRef<boolean>(false)
+
   // A large network's elements still being added across frames, and
   // the network they belong to. renderedRef is set when the last one is in.
   const loadRef = useRef<{
@@ -742,6 +746,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     // element once, from the new stylesheet
     cy.style(stylesheet as any)
     appliedStylesheetRef.current = JSON.stringify(stylesheet)
+    openedEmptyRef.current = nodes.length === 0
     // A large network is added after the viewport is set, across frames:
     // one add of every element, then cy.fit, blocks for seconds.
     const framed = nodes.length + edges.length > FRAMED_LOAD_MIN_ELEMENTS
@@ -1186,7 +1191,13 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         })
       }
     } else if (forceFit) {
-      if (framed) {
+      if (nodes.length === 0 && annotationExtent() === undefined) {
+        // Nothing to fit: start at the origin, not at the camera the previous
+        // network left on the shared instance. Not saved, so nodes an app
+        // then adds out of frame are still fitted (fitAfterPositionSync).
+        cy.reset()
+        viewportChangeHandler.cancel()
+      } else if (framed) {
         // No element is drawn yet: fit the node coordinates. On a canvas not
         // laid out yet the fit waits for its size. Without an extent (one
         // node) the camera is left alone, and the refit once the nodes are
@@ -1566,12 +1577,18 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         // node, so it never refits a saved camera.
         // The check reads node positions and styles: measuring every element
         // after a restyle cost about 6 s per edit at 18k nodes.
-        fitAfterPositionSync(
+        const hasSavedViewport = !!getViewport('cyjs', id)
+        const fitted = fitAfterPositionSync(
           cy,
           Object.values(nodeViews),
-          { hasSavedViewport: !!getViewport('cyjs', id), moved },
+          { hasSavedViewport, moved, openedEmpty: openedEmptyRef.current },
           annotationExtent,
         )
+        // The camera of a network opened empty was kept. No viewport event
+        // saves it, and without a save the next open would fit the nodes.
+        if (!fitted && !hasSavedViewport && viewCount > 0) {
+          viewportChangeHandlerRef.current?.()
+        }
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on nodeViews; the rest is read fresh

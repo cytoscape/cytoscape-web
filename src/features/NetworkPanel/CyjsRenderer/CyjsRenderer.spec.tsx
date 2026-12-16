@@ -618,6 +618,119 @@ describe('CyjsRenderer keeps a zoomed-in camera through edits', () => {
   })
 })
 
+// An empty canvas saves no viewport, so the first node created on it was
+// fitted: one node filled the canvas (#1102).
+describe('CyjsRenderer keeps the camera of a network opened empty', () => {
+  beforeEach(() => {
+    created.instances.length = 0
+    useNetworkStore.setState({
+      networks: new Map(),
+      topologyVersions: new Map(),
+    } as any)
+    useTableStore.setState({ tables: {} } as any)
+    useVisualStyleStore.setState({ visualStyles: {} } as any)
+    useViewModelStore.setState({ viewModels: {} } as any)
+    useRendererStore.setState({ viewports: {} } as any)
+  })
+
+  const seedEmpty = (): Network => {
+    const network = NetworkFn.createNetworkFromLists(NETWORK_ID, [], [])
+    act(() => {
+      useTableStore
+        .getState()
+        .add(
+          NETWORK_ID,
+          createTable(`${NETWORK_ID}-nodes`, nodeColumns, new Map()),
+          createTable(`${NETWORK_ID}-edges`, edgeColumns, new Map()),
+        )
+      useVisualStyleStore.getState().bindNetworkStyle(NETWORK_ID, {
+        visualStyle: VisualStyleFn.createVisualStyle(),
+        fromCx2: false,
+      })
+      useNetworkStore.getState().add(network)
+      useViewModelStore.getState().add(NETWORK_ID, createViewModel(network))
+    })
+    return network
+  }
+
+  const mountEmpty = async (): Promise<Core> => {
+    render(<CyjsRenderer network={seedEmpty()} />)
+    await waitFor(() => {
+      expect(
+        useRendererFunctionStore
+          .getState()
+          .getFunction('cyjs', 'fit', NETWORK_ID),
+      ).toBeDefined()
+    })
+    const cy = created.instances.at(-1)!
+    vi.spyOn(cy, 'width').mockReturnValue(800)
+    vi.spyOn(cy, 'height').mockReturnValue(600)
+    return cy
+  }
+
+  /** The store writes of useCreateNode. */
+  const createNodeAt = (nodeId: IdType, x: number, y: number): void => {
+    act(() => {
+      useNetworkStore.getState().addNode(NETWORK_ID, nodeId)
+      useTableStore
+        .getState()
+        .editRows(NETWORK_ID, 'node', new Map([[nodeId, { name: nodeId }]]))
+      useViewModelStore
+        .getState()
+        .addNodeView(NETWORK_ID, { id: nodeId, x, y, values: new Map() })
+    })
+  }
+
+  it('creating nodes in frame does not zoom', async () => {
+    const cy = await mountEmpty()
+    createNodeAt('0', 60, 60)
+    expect(cy.nodes().length).toBe(1)
+    expect(cy.zoom()).toBe(1)
+    expect(cy.pan()).toEqual({ x: 0, y: 0 })
+    createNodeAt('1', 90, 75)
+    expect(cy.nodes().length).toBe(2)
+    expect(cy.zoom()).toBe(1)
+    expect(cy.pan()).toEqual({ x: 0, y: 0 })
+  })
+
+  // One instance draws every network: Create Node places its node for a camera
+  // at the origin with zoom 1, which the previous network's camera is not.
+  it('does not inherit the camera of the previous network', async () => {
+    const { cy, rerender } = await mount(seed('previous-net'))
+    vi.spyOn(cy, 'width').mockReturnValue(800)
+    vi.spyOn(cy, 'height').mockReturnValue(600)
+    act(() => {
+      cy.zoom(5)
+      cy.pan({ x: -2000, y: -2000 })
+    })
+    rerender(<CyjsRenderer network={seedEmpty()} />)
+    await waitFor(() => {
+      expect(cy.nodes().length).toBe(0)
+    })
+    createNodeAt('0', 60, 60)
+    expect(cy.nodes().length).toBe(1)
+    expect(cy.zoom()).toBe(1)
+    expect(cy.pan()).toEqual({ x: 0, y: 0 })
+  })
+
+  // Otherwise opening the network again fits the lone node
+  it('saves the camera it kept', async () => {
+    await mountEmpty()
+    createNodeAt('0', 60, 60)
+    await waitFor(() => {
+      expect(
+        useRendererStore.getState().getViewport('cyjs', NETWORK_ID),
+      ).toMatchObject({ zoom: 1, pan: { x: 0, y: 0 } })
+    })
+  })
+
+  it('still fits a node added out of frame', async () => {
+    const cy = await mountEmpty()
+    createNodeAt('0', 5000, 5000)
+    expect(cy.pan()).not.toEqual({ x: 0, y: 0 })
+  })
+})
+
 // Every fit frames the nodes and the annotations, as Cytoscape Desktop's
 // does: an annotation outside the node extent stayed off-screen after a load,
 // the Fit button, a layout or an undo.
