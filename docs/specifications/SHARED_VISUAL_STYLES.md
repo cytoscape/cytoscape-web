@@ -210,6 +210,7 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
 
   Presets edited with a `development` build between #1071 and #1070 are in that
   same store, so the next start moves them to `cyStyles` too.
+
 - **A replace snapshot import keeps them too** (`clearReplaceableStylesFromDb`):
   the snapshot adds and updates styles, and removes only plain workspace ones.
   A style that is a favorite here stays one, even when the snapshot is older
