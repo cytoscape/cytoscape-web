@@ -11,11 +11,9 @@
  *
  * Persistence is write-through: every action writes the rows it changed to
  * `cyStyles` / `cyStyleBindings` after updating the store, except while another
- * tab's change is being applied (`isHydrating`). A built-in style (preset) is
- * browser-level, not workspace data: it has a row in `cyweb-profile-db` only
- * while its content differs from the original (#1071), and other tabs hear of
- * it through `profileStyleChannel`. `hydrate()` loads the tables once;
- * `applyStoredStyle` / `applyStoredBinding` apply a peer tab's rows.
+ * tab's change is being applied (`isHydrating`). A built-in style has a row only
+ * while its content differs from the original. `hydrate()` loads the tables
+ * once; `applyStoredStyle` / `applyStoredBinding` apply a peer tab's rows.
  *
  * Every action computes its result from the current, frozen state OUTSIDE the
  * Immer producer and writes plain objects into it. The setters in
@@ -52,6 +50,7 @@ import {
   createBuiltinStyles,
   describeValue,
   getBuiltinOriginal,
+  isFavoriteStyle,
   isReusableStyleId,
   isSameVisualStyle,
   isUsableRecordKey,
@@ -73,16 +72,17 @@ import {
   getSharedStyleTablesFromDb,
   putLegacyNetworkStyleToDb,
   putSharedStyleToDb,
+  setStyleFavoriteInDb,
   putStyleBindingToDb,
   repairStyleBindingInDb,
   usesLegacyStyleTable,
 } from '../../db'
+import { restoreKeptStyles } from '../../db/keptStyles'
 import {
-  deleteProfileStyle,
-  putProfileStyle,
-  readProfileStyles,
+  deleteKeptStyles,
+  readKeptStyles,
+  saveKeptStyles,
 } from '../../db/profileDb'
-import { announceProfileStyleChange } from '../../db/profileStyleChannel'
 import { isHydrating } from './hydrationContext'
 import { useWorkspaceStore } from './WorkspaceStore'
 
@@ -225,47 +225,14 @@ const networksDrawnWith = (styleId: IdType): IdType[] => {
 }
 
 /**
- * Write an edited built-in to the profile database, or delete its row once it
- * is back to the original, then tell the other tabs (#1071). In a session
- * held at v14 the networks' legacy rows are written too: they keep the look
- * if the profile write fails, and that session reads its networks from them.
- */
-const writeBuiltin = async (style: SharedStyle): Promise<void> => {
-  const legacy = usesLegacyStyleTable()
-    ? writeLegacyStyles(networksDrawnWith(style.id))
-    : Promise.resolve()
-  const profile = (
-    isBuiltinUnchanged(style)
-      ? deleteProfileStyle(style.id)
-      : putProfileStyle(style)
-  ).then(() => announceProfileStyleChange(style.id))
-  await Promise.all([legacy, profile])
-}
-
-/**
- * The edited built-ins stored in the profile database, or none when it cannot
- * be read: the built-ins then keep their original look for this session,
- * which never fails the boot read.
- */
-const readStoredBuiltins = async (): Promise<SharedStyle[]> => {
-  try {
-    return await readProfileStyles()
-  } catch (e) {
-    logStore.warn(
-      `[${STORE_LABEL}]: Could not read the edited built-in styles; using the originals`,
-      e,
-    )
-    return []
-  }
-}
-
-/**
  * Write a style the store just set, unless it is no longer the registry's
  * entry: the update notifies subscribers synchronously, and one that renames
  * or deletes the style in response (a `style:created` listener) has already
  * written the newer row, or deleted it. Writing the older one after it would
  * put it back for reloads and other tabs (review on #1067), as for bindings
  * (persistBinding).
+ *
+ * A built-in is stored only while it differs from its original.
  */
 const persistStyle = (style: SharedStyle): void => {
   const current = useSharedStyleStore.getState().styles
@@ -275,14 +242,22 @@ const persistStyle = (style: SharedStyle): void => {
   ) {
     return
   }
-  persist(`style ${style.id}`, () => {
+  persist(`style ${style.id}`, async () => {
+    const resetBuiltin = style.kind === 'builtin' && isBuiltinUnchanged(style)
+    if (!usesLegacyStyleTable()) {
+      return resetBuiltin
+        ? deleteSharedStyleFromDb(style.id)
+        : putSharedStyleToDb(style)
+    }
+    const writes = [writeLegacyStyles(networksDrawnWith(style.id))]
     if (style.kind === 'builtin') {
-      return writeBuiltin(style)
+      // The legacy rows go with their networks, so an edited preset is also
+      // kept apart. The next start puts it in place (restoreKeptStyles).
+      writes.push(
+        resetBuiltin ? deleteKeptStyles([style.id]) : saveKeptStyles([style]),
+      )
     }
-    if (usesLegacyStyleTable()) {
-      return writeLegacyStyles(networksDrawnWith(style.id))
-    }
-    return putSharedStyleToDb(style)
+    await Promise.all(writes)
   })
 }
 
@@ -323,6 +298,10 @@ export const getNetworksUsingStyle = (
     .filter((binding) => binding.styleId === styleId)
     .map((binding) => binding.networkId)
 
+/** A workspace style that may be removed once no network uses it. */
+const isPlainWorkspaceStyle = (style: SharedStyle | undefined): boolean =>
+  style?.kind === 'workspace' && !isFavoriteStyle(style)
+
 /**
  * How many workspace networks use each style, keyed by style id (styles no
  * workspace network uses are absent). A binding whose network is not in the
@@ -346,8 +325,9 @@ export const getStyleUsage = (
 /**
  * The workspace styles that only the given networks use: every workspace
  * network bound to the style is among them, and at least one is. Removing
- * those networks leaves these styles unused. Never a built-in, and never a
- * style no network used to begin with.
+ * those networks leaves these styles unused. Never a built-in or a favorite,
+ * which the user keeps on purpose (#1070), and never a style no network used
+ * to begin with.
  */
 export const getStylesOnlyUsedBy = (
   state: Pick<SharedStyleState, 'bindings' | 'styles'>,
@@ -365,11 +345,10 @@ export const getStylesOnlyUsedBy = (
       usedByOthers.add(binding.styleId)
     }
   }
-  return [...usedByRemoved].filter(
-    (styleId) =>
-      !usedByOthers.has(styleId) &&
-      own(state.styles, styleId)?.kind === 'workspace',
-  )
+  return [...usedByRemoved].filter((styleId) => {
+    const style = own(state.styles, styleId)
+    return !usedByOthers.has(styleId) && isPlainWorkspaceStyle(style)
+  })
 }
 
 /**
@@ -626,12 +605,20 @@ export const useSharedStyleStore = create(
       }
       deletedDuringRead = deleted
       let stored: Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>
-      let storedBuiltins: SharedStyle[]
       try {
-        ;[stored, storedBuiltins] = await Promise.all([
-          getSharedStyleTablesFromDb(),
-          readStoredBuiltins(),
-        ])
+        // First finish an Open Workspace that stopped halfway, if any
+        await restoreKeptStyles()
+        stored = await getSharedStyleTablesFromDb()
+        if (usesLegacyStyleTable()) {
+          // No style table: the presets edited in an earlier held session are
+          // where persistStyle put them. The profile database often cannot be
+          // read in such a session, which must not fail the start.
+          const styles = await readKeptStyles().catch((e: unknown) => {
+            logStore.warn(`[${STORE_LABEL}]: Failed to read kept styles`, e)
+            return []
+          })
+          stored = { ...stored, styles }
+        }
       } catch (e) {
         // Never fails the boot step that calls it. The store keeps what it
         // has, and initialized stays false so a later call can retry.
@@ -664,29 +651,18 @@ export const useSharedStyleStore = create(
         own(current.bindings, id) !== own(before.bindings, id)
 
       const styles: Record<IdType, SharedStyle> = { ...current.styles }
-      // Built-in rows in cyStyles were written by development builds between
-      // #1060 and #1071. Edited built-ins live in the profile database now:
-      // those rows are ignored, and deleted below.
-      const leftoverBuiltinRows: IdType[] = []
       for (const row of stored.styles) {
-        if (row.kind === 'builtin') {
-          leftoverBuiltinRows.push(row.id)
+        if (styleTouched(row.id)) {
           continue
         }
-        if (!styleTouched(row.id) && own(styles, row.id) === undefined) {
-          styles[row.id] = row
-        }
-      }
-      for (const row of storedBuiltins) {
         const local = own(styles, row.id)
-        if (
-          !styleTouched(row.id) &&
-          local !== undefined &&
-          local.kind === 'builtin' &&
-          isBuiltinUnchanged(local)
-        ) {
-          // A built-in's name never changes, whatever the row says.
-          styles[row.id] = { ...row, name: local.name }
+        if (row.kind === 'builtin') {
+          if (local !== undefined && isBuiltinUnchanged(local)) {
+            // A built-in's name never changes, whatever the row says.
+            styles[row.id] = { ...row, name: local.name }
+          }
+        } else if (local === undefined) {
+          styles[row.id] = row
         }
       }
 
@@ -728,14 +704,6 @@ export const useSharedStyleStore = create(
         state.initialized = true
       })
       if (!isHydrating()) {
-        for (const styleId of leftoverBuiltinRows) {
-          void deleteSharedStyleFromDb(styleId).catch((e) => {
-            logStore.error(
-              `[${STORE_LABEL}]: Failed to delete the old row of built-in ${styleId}`,
-              e,
-            )
-          })
-        }
         for (const orphan of orphans) {
           void repairStyleBindingInDb(
             orphan.networkId,
@@ -1118,7 +1086,7 @@ export const useSharedStyleStore = create(
         // Each id once: a repeated id passes the filter twice but is deleted
         // once.
         const deletable = [...new Set(styleIds)].filter(
-          (id) => own(styles, id)?.kind === 'workspace' && !used.has(id),
+          (id) => isPlainWorkspaceStyle(own(styles, id)) && !used.has(id),
         )
         if (deletable.length > 0) {
           set((state) => {
@@ -1130,6 +1098,39 @@ export const useSharedStyleStore = create(
           deletable.forEach(persistStyleDeletion)
         }
         return deletable
+      },
+
+      setFavorite: (styleId, favorite) => {
+        const style = own(get().styles, styleId)
+        if (style === undefined || style.kind !== 'workspace') {
+          logStore.warn(
+            `[${STORE_LABEL}]: Cannot change whether style ${styleId} is a favorite: ` +
+              (style === undefined ? 'unknown' : 'built-in'),
+          )
+          return false
+        }
+        if (isFavoriteStyle(style) === favorite) {
+          return true
+        }
+        if (usesLegacyStyleTable()) {
+          logStore.warn(
+            `[${STORE_LABEL}]: Cannot change favorites while the local database is held at an older version`,
+          )
+          return false
+        }
+        // Not undoable, and nothing is marked modified: the flag is not part
+        // of any network's CX2.
+        const { favorite: _was, ...plain } = style
+        const next: SharedStyle = favorite
+          ? { ...plain, favorite: true }
+          : plain
+        set((state) => {
+          state.styles[styleId] = next
+        })
+        persist(`favorite flag of ${styleId}`, () =>
+          setStyleFavoriteInDb(styleId, favorite),
+        )
+        return true
       },
 
       resetBuiltinStyle: (styleId) => {
@@ -1157,8 +1158,6 @@ export const useSharedStyleStore = create(
 
       deleteAll: () => {
         clearCount += 1
-        // Clears cyweb-db only. Edited built-ins are browser-level, stored in
-        // cyweb-profile-db (#1071), and stay there.
         set((state) => {
           state.styles = builtinRecord()
           state.bindings = {}

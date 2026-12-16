@@ -165,9 +165,19 @@ export interface SharedStyleAction {
   resetBuiltinStyle: (styleId: IdType) => boolean
 
   /**
-   * Drop every workspace style and binding; built-ins return to original in
-   * memory. Clears `cyweb-db` only: the edited built-ins stored in
-   * `cyweb-profile-db` are browser-level and stay (#1071).
+   * Make a workspace style a favorite, or a plain workspace style again
+   * (#1070). Nothing is copied or moved, and its networks keep it. Open
+   * Workspace from NDEx keeps favorites.
+   * Not undoable; marks no network modified (the flag is not in CX2).
+   * Returns false for an unknown id or a built-in, and in a session held at
+   * v14, which cannot store the flag; true otherwise, also when the style
+   * already is (or is not) a favorite.
+   */
+  setFavorite: (styleId: IdType, favorite: boolean) => boolean
+
+  /**
+   * Drop every style and binding, favorites included; built-ins return to
+   * original.
    */
   deleteAll: () => void
 }
