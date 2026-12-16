@@ -1,0 +1,61 @@
+name: Setup Playwright browser
+description: >-
+  Install one Playwright browser and its system libraries on an Ubuntu runner,
+  giving up on a stalled download and trying again. Needs node_modules.
+
+inputs:
+  browser:
+    description: chromium, firefox or webkit
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Read the Playwright version
+      id: playwright
+      shell: bash
+      run: |
+        version="$(node -p "require('@playwright/test/package.json').version")"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    # A browser build belongs to one Playwright version, so there are no
+    # restore-keys: an older build would never be used.
+    - name: Restore the browser
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ runner.os }}-playwright-noble-${{ inputs.browser }}-${{ steps.playwright.outputs.version }}
+
+    # Does nothing when the cache already holds the browser.
+    - name: Install the browser
+      shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}
+      run: |
+        for attempt in 1 2 3; do
+          if timeout --kill-after=10 90 \
+            node node_modules/@playwright/test/cli.js install "$BROWSER"; then
+            exit 0
+          fi
+          echo "::warning::Installing $BROWSER failed or stalled (attempt $attempt of 3)"
+        done
+        exit 1
+
+    # apt packages are not cached. `timeout` runs under sudo because it cannot
+    # signal root's processes otherwise, and PATH is passed on because sudo
+    # would drop the Node that setup-node installed. A killed attempt can leave
+    # dpkg half-configured, which the next one has to repair first.
+    - name: Install system libraries
+      shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}
+      run: |
+        for attempt in 1 2 3; do
+          if sudo env "PATH=$PATH" timeout --kill-after=10 120 \
+            node node_modules/@playwright/test/cli.js install-deps "$BROWSER"; then
+            exit 0
+          fi
+          echo "::warning::Installing libraries for $BROWSER failed or stalled (attempt $attempt of 3)"
+          sudo dpkg --configure -a || true
+        done
+        exit 1
