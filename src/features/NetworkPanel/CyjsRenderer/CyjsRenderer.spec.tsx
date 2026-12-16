@@ -729,6 +729,56 @@ describe('CyjsRenderer keeps the camera of a network opened empty', () => {
     createNodeAt('0', 5000, 5000)
     expect(cy.pan()).not.toEqual({ x: 0, y: 0 })
   })
+
+  // A saved viewport is kept when nodes are added, so saving the reset camera
+  // would leave those nodes off-screen.
+  it('saves no camera while empty, and fits a later node out of frame', async () => {
+    const cy = await mountEmpty()
+    // Longer than the 300 ms debounce of the viewport save
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(
+      useRendererStore.getState().getViewport('cyjs', NETWORK_ID),
+    ).toBeUndefined()
+    createNodeAt('0', 5000, 5000)
+    const { x1, y1, x2, y2 } = cy.extent()
+    expect(x1 < 5000 && 5000 < x2 && y1 < 5000 && 5000 < y2).toBe(true)
+  })
+
+  it('fits the annotations of a network without nodes', async () => {
+    const { cy, rerender } = await mount(seed('previous-net'))
+    vi.spyOn(cy, 'width').mockReturnValue(800)
+    vi.spyOn(cy, 'height').mockReturnValue(600)
+    annotationBox.current = { x: 2000, y: 1500, width: 100, height: 50 }
+    try {
+      rerender(<CyjsRenderer network={seedEmpty()} />)
+      await waitFor(() => {
+        expect(cy.nodes().length).toBe(0)
+      })
+      const { x1, y1, x2, y2 } = cy.extent()
+      expect(x1 <= 2000 && 2100 <= x2 && y1 <= 1500 && 1550 <= y2).toBe(true)
+    } finally {
+      annotationBox.current = undefined
+    }
+  })
+
+  it('still refits a network opened with nodes before its camera is saved', async () => {
+    const { cy } = await mount(seed())
+    vi.spyOn(cy, 'width').mockReturnValue(800)
+    vi.spyOn(cy, 'height').mockReturnValue(600)
+    act(() => {
+      cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } })
+      useRendererStore.setState({ viewports: {} } as any)
+      // Both in frame: a network opened empty would keep its camera
+      useViewModelStore.getState().updateNodePositions(
+        NETWORK_ID,
+        new Map([
+          ['n1', [60, 60]],
+          ['n2', [90, 75]],
+        ]),
+      )
+    })
+    expect(cy.zoom()).toBeGreaterThan(1)
+  })
 })
 
 // Every fit frames the nodes and the annotations, as Cytoscape Desktop's

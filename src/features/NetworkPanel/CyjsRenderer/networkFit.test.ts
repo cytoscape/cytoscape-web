@@ -192,12 +192,14 @@ describe('fitAfterPositionSync', () => {
     expect(sync([{ x: 60, y: 60 }])).toBe(false)
     expect(cy.zoom()).toBe(1)
     // One node in frame is not enough
+    cy.add({ group: 'nodes', data: { id: 'b' }, position: { x: 900, y: 60 } })
     expect(
       sync([
         { x: 60, y: 60 },
         { x: 900, y: 60 },
       ]),
     ).toBe(true)
+    expect(shows(cy, { x: 60, y: 60, width: 840, height: 0 })).toBe(true)
   })
 
   // An app that gives no positions stacks its nodes on the canvas corner
