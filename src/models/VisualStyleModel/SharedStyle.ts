@@ -38,6 +38,13 @@ export interface SharedStyle {
    * arriving from CX2 matches several registry styles: the oldest wins.
    */
   readonly createdAt: number
+  /**
+   * A workspace style the user marked as a favorite (#1070). Stored like any
+   * other style, but kept when Open Workspace from NDEx replaces the
+   * workspace (`isKeptStyle`). Absent means not a favorite; never set on a
+   * built-in.
+   */
+  readonly favorite?: boolean
 }
 
 /** A network's bypass values, per visual property. Only non-empty maps. */

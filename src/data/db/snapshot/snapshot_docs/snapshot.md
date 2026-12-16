@@ -41,7 +41,6 @@ const snapshotJson = await exportDatabaseSnapshot()
   },
   "profile": {
     "installedApps": [...],
-    "styles": [...],
     "settings": { "llmQueryOptions": {...}, "manifestSource": {...} }
   }
 }
@@ -50,11 +49,6 @@ const snapshotJson = await exportDatabaseSnapshot()
 `profile.installedApps` holds this browser's installed apps, client and
 service, from `cyweb-profile-db` (#1026). It is left out when the profile
 database cannot be read.
-
-`profile.styles` holds the edited built-in styles (presets) from
-`cyweb-profile-db` (#1071), in the `cyStyles` row shape. They were `cyStyles`
-rows before #1071, so a snapshot keeps carrying them; it is left out when the
-profile database cannot be read.
 
 `profile.settings` holds browser-level settings, by key, and only those the
 caller lists (`exportDatabaseSnapshot({ profileSettings })`). Each listed
@@ -124,16 +118,17 @@ setting the snapshot lacks or carries invalid is left as it is. A snapshot
 made before #1026 has its catalog source in `appSettings`, which import reads
 for the listed `manifestSource`. A snapshot made before #1026 has them in
 `workspace[].installedApps` and `serviceApps`; import converts those into
-profile records. Edited built-in styles are merged the same way: each row is
-sanitized and checked with `rowToSharedStyle`, rows that are not presets are
-skipped, and the snapshot's version of a preset replaces this browser's while
-presets it does not carry keep their edits. Each preset written is announced
-to the other tabs (`profileStyleChannel.ts`), since only the importing tab
-reloads. A built-in row in an older
-snapshot's `cyStyles` is imported as it is and then ignored and deleted at the
-next boot. `cyweb-db` v15 has no `apps`, `serviceApps` or
+profile records. `cyweb-db` v15 has no `apps`, `serviceApps` or
 `appSettings` store, so those are skipped as unknown stores, and the
 workspace rows' `installedApps` field is not written back.
+
+Favorite styles (#1070) and edited built-in styles are ordinary `cyStyles`
+rows, so a snapshot carries them with the other styles. They belong to the user
+too: a replace import keeps the ones the snapshot does not have, updates the
+ones it has, and never turns a favorite into a plain style. A snapshot row that
+cannot be read never replaces one of them: the current style stays, the skipped
+row is logged, and the rest of the import is not affected. Every style migrated from a legacy snapshot gets a new
+id, so it never takes the id of one that is kept.
 
 **Returns**: `Promise<ImportResult>`
 
@@ -143,7 +138,6 @@ interface ImportResult {
   importedCounts: Record<ObjectStoreNames, number>
   importedInstalledApps?: number // merged into the profile database
   importedSettings?: string[] // keys of the settings the import saved
-  importedProfileStyles?: number // edited presets merged into the profile database
   skippedCounts?: Record<ObjectStoreNames, number>
   errors?: string[]
 }

@@ -1,4 +1,5 @@
 import MoreVertIcon from '@mui/icons-material/MoreVert'
+import StarIcon from '@mui/icons-material/Star'
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore'
 import {
   Box,
@@ -30,8 +31,8 @@ import { logUi } from '@/debug'
 import { IdType } from '@/models/IdType'
 import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
 import { FALLBACK_STYLE_ID, SharedStyle } from '@/models/VisualStyleModel'
+import { isFavoriteStyle } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { previewBackgroundColor } from './preview/previewBackground'
-import { useStylePreviewSample } from './preview/useStylePreviewSample'
 import { useStyleThumbnail } from './preview/useStyleThumbnail'
 import { StyleNameDialog } from './StyleNameDialog'
 import { StylePickerDialog } from './StylePickerDialog'
@@ -73,12 +74,12 @@ export const StyleManager = (props: {
   const createStyle = useVisualStyleStore((state) => state.createStyle)
   const duplicateStyle = useVisualStyleStore((state) => state.duplicateStyle)
   const renameStyle = useVisualStyleStore((state) => state.renameStyle)
+  const setFavorite = useVisualStyleStore((state) => state.setFavorite)
   const activeVisualStyle = useVisualStyleStore(
     (state) => state.visualStyles[networkId],
   )
 
   const { postEdit } = useUndoStack()
-  const sample = useStylePreviewSample(networkId)
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [dialog, setDialog] = useState<DialogKind>('none')
@@ -103,10 +104,7 @@ export const StyleManager = (props: {
   const activeEntry = ownStyle(binding?.styleId) ?? ownStyle(FALLBACK_STYLE_ID)
   const activeStyleId = binding?.styleId ?? ''
 
-  const { dataUrl: activeThumbnail } = useStyleThumbnail(
-    activeVisualStyle,
-    sample,
-  )
+  const { dataUrl: activeThumbnail } = useStyleThumbnail(activeVisualStyle)
 
   if (binding === undefined || activeEntry === undefined) {
     return <></>
@@ -216,6 +214,14 @@ export const StyleManager = (props: {
       : 0
   const sharedWith = usageOf(activeStyleId)
   const isBuiltin = activeEntry.kind === 'builtin'
+  const isFavorite = isFavoriteStyle(activeEntry)
+  // Favorites (#1070): in place, not undoable, marks nothing modified
+  const toggleFavorite = (styleId: IdType): void => {
+    const style = ownStyle(styleId)
+    if (style !== undefined) {
+      setFavorite(styleId, !isFavoriteStyle(style))
+    }
+  }
   const usingCount = usageOf(targetEntry?.id)
   const usesText = (count: number): string =>
     `${count} network${count === 1 ? ' uses' : 's use'} it`
@@ -289,6 +295,14 @@ export const StyleManager = (props: {
             >
               {activeEntry.name}
             </Typography>
+            {isFavorite && (
+              <StarIcon
+                fontSize="small"
+                titleAccess="Favorite"
+                data-testid="style-manager-favorite-star"
+                sx={{ ml: 0.5, flexShrink: 0, color: 'warning.main' }}
+              />
+            )}
             <UnfoldMoreIcon sx={{ ml: 'auto', color: 'action.active' }} />
           </ButtonBase>
         </Tooltip>
@@ -325,6 +339,22 @@ export const StyleManager = (props: {
           >
             <ListItemText>Duplicate Current Style</ListItemText>
           </MenuItem>
+          {!isBuiltin && (
+            // Presets are always available: they have no favorite state
+            <MenuItem
+              onClick={() => {
+                closeMenu()
+                toggleFavorite(activeStyleId)
+              }}
+              data-testid="style-manager-favorite-menu-item"
+            >
+              <ListItemText>
+                {isFavorite
+                  ? 'Remove Current Style from Favorites'
+                  : 'Add Current Style to Favorites'}
+              </ListItemText>
+            </MenuItem>
+          )}
           <MenuItem
             // A built-in's name never changes
             disabled={isBuiltin}
@@ -387,6 +417,7 @@ export const StyleManager = (props: {
         onDuplicate={(styleId) => handleDuplicate(styleId)}
         onDelete={(styleId) => openDialogFor('delete', styleId)}
         onReset={(styleId) => openDialogFor('reset', styleId)}
+        onToggleFavorite={toggleFavorite}
       />
 
       <StyleNameDialog
@@ -420,6 +451,8 @@ export const StyleManager = (props: {
                 {usingCount === 0
                   ? 'No network uses it.'
                   : `${usesText(usingCount)} and will use “Minimal” instead.`}{' '}
+                {isFavoriteStyle(targetEntry) &&
+                  'It is also removed from your Favorites. '}
                 This cannot be undone.
               </>
             )}

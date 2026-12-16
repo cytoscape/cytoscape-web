@@ -1,6 +1,7 @@
 import BrokenImageIcon from '@mui/icons-material/BrokenImage'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
+import StarIcon from '@mui/icons-material/Star'
 import {
   Box,
   CircularProgress,
@@ -14,7 +15,6 @@ import { useEffect, useRef, useState } from 'react'
 
 import { VisualStyle } from '@/models/VisualStyleModel'
 import { previewBackgroundColor } from './preview/previewBackground'
-import { PreviewSample } from './preview/previewSample'
 import { useStyleThumbnail } from './preview/useStyleThumbnail'
 
 export interface StyleTileAction {
@@ -30,7 +30,6 @@ export interface StyleTileProps {
    * being read from IndexedDB, which shows a spinner rather than an empty tile.
    */
   visualStyle?: VisualStyle
-  sample: PreviewSample
   selected: boolean
   /** Secondary line, e.g. the network a style was copied from. */
   provenance?: string
@@ -41,6 +40,8 @@ export interface StyleTileProps {
    * "Used by N networks" on hover; none when no network uses it.
    */
   usageCount?: number
+  /** A favorite (#1070): a star on the thumbnail. */
+  favorite?: boolean
   testId: string
 }
 
@@ -83,19 +84,19 @@ const useHasBeenVisible = (
 }
 
 /**
- * One style in the picker grid: a thumbnail of the style rendered on the sample
- * graph, its name, and an optional management menu.
+ * One style in the picker grid: a thumbnail of the style rendered on the
+ * two-node preview graph, its name, and an optional management menu.
  */
 export const StyleTile = (props: StyleTileProps): React.ReactElement => {
   const {
     name,
     visualStyle,
-    sample,
     selected,
     provenance,
     onClick,
     actions,
     usageCount,
+    favorite,
     testId,
   } = props
 
@@ -106,7 +107,6 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
   // has scrolled to.
   const { dataUrl: thumbnail, failed: thumbnailFailed } = useStyleThumbnail(
     visualStyle,
-    sample,
     hasBeenVisible,
   )
 
@@ -212,6 +212,24 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
               {usageCount}
             </Box>
           </Tooltip>
+        )}
+        {favorite === true && (
+          // Bottom-left: the other corners hold the check badge, the menu
+          // button and the usage count
+          <StarIcon
+            fontSize="small"
+            titleAccess="Favorite"
+            data-testid={`${testId}-favorite-star`}
+            sx={{
+              position: 'absolute',
+              bottom: 4,
+              left: 4,
+              color: 'warning.main',
+              backgroundColor: 'background.paper',
+              borderRadius: '50%',
+              p: '1px',
+            }}
+          />
         )}
       </Box>
 

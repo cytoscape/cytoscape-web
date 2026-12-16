@@ -230,10 +230,7 @@ export const validateSnapshotStructure = (
     ) {
       errors.push('Profile must be an object')
     } else {
-      const { installedApps, settings, styles } = profile as Record<
-        string,
-        unknown
-      >
+      const { installedApps, settings } = profile as Record<string, unknown>
       if (installedApps !== undefined) {
         // One level more than a store record: an installed service app holds
         // the service's metadata under `metadata`, one level deeper than the
@@ -243,11 +240,6 @@ export const validateSnapshotStructure = (
           installedApps,
           MAX_OBJECT_DEPTH + 1,
         )
-      }
-      if (styles !== undefined) {
-        // Rows shaped like cyStyles rows, which import checks with the same
-        // depth budget (#1071)
-        checkRecords('Profile styles', styles)
       }
       if (settings !== undefined) {
         if (

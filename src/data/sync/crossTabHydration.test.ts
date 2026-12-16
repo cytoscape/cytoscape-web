@@ -21,6 +21,7 @@ vi.mock('@/data/db', () => ({
   putUiStateToDb: vi.fn().mockResolvedValue(undefined),
   putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
   putUndoRedoStackToDb: vi.fn().mockResolvedValue(undefined),
+  usesLegacyStyleTable: vi.fn(() => false),
   getSharedStyleFromDb: vi.fn(),
   getStyleBindingFromDb: vi.fn(),
   putSharedStyleToDb: vi.fn().mockResolvedValue(undefined),
@@ -296,6 +297,7 @@ describe('@/data/sync/crossTabHydration', () => {
 
     beforeEach(() => {
       useSharedStyleStore.getState().deleteAll()
+      vi.mocked(getSharedStyleFromDb).mockReset()
       vi.mocked(putSharedStyleToDb).mockClear()
       vi.mocked(putStyleBindingToDb).mockClear()
     })
@@ -377,31 +379,89 @@ describe('@/data/sync/crossTabHydration', () => {
       )
     })
 
-    // #1071: edited built-ins live in cyweb-profile-db. A built-in row in
-    // cyStyles is a leftover a peer deletes at boot, or one an older tab
-    // wrote; neither may change, or reset, this tab's built-in.
-    it('ignores a built-in row in cyStyles, written or deleted', async () => {
-      useSharedStyleStore.getState().bindNetworkStyle('net-5')
-      useSharedStyleStore
-        .getState()
-        .setDefault('net-5', VisualPropertyName.NodeBackgroundColor, '#ABCDEF')
-      vi.mocked(getSharedStyleFromDb).mockResolvedValueOnce({
-        ...peerStyle('#000000'),
-        id: FALLBACK_STYLE_ID,
-        kind: 'builtin',
-      })
+    // #1070, #1071: ordinary rows, so they need no transport of their own
+    it('applies a favorite and an edited built-in another tab wrote', async () => {
+      vi.mocked(getSharedStyleFromDb).mockImplementation(async (id) =>
+        id === FALLBACK_STYLE_ID
+          ? { ...peerStyle('#123456'), id, kind: 'builtin' }
+          : { ...peerStyle('#FF0000'), id, favorite: true },
+      )
 
       await hydrateFromCrossTabChange([
         { type: 2, table: 'cyStyles', key: FALLBACK_STYLE_ID },
-      ])
-      await hydrateFromCrossTabChange([
-        { type: 3, table: 'cyStyles', key: FALLBACK_STYLE_ID },
+        { type: 2, table: 'cyStyles', key: 'fav' },
       ])
 
+      const { styles } = useSharedStyleStore.getState()
+      expect(styles.fav.favorite).toBe(true)
       expect(
+        styles[FALLBACK_STYLE_ID].visualStyle.nodeBackgroundColor.defaultValue,
+      ).toBe('#123456')
+    })
+
+    // Review on #1106: presets are edited in several tabs, so a peer's row is
+    // often read while this tab edits the same style
+    describe('when this tab edits the same style', () => {
+      const minimalColor = () =>
         useSharedStyleStore.getState().styles[FALLBACK_STYLE_ID].visualStyle
-          .nodeBackgroundColor.defaultValue,
-      ).toBe('#ABCDEF')
+          .nodeBackgroundColor.defaultValue
+      const editedPreset = (color: string): SharedStyle => ({
+        ...peerStyle(color),
+        id: FALLBACK_STYLE_ID,
+        kind: 'builtin',
+      })
+      const editHere = (color: string) =>
+        useSharedStyleStore
+          .getState()
+          .setDefault('net-1', VisualPropertyName.NodeBackgroundColor, color)
+
+      beforeEach(() => {
+        useSharedStyleStore.getState().bindNetworkStyle('net-1')
+      })
+
+      it('reads the row again after an edit made during the read', async () => {
+        vi.mocked(getSharedStyleFromDb)
+          .mockImplementationOnce(async () => {
+            editHere('#00FF00')
+            return editedPreset('#FF0000')
+          })
+          .mockImplementation(async () => editedPreset('#00FF00'))
+
+        await hydrateFromCrossTabChange([
+          { type: 2, table: 'cyStyles', key: FALLBACK_STYLE_ID },
+        ])
+        expect(minimalColor()).toBe('#00FF00')
+
+        // The second read is its own batch
+        await hydrateFromCrossTabChange([])
+        expect(minimalColor()).toBe('#00FF00')
+        expect(getSharedStyleFromDb).toHaveBeenCalledTimes(2)
+      })
+
+      it('ignores a late reset when the style has a row again', async () => {
+        editHere('#00FF00')
+        vi.mocked(getSharedStyleFromDb).mockImplementation(async () =>
+          editedPreset('#00FF00'),
+        )
+
+        await hydrateFromCrossTabChange([
+          { type: 3, table: 'cyStyles', key: FALLBACK_STYLE_ID },
+        ])
+
+        expect(minimalColor()).toBe('#00FF00')
+      })
+
+      it('applies a reset when the style has no row', async () => {
+        const original = minimalColor()
+        editHere('#00FF00')
+        vi.mocked(getSharedStyleFromDb).mockResolvedValue(undefined)
+
+        await hydrateFromCrossTabChange([
+          { type: 3, table: 'cyStyles', key: FALLBACK_STYLE_ID },
+        ])
+
+        expect(minimalColor()).toBe(original)
+      })
     })
   })
 })

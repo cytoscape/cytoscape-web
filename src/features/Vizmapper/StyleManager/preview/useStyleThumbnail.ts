@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 
 import { logUi } from '@/debug'
 import { VisualStyle } from '@/models/VisualStyleModel'
-import { PreviewSample } from './previewSample'
 import { renderStylePreview } from './renderStylePreview'
 
 /** What {@link useStyleThumbnail} knows about a style's preview. */
@@ -30,7 +29,6 @@ export interface StyleThumbnail {
  */
 export const useStyleThumbnail = (
   visualStyle: VisualStyle | undefined,
-  sample: PreviewSample,
   enabled: boolean = true,
 ): StyleThumbnail => {
   const [thumbnail, setThumbnail] = useState<StyleThumbnail>({
@@ -43,7 +41,7 @@ export const useStyleThumbnail = (
       return
     }
     let active = true
-    void renderStylePreview(visualStyle, sample)
+    void renderStylePreview(visualStyle)
       .then((dataUrl) => {
         // A resolve landing after the style changed or the component unmounted
         // would paint a thumbnail of the wrong style.
@@ -60,7 +58,7 @@ export const useStyleThumbnail = (
     return () => {
       active = false
     }
-  }, [enabled, visualStyle, sample])
+  }, [enabled, visualStyle])
 
   return thumbnail
 }

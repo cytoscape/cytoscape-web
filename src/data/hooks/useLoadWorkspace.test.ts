@@ -7,8 +7,10 @@ import {
 } from '../../models/AppModel/InstalledApp'
 import {
   deleteDb,
+  getAllSharedStylesFromDb,
   getWorkspaceFromDb,
   initializeDb,
+  putSharedStyleToDb,
   putWorkspaceToDb,
 } from '../db'
 import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
@@ -38,6 +40,14 @@ vi.mock('../db/moveAppsToProfileDb', () => ({
   moveAppsBeforeUpgrade: mockMoveApps,
 }))
 
+import {
+  FALLBACK_STYLE_ID,
+  SharedStyle,
+  VisualPropertyName,
+} from '../../models/VisualStyleModel'
+import { getBuiltinStyle } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
+import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
+import * as profileDb from '../db/profileDb'
 import { RemoteWorkspace, useLoadWorkspace } from './useLoadWorkspace'
 
 const setupFreshDb = async () => {
@@ -141,6 +151,52 @@ describe('useLoadWorkspace', () => {
 
     const savedWorkspace = await getWorkspaceFromDb('workspace-1')
     expect(savedWorkspace.currentNetworkId).toBe('')
+  })
+
+  // #705, #1070, #1071: styles of the user, not of the workspace
+  describe('favorite styles and edited presets', () => {
+    const minimal = getBuiltinStyle(FALLBACK_STYLE_ID)!
+    const visualStyle = VisualStyleImpl.setDefault(
+      minimal.visualStyle,
+      VisualPropertyName.NodeBackgroundColor,
+      '#123456',
+    )
+    const plain: SharedStyle = {
+      id: 'plain',
+      name: 'Plain',
+      kind: 'workspace',
+      visualStyle,
+      createdAt: 1,
+    }
+
+    beforeEach(async () => {
+      await putWorkspaceToDb({ ...createWorkspace(), id: 'current-ws' })
+      await putSharedStyleToDb({ ...minimal, visualStyle })
+      await putSharedStyleToDb(plain)
+      await putSharedStyleToDb({ ...plain, id: 'fav', favorite: true })
+    })
+
+    it('keeps them and drops the other styles', async () => {
+      await useLoadWorkspace()(remoteWorkspace('workspace-1'))
+
+      const ids = (await getAllSharedStylesFromDb()).map((s) => s.id).sort()
+      expect(ids).toEqual(['fav', FALLBACK_STYLE_ID])
+      expect((await getWorkspaceFromDb('workspace-1')).id).toBe('workspace-1')
+    })
+
+    it('loads nothing, deleting nothing, when they cannot be saved first', async () => {
+      const save = vi
+        .spyOn(profileDb, 'saveKeptStyles')
+        .mockRejectedValue(new Error('full'))
+
+      await expect(
+        useLoadWorkspace()(remoteWorkspace('workspace-1')),
+      ).rejects.toThrow(/favorite styles/)
+
+      save.mockRestore()
+      expect(await getAllSharedStylesFromDb()).toHaveLength(3)
+      expect((await getWorkspaceFromDb('current-ws')).id).toBe('current-ws')
+    })
   })
 
   // #1026: installs and on/off states belong to this browser. A workspace

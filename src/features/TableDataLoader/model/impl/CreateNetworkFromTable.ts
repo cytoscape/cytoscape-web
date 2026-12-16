@@ -25,7 +25,7 @@ import { VisualStyleOptions } from '../../../../models/VisualStyleModel/VisualSt
 import { ColumnAssignmentState } from '../ColumnAssignmentState'
 import { ColumnAssignmentType } from '../ColumnAssignmentType'
 import { DelimiterType } from '../DelimiterType'
-import { parseValue } from './ParseValues'
+import { isEmptyCell, parseValue } from './ParseValues'
 
 export const DEFAULT_COLUMN_MEANING = ColumnAssignmentType.EdgeAttribute
 export const DEFAULT_COLUMN_DATA_TYPE = ValueTypeName.String
@@ -181,10 +181,9 @@ const declareColumn = (c: ColumnAssignmentState): TabularColumn => ({
   source: c,
 })
 
-// An empty cell means "no value": it writes nothing, so a typed column never
-// gets NaN, an empty Boolean is not false, and a later row's value is kept
-const isEmptyCell = (value: unknown): boolean =>
-  value === undefined || value === null || value === ''
+// An empty cell (see isEmptyCell) means "no value": it writes nothing, so a
+// typed column never gets NaN, an empty Boolean is not false, and a later
+// row's value is kept
 
 export function createNetworkFromTableData(
   rows: ParsedRow[],

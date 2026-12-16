@@ -20,6 +20,7 @@ import {
   describeError,
   describeValue,
   isBuiltinStyleId,
+  isFavoriteStyle,
   isReusableStyleId,
   isUsableRecordKey,
   normalizeStyleName,
@@ -39,6 +40,8 @@ export interface SharedStyleRow {
   kind: StyleKind
   createdAt: number
   visualStyle: VisualStyleWithRecords
+  /** Only on a favorite workspace style (#1070); absent otherwise. */
+  favorite?: true
 }
 
 /** A `cyStyleBindings` row, keyed by network id. */
@@ -89,13 +92,14 @@ export const sharedStyleToRow = (style: SharedStyle): SharedStyleRow => ({
   kind: style.kind,
   createdAt: style.createdAt,
   visualStyle: serializeVisualStyle(style.visualStyle),
+  ...(isFavoriteStyle(style) && { favorite: true as const }),
 })
 
 export const rowToSharedStyle = (row: unknown): RowResult<SharedStyle> => {
   if (!isRecord(row)) {
     return { ok: false, reason: 'not an object' }
   }
-  const { id, name, kind, createdAt, visualStyle } = row
+  const { id, name, kind, createdAt, visualStyle, favorite } = row
   if (!isReusableStyleId(id)) {
     return { ok: false, reason: 'invalid id' }
   }
@@ -142,6 +146,8 @@ export const rowToSharedStyle = (row: unknown): RowResult<SharedStyle> => {
       createdAt,
       // A shared style never carries bypasses; drop any a row smuggles in.
       visualStyle: splitBypasses(deserialized).visualStyle,
+      // Only a true boolean, and only on a workspace style (#1070)
+      ...(favorite === true && kind === 'workspace' && { favorite: true }),
     },
   }
 }

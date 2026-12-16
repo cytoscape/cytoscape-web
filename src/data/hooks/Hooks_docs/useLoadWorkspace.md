@@ -14,7 +14,7 @@ This hook solves the problem of **workspace restoration**: replacing the local w
 
 ## Architecture
 
-1. **Database Clearing** - Deletes `cyweb-db`, after asking other tabs to let go of it
+1. **Database Clearing** - Deletes `cyweb-db`, after asking other tabs to let go of it, and puts favorite styles and edited presets back
 2. **Workspace Import** - Writes the workspace metadata to the fresh database
 
 ## How It Works
@@ -25,7 +25,7 @@ If boot could not copy the installed apps out of an older `cyweb-db` (see `moveA
 
 ### Database Clearing
 
-The hook calls `deleteDb()`, which deletes the whole `cyweb-db` database. This ensures a clean slate for the imported workspace and prevents data conflicts or inconsistencies.
+The hook calls `deleteDbKeepingStyles()` (`src/data/db/keptStyles.ts`), which copies the favorite styles and edited presets to `cyweb-profile-db`, deletes the whole `cyweb-db` database with `deleteDb()`, and writes those styles back (#1070, #1071). If they cannot be copied first, it throws and nothing is deleted. If the tab stops halfway, the next start puts them back. This ensures a clean slate for the imported workspace and prevents data conflicts or inconsistencies.
 
 If `deleteDb()` reports anything other than `'deleted'`, the import throws instead of continuing: the database was not cleared, so the workspace would either be written into a database whose delete is still queued (and about to be destroyed underneath it) or fail row by row against a connection that never reopened.
 
@@ -93,7 +93,7 @@ The stores still hold the old workspace until the page reloads. `suspendWritesUn
 ## Integration
 
 - **Used by**: `LoadWorkspaceDialog` component
-- **Depends on**: Database operations (`deleteDb`, `putWorkspaceToDb`), the cross-tab reset handshake (`announceDatabaseReset`), `suspendWritesUntilReload`
+- **Depends on**: Database operations (`deleteDbKeepingStyles`, `putWorkspaceToDb`), the cross-tab reset handshake (`announceDatabaseReset`), `suspendWritesUntilReload`
 
 ## Related Files
 

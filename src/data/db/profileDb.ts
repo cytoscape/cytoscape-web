@@ -10,6 +10,7 @@ import { parseInstalledApps } from '../../models/AppModel/impl/installedAppRecor
 import { ServiceMetadata } from '../../models/AppModel/ServiceMetadata'
 import { IdType } from '../../models/IdType'
 import { SharedStyle } from '../../models/VisualStyleModel'
+import { isKeptStyle } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { currentDbScope, isInMemoryScope, profileDbNameFor } from './dbScope'
 import { loadInMemoryBackend } from './inMemoryBackend'
 import { toPlainObject } from './serialization/immerSerialization'
@@ -20,9 +21,11 @@ import {
 } from './serialization/sharedStyleRows'
 
 /**
- * The browser-level database: settings, installed apps and edited built-in
- * styles that belong to this browser, not to a workspace (#705, #849, #1026,
- * #1071).
+ * The browser-level database: settings and installed apps that belong to this
+ * browser, not to a workspace (#705, #849, #1026). Favorite styles and edited
+ * presets live in `cyweb-db` with every other style; this database only holds
+ * a copy of them while Open Workspace replaces that one (`keptStyles.ts`), and
+ * the presets edited in a session held at v14, until the next start.
  *
  * `cyweb-db` is deleted whole by Load Workspace. Anything the user set up once
  * for this browser has to live somewhere that path does not reach, and that is
@@ -57,6 +60,8 @@ const IN_MEMORY: boolean = isInMemoryScope(currentDbScope())
 //   #849 shipped version 1, and Dexie 3 does not create a store added to a
 //   version a browser already has on disk.
 // - 3: `styles` (#1071). Every `development` deploy since #1026 has version 2.
+//   Builds between #1071 and #1070 kept edited presets in it; the first start
+//   after that moves them to `cyStyles` (`restoreKeptStyles`).
 export const profileDbVersion: number = 3
 
 export const ProfileStoreNames = {
@@ -65,10 +70,9 @@ export const ProfileStoreNames = {
   // Client and service apps installed in this browser, one record type keyed
   // by `[type+id]` (`InstalledApp`).
   InstalledApps: 'installedApps',
-  // Edited built-in styles (presets), one `SharedStyleRow` per style id, kept
-  // only while the preset differs from what it ships with (#1071). Open
-  // Workspace from NDEx deletes `cyweb-db`, so an edit stored there was lost
-  // with every workspace loaded.
+  // Favorite styles and edited presets, one `SharedStyleRow` per style id,
+  // only while Open Workspace from NDEx replaces `cyweb-db` (keptStyles.ts),
+  // or presets edited in a session held at v14. Empty at any other time.
   Styles: 'styles',
 } as const
 
@@ -353,95 +357,47 @@ export const commitAppsMove = async (
 }
 
 /**
- * A stored style row as a preset, or undefined (logged) when it is unreadable
- * or not a preset. Favorites (#1070) will be the first other kind stored here.
- */
-const presetOfRow = (row: unknown): SharedStyle | undefined => {
-  const result = rowToSharedStyle(row)
-  if (!result.ok) {
-    logDb.warn(`[profileDb] Skipping an unreadable style: ${result.reason}`)
-    return undefined
-  }
-  if (result.value.kind !== 'builtin') {
-    logDb.warn(
-      `[profileDb] Skipping style ${result.value.id}: only presets are stored here`,
-    )
-    return undefined
-  }
-  return result.value
-}
-
-/**
- * Every stored preset. Rejects when the database cannot be read, so the
- * caller can tell "nothing edited" from "could not read".
+ * The styles copied here by an Open Workspace that has not put them back yet
+ * (`keptStyles.ts`). Rejects when the database cannot be read.
  *
  * Rows are checked like `cyStyles` rows (`rowToSharedStyle`); an unreadable
- * one, or one that is not a preset, is skipped and logged.
+ * one, or one that is not a favorite or a preset, is skipped and logged.
  */
-export const readProfileStyles = async (): Promise<SharedStyle[]> => {
+export const readKeptStyles = async (): Promise<SharedStyle[]> => {
   const db = await getProfileDb()
   const rows: unknown[] = await db[ProfileStoreNames.Styles].toArray()
-  return rows
-    .map(presetOfRow)
-    .filter((style): style is SharedStyle => style !== undefined)
-}
-
-/** One stored preset, or undefined when absent or unreadable. Rejects like
- * {@link readProfileStyles}. */
-export const readProfileStyle = async (
-  id: IdType,
-): Promise<SharedStyle | undefined> => {
-  const db = await getProfileDb()
-  const row: unknown = await db[ProfileStoreNames.Styles].get(id)
-  return row === undefined ? undefined : presetOfRow(row)
-}
-
-const presetRow = (style: SharedStyle): SharedStyleRow => {
-  if (style.kind !== 'builtin') {
-    throw new Error(`Style ${style.id} is not a preset`)
+  const styles: SharedStyle[] = []
+  for (const row of rows) {
+    const result = rowToSharedStyle(row)
+    if (result.ok && isKeptStyle(result.value)) {
+      styles.push(result.value)
+    } else {
+      logDb.warn(
+        `[readKeptStyles] Skipping a style: ${result.ok ? 'not a favorite or a preset' : result.reason}`,
+      )
+    }
   }
-  return sharedStyleToRow(style)
+  return styles
 }
 
-/** Save one edited preset, replacing the row with the same id. */
-export const putProfileStyle = async (style: SharedStyle): Promise<void> => {
-  try {
-    const row = presetRow(style)
-    const db = await getProfileDb()
-    await db[ProfileStoreNames.Styles].put(row)
-  } catch (e) {
-    logDb.error(`[putProfileStyle] Could not save style "${style.id}"`, e)
-    throw e
-  }
-}
-
-/**
- * Save several edited presets, adding or replacing by id and removing
- * nothing. Snapshot import merges with this.
- */
-export const putProfileStyles = async (
+/** Copy styles here, all or none, replacing copies with the same id. */
+export const saveKeptStyles = async (
   styles: readonly SharedStyle[],
 ): Promise<void> => {
-  if (styles.length === 0) return
-  try {
-    const rows = styles.map(presetRow)
-    const db = await getProfileDb()
-    await db[ProfileStoreNames.Styles].bulkPut(rows)
-  } catch (e) {
-    logDb.error('[putProfileStyles] Could not save styles', e)
-    throw e
-  }
+  const db = await getProfileDb()
+  const table = db[ProfileStoreNames.Styles]
+  // Outside a transaction, bulkPut keeps the rows it wrote before one failed
+  await db.transaction('rw', table, () =>
+    table.bulkPut(styles.map(sharedStyleToRow)),
+  )
 }
 
-/** Remove one preset's row: it is back to what it ships with. */
-export const deleteProfileStyle = async (id: IdType): Promise<void> => {
-  try {
-    const db = await getProfileDb()
-    await db[ProfileStoreNames.Styles].delete(id)
-  } catch (e) {
-    logDb.error(`[deleteProfileStyle] Could not delete style "${id}"`, e)
-    throw e
-  }
+/** Remove copies by style id. */
+export const deleteKeptStyles = async (
+  ids: readonly IdType[],
+): Promise<void> => {
+  const db = await getProfileDb()
+  await db[ProfileStoreNames.Styles].bulkDelete([...ids])
 }
 
 /** Close the connection. The next call opens a new one. */

@@ -87,10 +87,23 @@ const GENERATED_CONTINUOUS = {
   ltMinVpValue: 'defaultLtMin',
   gtMaxVpValue: 'defaultGtMax',
 }
-const mockImplCreateContinuous = vi.fn((visualStyle: any, vpName: string) => ({
-  ...visualStyle,
-  [vpName]: { ...visualStyle[vpName], mapping: { ...GENERATED_CONTINUOUS } },
-}))
+const mockImplCreateContinuous = vi.fn(
+  (
+    visualStyle: any,
+    vpName: string,
+    _vpType?: string,
+    _attribute?: string,
+    _attributeValues?: unknown[],
+    attributeType?: string,
+  ) => ({
+    ...visualStyle,
+    [vpName]: {
+      ...visualStyle[vpName],
+      // Records the column type like the real generator.
+      mapping: { ...GENERATED_CONTINUOUS, attributeType },
+    },
+  }),
+)
 vi.mock(
   '../../models/VisualStyleModel/impl/visualStyleImpl',
   async (importOriginal) => ({
@@ -936,7 +949,11 @@ describe('createDiscreteMapping', () => {
     expect(mockSetMapping).toHaveBeenCalledWith(
       'net1',
       VPN.NodeBackgroundColor,
-      expect.objectContaining({ attribute: 'type', type: 'discrete' }),
+      expect.objectContaining({
+        attribute: 'type',
+        type: 'discrete',
+        attributeType: 'string',
+      }),
     )
   })
 
@@ -1137,10 +1154,12 @@ describe('createContinuousMapping', () => {
       'number',
       'score',
       [0, 50, 100],
+      'double',
     )
     expect(committedMapping()).toMatchObject({
       type: 'continuous',
       attribute: 'score',
+      attributeType: 'double',
     })
   })
 
