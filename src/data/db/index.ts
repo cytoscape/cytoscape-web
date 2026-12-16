@@ -39,6 +39,7 @@ import {
 import {
   describeValue,
   getBuiltinStyle,
+  isKeptStyle,
   projectEffectiveStyle,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
@@ -52,7 +53,6 @@ import {
   readLegacyStyleRow,
   clearHistoryWithStyleSwitches,
 } from './legacyStyleRows'
-import { readProfileStyle } from './profileDb'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
 import { decodeRichValues, encodeRichValues } from './serialization/richValues'
@@ -1190,6 +1190,39 @@ export const putSharedStyleToDb = async (style: SharedStyle): Promise<void> => {
   await db.cyStyles.put(sharedStyleToRow(style))
 }
 
+/**
+ * Add styles that have no `cyStyles` row, in one transaction. A row already
+ * there is never replaced: it is newer than the copy being put back
+ * (`keptStyles.ts`).
+ */
+export const addMissingSharedStylesToDb = async (
+  styles: readonly SharedStyle[],
+): Promise<void> => {
+  const rows = styles.map(sharedStyleToRow)
+  await db.transaction('rw', db.cyStyles, async () => {
+    const existing = await db.cyStyles.bulkGet(rows.map((row) => row.id))
+    await db.cyStyles.bulkAdd(rows.filter((_row, i) => existing[i] == null))
+  })
+}
+
+/**
+ * Delete every `cyStyles` row except favorites and edited built-ins
+ * (`isKeptStyle`); an unreadable row goes too.
+ */
+export const clearReplaceableStylesFromDb = async (): Promise<void> => {
+  await db.transaction('rw', db.cyStyles, async () => {
+    const rows = await db.cyStyles.toArray()
+    const keptIds = new Set(
+      readableStyles(rows)
+        .filter(isKeptStyle)
+        .map((style) => style.id),
+    )
+    await db.cyStyles.bulkDelete(
+      rows.map((row) => row.id).filter((id) => !keptIds.has(id)),
+    )
+  })
+}
+
 export const deleteSharedStyleFromDb = async (id: IdType): Promise<void> => {
   if (usesLegacyStyleTable()) return
   await db.cyStyles.delete(id)
@@ -1318,9 +1351,8 @@ export const putLegacyNetworkStyleToDb = async (
 }
 
 /**
- * A network's effective style as stored: its binding's style (a workspace
- * style's `cyStyles` row; for a built-in, its edited row in `cyweb-profile-db`
- * (#1071) or the built-in itself) with its bypasses, plus a one-entry
+ * A network's effective style as stored: its binding's style (an edited
+ * built-in's row, or the built-in itself) with its bypasses, plus a one-entry
  * `VisualStyleSet` naming that style, in the shape `CyNetwork` carries.
  *
  * A network with no stored binding, or one whose style is gone, reads as
@@ -1360,22 +1392,12 @@ export const getNetworkStyleFromDb = async (
   const binding = await getStyleBindingFromDb(networkId)
   const styleFor = async (styleId: IdType) => {
     const builtin = getBuiltinStyle(styleId)
-    if (builtin === undefined) {
-      return await getSharedStyleFromDb(styleId)
+    const stored = await getSharedStyleFromDb(styleId)
+    if (stored !== undefined) {
+      // A built-in's name never changes, whatever the row says.
+      return builtin === undefined ? stored : { ...stored, name: builtin.name }
     }
-    // An edited built-in is in the profile database. A built-in row in
-    // cyStyles is a development build's leftover and is not read.
-    let edited: SharedStyle | undefined
-    try {
-      edited = await readProfileStyle(styleId)
-    } catch (e) {
-      logDb.warn(
-        `[getNetworkStyleFromDb] Could not read the edits of ${styleId}; using the original`,
-        e,
-      )
-    }
-    // A built-in's name never changes, whatever the row says.
-    return edited === undefined ? builtin : { ...edited, name: builtin.name }
+    return builtin
   }
   const style =
     (binding === undefined ? undefined : await styleFor(binding.styleId)) ??

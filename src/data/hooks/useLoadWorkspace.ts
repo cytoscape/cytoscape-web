@@ -1,6 +1,7 @@
 import { logDb } from '../../debug'
 import { Workspace } from '../../models/WorkspaceModel'
-import { deleteDb, type DeleteDbOutcome, putWorkspaceToDb } from '../db'
+import { type DeleteDbOutcome, putWorkspaceToDb } from '../db'
+import { deleteDbKeepingStyles } from '../db/keptStyles'
 import { announceDatabaseReset } from '../db/lifecycle'
 import {
   appsMoveFailedAtBoot,
@@ -29,7 +30,8 @@ export interface RemoteWorkspace {
  * Hook that provides a function to load a remote workspace into the database.
  *
  * This function:
- * - Clears the current database (`cyweb-db`)
+ * - Clears the current database (`cyweb-db`), keeping favorite styles and
+ *   edited presets (`keptStyles.ts`)
  * - Writes the workspace to the database
  * - Handles errors gracefully
  *
@@ -70,7 +72,9 @@ export const useLoadWorkspace = () => {
       const releasePeers = await announceDatabaseReset()
       let outcome: DeleteDbOutcome
       try {
-        outcome = await deleteDb()
+        // Puts favorite styles and edited presets back before the other tabs
+        // reload and read the database (#1070, #1071)
+        outcome = await deleteDbKeepingStyles()
       } finally {
         // Peers have already closed and are waiting; release them either way so
         // they reload instead of stalling until their own timeout.

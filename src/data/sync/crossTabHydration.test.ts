@@ -377,31 +377,24 @@ describe('@/data/sync/crossTabHydration', () => {
       )
     })
 
-    // #1071: edited built-ins live in cyweb-profile-db. A built-in row in
-    // cyStyles is a leftover a peer deletes at boot, or one an older tab
-    // wrote; neither may change, or reset, this tab's built-in.
-    it('ignores a built-in row in cyStyles, written or deleted', async () => {
-      useSharedStyleStore.getState().bindNetworkStyle('net-5')
-      useSharedStyleStore
-        .getState()
-        .setDefault('net-5', VisualPropertyName.NodeBackgroundColor, '#ABCDEF')
-      vi.mocked(getSharedStyleFromDb).mockResolvedValueOnce({
-        ...peerStyle('#000000'),
-        id: FALLBACK_STYLE_ID,
-        kind: 'builtin',
-      })
+    // #1070, #1071: ordinary rows, so they need no transport of their own
+    it('applies a favorite and an edited built-in another tab wrote', async () => {
+      vi.mocked(getSharedStyleFromDb).mockImplementation(async (id) =>
+        id === FALLBACK_STYLE_ID
+          ? { ...peerStyle('#123456'), id, kind: 'builtin' }
+          : { ...peerStyle('#FF0000'), id, favorite: true },
+      )
 
       await hydrateFromCrossTabChange([
         { type: 2, table: 'cyStyles', key: FALLBACK_STYLE_ID },
-      ])
-      await hydrateFromCrossTabChange([
-        { type: 3, table: 'cyStyles', key: FALLBACK_STYLE_ID },
+        { type: 2, table: 'cyStyles', key: 'fav' },
       ])
 
+      const { styles } = useSharedStyleStore.getState()
+      expect(styles.fav.favorite).toBe(true)
       expect(
-        useSharedStyleStore.getState().styles[FALLBACK_STYLE_ID].visualStyle
-          .nodeBackgroundColor.defaultValue,
-      ).toBe('#ABCDEF')
+        styles[FALLBACK_STYLE_ID].visualStyle.nodeBackgroundColor.defaultValue,
+      ).toBe('#123456')
     })
   })
 })

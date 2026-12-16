@@ -6,8 +6,10 @@ import { Table } from '../../../models/TableModel'
 import { createWorkspace } from '../../../models/WorkspaceModel/impl/workspaceImpl'
 import {
   clearNetworksFromDb,
+  clearSharedStylesFromDb,
   closeDb,
   deleteDb,
+  getAllSharedStylesFromDb,
   getDb,
   getNetworkFromDb,
   getNetworkSummaryFromDb,
@@ -34,10 +36,7 @@ import {
   getProfileSetting,
   putInstalledApps,
   putProfileSetting,
-  putProfileStyle,
   readInstalledApps,
-  readProfileStyle,
-  readProfileStyles,
 } from '../profileDb'
 import { parseManifestSource } from '../../../models/AppModel/impl/installedAppRecord'
 import {
@@ -53,8 +52,6 @@ import { getBuiltinStyle } from '../../../models/VisualStyleModel/impl/sharedSty
 import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { serializeVisualStyle } from '../serialization/mapSerialization'
-import { sharedStyleToRow } from '../serialization/sharedStyleRows'
-import { announceProfileStyleChange } from '../profileStyleChannel'
 import {
   exportDatabaseSnapshot,
   importDatabaseSnapshot,
@@ -68,11 +65,6 @@ import {
   validateSnapshotFile,
   validateSnapshotStructure,
 } from './snapshotValidator'
-
-vi.mock(import('../profileStyleChannel'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  announceProfileStyleChange: vi.fn(),
-}))
 
 describe('Database Snapshot Import/Export', () => {
   beforeEach(async () => {
@@ -1033,127 +1025,6 @@ describe('Database Snapshot Import/Export', () => {
     })
   })
 
-  // #1071: edited built-in styles (presets) live in the profile database.
-  // Snapshots carry them, and import merges them, as for installed apps.
-  describe('edited built-in styles', () => {
-    const BG = VisualPropertyName.NodeBackgroundColor
-    const edited = (id: string, color: string): SharedStyle => {
-      const preset = getBuiltinStyle(id)!
-      return {
-        ...preset,
-        visualStyle: VisualStyleImpl.setDefault(preset.visualStyle, BG, color),
-      }
-    }
-    const colorOf = async (id: string) =>
-      (await readProfileStyle(id))?.visualStyle[BG].defaultValue
-    const metadata = {
-      version: 17,
-      exportDate: new Date().toISOString(),
-      exportVersion: 'test',
-    }
-
-    beforeEach(async () => {
-      await deleteProfileDb()
-    })
-
-    afterEach(async () => {
-      await deleteProfileDb()
-    })
-
-    it('round-trips edited presets through export → import', async () => {
-      await putProfileStyle(edited(FALLBACK_STYLE_ID, '#123456'))
-
-      const snapshotJson = await exportDatabaseSnapshot()
-      expect(JSON.parse(snapshotJson).profile.styles).toHaveLength(1)
-      await deleteProfileDb()
-
-      const result = await importDatabaseSnapshot(snapshotJson, {
-        clearExisting: true,
-      })
-
-      expect(result.success).toBe(true)
-      expect(result.importedProfileStyles).toBe(1)
-      expect(await colorOf(FALLBACK_STYLE_ID)).toBe('#123456')
-    })
-
-    it('merges on import: the snapshot’s preset wins, others are kept', async () => {
-      await putProfileStyle(edited(FALLBACK_STYLE_ID, '#111111'))
-      await putProfileStyle(edited('preset-dark', '#222222'))
-      const snapshotJson = JSON.stringify({
-        metadata,
-        data: {},
-        profile: {
-          styles: [sharedStyleToRow(edited(FALLBACK_STYLE_ID, '#333333'))],
-        },
-      })
-
-      await importDatabaseSnapshot(snapshotJson, { clearExisting: true })
-
-      expect(await colorOf(FALLBACK_STYLE_ID)).toBe('#333333')
-      expect(await colorOf('preset-dark')).toBe('#222222')
-    })
-
-    // Review on #1077: the import reloads only its own tab; other tabs
-    // re-read the presets it wrote
-    it('tells the other tabs about each imported preset', async () => {
-      vi.mocked(announceProfileStyleChange).mockClear()
-      const snapshotJson = JSON.stringify({
-        metadata,
-        data: {},
-        profile: {
-          styles: [
-            sharedStyleToRow(edited(FALLBACK_STYLE_ID, '#333333')),
-            sharedStyleToRow(edited('preset-dark', '#444444')),
-          ],
-        },
-      })
-
-      await importDatabaseSnapshot(snapshotJson)
-
-      expect(
-        vi.mocked(announceProfileStyleChange).mock.calls.map(([id]) => id),
-      ).toEqual([FALLBACK_STYLE_ID, 'preset-dark'])
-    })
-
-    it('skips unreadable rows and styles that are not presets', async () => {
-      const snapshotJson = JSON.stringify({
-        metadata,
-        data: {},
-        profile: {
-          styles: [
-            sharedStyleToRow(edited(FALLBACK_STYLE_ID, '#123456')),
-            sharedStyleToRow({
-              ...edited('preset-dark', '#000000'),
-              id: 'my-style',
-              kind: 'workspace',
-            }),
-            { id: 'preset-dark', name: 'Dark', kind: 'builtin' },
-            'not a row',
-          ],
-        },
-      })
-
-      const result = await importDatabaseSnapshot(snapshotJson)
-
-      expect(result.importedProfileStyles).toBe(1)
-      expect((await readProfileStyles()).map((style) => style.id)).toEqual([
-        FALLBACK_STYLE_ID,
-      ])
-    })
-
-    it('rejects profile styles that are not a list', async () => {
-      const snapshotJson = JSON.stringify({
-        metadata,
-        data: {},
-        profile: { styles: { [FALLBACK_STYLE_ID]: {} } },
-      })
-
-      await expect(importDatabaseSnapshot(snapshotJson)).rejects.toThrow(
-        /[Pp]rofile styles/,
-      )
-    })
-  })
-
   // Browser-level settings travel only in snapshots whose caller lists them
   // (the user's Export Database Snapshot), each checked by its owner's parse.
   describe('profile settings', () => {
@@ -1409,6 +1280,98 @@ describe('Database Snapshot Import/Export', () => {
 
       expect(await getNetworkFromDb('kept-network')).toBeDefined()
       expect(await getNetworkFromDb('stale-network')).toBeUndefined()
+    })
+  })
+
+  // #1070, #1071: these belong to the user, as installed apps do
+  describe('favorite styles and edited presets', () => {
+    const colored = (color: string) =>
+      VisualStyleImpl.setDefault(
+        createVisualStyle(),
+        VisualPropertyName.NodeBackgroundColor,
+        color,
+      )
+    const style = (
+      id: string,
+      extra: Partial<SharedStyle> = {},
+    ): SharedStyle => ({
+      id,
+      name: id,
+      kind: 'workspace',
+      visualStyle: colored('#FF0000'),
+      createdAt: 1,
+      ...extra,
+    })
+    const editedPreset = (): SharedStyle => ({
+      ...getBuiltinStyle(FALLBACK_STYLE_ID)!,
+      visualStyle: colored('#123456'),
+    })
+    const storedIds = async () =>
+      (await getAllSharedStylesFromDb()).map((s) => s.id).sort()
+
+    it('are in a snapshot, and a replace import brings them back', async () => {
+      await putSharedStyleToDb(style('fav', { favorite: true }))
+      await putSharedStyleToDb(editedPreset())
+      const json = await exportDatabaseSnapshot()
+      await clearSharedStylesFromDb()
+
+      await importDatabaseSnapshot(json, { clearExisting: true })
+
+      expect(await storedIds()).toEqual(['fav', FALLBACK_STYLE_ID])
+      expect((await getSharedStyleFromDb('fav'))?.favorite).toBe(true)
+    })
+
+    it('outlive a replace import that does not carry them', async () => {
+      const json = await exportDatabaseSnapshot()
+      await putSharedStyleToDb(style('fav', { favorite: true }))
+      await putSharedStyleToDb(style('plain'))
+      await putSharedStyleToDb(editedPreset())
+
+      await importDatabaseSnapshot(json, { clearExisting: true })
+
+      expect(await storedIds()).toEqual(['fav', FALLBACK_STYLE_ID])
+    })
+
+    it('stay favorites when the snapshot has them from before they were', async () => {
+      await putSharedStyleToDb(style('fav', { name: 'Old name' }))
+      const json = await exportDatabaseSnapshot()
+      await putSharedStyleToDb(style('fav', { favorite: true }))
+
+      await importDatabaseSnapshot(json, { clearExisting: true })
+
+      const stored = await getSharedStyleFromDb('fav')
+      expect(stored?.name).toBe('Old name')
+      expect(stored?.favorite).toBe(true)
+    })
+
+    it('keep their id from a migrated legacy style of a replace import', async () => {
+      const legacyRow = {
+        id: 'net-1',
+        activeStyleId: 'fav',
+        styles: {
+          fav: {
+            id: 'fav',
+            name: 'Incoming',
+            visualStyle: serializeVisualStyle(colored('#00FF00')),
+          },
+        },
+      }
+      const snapshot = JSON.parse(await exportDatabaseSnapshot())
+      snapshot.data = {
+        ...snapshot.data,
+        cyStyles: [],
+        cyStyleBindings: [],
+        cyVisualStyles: [legacyRow],
+      }
+      await putSharedStyleToDb(style('fav', { favorite: true }))
+
+      await importDatabaseSnapshot(JSON.stringify(snapshot), {
+        clearExisting: true,
+      })
+
+      expect((await getSharedStyleFromDb('fav'))?.name).toBe('fav')
+      const binding = await getStyleBindingFromDb('net-1')
+      expect(binding?.styleId).not.toBe('fav')
     })
   })
 

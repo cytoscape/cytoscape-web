@@ -21,9 +21,9 @@ import {
   closeProfileDb,
   commitAppsMove,
   deleteInstalledApp,
+  deleteKeptStyles,
   deleteProfileDb,
   deleteProfileSetting,
-  deleteProfileStyle,
   getProfileSetting,
   MANIFEST_SOURCE_SETTING,
   PROFILE_DB_NAME,
@@ -31,12 +31,10 @@ import {
   putInstalledApp,
   putInstalledApps,
   putProfileSetting,
-  putProfileStyle,
-  putProfileStyles,
   readInstalledApps,
-  readProfileStyle,
-  readProfileStyles,
+  readKeptStyles,
   saveInstalledServiceApp,
+  saveKeptStyles,
 } from './profileDb'
 import { sharedStyleToRow } from './serialization/sharedStyleRows'
 
@@ -182,11 +180,11 @@ describe('profile database', () => {
     await v2.table('installedApps').put(clientApp('hello'))
     v2.close()
 
-    await putProfileStyle(editedPreset())
+    await saveKeptStyles([editedPreset()])
 
     expect(await getProfileSetting('llmQueryOptions')).toBe('kept')
     expect(await readInstalledApps()).toEqual([clientApp('hello')])
-    expect(await readProfileStyles()).toHaveLength(1)
+    expect(await readKeptStyles()).toHaveLength(1)
   })
 
   // v1.1.1 and every development deploy since #849 created this database at
@@ -236,98 +234,76 @@ describe('profile database', () => {
     await expect(putProfileSetting('k', 'v')).rejects.toThrow()
   })
 
-  // Edited built-in styles (presets) belong to the browser, not the workspace:
-  // Open Workspace deletes cyweb-db, never this database (#1071)
-  describe('styles', () => {
-    const rawStylesTable = async () => {
-      const db = new Dexie(PROFILE_DB_NAME, { addons: [] })
-      await db.open()
-      return { db, table: db.table(ProfileStoreNames.Styles) }
-    }
-
-    it('reads back an edited preset', async () => {
-      await putProfileStyle(editedPreset())
-
-      const [read] = await readProfileStyles()
-      expect(read.id).toBe(FALLBACK_STYLE_ID)
-      expect(read.kind).toBe('builtin')
-      expect(read.name).toBe('Minimal')
-      expect(
-        isSameVisualStyle(read.visualStyle, editedPreset().visualStyle),
-      ).toBe(true)
-      expect(
-        (await readProfileStyle(FALLBACK_STYLE_ID))?.visualStyle[
-          VisualPropertyName.NodeBackgroundColor
-        ].defaultValue,
-      ).toBe('#123456')
+  // Open Workspace deletes cyweb-db. The styles that outlive it are copied
+  // here first, and put back after the delete (keptStyles.ts)
+  describe('kept styles', () => {
+    const favorite = (): SharedStyle => ({
+      ...editedPreset(),
+      id: 'fav',
+      name: 'Mine',
+      kind: 'workspace',
+      favorite: true,
     })
 
-    it('returns nothing for a preset that was never saved', async () => {
-      expect(await readProfileStyles()).toEqual([])
-      expect(await readProfileStyle(FALLBACK_STYLE_ID)).toBeUndefined()
-    })
+    it('reads back edited presets and favorites', async () => {
+      await saveKeptStyles([editedPreset(), favorite()])
 
-    it('replaces a preset saved under the same id and deletes one', async () => {
-      await putProfileStyle(editedPreset(FALLBACK_STYLE_ID, '#111111'))
-      await putProfileStyles([
-        editedPreset(FALLBACK_STYLE_ID, '#222222'),
-        editedPreset('preset-dark', '#333333'),
-      ])
-
-      expect(
-        (await readProfileStyle(FALLBACK_STYLE_ID))?.visualStyle[
-          VisualPropertyName.NodeBackgroundColor
-        ].defaultValue,
-      ).toBe('#222222')
-
-      await deleteProfileStyle(FALLBACK_STYLE_ID)
-
-      expect((await readProfileStyles()).map((s) => s.id)).toEqual([
-        'preset-dark',
-      ])
-    })
-
-    // A snapshot import or another build can put anything in the table
-    it('skips unreadable rows and styles that are not presets', async () => {
-      const warn = vi.spyOn(logDb, 'warn').mockImplementation(() => {})
-      await putProfileStyle(editedPreset())
-      const { db, table } = await rawStylesTable()
-      await table.bulkPut([
-        { id: 'broken', name: 'Broken' },
-        sharedStyleToRow({
-          ...editedPreset(),
-          id: 'my-style',
-          name: 'Mine',
-          kind: 'workspace',
-        }),
-      ])
-      db.close()
-
-      expect((await readProfileStyles()).map((s) => s.id)).toEqual([
+      const read = await readKeptStyles()
+      expect(read.map((style) => style.id).sort()).toEqual([
+        'fav',
         FALLBACK_STYLE_ID,
       ])
-      expect(await readProfileStyle('my-style')).toBeUndefined()
-      expect(warn).toHaveBeenCalled()
+      const preset = read.find((style) => style.kind === 'builtin')!
+      expect(
+        isSameVisualStyle(preset.visualStyle, editedPreset().visualStyle),
+      ).toBe(true)
+      expect(read.find((style) => style.id === 'fav')?.favorite).toBe(true)
     })
 
-    it('stores only presets', async () => {
-      vi.spyOn(logDb, 'error').mockImplementation(() => {})
-      await expect(
-        putProfileStyle({ ...editedPreset(), id: 'mine', kind: 'workspace' }),
-      ).rejects.toThrow()
-      expect(await readProfileStyles()).toEqual([])
+    it('replaces a copy with the same id, keeps the others, and deletes by id', async () => {
+      await saveKeptStyles([editedPreset(FALLBACK_STYLE_ID, '#111111')])
+      await saveKeptStyles([
+        editedPreset(FALLBACK_STYLE_ID, '#222222'),
+        favorite(),
+      ])
+      await deleteKeptStyles(['fav'])
+
+      const read = await readKeptStyles()
+      expect(read).toHaveLength(1)
+      expect(
+        read[0].visualStyle[VisualPropertyName.NodeBackgroundColor]
+          .defaultValue,
+      ).toBe('#222222')
+    })
+
+    it('skips unreadable rows and styles that do not outlive the workspace', async () => {
+      const warn = vi.spyOn(logDb, 'warn').mockImplementation(() => {})
+      await saveKeptStyles([editedPreset()])
+      const db = new Dexie(PROFILE_DB_NAME, { addons: [] })
+      await db.open()
+      await db
+        .table(ProfileStoreNames.Styles)
+        .bulkPut([
+          { id: 'broken', name: 'Broken' },
+          sharedStyleToRow({ ...favorite(), id: 'plain', favorite: undefined }),
+        ])
+      db.close()
+
+      expect((await readKeptStyles()).map((s) => s.id)).toEqual([
+        FALLBACK_STYLE_ID,
+      ])
+      expect(warn).toHaveBeenCalled()
     })
 
     it('rejects a read or write the database cannot serve', async () => {
       closeProfileDb()
-      vi.spyOn(logDb, 'error').mockImplementation(() => {})
       vi.spyOn(indexedDB, 'open').mockImplementation(() => {
         throw new Error('IndexedDB is not available')
       })
 
-      await expect(readProfileStyles()).rejects.toThrow()
-      await expect(putProfileStyle(editedPreset())).rejects.toThrow()
-      await expect(deleteProfileStyle(FALLBACK_STYLE_ID)).rejects.toThrow()
+      await expect(readKeptStyles()).rejects.toThrow()
+      await expect(saveKeptStyles([editedPreset()])).rejects.toThrow()
+      await expect(deleteKeptStyles([FALLBACK_STYLE_ID])).rejects.toThrow()
     })
   })
 

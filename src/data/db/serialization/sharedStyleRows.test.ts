@@ -63,6 +63,40 @@ describe('shared style rows', () => {
     })
   })
 
+  // #1070: a favorite is a workspace style with a flag
+  it('round-trip a favorite', () => {
+    const style = workspaceStyle({ favorite: true })
+    const stored = sharedStyleToRow(style)
+    expect(stored.favorite).toBe(true)
+    expect(rowToSharedStyle(stored)).toEqual({ ok: true, value: style })
+  })
+
+  it('write no flag for a style that is not a favorite', () => {
+    expect('favorite' in sharedStyleToRow(workspaceStyle())).toBe(false)
+    const read = rowToSharedStyle(row({ favorite: false }))
+    expect(read.ok && read.value.favorite).toBeFalsy()
+  })
+
+  it('read only a true boolean as a favorite', () => {
+    for (const value of ['true', 1, {}, null]) {
+      const read = rowToSharedStyle(row({ favorite: value }))
+      expect(read.ok && read.value.favorite).toBeFalsy()
+    }
+  })
+
+  it('never make a built-in a favorite', () => {
+    const read = rowToSharedStyle(
+      row({
+        id: FALLBACK_STYLE_ID,
+        name: 'Minimal',
+        kind: 'builtin',
+        favorite: true,
+      }),
+    )
+    expect(read.ok).toBe(true)
+    expect(read.ok && read.value.favorite).toBeFalsy()
+  })
+
   it('drop bypasses a row carries', () => {
     const smuggled = sharedStyleToRow(
       workspaceStyle({
