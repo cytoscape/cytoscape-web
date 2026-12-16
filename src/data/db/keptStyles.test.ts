@@ -10,6 +10,7 @@ import { getBuiltinStyle } from '../../models/VisualStyleModel/impl/sharedStyleI
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import * as dbModule from './index'
 import {
+  DB_NAME,
   deleteDb,
   getAllSharedStylesFromDb,
   getDb,
@@ -196,6 +197,48 @@ describe('a tab that starts while another opens a workspace', () => {
 
     expect(copyBeforeDelete).toEqual(['fav'])
     expect(copyAfterDelete).toEqual(['fav'])
+    expect(await storedIds()).toEqual(['fav'])
+    expect(await copyIds()).toEqual([])
+  })
+
+  // The lock is free again while the delete is still queued. What protects the
+  // copy then: the delete closed the starting tab's connection, so its put-back
+  // fails, and a failed put-back leaves the copy.
+  it('keeps the copy when the delete is blocked, until the database is gone', async () => {
+    stubLocks()
+    vi.spyOn(logDb, 'error').mockImplementation(() => {})
+    await putSharedStyleToDb(favorite('fav'))
+    // The starting tab: its own modules, so its own database connections
+    vi.resetModules()
+    const tabDb = await import('./index')
+    const tabKeptStyles = await import('./keptStyles')
+    await tabDb.initializeDb()
+    expect(tabDb).not.toBe(dbModule)
+    // A third tab that does not let go of the database
+    const blocker = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const realDeleteDb = deleteDb
+    let starting: Promise<void> | undefined
+    vi.spyOn(dbModule, 'deleteDb').mockImplementation(() => {
+      starting = tabKeptStyles.restoreKeptStyles()
+      return realDeleteDb({ timeoutMs: 50 })
+    })
+
+    try {
+      expect(await deleteDbKeepingStyles()).toBe('delete-blocked')
+      await starting
+      expect(await copyIds()).toEqual(['fav'])
+    } finally {
+      blocker.close()
+    }
+
+    // The queued delete runs; the next start finds an empty database
+    await initializeDb()
+    expect(await storedIds()).toEqual([])
+    await restoreKeptStyles()
     expect(await storedIds()).toEqual(['fav'])
     expect(await copyIds()).toEqual([])
   })
