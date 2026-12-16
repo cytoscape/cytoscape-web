@@ -28,6 +28,7 @@ import {
 import { createBuiltinStyles } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
+import * as profileDb from '../../db/profileDb'
 import {
   deleteProfileDb,
   readKeptStyles,
@@ -145,6 +146,53 @@ describe('SharedStyleStore persistence', () => {
       '#123456',
     )
     expect(await readKeptStyles()).toEqual([])
+  }, 5000)
+
+  it('shows the edited preset again when the next start is held at v14 too', async () => {
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      act(() => {
+        store().bindNetworkStyle('net-1')
+        store().setDefault('net-1', BG, '#123456')
+      })
+      await eventually(async () => {
+        expect(await readKeptStyles()).toHaveLength(1)
+      })
+
+      resetStore()
+      await store().hydrate()
+
+      expect(
+        store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
+      ).toBe('#123456')
+      // Still kept: this session has no table to put it in either
+      expect(await readKeptStyles()).toHaveLength(1)
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  }, 5000)
+
+  // The profile database failing is what holds a session at v14
+  it('starts a session held at v14 whose kept presets cannot be read', async () => {
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    const read = vi
+      .spyOn(profileDb, 'readKeptStyles')
+      .mockRejectedValue(new Error('no profile database'))
+    try {
+      await initializeDb()
+      await store().hydrate()
+      expect(store().initialized).toBe(true)
+    } finally {
+      read.mockRestore()
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
   }, 5000)
 
   it('drops the kept edit of a preset that is reset in a session held at v14', async () => {

@@ -78,7 +78,11 @@ import {
   usesLegacyStyleTable,
 } from '../../db'
 import { restoreKeptStyles } from '../../db/keptStyles'
-import { deleteKeptStyles, saveKeptStyles } from '../../db/profileDb'
+import {
+  deleteKeptStyles,
+  readKeptStyles,
+  saveKeptStyles,
+} from '../../db/profileDb'
 import { isHydrating } from './hydrationContext'
 import { useWorkspaceStore } from './WorkspaceStore'
 
@@ -605,6 +609,16 @@ export const useSharedStyleStore = create(
         // First finish an Open Workspace that stopped halfway, if any
         await restoreKeptStyles()
         stored = await getSharedStyleTablesFromDb()
+        if (usesLegacyStyleTable()) {
+          // No style table: the presets edited in an earlier held session are
+          // where persistStyle put them. The profile database often cannot be
+          // read in such a session, which must not fail the start.
+          const styles = await readKeptStyles().catch((e: unknown) => {
+            logStore.warn(`[${STORE_LABEL}]: Failed to read kept styles`, e)
+            return []
+          })
+          stored = { ...stored, styles }
+        }
       } catch (e) {
         // Never fails the boot step that calls it. The store keeps what it
         // has, and initialized stays false so a later call can retry.

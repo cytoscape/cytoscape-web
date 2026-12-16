@@ -222,8 +222,8 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   the same name as an imported style; both stay, told apart by id.
 - **A session held at v14** has no `cyStyles` table and refuses `setFavorite`.
   It writes an edited built-in to the copy's store as well as to the networks'
-  legacy rows, which go when the networks do; the next start moves it to
-  `cyStyles`.
+  legacy rows, which go when the networks do. `hydrate()` reads it from there
+  while starts are held, and the first one that is not moves it to `cyStyles`.
 - **The favorite flag is written on its own** (`setStyleFavoriteInDb`), and
   every other write of a style keeps the stored flag (`putSharedStyleToDb`). A
   tab that has not heard of another tab's change yet neither undoes that
