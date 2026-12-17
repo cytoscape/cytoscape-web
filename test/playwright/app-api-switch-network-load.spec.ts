@@ -191,6 +191,33 @@ test.describe('App API switchCurrentNetwork loads the network (#1050)', () => {
     expect(await currentNetworkId(page)).toBe(alphaId)
   })
 
+  // Switching to a loaded network leaves the URL alone, so Beta's load still
+  // matched the URL when it settled and made Beta current again.
+  test('a load does not undo a later switch to a loaded network', async ({
+    page,
+  }) => {
+    const { alphaId, betaId } = await reloadOnAlpha(page)
+
+    const switched = await page.evaluate(
+      ([beta, alpha]) => {
+        const { workspace } = (window as unknown as ApiWindow).CyWebApi
+        return [
+          workspace.switchCurrentNetwork(beta).success,
+          workspace.switchCurrentNetwork(alpha).success,
+        ]
+      },
+      [betaId, alphaId],
+    )
+    expect(switched).toEqual([true, true])
+
+    // Beta still loads, in the background
+    await expect
+      .poll(() => columnsReadable(page, betaId), { timeout: 30_000 })
+      .toBe(true)
+    await page.waitForTimeout(500)
+    expect(await currentNetworkId(page)).toBe(alphaId)
+  })
+
   // A URL load reads IndexedDB over the stores, so for a network already
   // loaded it would replace what an app writes right after switching.
   test('only makes a loaded network current', async ({ page }) => {
@@ -205,7 +232,7 @@ test.describe('App API switchCurrentNetwork loads the network (#1050)', () => {
     ).toBe(true)
 
     expect(await currentNetworkId(page)).toBe(alphaId)
-    // Past the 350 ms after which the editor retries a dropped navigation
+    // Give a navigation or a load time to show up
     await page.waitForTimeout(1000)
     await expect(page).toHaveURL(urlOf(betaId))
     expect(await currentNetworkId(page)).toBe(alphaId)

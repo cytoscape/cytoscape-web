@@ -40,7 +40,7 @@ The `Vizmapper/Forms` feature provides the editable UI for configuring visual pr
 
 ### Before the Network's Table Loads
 
-A network can be current before its node and edge tables are in `TableStore`: after a page reload a workspace network has none until its load lands. `MappingForm` and `BypassForm` read the table for the property's group in the wrapper and, while it is missing, show `TableLoadingMessage` in the popover instead of the form (the Close button stays). The form opens on its own once the table lands. They used to read `table.columns` regardless, and the throw sent the app to its error page.
+A network can be current before its node and edge tables are in `TableStore`: after a page reload a workspace network has none until its load lands. `MappingForm` and `BypassForm` read the table for the property's group in the wrapper and, while it is missing, show `TableLoadingMessage` in the popover instead of the form (the Close button stays). The form opens on its own once the table lands. `BypassForm` waits for the network's view as well, because it takes a snapshot of the selection when it mounts. They used to read `table.columns` regardless, and the throw sent the app to its error page.
 
 ### Column and Mapping Type
 

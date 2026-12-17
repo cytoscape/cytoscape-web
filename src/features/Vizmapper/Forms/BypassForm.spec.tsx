@@ -252,6 +252,60 @@ describe('BypassForm before the network table has loaded', () => {
     expect(screen.queryByTestId(TABLE_TEST_ID)).toBeNull()
     expect(screen.getByTestId('bypass-form-close-button')).toBeTruthy()
   })
+
+  // The form takes a snapshot of the selection when it mounts. Mounted with
+  // the table but no view, it kept an empty one until it was reopened.
+  it('waits for the view, then shows its selection', () => {
+    const table = {
+      id: NETWORK_ID,
+      columns,
+      rows: new Map([['n1', { name: 'value-1' }]]),
+    }
+    render(
+      <BypassForm currentNetworkId={NETWORK_ID} visualProperty={fillColor()} />,
+    )
+    fireEvent.click(screen.getByTestId('bypass-form-view-box'))
+
+    act(() => {
+      useVisualStyleStore.setState({
+        visualStyles: {
+          [NETWORK_ID]: {
+            [NodeVisualPropertyName.NodeLabel]: {
+              name: NodeVisualPropertyName.NodeLabel,
+              mapping: undefined,
+            },
+          },
+        },
+      } as any)
+      useTableStore.setState({
+        tables: { [NETWORK_ID]: { nodeTable: table, edgeTable: table } },
+      } as any)
+    })
+    expect(screen.getByTestId('bypass-form-table-loading')).toBeTruthy()
+
+    act(() => {
+      useViewModelStore.setState({
+        viewModels: {
+          [NETWORK_ID]: [
+            {
+              id: NETWORK_ID,
+              viewId: NETWORK_ID,
+              // Carries no bypass: without the selection it is not listed
+              selectedNodes: ['n4999'],
+              selectedEdges: [],
+              nodeViews: {},
+              edgeViews: {},
+            },
+          ],
+        },
+      } as any)
+    })
+
+    expect(screen.queryByTestId('bypass-form-table-loading')).toBeNull()
+    expect(realRows(screen.getByTestId(TABLE_TEST_ID)).length).toBeGreaterThan(
+      0,
+    )
+  })
 })
 
 describe('BypassForm clientHeight stub', () => {

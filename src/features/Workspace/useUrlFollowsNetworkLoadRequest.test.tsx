@@ -48,12 +48,15 @@ const WS = 'ws-1'
 const seen = { pathname: '', navigationType: '' }
 
 /** The router's own navigate, standing in for the user following a link */
-let routerNavigate: (path: string) => void = () => undefined
+let routerNavigate: (to: any) => void = () => undefined
+
+/** The hook's answer to "did an app switch away from this network?" */
+let isSwitchedAway: (networkId: string) => boolean = () => false
 
 /** Mounted where WorkspaceEditor is, so the hook sees the editor's params */
 const Probe = (): null => {
   const { networkId } = useParams()
-  useUrlFollowsNetworkLoadRequest(networkId)
+  isSwitchedAway = useUrlFollowsNetworkLoadRequest(networkId)
   seen.pathname = useLocation().pathname
   seen.navigationType = useNavigationType()
   routerNavigate = useNavigate()
@@ -170,8 +173,9 @@ describe('useUrlFollowsNetworkLoadRequest', () => {
     expect(seen.navigationType).toBe('POP')
   })
 
-  // urlManager silently drops a navigation within 300 ms of the previous one
-  it('retries a navigation urlManager throttled', async () => {
+  // urlManager drops a navigation within 300 ms of the previous one, unless it
+  // is told to go by the real URL only.
+  it('is not dropped right after another navigation', async () => {
     seedLoaded('net-1')
     seedSummaryOnly('net-2')
     useWorkspaceStore.getState().setCurrentNetworkId('net-1')
@@ -184,38 +188,113 @@ describe('useUrlFollowsNetworkLoadRequest', () => {
 
     act(() => {
       expect(workspaceApi.switchCurrentNetwork('net-2').success).toBe(true)
+    })
+    await settle()
+
+    expect(seen.pathname).toBe(`/${WS}/networks/net-2`)
+  })
+
+  // Back does not update the path urlManager remembers. Switching again to a
+  // network whose load failed then looked like a repeat, and was dropped.
+  it('moves the URL again after Back', async () => {
+    seedLoaded('net-1')
+    seedSummaryOnly('net-2')
+    useWorkspaceStore.getState().setCurrentNetworkId('net-1')
+    renderAt(`/${WS}/networks/net-1`)
+    act(() => {
+      workspaceApi.switchCurrentNetwork('net-2')
+    })
+    await settle()
+    expect(seen.pathname).toBe(`/${WS}/networks/net-2`)
+
+    await advance(1000)
+    act(() => {
+      routerNavigate(-1)
+      useWorkspaceStore.getState().setCurrentNetworkId('net-1')
     })
     await settle()
     expect(seen.pathname).toBe(`/${WS}/networks/net-1`)
 
-    await advance(400)
+    act(() => {
+      workspaceApi.switchCurrentNetwork('net-2')
+    })
+    await settle()
     expect(seen.pathname).toBe(`/${WS}/networks/net-2`)
   })
 
-  // A pending retry must not drag the URL back to a network that is no
-  // longer current, or override a route the user opened meanwhile.
-  it('drops a pending retry once the network is no longer current', async () => {
-    seedLoaded('net-1')
-    seedSummaryOnly('net-2')
-    useWorkspaceStore.getState().setCurrentNetworkId('net-1')
-    renderAt(`/${WS}/networks/net-1`)
-    navigateToNetwork(
-      { workspaceId: WS, networkId: 'unrelated', replace: true },
-      () => undefined,
-    )
-    await advance(100)
-
-    act(() => {
-      expect(workspaceApi.switchCurrentNetwork('net-2').success).toBe(true)
-    })
-    await settle()
-    act(() => {
+  // Switching to a loaded network does not move the URL, so the URL alone
+  // cannot tell a load that its network is no longer the one wanted.
+  describe('isSwitchedAway', () => {
+    beforeEach(() => {
+      seedLoaded('net-1')
+      seedSummaryOnly('net-2')
       useWorkspaceStore.getState().setCurrentNetworkId('net-1')
-      routerNavigate(`/${WS}/networks/net-1-again`)
+      renderAt(`/${WS}/networks/net-1`)
     })
-    await advance(1000)
 
-    expect(seen.pathname).toBe(`/${WS}/networks/net-1-again`)
+    it('is true once an app moved on to a loaded network', async () => {
+      act(() => {
+        workspaceApi.switchCurrentNetwork('net-2')
+      })
+      await settle()
+      expect(isSwitchedAway('net-2')).toBe(false)
+
+      act(() => {
+        workspaceApi.switchCurrentNetwork('net-1')
+      })
+
+      expect(seen.pathname).toBe(`/${WS}/networks/net-2`)
+      expect(isSwitchedAway('net-2')).toBe(true)
+    })
+
+    // The URL catches up with the first switch only after the second
+    it('is true when both switches come in one tick', async () => {
+      act(() => {
+        workspaceApi.switchCurrentNetwork('net-2')
+        workspaceApi.switchCurrentNetwork('net-1')
+      })
+      await settle()
+
+      expect(seen.pathname).toBe(`/${WS}/networks/net-2`)
+      expect(isSwitchedAway('net-2')).toBe(true)
+    })
+
+    it('is false when the app switches back to the network', async () => {
+      act(() => {
+        workspaceApi.switchCurrentNetwork('net-2')
+        workspaceApi.switchCurrentNetwork('net-1')
+        workspaceApi.switchCurrentNetwork('net-2')
+      })
+      await settle()
+
+      expect(isSwitchedAway('net-2')).toBe(false)
+    })
+
+    // Back and Forward make the network they load current
+    it('is false once the URL moves elsewhere', async () => {
+      seedLoaded('net-3')
+      act(() => {
+        workspaceApi.switchCurrentNetwork('net-3')
+      })
+      expect(isSwitchedAway('net-1')).toBe(true)
+
+      act(() => {
+        routerNavigate(`/${WS}/networks/net-2`)
+      })
+      await settle()
+
+      expect(isSwitchedAway('net-2')).toBe(false)
+    })
+
+    // The first upload to NDEx sets another network current after navigating,
+    // and stays on the uploaded one because its load takes over
+    it('is false when something other than an app changed the network', async () => {
+      act(() => {
+        useWorkspaceStore.getState().setCurrentNetworkId('net-2')
+      })
+
+      expect(isSwitchedAway('net-1')).toBe(false)
+    })
   })
 
   it('ignores a request for a network that is not current', async () => {

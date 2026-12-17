@@ -74,8 +74,10 @@ const WorkSpaceEditor = (): JSX.Element => {
     publishBootReport()
   }, [])
 
-  // Indicates if a network failed to load
-  const [failedToLoad, setFailedToLoad] = useState<string>('')
+  // The network that failed to load, and why
+  const [loadFailure, setLoadFailure] = useState<
+    { networkId: IdType; message: string } | undefined
+  >(undefined)
   const showTableJoinForm = useJoinTableToNetworkStore((state) => state.setShow)
   const showCreateNetworkFromTableForm = useCreateNetworkFromTableStore(
     (state) => state.setShow,
@@ -156,7 +158,7 @@ const WorkSpaceEditor = (): JSX.Element => {
    * @param isRemoved - True once the network has left the workspace during
    *   the load; its data is then discarded rather than put back in the stores
    * @returns true when the network loaded; false when it failed or was
-   *   discarded. Failures are reported through `setFailedToLoad` rather than
+   *   discarded. Failures are reported through `setLoadFailure` rather than
    *   thrown, so the caller has no other way to tell them apart.
    */
   const loadCurrentNetworkById = async (
@@ -175,11 +177,13 @@ const WorkSpaceEditor = (): JSX.Element => {
       // Show the message but not raw internals: `String(error)` can surface
       // stack-ish text, internal URLs, or response bodies. The detail is logged
       // just above for anyone debugging.
-      setFailedToLoad(
-        error instanceof Error && error.message !== ''
-          ? error.message
-          : 'Unknown error',
-      )
+      setLoadFailure({
+        networkId,
+        message:
+          error instanceof Error && error.message !== ''
+            ? error.message
+            : 'Unknown error',
+      })
       return false
     }
   }
@@ -191,18 +195,23 @@ const WorkSpaceEditor = (): JSX.Element => {
   // must still move the URL off the removed network, and a network the App
   // API switched to before it loaded must still get the URL, to load.
   useUrlFollowsNetworkRemoval(params.networkId)
-  useUrlFollowsNetworkLoadRequest(params.networkId)
+  const isSwitchedAway = useUrlFollowsNetworkLoadRequest(params.networkId)
 
   // Loads the network the URL names: an expensive operation that fills the
   // network data, styles, tables and views. The hook runs one load at a time
   // and discards a load that went stale while it ran.
   useUrlNetworkLoad(params.networkId, {
     load: (networkId, isRemoved) => {
-      setFailedToLoad('')
+      setLoadFailure(undefined)
       logUi.info(`[${WorkSpaceEditor.name}]: Loading network: ${networkId}`)
       return loadCurrentNetworkById(networkId, isRemoved)
     },
     onLoaded: (networkId, loaded) => {
+      // An app switched to a loaded network while this one loaded. That
+      // leaves the URL here, but the later switch wins.
+      if (isSwitchedAway(networkId)) {
+        return
+      }
       // Handle the case where the back/forward button is pressed
       setCurrentNetworkId(networkId)
       if (!loaded) {
@@ -318,7 +327,13 @@ const WorkSpaceEditor = (): JSX.Element => {
                 <Outlet />
                 <NetworkPanel
                   networkId={currentNetworkId}
-                  failedToLoad={failedToLoad}
+                  // An app can switch to a loaded network after a failed
+                  // load without moving the URL: the message is not its own
+                  failedToLoad={
+                    loadFailure?.networkId === currentNetworkId
+                      ? loadFailure.message
+                      : ''
+                  }
                 />
               </Box>
             </Allotment.Pane>

@@ -1743,7 +1743,14 @@ workspace list: the address bar moves to the network, adding a history entry,
 and `network:loaded` fires once its tables and view are readable. Until then
 reads of its data fail with `APP1`. A network already loaded is only made
 current: the address bar is left alone, because a load reads the stored copy
-over the one in memory and would replace what you write to it next.
+over the one in memory and would replace what you write to it next. If another
+network is still loading at that point, it finishes loading in the background
+and does not become current again.
+
+The workspace editor does the loading. Where it is not on the page — before it
+appears at startup, for example — the switch still returns `ok` but nothing
+loads and `network:loaded` does not fire, so do not wait for that event without
+a timeout.
 
 | Error Code | Condition                           |
 | ---------- | ----------------------------------- |

@@ -640,8 +640,14 @@ export function BypassForm(props: {
 
   const networkView: NetworkView | undefined = getViewModel(currentNetworkId)
 
-  // Undefined while the network's data is still loading: a network can be
-  // current before its tables are in the store (after a page reload)
+  // The table is undefined and the view missing while the network's data is
+  // still loading: a network can be current before they are in the stores
+  // (after a page reload). The form needs the view too: it takes a snapshot of
+  // the selection when it mounts. Subscribed to as a boolean, so a selection
+  // change does not render every row's form.
+  const hasView = useViewModelStore(
+    (state) => state.getViewModel(currentNetworkId) !== undefined,
+  )
   const selectedElementTable: DataTable | undefined = useTableStore((state) =>
     props.visualProperty.group === VisualPropertyGroup.Node
       ? state.tables[currentNetworkId]?.nodeTable
@@ -736,7 +742,7 @@ export function BypassForm(props: {
         anchorOrigin={{ vertical: 'top', horizontal: 55 }}
         transformOrigin={{ vertical: 'top', horizontal: 55 }}
       >
-        {selectedElementTable === undefined ? (
+        {selectedElementTable === undefined || !hasView ? (
           <TableLoadingMessage data-testid="bypass-form-table-loading" />
         ) : (
           <BypassFormContent

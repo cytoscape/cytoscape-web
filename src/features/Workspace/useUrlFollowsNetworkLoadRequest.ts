@@ -1,14 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
-import { onNetworkLoadRequest } from '../../data/hooks/navigation/networkLoadRequests'
+import { listenForNetworkSwitches } from '../../data/hooks/navigation/networkLoadRequests'
 import { useUrlNavigation } from '../../data/hooks/navigation/useUrlNavigation'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { logUi } from '../../debug'
 import { IdType } from '../../models/IdType'
-
-/** Just past urlManager's 300 ms throttle window */
-const RETRY_DELAY_MS = 350
-const MAX_ATTEMPTS = 3
 
 /**
  * Moves the URL to a network that code without a router asked to load
@@ -22,68 +18,79 @@ const MAX_ATTEMPTS = 3
  * navigates the way a click on the network in the workspace list does: a new
  * history entry, keeping the search parameters.
  *
- * Only while the requested network is still the current one: a request is
- * dropped once something else became current, so it cannot pull the URL back
- * to a network the user or another call has already left.
- *
  * @param urlNetworkId - The route's networkId, as `WorkspaceEditor` reads it
+ * @returns whether an app has switched away from a network, to one that was
+ *   already loaded, since the URL moved to it. That switch leaves the URL
+ *   alone, so a load of the network must ask before making it current. Only
+ *   app switches count: Back and Forward rely on the load to change the
+ *   current network, and so does the first upload to NDEx, which sets another
+ *   one after navigating (`useSaveCyNetworkCopyToNDEx`).
  */
 export const useUrlFollowsNetworkLoadRequest = (
   urlNetworkId: IdType | undefined,
-): void => {
+): ((networkId: IdType) => boolean) => {
   const { navigateToNetwork } = useUrlNavigation()
 
-  // Read by the listener below. Refs, not effect dependencies: re-subscribing
-  // whenever they change would drop a pending retry.
-  const urlNetworkIdRef = useRef<IdType | undefined>(urlNetworkId)
   const navigateRef = useRef(navigateToNetwork)
   useEffect(() => {
-    urlNetworkIdRef.current = urlNetworkId
     navigateRef.current = navigateToNetwork
   })
 
+  /** The loaded network an app switched to last, until the URL moves on */
+  const switchedToRef = useRef<IdType | undefined>(undefined)
+  /** The network this hook is moving the URL to */
+  const requestedRef = useRef<IdType | undefined>(undefined)
+
   useEffect(() => {
-    let attempts = 0
-    let retryTimer: ReturnType<typeof setTimeout> | undefined
-
-    const follow = (networkId: IdType): void => {
-      retryTimer = undefined
-      if (urlNetworkIdRef.current === networkId) {
-        return
-      }
-      const { workspace } = useWorkspaceStore.getState()
-      if (
-        workspace.currentNetworkId !== networkId ||
-        !workspace.networkIds.includes(networkId) ||
-        attempts >= MAX_ATTEMPTS
-      ) {
-        return
-      }
-      attempts += 1
-      logUi.info(
-        `[useUrlFollowsNetworkLoadRequest]: navigating to ${networkId} to load it`,
-      )
-      navigateRef.current({
-        workspaceId: workspace.id,
-        networkId,
-        searchParams: new URLSearchParams(location.search),
-        replace: false,
-      })
-      // urlManager silently drops a navigation within 300 ms of the previous
-      // one. Look again once that window has passed; `follow` stops once the
-      // URL names the network or it is no longer current.
-      retryTimer = setTimeout(() => follow(networkId), RETRY_DELAY_MS)
+    // The URL arriving at a requested network is not a move away from what an
+    // app switched to after the request: both can happen in one tick, before
+    // the route catches up.
+    if (requestedRef.current !== urlNetworkId) {
+      switchedToRef.current = undefined
     }
+    requestedRef.current = undefined
+  }, [urlNetworkId])
 
-    const unsubscribe = onNetworkLoadRequest((networkId) => {
-      attempts = 0
-      clearTimeout(retryTimer)
-      follow(networkId)
-    })
+  useEffect(
+    () =>
+      listenForNetworkSwitches({
+        onLoadRequest: (networkId) => {
+          const { workspace } = useWorkspaceStore.getState()
+          if (
+            workspace.currentNetworkId !== networkId ||
+            !workspace.networkIds.includes(networkId)
+          ) {
+            return
+          }
+          switchedToRef.current = undefined
+          requestedRef.current = networkId
+          logUi.info(
+            `[useUrlFollowsNetworkLoadRequest]: navigating to ${networkId} to load it`,
+          )
+          navigateRef.current({
+            workspaceId: workspace.id,
+            networkId,
+            searchParams: new URLSearchParams(location.search),
+            replace: false,
+            // Checked against the real URL only. urlManager's other guards go
+            // by the path and time it remembers, which Back does not update,
+            // and a dropped call would leave the network unloaded.
+            userInitiated: true,
+          })
+        },
+        onLoadedSwitch: (networkId) => {
+          switchedToRef.current = networkId
+        },
+      }),
+    [],
+  )
 
-    return () => {
-      unsubscribe()
-      clearTimeout(retryTimer)
-    }
+  return useCallback((networkId) => {
+    const switchedTo = switchedToRef.current
+    return (
+      switchedTo !== undefined &&
+      switchedTo !== networkId &&
+      useWorkspaceStore.getState().workspace.currentNetworkId === switchedTo
+    )
   }, [])
 }

@@ -64,9 +64,12 @@ vi.mock('../../data/hooks/stores/ViewModelStore', () => ({
 // ── Mock: load requests (the editor answers them by navigating) ──────────────
 
 const mockRequestNetworkLoad = vi.fn((_networkId: string) => true)
+const mockNoteLoadedNetworkSwitch = vi.fn((_networkId: string) => undefined)
 
 vi.mock('../../data/hooks/navigation/networkLoadRequests', () => ({
   requestNetworkLoad: (networkId: string) => mockRequestNetworkLoad(networkId),
+  noteLoadedNetworkSwitch: (networkId: string) =>
+    mockNoteLoadedNetworkSwitch(networkId),
 }))
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -295,6 +298,7 @@ describe('switchCurrentNetwork', () => {
     mockWorkspace.currentNetworkId = 'net-1'
     mockSetCurrentNetworkId.mockClear()
     mockRequestNetworkLoad.mockClear()
+    mockNoteLoadedNetworkSwitch.mockClear()
     mockTables = {}
     mockViewModels = {}
   })
@@ -350,6 +354,8 @@ describe('switchCurrentNetwork', () => {
     const result = workspaceApi.switchCurrentNetwork('net-2')
     expect(result.success).toBe(true)
     expect(mockRequestNetworkLoad).not.toHaveBeenCalled()
+    // A load still running must not take over from this switch
+    expect(mockNoteLoadedNetworkSwitch).toHaveBeenCalledWith('net-2')
   })
 
   it('does not ask for a load when the switch fails', () => {

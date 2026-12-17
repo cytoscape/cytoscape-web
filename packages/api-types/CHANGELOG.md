@@ -201,7 +201,9 @@ uses it. Bypasses stay per network.
   app to its error page. The switch now loads it the way a click in the
   workspace list does, moving the address bar to it (a new history entry);
   wait for `network:loaded` before reading it. Switching to a network that is
-  already loaded still leaves the address bar alone.
+  already loaded still leaves the address bar alone. The workspace editor does
+  the loading: where it is not on the page, the call still returns `ok` but
+  nothing loads and `network:loaded` does not fire.
 - **`export.exportToCx2` writes the network's `visualEditorProperties`.**
   It wrote the defaults whatever the network held: `nodeSizeLocked: false`,
   `arrowColorMatchesEdge: false`, `nodeCustomGraphicsSizeSync: true` and an

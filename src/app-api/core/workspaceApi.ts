@@ -2,7 +2,10 @@
 // Framework-agnostic Workspace API core — zero React imports.
 // All store access via .getState(); no React hook subscriptions.
 
-import { requestNetworkLoad } from '../../data/hooks/navigation/networkLoadRequests'
+import {
+  noteLoadedNetworkSwitch,
+  requestNetworkLoad,
+} from '../../data/hooks/navigation/networkLoadRequests'
 import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
@@ -63,6 +66,8 @@ export interface WorkspaceApi {
    * not opened since) is loaded: the editor moves the URL to it, the same as
    * a click on it in the workspace list, and `network:loaded` fires once its
    * data is readable. A network already loaded is only made current.
+   * With no workspace editor on the page, nothing loads: the call still
+   * succeeds, but `network:loaded` does not follow.
    * fail(InvalidInput) for empty string. fail(NetworkNotFound) if not in workspace.
    */
   switchCurrentNetwork(networkId: IdType): ApiResult
@@ -207,7 +212,9 @@ export const workspaceApi: WorkspaceApi = {
       // "Loading network data..." for good, and panels reading its tables
       // threw. A loaded one is left alone: a load reads IndexedDB over the
       // stores and would replace what the caller writes to it next.
-      if (!isNetworkLoaded(networkId) && !requestNetworkLoad(networkId)) {
+      if (isNetworkLoaded(networkId)) {
+        noteLoadedNetworkSwitch(networkId)
+      } else if (!requestNetworkLoad(networkId)) {
         logApi.warn(
           `[workspaceApi.switchCurrentNetwork]: ${networkId} is not loaded and no editor is mounted to load it`,
         )
