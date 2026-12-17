@@ -193,6 +193,17 @@ uses it. Bypasses stay per network.
 
 ### Fixed
 
+- **`workspace.switchCurrentNetwork` loads a network that is not loaded
+  yet.** After a page reload, switching to a workspace network not opened
+  since made it current but never loaded it: the canvas stayed on "Loading
+  network data..." for good, `network:loaded` never fired, every read of its
+  data failed with `APP1`, and opening a mapping in the Style panel sent the
+  app to its error page. The switch now loads it the way a click in the
+  workspace list does, moving the address bar to it (a new history entry);
+  wait for `network:loaded` before reading it. Switching to a network that is
+  already loaded still leaves the address bar alone. The workspace editor does
+  the loading: where it is not on the page, the call still returns `ok` but
+  nothing loads and `network:loaded` does not fire.
 - **`export.exportToCx2` writes the network's `visualEditorProperties`.**
   It wrote the defaults whatever the network held: `nodeSizeLocked: false`,
   `arrowColorMatchesEdge: false`, `nodeCustomGraphicsSizeSync: true` and an

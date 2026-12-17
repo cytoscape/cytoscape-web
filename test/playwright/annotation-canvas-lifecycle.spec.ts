@@ -69,8 +69,8 @@ const countCanvases = (page: Page): Promise<number> =>
 
 /**
  * Open a network by clicking its entry in the workspace panel — the same path
- * the bug report takes. `workspace.switchCurrentNetwork` moves the store but
- * does not drive the loader, so the panel would sit on "Loading network data".
+ * the bug report takes. `workspace.switchCurrentNetwork` would not do for a
+ * network already loaded: it makes it current without moving the URL.
  */
 const openNetwork = async (page: Page, name: string): Promise<void> => {
   await page

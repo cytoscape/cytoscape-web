@@ -54,6 +54,7 @@ import {
   LockColorCheckbox,
   LockSizeCheckbox,
 } from '../VisualPropertyRender/Checkbox'
+import { TableLoadingMessage } from './TableLoadingMessage'
 import {
   VisualPropertyValueForm,
   VisualPropertyValueRender,
@@ -129,9 +130,16 @@ function BypassFormContent(props: {
   currentNetworkId: IdType
   visualProperty: VisualProperty<VisualPropertyValueType>
   repositionPopover: () => void
+  /** The table of the property's elements: node or edge, by its group */
+  selectedElementTable: DataTable
 }): React.ReactElement {
   const { postEdit } = useUndoStack()
-  const { visualProperty, currentNetworkId, repositionPopover } = props
+  const {
+    visualProperty,
+    currentNetworkId,
+    repositionPopover,
+    selectedElementTable,
+  } = props
   const [bypassValue, setBypassValue] = React.useState(
     visualProperty.defaultValue,
   )
@@ -157,16 +165,11 @@ function BypassFormContent(props: {
   const setBypass = useVisualStyleStore((state) => state.setBypass)
   const deleteBypass = useVisualStyleStore((state) => state.deleteBypass)
   const additiveSelect = useViewModelStore((state) => state.additiveSelect)
-  const tables = useTableStore((state) => state.tables)
 
-  const table = tables[currentNetworkId]
-  const nodeTable = table?.nodeTable
-  const edgeTable = table?.edgeTable
   const selectedNodes = networkView?.selectedNodes ?? []
   const selectedEdges = networkView?.selectedEdges ?? []
   const isNode = visualProperty.group === VisualPropertyGroup.Node
   const selectedElements: IdType[] = isNode ? selectedNodes : selectedEdges
-  const selectedElementTable = isNode ? nodeTable : edgeTable
 
   const handleAccordionToggle = () => {
     setAccordionExpanded((prevExpanded) => !prevExpanded)
@@ -232,9 +235,7 @@ function BypassFormContent(props: {
     }
     // Use Case II: users want to know what elements have bypasses
     else {
-      const elements = isNode
-        ? Array.from(nodeTable.rows.keys())
-        : Array.from(edgeTable.rows.keys())
+      const elements = Array.from(selectedElementTable.rows.keys())
 
       const withBypass: Map<string, boolean> = new Map()
       elements.forEach((id) => {
@@ -639,6 +640,20 @@ export function BypassForm(props: {
 
   const networkView: NetworkView | undefined = getViewModel(currentNetworkId)
 
+  // The table is undefined and the view missing while the network's data is
+  // still loading: a network can be current before they are in the stores
+  // (after a page reload). The form needs the view too: it takes a snapshot of
+  // the selection when it mounts. Subscribed to as a boolean, so a selection
+  // change does not render every row's form.
+  const hasView = useViewModelStore(
+    (state) => state.getViewModel(currentNetworkId) !== undefined,
+  )
+  const selectedElementTable: DataTable | undefined = useTableStore((state) =>
+    props.visualProperty.group === VisualPropertyGroup.Node
+      ? state.tables[currentNetworkId]?.nodeTable
+      : state.tables[currentNetworkId]?.edgeTable,
+  )
+
   const selectedNodes = networkView?.selectedNodes ?? []
   const selectedEdges = networkView?.selectedEdges ?? []
 
@@ -727,7 +742,15 @@ export function BypassForm(props: {
         anchorOrigin={{ vertical: 'top', horizontal: 55 }}
         transformOrigin={{ vertical: 'top', horizontal: 55 }}
       >
-        <BypassFormContent {...props} repositionPopover={repositionPopover} />
+        {selectedElementTable === undefined || !hasView ? (
+          <TableLoadingMessage data-testid="bypass-form-table-loading" />
+        ) : (
+          <BypassFormContent
+            {...props}
+            selectedElementTable={selectedElementTable}
+            repositionPopover={repositionPopover}
+          />
+        )}
 
         {/* The only way out: this popover blocks click-away and Escape so a
             half-built bypass edit is never lost to a stray click
