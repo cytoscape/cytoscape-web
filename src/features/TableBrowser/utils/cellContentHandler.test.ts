@@ -89,6 +89,38 @@ describe('cellContentHandler', () => {
       expect((result as any).readonly).toBe(false)
     })
 
+    // A blank number cell opens the number editor, so an edit
+    // reaches cellEditHandler as a number.
+    it.each([ValueTypeName.Double, ValueTypeName.Integer, ValueTypeName.Long])(
+      'returns an empty number cell for a blank %s cell',
+      (type) => {
+        const result = handleGetCellContent({
+          cell: [0, 0] as Item,
+          rows: [{ id: 'node-1' }],
+          allColumns: [{ id: 'score', type }],
+          theme,
+        })
+
+        expect(result.kind).toBe(GridCellKind.Number)
+        expect((result as any).data).toBeUndefined()
+        expect((result as any).displayData).toBe('')
+        expect((result as any).allowOverlay).toBe(true)
+        expect((result as any).readonly).toBe(false)
+      },
+    )
+
+    it('returns an empty text cell for a blank String cell', () => {
+      const result = handleGetCellContent({
+        cell: [0, 0] as Item,
+        rows: [{ id: 'node-1' }],
+        allColumns: [{ id: 'name', type: ValueTypeName.String }],
+        theme,
+      })
+
+      expect(result.kind).toBe(GridCellKind.Text)
+      expect((result as any).data).toBe('')
+    })
+
     it('detects URIs and returns Uri kind', () => {
       const mockUriRow = [{ id: 'node-2', link: 'https://cytoscape.org' }]
       const result = handleGetCellContent({
