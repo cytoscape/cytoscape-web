@@ -147,4 +147,99 @@ describe('resolveNodeGraphics', () => {
       ).toBe(1)
     })
   })
+
+  describe('clip and overflow', () => {
+    it('leaves defaults out, so plain results resolve as before', () => {
+      const r = resolveNodeGraphics(
+        { image: URL, clip: 'node', overflow: 0 },
+        HOOK_ID,
+      )
+      expect(r).not.toHaveProperty('clip')
+      expect(r).not.toHaveProperty('overflow')
+    })
+
+    it('expands a single number to every side', () => {
+      const r = resolveNodeGraphics(
+        { image: URL, clip: 'none', overflow: 12 },
+        HOOK_ID,
+      )
+      expect(r?.clip).toBe('none')
+      expect(r?.overflow).toEqual({ top: 12, right: 12, bottom: 12, left: 12 })
+    })
+
+    it('fills missing sides with zero and drops bad values', () => {
+      const r = resolveNodeGraphics(
+        {
+          image: URL,
+          overflow: { bottom: 20, left: -5, top: Number.NaN } as never,
+        },
+        HOOK_ID,
+      )
+      expect(r?.overflow).toEqual({ top: 0, right: 0, bottom: 20, left: 0 })
+    })
+
+    it('caps a huge overflow', () => {
+      const r = resolveNodeGraphics({ image: URL, overflow: 1e9 }, HOOK_ID)
+      expect(r?.overflow?.top).toBe(1000)
+    })
+
+    it('ignores an unknown clip', () => {
+      expect(
+        resolveNodeGraphics({ image: URL, clip: 'bogus' as never }, HOOK_ID),
+      ).not.toHaveProperty('clip')
+    })
+  })
+
+  describe('layers', () => {
+    it('puts the first layer at the bottom and the rest above', () => {
+      const r = resolveNodeGraphics(
+        [
+          URL,
+          { image: 'https://example.com/b.png', clip: 'none', overflow: 4 },
+        ],
+        HOOK_ID,
+      )
+      expect(r?.image).toBe(URL)
+      expect(r?.above).toHaveLength(1)
+      expect(r?.above?.[0].image).toBe('https://example.com/b.png')
+      expect(r?.above?.[0].clip).toBe('none')
+      expect(r?.hookId).toBe(HOOK_ID)
+    })
+
+    it('drops unusable layers, and declines when none are left', () => {
+      expect(resolveNodeGraphics(['', URL], HOOK_ID)).not.toHaveProperty(
+        'above',
+      )
+      expect(resolveNodeGraphics(['', 'blob:x'], HOOK_ID)).toBeNull()
+      expect(resolveNodeGraphics([], HOOK_ID)).toBeNull()
+    })
+
+    it('draws layers above an over layer over too, keeping bottom-first order', () => {
+      const r = resolveNodeGraphics(
+        [
+          { image: URL },
+          { image: URL, containment: 'over' },
+          { image: URL },
+          { image: URL, containment: 'inside' },
+        ],
+        HOOK_ID,
+      )
+      expect([
+        r?.containment,
+        ...(r?.above ?? []).map((l) => l.containment),
+      ]).toEqual(['inside', 'over', 'over', 'over'])
+    })
+
+    it('leaves a single over image alone', () => {
+      expect(
+        resolveNodeGraphics({ image: URL, containment: 'over' }, HOOK_ID)
+          ?.containment,
+      ).toBe('over')
+    })
+
+    it('draws at most eight', () => {
+      const r = resolveNodeGraphics(Array(12).fill(URL), HOOK_ID)
+      expect(r?.above).toHaveLength(7)
+    })
+  })
 })
