@@ -1,3 +1,7 @@
+import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import DeleteIcon from '@mui/icons-material/Delete'
+import EditIcon from '@mui/icons-material/Edit'
+import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SearchIcon from '@mui/icons-material/Search'
 import {
   Box,
@@ -20,8 +24,9 @@ import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { IdType } from '@/models/IdType'
 import { SharedStyle } from '@/models/VisualStyleModel'
-import { isFavoriteStyle } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { PRESET_VISUAL_STYLES } from '@/models/VisualStyleModel/impl/presetVisualStyles'
+import { isFavoriteStyle } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import { FavoriteIcon } from './FavoriteIcon'
 import { StyleTile, StyleTileAction } from './StyleTile'
 
 export interface StylePickerDialogProps {
@@ -42,44 +47,17 @@ export interface StylePickerDialogProps {
 const matches = (name: string, query: string): boolean =>
   query.trim() === '' || name.toLowerCase().includes(query.trim().toLowerCase())
 
-const Section = (props: {
-  /** None for the workspace styles, which come first without a header. */
-  title?: string
-  hint: string
-  children: React.ReactNode
-  testId: string
-}): React.ReactElement => (
-  <Box sx={{ mb: 2 }} data-testid={props.testId}>
-    {props.title !== undefined && (
-      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-        {props.title}
-      </Typography>
-    )}
-    {/* The hint says what a click does there: a style is shared, so using
-        one here also ties this network to its later edits. */}
-    <Typography
-      variant="caption"
-      sx={{ color: 'text.secondary', display: 'block', mb: 0.75 }}
-    >
-      {props.hint}
-    </Typography>
-    <Box
-      role="listbox"
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-        gap: 1,
-      }}
-    >
-      {props.children}
-    </Box>
-  </Box>
-)
+/** By name, with the built-in presets after every other style. */
+const compareStyles = (a: SharedStyle, b: SharedStyle): number => {
+  if (a.kind !== b.kind) {
+    return a.kind === 'builtin' ? 1 : -1
+  }
+  return a.name.localeCompare(b.name)
+}
 
 /**
- * What a click does, said once, in the first section: it holds for every
- * section. A style is shared, so using one here also ties this network to its
- * later edits.
+ * What a click does. A style is shared, so using one here also ties this
+ * network to its later edits.
  */
 const CLICK_HINT =
   'Click to use — changes to a style apply to every network using it'
@@ -95,11 +73,10 @@ const PRESET_DESCRIPTIONS: ReadonlyMap<IdType, string> = new Map(
  * assigns the style to this network; nothing is copied. Editing a style then
  * restyles every network that uses it.
  *
- * Three groups: the workspace styles, by name and with no header; the user's
- * **Favorites** (#1070), by name, starred, shown when there is one; then the
- * built-in **Presets**. The network's own style is marked by its ring and
- * check badge, wherever it sits; every tile used by a workspace network
- * shows how many.
+ * One grid, by name, with the built-in presets last (#1094). Icons tell the
+ * kinds apart: a filled star for the user's favorites (#1070), a lock for presets. The
+ * network's own style is marked by its ring and check badge, wherever it sits;
+ * every tile used by a workspace network shows how many.
  */
 export const StylePickerDialog = (
   props: StylePickerDialogProps,
@@ -133,23 +110,15 @@ export const StylePickerDialog = (
   const assignedId = Object.prototype.hasOwnProperty.call(bindings, networkId)
     ? bindings[networkId].styleId
     : undefined
-  const all = Object.values(styles)
-  const byName = (a: SharedStyle, b: SharedStyle): number =>
-    a.name.localeCompare(b.name)
-  const workspace = all
-    .filter((style) => style.kind === 'workspace' && !isFavoriteStyle(style))
-    .sort(byName)
-  const favorites = all.filter(isFavoriteStyle).sort(byName)
-  const builtins = all.filter((style) => style.kind === 'builtin')
   // Workspace networks only: Hierarchy Viewer subnetworks are not counted
   const usage = getStyleUsage({ bindings }, networkIds)
 
   const visible = (style: SharedStyle): boolean =>
     matches(style.name, query) ||
     matches(PRESET_DESCRIPTIONS.get(style.id) ?? '', query)
-  const visibleWorkspace = workspace.filter(visible)
-  const visibleFavorites = favorites.filter(visible)
-  const visibleBuiltins = builtins.filter(visible)
+  const visibleStyles = Object.values(styles)
+    .filter(visible)
+    .sort(compareStyles)
 
   // A network never opened has no binding yet: its style is still in the CX2
   // on the server and joins the registry when the network is opened.
@@ -160,34 +129,57 @@ export const StylePickerDialog = (
   const actionsFor = (style: SharedStyle): StyleTileAction[] =>
     style.kind === 'builtin'
       ? [
-          { label: 'Duplicate', onSelect: () => onDuplicate(style.id) },
           {
+            id: 'duplicate',
+            label: 'Duplicate',
+            icon: <ContentCopyIcon fontSize="small" />,
+            onSelect: () => onDuplicate(style.id),
+          },
+          {
+            id: 'reset',
             label: 'Reset to Original',
+            icon: <RestartAltIcon fontSize="small" />,
             onSelect: () => onReset(style.id),
             // Nothing to reset until the built-in has been edited
             disabled: !isBuiltinEdited(style),
           },
         ]
       : [
-          { label: 'Rename', onSelect: () => onRename(style.id) },
-          { label: 'Duplicate', onSelect: () => onDuplicate(style.id) },
           {
-            label: isFavoriteStyle(style)
-              ? 'Remove from Favorites'
-              : 'Add to Favorites',
+            id: 'rename',
+            label: 'Rename…',
+            icon: <EditIcon fontSize="small" />,
+            onSelect: () => onRename(style.id),
+          },
+          {
+            id: 'duplicate',
+            label: 'Duplicate',
+            icon: <ContentCopyIcon fontSize="small" />,
+            onSelect: () => onDuplicate(style.id),
+          },
+          {
+            id: 'favorite',
+            label: 'Favorite',
+            icon: <FavoriteIcon favorite={isFavoriteStyle(style)} />,
+            checked: isFavoriteStyle(style),
             onSelect: () => onToggleFavorite(style.id),
           },
-          { label: 'Delete', onSelect: () => onDelete(style.id) },
+          {
+            id: 'delete',
+            label: 'Delete',
+            icon: <DeleteIcon fontSize="small" />,
+            divider: true,
+            onSelect: () => onDelete(style.id),
+          },
         ]
 
-  const tile = (style: SharedStyle, testPrefix: string) => (
+  const tile = (style: SharedStyle): React.ReactElement => (
     <StyleTile
       key={style.id}
       name={style.name}
       provenance={PRESET_DESCRIPTIONS.get(style.id)}
       visualStyle={style.visualStyle}
       selected={style.id === assignedId}
-      onClick={() => onSwitch(style.id)}
       actions={actionsFor(style)}
       usageCount={
         Object.prototype.hasOwnProperty.call(usage, style.id)
@@ -195,26 +187,26 @@ export const StylePickerDialog = (
           : 0
       }
       favorite={isFavoriteStyle(style)}
-      testId={`${testPrefix}-${style.id}`}
+      builtin={style.kind === 'builtin'}
+      testId={`style-picker-tile-${style.id}`}
+      onToggleFavorite={() => onToggleFavorite(style.id)}
+      onClick={() => onSwitch(style.id)}
     />
   )
-
-  const nothingMatches =
-    visibleWorkspace.length === 0 &&
-    visibleFavorites.length === 0 &&
-    visibleBuiltins.length === 0
 
   return (
     <CyDialog
       open={open}
+      // Nothing to lose here: every action applies at once
+      onDismiss={onClose}
       fullWidth
       maxWidth="md"
       data-testid="style-picker-dialog"
     >
       <DialogTitle sx={{ pb: 1 }}>Styles</DialogTitle>
       {/* Outside DialogContent, which is the part of the dialog that scrolls:
-        the search stays in place while the sections scroll under it. */}
-      <Box sx={{ px: 3, pb: 2 }}>
+        the search and the hint stay in place while the grid scrolls. */}
+      <Box sx={{ px: 3, pb: 1 }}>
         <TextField
           size="small"
           fullWidth
@@ -231,52 +223,38 @@ export const StylePickerDialog = (
             ),
           }}
         />
+        {visibleStyles.length > 0 && (
+          <Typography
+            variant="caption"
+            data-testid="style-picker-click-hint"
+            sx={{ color: 'text.secondary', display: 'block', mt: 1 }}
+          >
+            {CLICK_HINT}
+          </Typography>
+        )}
       </Box>
-      <DialogContent sx={{ pt: 0 }}>
-        {visibleWorkspace.length > 0 ? (
-          <Section hint={CLICK_HINT} testId="style-picker-section-workspace">
-            {visibleWorkspace.map((style) =>
-              tile(style, 'style-picker-workspace'),
-            )}
-          </Section>
+      <DialogContent dividers sx={{ pt: 1 }}>
+        {visibleStyles.length > 0 ? (
+          <Box
+            // Not a listbox: its options cannot hold the tiles' buttons
+            role="grid"
+            aria-label="Styles"
+            data-testid="style-picker-grid"
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+              // Every row as tall as the tallest tile
+              gridAutoRows: '1fr',
+              gap: 1,
+            }}
+          >
+            {/* A grid's cells need a row. One for all: how many tiles fit on a
+                line is up to the CSS grid, which ignores this box. */}
+            <Box role="row" sx={{ display: 'contents' }}>
+              {visibleStyles.map(tile)}
+            </Box>
+          </Box>
         ) : (
-          !nothingMatches && (
-            // No plain workspace style shown: the hint, which holds for
-            // every section, stands on its own
-            <Typography
-              variant="caption"
-              data-testid="style-picker-click-hint"
-              sx={{ color: 'text.secondary', display: 'block', mb: 1 }}
-            >
-              {CLICK_HINT}
-            </Typography>
-          )
-        )}
-
-        {visibleFavorites.length > 0 && (
-          <Section
-            title="Favorites"
-            hint="Kept in this browser when you open another workspace."
-            testId="style-picker-section-favorites"
-          >
-            {visibleFavorites.map((style) =>
-              tile(style, 'style-picker-favorite'),
-            )}
-          </Section>
-        )}
-
-        {visibleBuiltins.length > 0 && (
-          <Section
-            title="Presets"
-            // "Click to use" once, in the first section's hint: it holds for all
-            hint="Styles that come with Cytoscape Web. You can change them, and reset them to the original."
-            testId="style-picker-section-presets"
-          >
-            {visibleBuiltins.map((style) => tile(style, 'style-picker-preset'))}
-          </Section>
-        )}
-
-        {nothingMatches && (
           <Typography
             variant="body2"
             sx={{ color: 'text.secondary', py: 2 }}
@@ -285,11 +263,17 @@ export const StylePickerDialog = (
             No styles match &ldquo;{query}&rdquo;.
           </Typography>
         )}
-
+      </DialogContent>
+      <DialogActions>
         {unopenedCount > 0 && (
           <Typography
             variant="caption"
-            sx={{ color: 'text.secondary', display: 'block', mt: 1 }}
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+              ml: 2,
+              mr: 'auto',
+            }}
             data-testid="style-picker-unopened-note"
           >
             {unopenedCount} network{unopenedCount === 1 ? '' : 's'} in this
@@ -298,9 +282,11 @@ export const StylePickerDialog = (
             listed here.
           </Typography>
         )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} data-testid="style-picker-close-button">
+        <Button
+          variant="outlined"
+          onClick={onClose}
+          data-testid="style-picker-close-button"
+        >
           Close
         </Button>
       </DialogActions>

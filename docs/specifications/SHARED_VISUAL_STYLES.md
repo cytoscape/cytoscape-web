@@ -24,20 +24,20 @@
   (`projectEffectiveStyle`). This is what the renderer draws and what CX2
   export writes.
 - **Kinds.** `builtin`: the presets shipped with the app (Minimal, Directed,
-  High Contrast, Dark, Big Labels, Outline, Box, Blueprint), shown under
-  **Presets**. Their names never change and they cannot be deleted; their
+  High Contrast, Dark, Big Labels, Outline, Box, Blueprint), shown last in the
+  picker, with a lock. Their names never change and they cannot be deleted; their
   property values can be edited, and reset to the original. `workspace`: every
   other style.
-- **Favorites** (#1070). A workspace style the user marks with **Add to
-  Favorites** carries `favorite: true` (`isFavoriteStyle`); it is not a third
+- **Favorites** (#1070). A workspace style the user marks with **Favorite** in
+  its tile's menu or the style bar's, or by clicking the tile's star,
+  carries `favorite: true` (`isFavoriteStyle`); it is not a third
   kind, so the App API's `StyleInfo.kind` is unchanged (the App API does not
   expose favorites yet). `setFavorite` toggles the flag: nothing is copied or
-  moved, no name is asked for, and its networks keep it. **Remove from
-  Favorites** makes it a plain workspace style again. A favorite is renamed,
+  moved, no name is asked for, and its networks keep it. Doing it
+  again makes it a plain workspace style. A favorite is renamed,
   edited and deleted like any workspace style. Built-ins are never favorites.
-  The picker lists favorites in their own **Favorites** section, between the
-  workspace styles and **Presets**, with a star; the style bar shows a star
-  after a favorite's name.
+  The picker lists favorites by name among the workspace styles, with a filled
+  star (#1094); the style bar shows one before a favorite's name.
 - **Kept styles.** Favorites and edited built-ins belong to the user, not to
   the workspace, so replacing the workspace keeps them (`isKeptStyle`, §3.1).
 - **Fallback style** — `FALLBACK_STYLE_ID` = the built-in **Minimal**. A network

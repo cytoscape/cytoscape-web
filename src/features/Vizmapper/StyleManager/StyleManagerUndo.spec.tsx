@@ -100,7 +100,7 @@ describe('StyleManager undo, end to end through the Edit menu', () => {
 
   const switchViaPicker = (styleId: IdType): void => {
     fireEvent.click(screen.getByTestId('style-manager-picker-button'))
-    fireEvent.click(screen.getByTestId(`style-picker-workspace-${styleId}`))
+    fireEvent.click(screen.getByTestId(`style-picker-tile-${styleId}`))
   }
 
   it('enables Undo with the switch description after switching', () => {
@@ -216,7 +216,7 @@ describe('StyleManager undo, end to end through the Edit menu', () => {
     const usePresetViaPicker = (): void => {
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
       fireEvent.click(
-        screen.getByTestId(`style-picker-preset-${FALLBACK_STYLE_ID}`),
+        screen.getByTestId(`style-picker-tile-${FALLBACK_STYLE_ID}`),
       )
     }
 

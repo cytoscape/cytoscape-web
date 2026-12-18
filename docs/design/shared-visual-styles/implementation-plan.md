@@ -410,10 +410,11 @@ warning.
 
 ### 6.1 Styles dialog (`StylePickerDialog`)
 
-- Two groups: the workspace styles (no header), then **Presets**. Remove "This
+- (Since #1094 there is one grid, with the presets last; see `Vizmapper.md`.)
+  Two groups: the workspace styles (no header), then **Presets**. Remove "This
   Network", "Other Networks", "Workspace Styles".
 - Each tile: thumbnail (then drawn on a sample of the current network; now a
-  fixed two-node graph built from the style, see `Vizmapper.md`), name,
+  fixed triangle graph built from the style, see `Vizmapper.md`), name,
   and usage ("3 networks" / "Not used"). The current network's style keeps the
   ring + check badge.
 - A click **assigns** (undoable `ASSIGN_STYLE`) and closes the dialog.

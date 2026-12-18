@@ -22,16 +22,25 @@ import { createCyElements } from '../../../NetworkPanel/CyjsRenderer/cyjsFactory
 import { previewBackgroundColor } from './previewBackground'
 import {
   buildStyleSample,
-  PreviewSample,
+  PreviewLayout,
+  PreviewNodeSize,
   previewPositions,
+  PreviewSample,
   STYLE_SAMPLE_NODE_IDS,
   toPreviewStyle,
 } from './previewSample'
 
-const PREVIEW_WIDTH = 300
-const PREVIEW_HEIGHT = 200
-/** Headroom for labels that overhang their node; see the fit call below. */
-const PREVIEW_PADDING = 28
+/**
+ * The thumbnail's size and zoom. Change any of them freely: the preview graph
+ * is laid out from them (previewPositions), and a tile scales the image to fit.
+ * Raise `zoom` for larger nodes and labels with shorter edges.
+ */
+const PREVIEW_LAYOUT: PreviewLayout = {
+  width: 470,
+  height: 320,
+  padding: 20,
+  zoom: 2,
+}
 
 /**
  * A preview shows a style, not a network's editor state, so the editor
@@ -68,8 +77,8 @@ const getPreviewCy = (): Core => {
   // cytoscape no viewport to fit into and cy.png() comes back blank.
   previewHost.style.left = '-10000px'
   previewHost.style.top = '0'
-  previewHost.style.width = `${PREVIEW_WIDTH}px`
-  previewHost.style.height = `${PREVIEW_HEIGHT}px`
+  previewHost.style.width = `${PREVIEW_LAYOUT.width}px`
+  previewHost.style.height = `${PREVIEW_LAYOUT.height}px`
   previewHost.setAttribute('aria-hidden', 'true')
   document.body.appendChild(previewHost)
 
@@ -112,16 +121,19 @@ const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
  */
 const cache = new WeakMap<VisualStyle, string>()
 
-/** A node's computed width, for spacing the two nodes. */
-const nodeWidth = (view: NetworkView, nodeId: IdType): number => {
-  const width = view.nodeViews[nodeId]?.values.get('nodeWidth')
-  return typeof width === 'number' ? width : 0
+/** A node's computed size; NaN when the style gives no number. */
+const nodeSize = (view: NetworkView, nodeId: IdType): PreviewNodeSize => {
+  const values = view.nodeViews[nodeId]?.values
+  return {
+    width: Number(values?.get('nodeWidth')),
+    height: Number(values?.get('nodeHeight')),
+  }
 }
 
 /**
- * Build the NetworkView for a sample and position its nodes. applyVisualStyle
+ * Build the NetworkView for a sample and place its nodes. applyVisualStyle
  * computes the visual values but knows nothing about layout; the positions
- * come from the computed widths, so large mapped sizes keep the nodes apart.
+ * depend on the node sizes it computes.
  */
 const buildPreviewView = (
   sample: PreviewSample,
@@ -134,10 +146,9 @@ const buildPreviewView = (
     visualStyle,
   })
 
-  const [left, right] = STYLE_SAMPLE_NODE_IDS
   const positions = previewPositions(
-    nodeWidth(view, left),
-    nodeWidth(view, right),
+    PREVIEW_LAYOUT,
+    STYLE_SAMPLE_NODE_IDS.map((id) => nodeSize(view, id)),
   )
   Object.entries(positions).forEach(([nodeId, position]) => {
     const nodeView = view.nodeViews[nodeId as IdType]
@@ -151,7 +162,7 @@ const buildPreviewView = (
 }
 
 /**
- * Render `visualStyle` on its two-node preview graph and return a PNG data URL.
+ * Render `visualStyle` on its preview graph and return a PNG data URL.
  *
  * The style is drawn as {@link toPreviewStyle} copies it: no bypasses, no
  * passthrough mappings, and made-up node labels (see previewSample.ts).
@@ -190,14 +201,15 @@ export const renderStylePreview = async (
     // Fit into the container and export the VIEWPORT, not `full: true`. A full
     // export sizes itself from the element bounding box, which clips a label
     // that overhangs its node — the reason several Cytoscape Desktop thumbnails
-    // read as "ource" and "Targe". Fitting with padding first guarantees
-    // headroom for overhanging labels.
-    cy.fit(undefined, PREVIEW_PADDING)
+    // read as "ource" and "Targe". The positions already fill the image at
+    // PREVIEW_LAYOUT.zoom, so fitting zooms out only for nodes too large for it
+    // and for labels that overhang.
+    cy.fit(undefined, PREVIEW_LAYOUT.padding)
 
     const dataUrl = cy.png({
       output: 'base64uri',
-      maxWidth: PREVIEW_WIDTH,
-      maxHeight: PREVIEW_HEIGHT,
+      maxWidth: PREVIEW_LAYOUT.width,
+      maxHeight: PREVIEW_LAYOUT.height,
       bg: previewBackgroundColor(previewStyle),
     })
 
