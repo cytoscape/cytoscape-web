@@ -218,11 +218,11 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
       ref={tileRef}
       data-testid={testId}
       onClick={onClick}
-      role="option"
+      role="gridcell"
       aria-selected={selected}
       tabIndex={0}
       onKeyDown={(e) => {
-        // Only when the option itself has focus. Enter on the menu IconButton
+        // Only when the tile itself has focus. Enter on the menu IconButton
         // inside fires that button AND bubbles here, so without this guard
         // opening the menu also applied the style.
         if (e.target !== e.currentTarget) {

@@ -103,6 +103,16 @@ describe('StylePickerDialog', () => {
     )
   })
 
+  // An option of a listbox hides the buttons inside it from screen readers
+  it('is a grid, whose cells may hold the star and menu buttons', () => {
+    renderDialog()
+
+    const grid = screen.getByRole('grid', { name: 'Styles' })
+    const cells = within(within(grid).getByRole('row')).getAllByRole('gridcell')
+    expect(cells).toHaveLength(Object.keys(store().styles).length)
+    expect(within(cells[0]).getAllByRole('button')).toHaveLength(2)
+  })
+
   // #1094: one grid, no sections
   it('lists every style by name, with the presets last', () => {
     addStyle('Zulu')

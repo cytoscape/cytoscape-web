@@ -73,7 +73,8 @@ const dialogBlocks = (): Array<{ where: string; body: string }> => {
         }
       }
       blocks.push({
-        where: `${path.relative(SRC, file)}:${i + 1}`,
+        // Forward slashes on Windows too, as in the lists above
+        where: `${path.relative(SRC, file).split(path.sep).join('/')}:${i + 1}`,
         body: lines.slice(i, end + 1).join('\n'),
       })
     }

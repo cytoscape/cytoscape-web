@@ -236,7 +236,8 @@ export const StylePickerDialog = (
       <DialogContent dividers sx={{ pt: 1 }}>
         {visibleStyles.length > 0 ? (
           <Box
-            role="listbox"
+            // Not a listbox: its options cannot hold the tiles' buttons
+            role="grid"
             aria-label="Styles"
             data-testid="style-picker-grid"
             sx={{
@@ -247,7 +248,11 @@ export const StylePickerDialog = (
               gap: 1,
             }}
           >
-            {visibleStyles.map(tile)}
+            {/* A grid's cells need a row. One for all: how many tiles fit on a
+                line is up to the CSS grid, which ignores this box. */}
+            <Box role="row" sx={{ display: 'contents' }}>
+              {visibleStyles.map(tile)}
+            </Box>
           </Box>
         ) : (
           <Typography
