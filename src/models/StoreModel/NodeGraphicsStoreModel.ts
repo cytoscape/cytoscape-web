@@ -10,6 +10,7 @@
 
 import { IdType } from '../IdType'
 import { AttributeName, ValueType } from '../TableModel'
+import type { CustomGraphicsPositionType } from '../VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
 
 /** How the image is fitted to the node box. Mirrors Cytoscape.js `background-fit`. */
 export type NodeGraphicsFit = 'contain' | 'cover' | 'none'
@@ -74,6 +75,37 @@ export interface NodeGraphicsRequest {
   /** Current node width in model units, when the view model has it. */
   readonly width?: number
   readonly height?: number
+  /** The node's border width in model units, when the view model has it. */
+  readonly borderWidth?: number
+  /**
+   * How the style sizes and places the node's custom graphics slots, for apps
+   * that draw slot contents themselves. Present on hosts with the
+   * `'customGraphicsLayout'` feature.
+   */
+  readonly customGraphics?: NodeGraphicsCustomGraphicsLayout
+}
+
+/** One custom graphics slot's Size and Position at a node. */
+export interface NodeGraphicsSlotLayout {
+  /** `nodeImageChartSize<n>`, in model units. Used only when not `fitted`. */
+  readonly size: number
+  /**
+   * `nodeImageChartPosition<n>`. As in Desktop, the graphic's offset from
+   * the node's center is `-d(GRAPHICS_ANCHOR) * node size + d(ENTITY_ANCHOR) *
+   * graphic size + margin`, where `d` maps an anchor to -0.5, 0 or 0.5 on each
+   * axis (N is y -0.5, W is x -0.5).
+   */
+  readonly position: CustomGraphicsPositionType
+}
+
+export interface NodeGraphicsCustomGraphicsLayout {
+  /**
+   * Desktop's "Lock Size to Node": each graphic is the node's size (less the
+   * border, on Desktop). When false, each is its slot's `size` square.
+   */
+  readonly fitted: boolean
+  /** The nine slots, in slot order. */
+  readonly slots: readonly NodeGraphicsSlotLayout[]
 }
 
 /** A hook's full-form answer. */

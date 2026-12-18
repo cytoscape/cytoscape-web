@@ -114,6 +114,7 @@ export type {
   NodeGraphicsClip,
   NodeGraphicsContainment,
   NodeGraphicsCrossOrigin,
+  NodeGraphicsCustomGraphicsLayout,
   NodeGraphicsFeature,
   NodeGraphicsFit,
   NodeGraphicsImage,
@@ -121,6 +122,7 @@ export type {
   NodeGraphicsRenderHook,
   NodeGraphicsRequest,
   NodeGraphicsResult,
+  NodeGraphicsSlotLayout,
 } from '../core/nodeGraphicsApi'
 
 // ── App data storage types ───────────────────────────────────────

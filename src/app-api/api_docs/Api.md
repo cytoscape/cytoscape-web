@@ -2009,9 +2009,26 @@ interface NodeGraphicsRequest {
   nodeId: IdType
   /** Shallow copy of the node's table row. Writes to it are ignored. */
   attributes: Record<string, ValueType>
-  /** Current node size in model units, when the view model has it. */
+  /**
+   * Current node size in model units, when the view model has it. A node
+   * with "Lock node width and height" on reports its height as its width,
+   * as it is drawn.
+   */
   width?: number
   height?: number
+  /** Border width in model units. 'customGraphicsLayout' feature. */
+  borderWidth?: number
+  /**
+   * Each custom graphics slot's Size and Position at this node, resolved
+   * from bypass, mapping or default, and the network's "Lock Size to Node"
+   * (`fitted`). For apps that draw slot contents themselves.
+   * 'customGraphicsLayout' feature.
+   */
+  customGraphics?: {
+    fitted: boolean
+    /** Nine entries, slot 1 first. */
+    slots: { size: number; position: CustomGraphicsPositionType }[]
+  }
 }
 
 interface NodeGraphicsImage {
@@ -2204,8 +2221,8 @@ preserved; on the default 75×35 node a square image letterboxes to a 35px squar
 
 ### Drawing past the node, and stacking images
 
-Hosts list the optional result features they draw in `nodeGraphics.features`
-(`'layers'`, `'overflow'`). Check before using them: an older host ignores
+Hosts list the optional features they support in `nodeGraphics.features`
+(`'layers'`, `'overflow'`, `'customGraphicsLayout'`). Check before using them: an older host ignores
 `clip` and `overflow`, so a grown image would be squeezed into the node, and it
 draws nothing for an array.
 

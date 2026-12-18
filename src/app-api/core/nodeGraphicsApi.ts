@@ -29,12 +29,14 @@ export type {
   NodeGraphicsClip,
   NodeGraphicsContainment,
   NodeGraphicsCrossOrigin,
+  NodeGraphicsCustomGraphicsLayout,
   NodeGraphicsFit,
   NodeGraphicsImage,
   NodeGraphicsOverflow,
   NodeGraphicsRenderHook,
   NodeGraphicsRequest,
   NodeGraphicsResult,
+  NodeGraphicsSlotLayout,
 } from '../../models/StoreModel/NodeGraphicsStoreModel'
 
 /**
@@ -43,11 +45,13 @@ export type {
  *
  * - `'layers'`: a hook may return an array of images, stacked on the node.
  * - `'overflow'`: an image's `clip` and `overflow` are honored.
+ * - `'customGraphicsLayout'`: requests carry `customGraphics` (each slot's
+ *   Size and Position at the node) and `borderWidth`.
  */
-export type NodeGraphicsFeature = 'layers' | 'overflow'
+export type NodeGraphicsFeature = 'layers' | 'overflow' | 'customGraphicsLayout'
 
 export const NODE_GRAPHICS_FEATURES: readonly NodeGraphicsFeature[] =
-  Object.freeze(['layers', 'overflow'])
+  Object.freeze(['layers', 'overflow', 'customGraphicsLayout'])
 
 export interface NodeGraphicsApi {
   /** Optional hook-result features this host supports. */
