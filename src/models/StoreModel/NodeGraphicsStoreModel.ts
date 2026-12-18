@@ -141,7 +141,8 @@ export interface NodeGraphicsImage {
   /**
    * Default none. With an overflow the image covers the node's box grown by it
    * on each side, rather than the box alone, and `fit` is ignored: the image is
-   * stretched to that area, so an SVG should use a matching `viewBox`. The node's
+   * scaled to fit inside that area keeping its aspect ratio (centered, like
+   * `fit: 'contain'`), so an SVG should use a matching `viewBox`. The node's
    * bounds grow to match, so the overflow is redrawn and not culled. Only
    * visible past the node's edge with `clip: 'none'`.
    */
@@ -156,7 +157,9 @@ export const MAX_NODE_GRAPHICS_LAYERS = 8
  * `null` or `undefined` means "no image for this node" — the node falls back to
  * its Vizmapper custom graphic, if any. An array stacks several images on the
  * node, first at the bottom, each with its own clip and overflow (at most
- * `MAX_NODE_GRAPHICS_LAYERS`).
+ * `MAX_NODE_GRAPHICS_LAYERS`). Cytoscape.js draws 'inside' images before 'over'
+ * ones, so layers above the first `containment: 'over'` layer are drawn 'over'
+ * too, keeping that order. A stack is drawn whole or not at all.
  */
 export type NodeGraphicsResult =
   | string

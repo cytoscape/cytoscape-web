@@ -2062,8 +2062,9 @@ interface NodeGraphicsImage {
   clip?: 'node' | 'none'
   /**
    * Room past the node's box the image also covers, in model units: one
-   * number for every side, or per side. The image is fitted to the grown area
-   * (give an SVG a matching viewBox) and `fit` is ignored. Capped at 1000.
+   * number for every side, or per side. The image is scaled to fit the grown
+   * area keeping its aspect ratio (give an SVG a matching viewBox), and `fit`
+   * is ignored. Capped at 1000.
    * Needs the 'overflow' feature. @default none
    */
   overflow?: number | { top?: number; right?: number; bottom?: number; left?: number }
@@ -2072,6 +2073,8 @@ interface NodeGraphicsImage {
 /**
  * A bare string is shorthand for `{ image }`. `null` means "no image". An array
  * stacks up to 8 images, first at the bottom (needs the 'layers' feature).
+ * Layers above one with `containment: 'over'` are drawn 'over' too, so the
+ * stacking order holds. An array is drawn whole or not at all.
  */
 type NodeGraphicsResult =
   | string

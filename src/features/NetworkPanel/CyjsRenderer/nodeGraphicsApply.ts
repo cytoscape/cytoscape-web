@@ -121,18 +121,23 @@ export const resetNodeGraphics = (cy: Core): void => {
 }
 
 /**
- * True when `url` may be handed to Cytoscape, counting it if it is new.
+ * True when every URL of a layer stack may be handed to Cytoscape, counting
+ * the new ones only when all of them fit.
  *
  * A URL already in the cache always passes: it costs no new Image.
  */
-const admitUrl = (cy: Core, url: string): boolean => {
+const admitUrls = (cy: Core, candidates: readonly string[]): boolean => {
   let urls = cachedUrls.get(cy)
   if (urls === undefined) {
     urls = new Set<string>()
     cachedUrls.set(cy, urls)
   }
-  if (urls.has(url)) return true
-  if (urls.size >= MAX_DISTINCT_IMAGES) {
+  // All or nothing: a stack is drawn whole or not at all, so check that every
+  // new URL fits before counting any of them. Otherwise a refused stack would
+  // still use up the room its first images took.
+  const fresh = new Set(candidates.filter((url) => !urls.has(url)))
+  if (fresh.size === 0) return true
+  if (urls.size + fresh.size > MAX_DISTINCT_IMAGES) {
     if (!capReported.has(cy)) {
       capReported.add(cy)
       logUi.warn(
@@ -142,7 +147,7 @@ const admitUrl = (cy: Core, url: string): boolean => {
     }
     return false
   }
-  urls.add(url)
+  fresh.forEach((url) => urls.add(url))
   return true
 }
 
@@ -310,7 +315,7 @@ export const applyNodeGraphics = (
         // Recorded before the write, so neither a refused URL nor a throwing
         // write is retried on every restyle for the rest of the session.
         nextApplied[nodeId] = { graphics, width, height }
-        if (!urls.every((url) => admitUrl(cy, url))) continue
+        if (!admitUrls(cy, urls)) continue
 
         node.style(layerStyle(layers, urls, width, height, nodePadding(node)))
       } catch (e) {

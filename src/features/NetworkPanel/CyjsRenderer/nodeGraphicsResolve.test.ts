@@ -214,6 +214,29 @@ describe('resolveNodeGraphics', () => {
       expect(resolveNodeGraphics([], HOOK_ID)).toBeNull()
     })
 
+    it('draws layers above an over layer over too, keeping bottom-first order', () => {
+      const r = resolveNodeGraphics(
+        [
+          { image: URL },
+          { image: URL, containment: 'over' },
+          { image: URL },
+          { image: URL, containment: 'inside' },
+        ],
+        HOOK_ID,
+      )
+      expect([
+        r?.containment,
+        ...(r?.above ?? []).map((l) => l.containment),
+      ]).toEqual(['inside', 'over', 'over', 'over'])
+    })
+
+    it('leaves a single over image alone', () => {
+      expect(
+        resolveNodeGraphics({ image: URL, containment: 'over' }, HOOK_ID)
+          ?.containment,
+      ).toBe('over')
+    })
+
     it('draws at most eight', () => {
       const r = resolveNodeGraphics(Array(12).fill(URL), HOOK_ID)
       expect(r?.above).toHaveLength(7)

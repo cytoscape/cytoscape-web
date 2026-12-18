@@ -185,11 +185,23 @@ export const resolveNodeGraphics = (
       `[nodeGraphics]: hook returned ${result.length} layers; only the first ${MAX_NODE_GRAPHICS_LAYERS} are drawn`,
     )
   }
-  const layers = result
+  const resolved = result
     .slice(0, MAX_NODE_GRAPHICS_LAYERS)
     .map(resolveLayer)
     .filter((l): l is ResolvedNodeGraphicsLayer => l !== null)
-  if (layers.length === 0) return null
+  if (resolved.length === 0) return null
+  // Cytoscape.js draws every 'inside' image before every 'over' image, so an
+  // 'inside' layer above an 'over' one would end up below it. Promote the
+  // layers above the first 'over' to 'over', keeping first-at-bottom order.
+  const firstOver = resolved.findIndex((l) => l.containment === 'over')
+  const layers =
+    firstOver < 0
+      ? resolved
+      : resolved.map((l, i) =>
+          i > firstOver && l.containment !== 'over'
+            ? { ...l, containment: 'over' as const }
+            : l,
+        )
   const [bottom, ...above] = layers
   return above.length === 0
     ? { ...bottom, hookId }

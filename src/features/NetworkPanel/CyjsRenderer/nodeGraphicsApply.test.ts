@@ -415,6 +415,35 @@ describe('applyNodeGraphics', () => {
     })
   })
 
+  describe('image cap with stacks', () => {
+    it('refuses a stack that does not fit whole, without using up room', () => {
+      const { cy, nodes } = stubCy(['n0', 'n1', 'n2'])
+      // Fill the cache to one short of the 2000 cap.
+      for (let i = 0; i < 1999; i++) {
+        applyNodeGraphics(cy, {
+          n0: graphics(`https://example.com/fill-${i}.png`),
+        })
+      }
+      const layer = (image: string) => ({
+        image,
+        fit: 'contain' as const,
+        opacity: 1,
+        crossOrigin: 'null' as const,
+        containment: 'inside' as const,
+      })
+      // Two new images, one slot left: the stack is refused...
+      applyNodeGraphics(cy, {
+        n1: graphics('https://example.com/a.png', {
+          above: [layer('https://example.com/b.png')],
+        }),
+      })
+      expect(nodes.get('n1')!.style).not.toHaveBeenCalled()
+      // ...and the slot is still free for a single new image.
+      applyNodeGraphics(cy, { n2: graphics('https://example.com/c.png') })
+      expect(nodes.get('n2')!.style).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('clip, overflow and layers', () => {
     const SVG =
       'data:image/svg+xml;utf8,' +
