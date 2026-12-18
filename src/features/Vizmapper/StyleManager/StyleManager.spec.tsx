@@ -89,23 +89,21 @@ describe('StyleManager', () => {
     render(<StyleManager networkId={NETWORK_ID} />)
     fireEvent.click(screen.getByTestId('style-manager-menu-button'))
     for (const item of ['rename', 'delete']) {
-      expect(
-        screen
-          .getByTestId(`style-manager-${item}-menu-item`)
-          .getAttribute('aria-disabled'),
-      ).toBe('true')
+      expect(screen.queryByTestId(`style-manager-${item}-menu-item`)).toBeNull()
     }
   })
 
   // #1070
   describe('favorites', () => {
-    it('adds the current style to Favorites, and removes it', () => {
+    it('toggles Favorite from the menu, checked on a favorite', () => {
       render(<StyleManager networkId={NETWORK_ID} />)
       expect(screen.queryByTestId('style-manager-favorite-star')).toBeNull()
 
       fireEvent.click(screen.getByTestId('style-manager-menu-button'))
       const add = screen.getByTestId('style-manager-favorite-menu-item')
-      expect(add.textContent).toBe('Add Current Style to Favorites')
+      expect(add.textContent).toBe('Favorite')
+      expect(add.getAttribute('role')).toBe('menuitemcheckbox')
+      expect(add.getAttribute('aria-checked')).toBe('false')
       fireEvent.click(add)
 
       expect(store().styles[defaultId].favorite).toBe(true)
@@ -115,11 +113,22 @@ describe('StyleManager', () => {
 
       fireEvent.click(screen.getByTestId('style-manager-menu-button'))
       const remove = screen.getByTestId('style-manager-favorite-menu-item')
-      expect(remove.textContent).toBe('Remove Current Style from Favorites')
+      expect(remove.textContent).toBe('Favorite')
+      expect(remove.getAttribute('aria-checked')).toBe('true')
       fireEvent.click(remove)
 
       expect(store().styles[defaultId].favorite).toBeFalsy()
       expect(screen.queryByTestId('style-manager-favorite-star')).toBeNull()
+    })
+
+    it('marks a built-in style with a lock', () => {
+      render(<StyleManager networkId={NETWORK_ID} />)
+      expect(screen.queryByTestId('style-manager-builtin-lock')).toBeNull()
+
+      act(() => {
+        store().assignStyle(NETWORK_ID, FALLBACK_STYLE_ID)
+      })
+      expect(screen.getByTestId('style-manager-builtin-lock')).toBeDefined()
     })
 
     it('offers no favorite item for a preset', () => {
@@ -138,15 +147,29 @@ describe('StyleManager', () => {
       render(<StyleManager networkId={NETWORK_ID} />)
       fireEvent.click(screen.getByTestId('style-manager-active-name'))
       fireEvent.click(
-        screen.getByTestId(`style-picker-workspace-${defaultId}-menu-button`),
+        screen.getByTestId(`style-picker-tile-${defaultId}-menu-button`),
       )
       fireEvent.click(
-        screen.getByTestId(
-          `style-picker-workspace-${defaultId}-action-Add to Favorites`,
-        ),
+        screen.getByTestId(`style-picker-tile-${defaultId}-action-favorite`),
       )
 
       expect(store().styles[defaultId].favorite).toBe(true)
+    })
+
+    it('toggles a favorite from the star of a tile, keeping the dialog', () => {
+      render(<StyleManager networkId={NETWORK_ID} />)
+      fireEvent.click(screen.getByTestId('style-manager-active-name'))
+      const star = (): HTMLElement =>
+        screen.getByTestId(`style-picker-tile-${defaultId}-favorite-star`)
+
+      fireEvent.click(star())
+      expect(store().styles[defaultId].favorite).toBe(true)
+      expect(star().getAttribute('aria-pressed')).toBe('true')
+
+      fireEvent.click(star())
+      expect(store().styles[defaultId].favorite).toBeFalsy()
+      expect(star().getAttribute('aria-pressed')).toBe('false')
+      expect(screen.getByTestId('style-picker-dialog')).toBeDefined()
     })
 
     it('says deleting a favorite also removes it from Favorites', () => {
@@ -221,7 +244,7 @@ describe('StyleManager', () => {
     try {
       render(<StyleManager networkId={NETWORK_ID} />)
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
-      fireEvent.click(screen.getByTestId(`style-picker-workspace-${otherId}`))
+      fireEvent.click(screen.getByTestId(`style-picker-tile-${otherId}`))
     } finally {
       unsubscribe()
     }
@@ -300,10 +323,10 @@ describe('StyleManager', () => {
     render(<StyleManager networkId={NETWORK_ID} />)
     fireEvent.click(screen.getByTestId('style-manager-picker-button'))
     fireEvent.click(
-      screen.getByTestId(`style-picker-workspace-${otherId}-menu-button`),
+      screen.getByTestId(`style-picker-tile-${otherId}-menu-button`),
     )
     fireEvent.click(
-      screen.getByTestId(`style-picker-workspace-${otherId}-action-Delete`),
+      screen.getByTestId(`style-picker-tile-${otherId}-action-delete`),
     )
     act(() => {
       store().deleteStyle(otherId)
@@ -416,9 +439,7 @@ describe('StyleManager', () => {
       render(<StyleManager networkId={NETWORK_ID} />)
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
-      fireEvent.click(
-        screen.getByTestId(`style-picker-workspace-${publicationId}`),
-      )
+      fireEvent.click(screen.getByTestId(`style-picker-tile-${publicationId}`))
 
       expect(assignedOf(NETWORK_ID)).toBe(publicationId)
       // Only ids travel on the stack, never style content.
@@ -436,7 +457,7 @@ describe('StyleManager', () => {
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
       fireEvent.click(
-        screen.getByTestId(`style-picker-preset-${FALLBACK_STYLE_ID}`),
+        screen.getByTestId(`style-picker-tile-${FALLBACK_STYLE_ID}`),
       )
 
       expect(assignedOf(NETWORK_ID)).toBe(FALLBACK_STYLE_ID)
@@ -448,9 +469,7 @@ describe('StyleManager', () => {
       render(<StyleManager networkId={NETWORK_ID} />)
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
-      fireEvent.click(
-        screen.getByTestId(`style-picker-workspace-${publicationId}`),
-      )
+      fireEvent.click(screen.getByTestId(`style-picker-tile-${publicationId}`))
 
       // waitFor, not a bare assertion: the Dialog stays mounted for the length
       // of its exit transition.
@@ -467,14 +486,10 @@ describe('StyleManager', () => {
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
       fireEvent.click(
-        screen.getByTestId(
-          `style-picker-workspace-${publicationId}-menu-button`,
-        ),
+        screen.getByTestId(`style-picker-tile-${publicationId}-menu-button`),
       )
       fireEvent.click(
-        screen.getByTestId(
-          `style-picker-workspace-${publicationId}-action-Rename`,
-        ),
+        screen.getByTestId(`style-picker-tile-${publicationId}-action-rename`),
       )
       fireEvent.change(screen.getByTestId('style-name-input'), {
         target: { value: 'Renamed From Tile' },
@@ -495,15 +510,13 @@ describe('StyleManager', () => {
         expect(screen.getByTestId('style-picker-dialog')).toBeDefined()
       }
 
-      const chooseTileAction = (styleId: IdType, label: string): void => {
+      const chooseTileAction = (styleId: IdType, action: string): void => {
         fireEvent.click(screen.getByTestId('style-manager-picker-button'))
         fireEvent.click(
-          screen.getByTestId(`style-picker-workspace-${styleId}-menu-button`),
+          screen.getByTestId(`style-picker-tile-${styleId}-menu-button`),
         )
         fireEvent.click(
-          screen.getByTestId(
-            `style-picker-workspace-${styleId}-action-${label}`,
-          ),
+          screen.getByTestId(`style-picker-tile-${styleId}-action-${action}`),
         )
       }
 
@@ -511,7 +524,7 @@ describe('StyleManager', () => {
         const publicationId = addStyle('Publication')
         render(<StyleManager networkId={NETWORK_ID} />)
 
-        chooseTileAction(publicationId, 'Rename')
+        chooseTileAction(publicationId, 'rename')
         fireEvent.change(screen.getByTestId('style-name-input'), {
           target: { value: 'Renamed In Place' },
         })
@@ -519,7 +532,7 @@ describe('StyleManager', () => {
 
         await expectPickerStillOpen('style-name-dialog')
         expect(
-          screen.getByTestId(`style-picker-workspace-${publicationId}-name`)
+          screen.getByTestId(`style-picker-tile-${publicationId}-name`)
             .textContent,
         ).toBe('Renamed In Place')
       })
@@ -528,7 +541,7 @@ describe('StyleManager', () => {
         const publicationId = addStyle('Publication')
         render(<StyleManager networkId={NETWORK_ID} />)
 
-        chooseTileAction(publicationId, 'Rename')
+        chooseTileAction(publicationId, 'rename')
         fireEvent.click(screen.getByTestId('style-name-cancel-button'))
 
         await expectPickerStillOpen('style-name-dialog')
@@ -538,14 +551,14 @@ describe('StyleManager', () => {
         const publicationId = addStyle('Publication')
         render(<StyleManager networkId={NETWORK_ID} />)
 
-        chooseTileAction(publicationId, 'Delete')
+        chooseTileAction(publicationId, 'delete')
         fireEvent.click(
           screen.getByTestId('style-manager-delete-confirm-button'),
         )
 
         await expectPickerStillOpen('style-manager-delete-dialog')
         expect(
-          screen.queryByTestId(`style-picker-workspace-${publicationId}`),
+          screen.queryByTestId(`style-picker-tile-${publicationId}`),
         ).toBeNull()
       })
 
@@ -553,14 +566,14 @@ describe('StyleManager', () => {
         const publicationId = addStyle('Publication')
         render(<StyleManager networkId={NETWORK_ID} />)
 
-        chooseTileAction(publicationId, 'Delete')
+        chooseTileAction(publicationId, 'delete')
         fireEvent.click(
           screen.getByTestId('style-manager-delete-cancel-button'),
         )
 
         await expectPickerStillOpen('style-manager-delete-dialog')
         expect(
-          screen.getByTestId(`style-picker-workspace-${publicationId}`),
+          screen.getByTestId(`style-picker-tile-${publicationId}`),
         ).toBeDefined()
       })
     })
@@ -571,9 +584,7 @@ describe('StyleManager', () => {
 
       fireEvent.click(screen.getByTestId('style-manager-picker-button'))
       fireEvent.click(
-        screen.getByTestId(
-          `style-picker-workspace-${publicationId}-menu-button`,
-        ),
+        screen.getByTestId(`style-picker-tile-${publicationId}-menu-button`),
       )
 
       // Without stopPropagation on the menu button the tile's own click handler

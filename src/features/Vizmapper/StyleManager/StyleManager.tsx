@@ -1,4 +1,10 @@
+import AddBoxOutlinedIcon from '@mui/icons-material/AddBoxOutlined'
+import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import DeleteIcon from '@mui/icons-material/Delete'
+import EditIcon from '@mui/icons-material/Edit'
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
+import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import StarIcon from '@mui/icons-material/Star'
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore'
 import {
@@ -9,7 +15,9 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  Divider,
   IconButton,
+  ListItemIcon,
   ListItemText,
   Menu,
   MenuItem,
@@ -32,8 +40,7 @@ import { IdType } from '@/models/IdType'
 import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
 import { FALLBACK_STYLE_ID, SharedStyle } from '@/models/VisualStyleModel'
 import { isFavoriteStyle } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
-import { previewBackgroundColor } from './preview/previewBackground'
-import { useStyleThumbnail } from './preview/useStyleThumbnail'
+import { FavoriteIcon } from './FavoriteIcon'
 import { StyleNameDialog } from './StyleNameDialog'
 import { StylePickerDialog } from './StylePickerDialog'
 
@@ -42,7 +49,7 @@ type DialogKind = 'none' | 'create' | 'rename' | 'delete' | 'reset'
 /**
  * Style selector + management menu shown at the top of the Vizmapper panel.
  *
- * The selector is a button showing the network's style (thumbnail and name); it
+ * The selector is a button showing the network's style by name; it
  * opens StylePickerDialog, a grid of every style in the workspace registry.
  * Styles are shared (#1060): picking one assigns it to this network, and
  * editing it restyles every network that uses it.
@@ -103,8 +110,6 @@ export const StyleManager = (props: {
   // the fallback.
   const activeEntry = ownStyle(binding?.styleId) ?? ownStyle(FALLBACK_STYLE_ID)
   const activeStyleId = binding?.styleId ?? ''
-
-  const { dataUrl: activeThumbnail } = useStyleThumbnail(activeVisualStyle)
 
   if (binding === undefined || activeEntry === undefined) {
     return <></>
@@ -235,57 +240,36 @@ export const StyleManager = (props: {
         borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
         <Tooltip title={`${activeEntry.name} — click to browse styles`}>
           <ButtonBase
             onClick={() => setPickerOpen(true)}
             data-testid="style-manager-picker-button"
             sx={{
               flexGrow: 1,
+              boxSizing: 'border-box',
               minWidth: 0,
-              px: 0.5,
-              py: 0.5,
+              pl: 1.625,
+              pr: 0.75,
+              py: 0.875,
               gap: 0.75,
               justifyContent: 'flex-start',
               backgroundColor: 'background.paper',
-              border: (theme) => `1px solid ${theme.palette.divider}`,
+              border: (theme) => `1px solid ${theme.palette.text.disabled}`,
               borderRadius: 1,
               '&:hover': { borderColor: 'text.primary' },
             }}
           >
-            {/* The live style, visible without opening anything. */}
-            <Box
-              sx={{
-                width: 32,
-                height: 30,
-                flexShrink: 0,
-                borderRadius: 1,
-                // The thumbnail's own background, so a dark style does not show
-                // a white box while its thumbnail renders
-                backgroundColor: previewBackgroundColor(activeVisualStyle),
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                overflow: 'hidden',
-                border: (theme) => `1px solid ${theme.palette.divider}`,
-              }}
-            >
-              {activeThumbnail !== undefined && (
-                <Box
-                  component="img"
-                  src={activeThumbnail}
-                  alt=""
-                  data-testid="style-manager-active-thumbnail"
-                  sx={{
-                    width: 'fit-content',
-                    height: '100%',
-                    display: 'block',
-                  }}
-                />
-              )}
-            </Box>
+            {isFavorite && (
+              <StarIcon
+                data-testid="style-manager-favorite-star"
+                fontSize="small"
+                titleAccess="Favorite"
+                color="primary"
+              />
+            )}
             <Typography
-              variant="body2"
+              variant="body1"
               data-testid="style-manager-active-name"
               sx={{
                 overflow: 'hidden',
@@ -295,21 +279,22 @@ export const StyleManager = (props: {
             >
               {activeEntry.name}
             </Typography>
-            {isFavorite && (
-              <StarIcon
-                fontSize="small"
-                titleAccess="Favorite"
-                data-testid="style-manager-favorite-star"
-                sx={{ ml: 0.5, flexShrink: 0, color: 'warning.main' }}
-              />
-            )}
-            <UnfoldMoreIcon sx={{ ml: 'auto', color: 'action.active' }} />
+            <Box sx={{ display: 'flex', alignItems: 'center', ml: 'auto' }}>
+              {isBuiltin && (
+                <LockOutlinedIcon
+                  data-testid="style-manager-builtin-lock"
+                  fontSize="small"
+                  titleAccess="Built-in"
+                  color="disabled"
+                />
+              )}
+              <UnfoldMoreIcon sx={{ color: 'action.active' }} />
+            </Box>
           </ButtonBase>
         </Tooltip>
         <Tooltip title="Manage styles">
           <IconButton
             size="small"
-            sx={{ ml: 0.5 }}
             onClick={(e) => setMenuAnchor(e.currentTarget)}
             data-testid="style-manager-menu-button"
           >
@@ -328,7 +313,10 @@ export const StyleManager = (props: {
             }}
             data-testid="style-manager-new-menu-item"
           >
-            <ListItemText>New Style (copy of current)…</ListItemText>
+            <ListItemIcon sx={{ color: 'inherit' }}>
+              <AddBoxOutlinedIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>New Style…</ListItemText>
           </MenuItem>
           <MenuItem
             onClick={() => {
@@ -337,48 +325,15 @@ export const StyleManager = (props: {
             }}
             data-testid="style-manager-duplicate-menu-item"
           >
-            <ListItemText>Duplicate Current Style</ListItemText>
+            <ListItemIcon sx={{ color: 'inherit' }}>
+              <ContentCopyIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Duplicate Style</ListItemText>
           </MenuItem>
-          {!isBuiltin && (
-            // Presets are always available: they have no favorite state
-            <MenuItem
-              onClick={() => {
-                closeMenu()
-                toggleFavorite(activeStyleId)
-              }}
-              data-testid="style-manager-favorite-menu-item"
-            >
-              <ListItemText>
-                {isFavorite
-                  ? 'Remove Current Style from Favorites'
-                  : 'Add Current Style to Favorites'}
-              </ListItemText>
-            </MenuItem>
-          )}
-          <MenuItem
-            // A built-in's name never changes
-            disabled={isBuiltin}
-            onClick={() => {
-              closeMenu()
-              openDialogFor('rename', activeStyleId)
-            }}
-            data-testid="style-manager-rename-menu-item"
-          >
-            <ListItemText>Rename Current Style…</ListItemText>
-          </MenuItem>
-          <MenuItem
-            // Built-ins cannot be deleted; deleting another style moves its
-            // networks to Minimal
-            disabled={isBuiltin}
-            onClick={() => {
-              closeMenu()
-              openDialogFor('delete', activeStyleId)
-            }}
-            data-testid="style-manager-delete-menu-item"
-          >
-            <ListItemText>Delete Current Style…</ListItemText>
-          </MenuItem>
-          {isBuiltin && (
+          {/* A list, not a fragment: Menu looks at its direct children to
+              choose the item that gets the focus */}
+          {isBuiltin ? (
+            // A preset keeps its name, is never deleted and is no favorite
             <MenuItem
               // Nothing to reset until the built-in has been edited
               disabled={!isBuiltinEdited(activeEntry)}
@@ -388,8 +343,56 @@ export const StyleManager = (props: {
               }}
               data-testid="style-manager-reset-menu-item"
             >
-              <ListItemText>Reset to Original…</ListItemText>
+              <ListItemIcon sx={{ color: 'inherit' }}>
+                <RestartAltIcon fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Reset to Original</ListItemText>
             </MenuItem>
+          ) : (
+            [
+              <MenuItem
+                key="rename"
+                onClick={() => {
+                  closeMenu()
+                  openDialogFor('rename', activeStyleId)
+                }}
+                data-testid="style-manager-rename-menu-item"
+              >
+                <ListItemIcon sx={{ color: 'inherit' }}>
+                  <EditIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Rename Style…</ListItemText>
+              </MenuItem>,
+              <MenuItem
+                key="favorite"
+                role="menuitemcheckbox"
+                aria-checked={isFavorite}
+                onClick={() => {
+                  closeMenu()
+                  toggleFavorite(activeStyleId)
+                }}
+                data-testid="style-manager-favorite-menu-item"
+              >
+                <ListItemIcon sx={{ color: 'inherit' }}>
+                  <FavoriteIcon favorite={isFavorite} />
+                </ListItemIcon>
+                <ListItemText>Favorite</ListItemText>
+              </MenuItem>,
+              <Divider key="delete-divider" />,
+              <MenuItem
+                key="delete"
+                onClick={() => {
+                  closeMenu()
+                  openDialogFor('delete', activeStyleId)
+                }}
+                data-testid="style-manager-delete-menu-item"
+              >
+                <ListItemIcon sx={{ color: 'inherit' }}>
+                  <DeleteIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Delete Style</ListItemText>
+              </MenuItem>,
+            ]
           )}
         </Menu>
       </Box>

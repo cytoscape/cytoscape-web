@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
  * Enforces the two halves of `docs/specifications/DIALOG_DISMISS_POLICY.md`
  * that the type system cannot reach.
  *
- * Nothing in the app dismisses on backdrop click or Escape any more, so a
+ * Almost nothing in the app dismisses on backdrop click or Escape, so a
  * dialog without a control that *closes* it traps the user. A Submit button is
  * not an exit — this is the failure the file exists to prevent, and it caught
  * the service-app run dialog, which shipped with Submit and nothing else.
@@ -24,6 +24,14 @@ const FORM_POPOVERS = [
   'features/Vizmapper/Forms/MappingForm/index.tsx',
   'features/Vizmapper/Forms/BypassForm.tsx',
   'features/SummaryPanel/NetworkPropertyEditor.tsx',
+]
+
+/**
+ * Dialogs that also close on backdrop click and Escape (`onDismiss`), as listed
+ * in the policy. Add one only when it has nothing to lose.
+ */
+const DISMISSIBLE_DIALOGS = [
+  'features/Vizmapper/StyleManager/StylePickerDialog.tsx',
 ]
 
 /**
@@ -103,6 +111,13 @@ describe('dialog dismissal policy', () => {
       .filter(({ body }) => !hasDismissControl(body))
       .map(({ where }) => where)
     expect(trapped).toEqual([])
+  })
+
+  it('lets only the listed dialogs opt in to onDismiss', () => {
+    const optedIn = dialogBlocks()
+      .filter(({ body }) => /\bonDismiss=/.test(body))
+      .map(({ where }) => where.replace(/:\d+$/, ''))
+    expect(optedIn).toEqual(DISMISSIBLE_DIALOGS)
   })
 
   it('rejects a dialog whose only control commits', () => {

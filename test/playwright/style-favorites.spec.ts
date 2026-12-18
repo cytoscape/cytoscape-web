@@ -3,9 +3,8 @@ import { type Page } from '@playwright/test'
 import { expect, gotoAndSeedNetwork, test } from './fixtures'
 
 /**
- * Favorite styles (#1070): a workspace style marked as a favorite moves to
- * the Favorites section of the Styles dialog, gets a star, and is still a
- * favorite after a reload. Open Workspace from NDEx keeps it even when the tab
+ * Favorite styles (#1070): a workspace style marked as a favorite gets a
+ * filled star and is still a favorite after a reload. Open Workspace from NDEx keeps it even when the tab
  * stops halfway (src/data/db/keptStyles.ts).
  */
 
@@ -64,7 +63,7 @@ const styleRow = async (
   )
 
 test.describe('Favorite styles', () => {
-  test('a style added to Favorites is starred, listed under Favorites and kept after a reload', async ({
+  test('a style added to Favorites is starred and kept after a reload', async ({
     page,
   }) => {
     await gotoAndSeedNetwork(page)
@@ -87,29 +86,19 @@ test.describe('Favorite styles', () => {
     await page.locator('[data-testid="style-manager-active-name"]').click()
     const dialog = page.locator('[data-testid="style-picker-dialog"]')
     await expect(dialog).toBeVisible()
+    await page.locator(`[data-testid="style-picker-tile-${styleId}"]`).hover()
     await page
-      .locator(`[data-testid="style-picker-workspace-${styleId}"]`)
-      .hover()
-    await page
-      .locator(`[data-testid="style-picker-workspace-${styleId}-menu-button"]`)
+      .locator(`[data-testid="style-picker-tile-${styleId}-menu-button"]`)
       .click()
     await page
-      .locator(
-        `[data-testid="style-picker-workspace-${styleId}-action-Add to Favorites"]`,
-      )
+      .locator(`[data-testid="style-picker-tile-${styleId}-action-favorite"]`)
       .click()
 
-    const favorites = page.locator(
-      '[data-testid="style-picker-section-favorites"]',
-    )
-    await expect(
-      favorites.locator(`[data-testid="style-picker-favorite-${styleId}"]`),
-    ).toBeVisible()
     await expect(
       page.locator(
-        `[data-testid="style-picker-favorite-${styleId}-favorite-star"]`,
+        `[data-testid="style-picker-tile-${styleId}-favorite-star"]`,
       ),
-    ).toBeVisible()
+    ).toHaveAttribute('aria-pressed', 'true')
     await page.locator('[data-testid="style-picker-close-button"]').click()
     await expect(
       page.locator('[data-testid="style-manager-favorite-star"]'),
@@ -137,9 +126,9 @@ test.describe('Favorite styles', () => {
     await page.locator('[data-testid="style-manager-active-name"]').click()
     await expect(
       page.locator(
-        `[data-testid="style-picker-section-favorites"] [data-testid="style-picker-favorite-${styleId}"]`,
+        `[data-testid="style-picker-tile-${styleId}-favorite-star"]`,
       ),
-    ).toBeVisible()
+    ).toHaveAttribute('aria-pressed', 'true')
   })
 
   // What a tab closed between "delete cyweb-db" and "put the styles back"
@@ -207,9 +196,9 @@ test.describe('Favorite styles', () => {
     await page.locator('[data-testid="style-manager-active-name"]').click()
     await expect(
       page.locator(
-        `[data-testid="style-picker-section-favorites"] [data-testid="style-picker-favorite-${styleId}"]`,
+        `[data-testid="style-picker-tile-${styleId}-favorite-star"]`,
       ),
-    ).toBeVisible({ timeout: 15_000 })
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
     await expect
       .poll(
         async () => await styleRow(page, 'cyweb-profile-db', 'styles', styleId),
