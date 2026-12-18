@@ -23,6 +23,8 @@ import type {
   NodeGraphicsRequest,
   RegisteredNodeGraphicsHook,
   ResolvedNodeGraphics,
+  ResolvedNodeGraphicsLayer,
+  ResolvedNodeGraphicsOverflow,
 } from '../../../models/StoreModel/NodeGraphicsStoreModel'
 import type {
   AttributeName,
@@ -31,7 +33,11 @@ import type {
 } from '../../../models/TableModel'
 import { detectRowDelta } from '../../../models/TableModel/impl/tableDiff'
 import { NodeVisualPropertyName } from '../../../models/VisualStyleModel/VisualPropertyName'
-import { resolveNodeGraphics } from './nodeGraphicsResolve'
+import {
+  layersOf,
+  overflowOf,
+  resolveNodeGraphics,
+} from './nodeGraphicsResolve'
 
 /** Writes inside this window merge into one flush. */
 const COALESCE_MS = 50
@@ -59,14 +65,35 @@ const FAILURE_BUDGET = 20
 const isSameGraphics = (
   existing: ResolvedNodeGraphics | undefined,
   next: ResolvedNodeGraphics,
+): boolean => {
+  if (existing === undefined || existing.hookId !== next.hookId) return false
+  const a = layersOf(existing)
+  const b = layersOf(next)
+  return (
+    a.length === b.length && a.every((layer, i) => isSameLayer(layer, b[i]))
+  )
+}
+
+const isSameLayer = (
+  a: ResolvedNodeGraphicsLayer,
+  b: ResolvedNodeGraphicsLayer,
 ): boolean =>
-  existing !== undefined &&
-  existing.image === next.image &&
-  existing.fit === next.fit &&
-  existing.opacity === next.opacity &&
-  existing.crossOrigin === next.crossOrigin &&
-  existing.containment === next.containment &&
-  existing.hookId === next.hookId
+  a.image === b.image &&
+  a.fit === b.fit &&
+  a.opacity === b.opacity &&
+  a.crossOrigin === b.crossOrigin &&
+  a.containment === b.containment &&
+  (a.clip ?? 'node') === (b.clip ?? 'node') &&
+  sameOverflow(overflowOf(a), overflowOf(b))
+
+const sameOverflow = (
+  a: ResolvedNodeGraphicsOverflow,
+  b: ResolvedNodeGraphicsOverflow,
+): boolean =>
+  a.top === b.top &&
+  a.right === b.right &&
+  a.bottom === b.bottom &&
+  a.left === b.left
 
 /**
  * Copy a table row for the hook, list values included.

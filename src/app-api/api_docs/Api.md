@@ -2038,10 +2038,30 @@ interface NodeGraphicsImage {
    * @default 'inside'
    */
   containment?: 'inside' | 'over'
+  /**
+   * 'node' clips the image to the node's shape; 'none' draws it whole.
+   * Needs the 'overflow' feature. @default 'node'
+   */
+  clip?: 'node' | 'none'
+  /**
+   * Room past the node's box the image also covers, in model units: one
+   * number for every side, or per side. The image is fitted to the grown area
+   * (give an SVG a matching viewBox) and `fit` is ignored. Capped at 1000.
+   * Needs the 'overflow' feature. @default none
+   */
+  overflow?: number | { top?: number; right?: number; bottom?: number; left?: number }
 }
 
-/** A bare string is shorthand for `{ image }`. `null` means "no image". */
-type NodeGraphicsResult = string | NodeGraphicsImage | null | undefined
+/**
+ * A bare string is shorthand for `{ image }`. `null` means "no image". An array
+ * stacks up to 8 images, first at the bottom (needs the 'layers' feature).
+ */
+type NodeGraphicsResult =
+  | string
+  | NodeGraphicsImage
+  | readonly (string | NodeGraphicsImage)[]
+  | null
+  | undefined
 
 /** Synchronous. Must not throw. */
 type NodeGraphicsRenderHook = (
@@ -2181,6 +2201,42 @@ When adding any new remote source, preflight it with an `Image()` under both
 Both STRING images are 240×240. Rasters skip the SVG size wrapper entirely, so
 Cytoscape's `background-fit` sizes them natively and their aspect ratio is
 preserved; on the default 75×35 node a square image letterboxes to a 35px square.
+
+### Drawing past the node, and stacking images
+
+Hosts list the optional result features they draw in `nodeGraphics.features`
+(`'layers'`, `'overflow'`). Check before using them: an older host ignores
+`clip` and `overflow`, so a grown image would be squeezed into the node, and it
+draws nothing for an array.
+
+```typescript
+const { nodeGraphics } = context.apis
+const canOverflow = nodeGraphics.features?.includes('overflow') ?? false
+
+nodeGraphics.setRenderHook(({ width = 40, height = 40 }) => {
+  // A badge 12 units above the node, drawn whole rather than clipped.
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -12 ${width} ${height + 12}">` +
+    `<text x="0" y="-2" font-size="10">new</text></svg>`
+  return canOverflow ? { image: svg, clip: 'none', overflow: { top: 12 } } : null
+})
+```
+
+With an overflow, the node's bounds grow by the largest side
+(`bounds-expansion`), so the part past the node is redrawn when it moves and is
+not culled at the viewport edge.
+
+An array lets one result mix clipping, for example a gradient clipped to the
+node's shape under a chart whose labels reach past it:
+
+```typescript
+return [
+  { image: gradientSvg },                                  // clipped to the node
+  { image: chartSvg, clip: 'none', overflow: { bottom: 20 } },
+]
+```
+
+Every image a node uses counts toward the 2000-distinct-image limit.
 
 ### Interaction with Vizmapper custom graphics
 

@@ -86,6 +86,8 @@ describe('applyNodeGraphics', () => {
       'background-offset-x': 0,
       'background-offset-y': 0,
       'background-clip': 'node',
+      // Reset in case an earlier result overflowed
+      'bounds-expansion': 0,
     })
   })
 
@@ -410,6 +412,102 @@ describe('applyNodeGraphics', () => {
       expect(second.nodes.get('n1')!.style).toHaveBeenCalledTimes(1)
       resetNodeGraphics(first.cy)
       resetNodeGraphics(second.cy)
+    })
+  })
+
+  describe('clip, overflow and layers', () => {
+    const SVG =
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 50"></svg>',
+      )
+
+    it('sizes and places an overflowing layer past the node box', () => {
+      const { cy, nodes } = stubCy()
+      applyNodeGraphics(cy, {
+        n1: graphics(SVG, {
+          clip: 'none',
+          overflow: { top: 0, right: 0, bottom: 10, left: 20 },
+        }),
+      })
+      const style = nodes.get('n1')!.style.mock.calls[0][0]
+      // Node is 40x40: the image covers 60x50, starting 20 left of the node.
+      expect(style['background-width']).toBe('60px')
+      expect(style['background-height']).toBe('50px')
+      expect(style['background-position-x']).toBe('-20px')
+      expect(style['background-position-y']).toBe('0px')
+      expect(style['background-fit']).toBe('none')
+      expect(style['background-clip']).toBe('none')
+      expect(style['bounds-expansion']).toBe(20)
+      expect(decodeURIComponent(style['background-image'])).toContain(
+        'viewBox="0 0 60 50"',
+      )
+    })
+
+    it('writes a list per property for stacked layers', () => {
+      const { cy, nodes } = stubCy()
+      applyNodeGraphics(cy, {
+        n1: graphics('https://example.com/a.png', {
+          above: [
+            {
+              image: 'https://example.com/b.png',
+              fit: 'contain',
+              opacity: 0.5,
+              crossOrigin: 'null',
+              containment: 'over',
+              clip: 'none',
+              overflow: { top: 5, right: 5, bottom: 5, left: 5 },
+            },
+          ],
+        }),
+      })
+      const style = nodes.get('n1')!.style.mock.calls[0][0]
+      expect(style['background-image']).toEqual([
+        'https://example.com/a.png',
+        'https://example.com/b.png',
+      ])
+      expect(style['background-clip']).toEqual(['node', 'none'])
+      expect(style['background-width']).toEqual(['auto', '50px'])
+      expect(style['background-position-x']).toEqual(['50%', '-5px'])
+      expect(style['background-image-opacity']).toEqual([1, 0.5])
+      expect(style['bounds-expansion']).toBe(5)
+    })
+
+    it('repaints when only a layer above changes', () => {
+      const { cy, nodes } = stubCy()
+      const above = (image: string) => [
+        {
+          image,
+          fit: 'contain' as const,
+          opacity: 1,
+          crossOrigin: 'null' as const,
+          containment: 'inside' as const,
+        },
+      ]
+      applyNodeGraphics(cy, {
+        n1: graphics('https://example.com/a.png', {
+          above: above('https://example.com/b.png'),
+        }),
+      })
+      applyNodeGraphics(cy, {
+        n1: graphics('https://example.com/a.png', {
+          above: above('https://example.com/c.png'),
+        }),
+      })
+      expect(nodes.get('n1')!.style).toHaveBeenCalledTimes(2)
+    })
+
+    it('measures from the padded box', () => {
+      const { cy, nodes } = stubCy()
+      Object.assign(nodes.get('n1')!, { padding: () => 3 })
+      applyNodeGraphics(cy, {
+        n1: graphics(SVG, {
+          overflow: { top: 0, right: 0, bottom: 0, left: 10 },
+        }),
+      })
+      expect(
+        nodes.get('n1')!.style.mock.calls[0][0]['background-position-x'],
+      ).toBe('-7px')
     })
   })
 })

@@ -111,10 +111,13 @@ export type {
 // ── Node Graphics API types ──────────────────────────────────────
 export type {
   NodeGraphicsApi,
+  NodeGraphicsClip,
   NodeGraphicsContainment,
   NodeGraphicsCrossOrigin,
+  NodeGraphicsFeature,
   NodeGraphicsFit,
   NodeGraphicsImage,
+  NodeGraphicsOverflow,
   NodeGraphicsRenderHook,
   NodeGraphicsRequest,
   NodeGraphicsResult,

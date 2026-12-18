@@ -34,24 +34,27 @@ import { Core } from 'cytoscape'
 
 import { logUi } from '../../../debug'
 import type { IdType } from '../../../models/IdType'
-import type { ResolvedNodeGraphics } from '../../../models/StoreModel/NodeGraphicsStoreModel'
+import type {
+  ResolvedNodeGraphics,
+  ResolvedNodeGraphicsLayer,
+} from '../../../models/StoreModel/NodeGraphicsStoreModel'
 import { wrapSvgDataUriForSize } from '../../../models/VisualStyleModel/impl/imageSourceImpl'
+import { hasOverflow, layersOf, overflowOf } from './nodeGraphicsResolve'
 
 /**
- * Layout of the one hook layer: the node's box, centred, clipped to the node.
+ * Layout of a hook layer with no overflow: the node's box, centred.
  *
  * Bypassed with the image because the Vizmapper's custom graphics write
  * per-layer lists of these properties (customGraphicsLayers.ts). Without the
  * bypass, the hook image would take layer 0's px size, position and clip.
  */
-const HOOK_LAYOUT = {
+const BOX_LAYOUT = {
   'background-width': 'auto',
   'background-height': 'auto',
   'background-position-x': '50%',
   'background-position-y': '50%',
   'background-offset-x': 0,
   'background-offset-y': 0,
-  'background-clip': 'node',
 } as const
 
 /**
@@ -64,7 +67,9 @@ export const HOOK_STYLE_PROPS = [
   'background-image-opacity',
   'background-image-crossorigin',
   'background-image-containment',
-  ...Object.keys(HOOK_LAYOUT),
+  'background-clip',
+  'bounds-expansion',
+  ...Object.keys(BOX_LAYOUT),
 ].join(' ')
 
 /**
@@ -141,16 +146,99 @@ const admitUrl = (cy: Core, url: string): boolean => {
   return true
 }
 
-/** SVG data URIs get wrapped to the node's box; other URLs pass through. */
-const resolveImageForNode = (
-  graphics: ResolvedNodeGraphics,
+/** The node's padding; absent from the typings, and from test doubles. */
+const nodePadding = (node: unknown): number => {
+  const fn = (node as { padding?: () => number }).padding
+  const p = typeof fn === 'function' ? fn.call(node) : 0
+  return Number.isFinite(p) ? p : 0
+}
+
+/** The area a layer covers: the node's box, grown by any overflow. */
+const layerArea = (
+  layer: ResolvedNodeGraphicsLayer,
+  width: number,
+  height: number,
+) => ({
+  width: width + overflowOf(layer).left + overflowOf(layer).right,
+  height: height + overflowOf(layer).top + overflowOf(layer).bottom,
+})
+
+/** SVG data URIs get wrapped to the layer's area; other URLs pass through. */
+const resolveImageForLayer = (
+  layer: ResolvedNodeGraphicsLayer,
   width: number,
   height: number,
 ): string => {
-  const image = graphics.image
+  const image = layer.image
   if (!Number.isFinite(width) || !Number.isFinite(height)) return image
   if (width <= 0 || height <= 0) return image
-  return wrapSvgDataUriForSize(image, width, height, graphics.fit)
+  const area = layerArea(layer, width, height)
+  return wrapSvgDataUriForSize(
+    image,
+    area.width,
+    area.height,
+    hasOverflow(layer.overflow) ? 'contain' : layer.fit,
+  )
+}
+
+/**
+ * Cytoscape.js background properties for a stack of layers, as per-layer lists.
+ *
+ * A layer with overflow gets an explicit size (its area) and a position that
+ * puts its top left `left`/`top` units outside the node's box. Cytoscape.js
+ * measures background positions from the node's box including padding, hence
+ * `padding`. The node's bounds grow by the largest overflow, so the part of the
+ * image past the node is redrawn and hit-tested, and not culled.
+ */
+const layerStyle = (
+  layers: readonly ResolvedNodeGraphicsLayer[],
+  urls: readonly string[],
+  width: number,
+  height: number,
+  padding: number,
+) => {
+  // One layer writes plain values, exactly as before layers existed.
+  const list = <T>(f: (l: ResolvedNodeGraphicsLayer) => T): T | T[] =>
+    layers.length === 1 ? f(layers[0]) : layers.map(f)
+  const overflowed = (l: ResolvedNodeGraphicsLayer) => hasOverflow(l.overflow)
+  const expansion = Math.max(
+    0,
+    ...layers.flatMap((l) => {
+      const o = overflowOf(l)
+      return [o.top, o.right, o.bottom, o.left]
+    }),
+  )
+  return {
+    'background-image': urls.length === 1 ? urls[0] : [...urls],
+    'background-fit': list((l) => (overflowed(l) ? 'none' : l.fit)),
+    'background-image-opacity': list((l) => l.opacity),
+    'background-image-crossorigin': list((l) => l.crossOrigin),
+    'background-image-containment': list((l) => l.containment),
+    'background-clip': list((l) => l.clip ?? 'node'),
+    'background-width': list((l) =>
+      overflowed(l)
+        ? `${layerArea(l, width, height).width}px`
+        : BOX_LAYOUT['background-width'],
+    ),
+    'background-height': list((l) =>
+      overflowed(l)
+        ? `${layerArea(l, width, height).height}px`
+        : BOX_LAYOUT['background-height'],
+    ),
+    'background-position-x': list((l) =>
+      overflowed(l)
+        ? `${padding - overflowOf(l).left}px`
+        : BOX_LAYOUT['background-position-x'],
+    ),
+    'background-position-y': list((l) =>
+      overflowed(l)
+        ? `${padding - overflowOf(l).top}px`
+        : BOX_LAYOUT['background-position-y'],
+    ),
+    'background-offset-x': list(() => 0),
+    'background-offset-y': list(() => 0),
+    'bounds-expansion': expansion,
+  }
 }
 
 /**
@@ -217,20 +305,14 @@ export const applyNodeGraphics = (
           continue
         }
 
-        const url = resolveImageForNode(graphics, width, height)
+        const layers = layersOf(graphics)
+        const urls = layers.map((l) => resolveImageForLayer(l, width, height))
         // Recorded before the write, so neither a refused URL nor a throwing
         // write is retried on every restyle for the rest of the session.
         nextApplied[nodeId] = { graphics, width, height }
-        if (!admitUrl(cy, url)) continue
+        if (!urls.every((url) => admitUrl(cy, url))) continue
 
-        node.style({
-          'background-image': url,
-          'background-fit': graphics.fit,
-          'background-image-opacity': graphics.opacity,
-          'background-image-crossorigin': graphics.crossOrigin,
-          'background-image-containment': graphics.containment,
-          ...HOOK_LAYOUT,
-        })
+        node.style(layerStyle(layers, urls, width, height, nodePadding(node)))
       } catch (e) {
         logUi.warn(
           `[nodeGraphics]: failed to apply node graphics to ${nodeId}`,

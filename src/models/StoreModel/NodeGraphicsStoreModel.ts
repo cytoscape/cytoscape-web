@@ -34,6 +34,34 @@ export type NodeGraphicsContainment = 'inside' | 'over'
  */
 export type NodeGraphicsCrossOrigin = 'anonymous' | 'use-credentials' | 'null'
 
+/**
+ * Whether the image is clipped to the node's shape (`'node'`, the default) or
+ * drawn whole (`'none'`). Mirrors Cytoscape.js `background-clip`.
+ */
+export type NodeGraphicsClip = 'node' | 'none'
+
+/**
+ * Room around the node's box that the image also covers, in model units: a
+ * single number for every side, or per side. Used for graphics that reach past
+ * the node, such as chart labels.
+ */
+export type NodeGraphicsOverflow =
+  | number
+  | {
+      readonly top?: number
+      readonly right?: number
+      readonly bottom?: number
+      readonly left?: number
+    }
+
+/** An overflow with every side filled in; all zero when there is none. */
+export interface ResolvedNodeGraphicsOverflow {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+
 /** What the host tells the hook about the node it is asking about. */
 export interface NodeGraphicsRequest {
   readonly networkId: IdType
@@ -73,14 +101,37 @@ export interface NodeGraphicsImage {
   readonly crossOrigin?: NodeGraphicsCrossOrigin
   /** Default `'inside'`. */
   readonly containment?: NodeGraphicsContainment
+  /**
+   * Default `'node'`. With `'none'` the image is not clipped to the node's
+   * shape, so it can show past a round node's edge, or into `overflow`.
+   */
+  readonly clip?: NodeGraphicsClip
+  /**
+   * Default none. With an overflow the image covers the node's box grown by it
+   * on each side, rather than the box alone, and `fit` is ignored: the image is
+   * stretched to that area, so an SVG should use a matching `viewBox`. The node's
+   * bounds grow to match, so the overflow is redrawn and not culled. Only
+   * visible past the node's edge with `clip: 'none'`.
+   */
+  readonly overflow?: NodeGraphicsOverflow
 }
+
+/** Most layers one hook result may stack on a node. */
+export const MAX_NODE_GRAPHICS_LAYERS = 8
 
 /**
  * What a hook may return. A bare string is shorthand for `{ image }`.
  * `null` or `undefined` means "no image for this node" — the node falls back to
- * its Vizmapper custom graphic, if any.
+ * its Vizmapper custom graphic, if any. An array stacks several images on the
+ * node, first at the bottom, each with its own clip and overflow (at most
+ * `MAX_NODE_GRAPHICS_LAYERS`).
  */
-export type NodeGraphicsResult = string | NodeGraphicsImage | null | undefined
+export type NodeGraphicsResult =
+  | string
+  | NodeGraphicsImage
+  | readonly (string | NodeGraphicsImage)[]
+  | null
+  | undefined
 
 /**
  * The function an app registers.
@@ -111,12 +162,25 @@ export interface RegisteredNodeGraphicsHook {
  * raw markup. Instances are treated as immutable and compared by reference by
  * the apply layer, so never mutate one in place.
  */
-export interface ResolvedNodeGraphics {
+export interface ResolvedNodeGraphicsLayer {
   readonly image: string
   readonly fit: NodeGraphicsFit
   readonly opacity: number
   readonly crossOrigin: NodeGraphicsCrossOrigin
   readonly containment: NodeGraphicsContainment
+  /** Absent means `'node'`. */
+  readonly clip?: NodeGraphicsClip
+  /** Absent means none. */
+  readonly overflow?: ResolvedNodeGraphicsOverflow
+}
+
+/**
+ * The bottom layer's fields, plus any layers drawn above it. Kept flat for the
+ * one-image case, which is by far the most common.
+ */
+export interface ResolvedNodeGraphics extends ResolvedNodeGraphicsLayer {
+  /** Layers above this one, bottom to top. Absent for a single image. */
+  readonly above?: ResolvedNodeGraphicsLayer[]
   /** Hook that produced this, for attribution on hook removal. */
   readonly hookId: string
 }
