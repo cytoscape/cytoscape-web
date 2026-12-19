@@ -39,7 +39,8 @@ const dropImagesByHookIds = (
   for (const networkId of Object.keys(images)) {
     const perNode = images[networkId]
     for (const nodeId of Object.keys(perNode)) {
-      if (hookIds.has(perNode[nodeId].hookId)) {
+      const g = perNode[nodeId]
+      if (hookIds.has(g.hookId) || g.hookIds?.some((id) => hookIds.has(id))) {
         delete perNode[nodeId]
       }
     }

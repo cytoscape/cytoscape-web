@@ -437,6 +437,54 @@ describe('useNodeGraphicsSync', () => {
       )
     })
 
+    it("stacks every hook's images on a node, sorted by order", async () => {
+      await setNodeTable('net1', tableOf([['n1', { owner: 'a' }]]))
+      // Registered first but ordered above: order decides, not load order.
+      registerHook(
+        () => ({ image: 'https://a.example/chart.png', order: 4 }),
+        'app-a',
+      )
+      registerHook(
+        () => [
+          { image: 'https://b.example/ball.png', order: 1 },
+          { image: 'https://b.example/shine.png', order: 1 },
+        ],
+        'app-b',
+      )
+
+      renderHook(() => useNodeGraphicsSync('net1'))
+      await drain()
+
+      const g = imagesFor('net1').n1 as any
+      expect(g.image).toBe('https://b.example/ball.png')
+      expect(g.above.map((l: any) => l.image)).toEqual([
+        'https://b.example/shine.png',
+        'https://a.example/chart.png',
+      ])
+      // Attribution lists hooks in registration order.
+      expect(g.hookId).toBe('hook-app-a')
+      expect(g.hookIds).toEqual(['hook-app-a', 'hook-app-b'])
+    })
+
+    it('restacks without a hook that is removed', async () => {
+      await setNodeTable('net1', tableOf([['n1', {}]]))
+      registerHook(() => 'https://a.example/x.png', 'app-a')
+      registerHook(() => 'https://b.example/y.png', 'app-b')
+      renderHook(() => useNodeGraphicsSync('net1'))
+      await drain()
+      expect((imagesFor('net1').n1 as any).above).toHaveLength(1)
+
+      act(() => {
+        useNodeGraphicsStore.getState().removeAllByAppId('app-b')
+      })
+      await drain()
+
+      const g = imagesFor('net1').n1 as any
+      expect(g.image).toBe('https://a.example/x.png')
+      expect(g.above).toBeUndefined()
+      expect(g.hookIds).toBeUndefined()
+    })
+
     it('clears the network on unmount', async () => {
       await setNodeTable('net1', tableOf([['n1', { score: 1 }]]))
       registerHook(() => 'https://example.com/a.png')

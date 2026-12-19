@@ -234,10 +234,14 @@ is shape → `drawImages(inside)` → border → `drawPie` → stripe →
 Vizmapper pie covers a hook image. This matches how two Vizmapper slots already
 behave. Pass `containment: 'over'` to own the node face.
 
-Multiple apps: hooks run in registration order and the first non-`null` result
-wins. An app returning `null` for nodes it does not own yields to the next one.
-An always-returning hook starves later hooks — which is why per-node filtering is
-the next phase.
+Multiple apps: every hook runs, and their images are stacked on the node, sorted
+by each image's `order` (default 0; ties keep registration order, and an
+answer's own array order). An app returning `null` adds nothing. So STRING's
+glass-ball background (`order: 1`) stays under an enhancedGraphics chart
+(`order: 4`) whichever app loaded first. The stack, like one hook's, is capped
+at `MAX_NODE_GRAPHICS_LAYERS`. Removing a hook drops its nodes' stacks and runs
+the others again. Hosts advertise this as the `'compose'` feature; before it,
+the first non-`null` result was the only one drawn.
 
 ## Invalidation
 

@@ -147,9 +147,18 @@ export interface NodeGraphicsImage {
    * visible past the node's edge with `clip: 'none'`.
    */
   readonly overflow?: NodeGraphicsOverflow
+  /**
+   * Default 0. Where this image goes among every app's images on the node:
+   * all hooks' answers are stacked together, sorted by `order` from the
+   * bottom, with ties kept in hook registration order (and in array order
+   * within one answer). Desktop's custom graphics slot numbers, 1 to 9, are a
+   * natural choice, so a slot 1 background stays under a slot 4 chart
+   * whichever app loaded first. Hosts with the `'compose'` feature honor it.
+   */
+  readonly order?: number
 }
 
-/** Most layers one hook result may stack on a node. */
+/** Most layers one hook result, or all hooks' results together, may stack on a node. */
 export const MAX_NODE_GRAPHICS_LAYERS = 8
 
 /**
@@ -207,6 +216,8 @@ export interface ResolvedNodeGraphicsLayer {
   readonly clip?: NodeGraphicsClip
   /** Absent means none. */
   readonly overflow?: ResolvedNodeGraphicsOverflow
+  /** Absent means 0. */
+  readonly order?: number
 }
 
 /**
@@ -218,6 +229,12 @@ export interface ResolvedNodeGraphics extends ResolvedNodeGraphicsLayer {
   readonly above?: ResolvedNodeGraphicsLayer[]
   /** Hook that produced this, for attribution on hook removal. */
   readonly hookId: string
+  /**
+   * Every hook whose images are in the stack, when there is more than one
+   * (`hookId` is then the first of them). Removing any of them drops the
+   * stack; the others are run again and stack without it.
+   */
+  readonly hookIds?: string[]
 }
 
 /** An app's request that the host re-run the hook. */

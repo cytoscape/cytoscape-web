@@ -148,6 +148,8 @@ const resolveLayer = (raw: unknown): ResolvedNodeGraphicsLayer | null => {
     : DEFAULT_CLIP
 
   const overflow = resolveOverflow(img.overflow)
+  const order =
+    typeof img.order === 'number' && Number.isFinite(img.order) ? img.order : 0
   // Defaults are left out, so a result that uses neither option resolves
   // exactly as it did before they existed.
   return {
@@ -158,11 +160,87 @@ const resolveLayer = (raw: unknown): ResolvedNodeGraphicsLayer | null => {
     containment,
     ...(clip !== DEFAULT_CLIP ? { clip } : {}),
     ...(overflow !== NO_OVERFLOW ? { overflow } : {}),
+    ...(order !== 0 ? { order } : {}),
   }
 }
 
 /**
- * Normalize a hook result. Returns null when the hook declined (`null`) or
+ * One hook's usable layers, in the order it gave them. Empty when the hook
+ * declined (`null`) or returned nothing usable. Unusable entries are dropped,
+ * and layers past MAX_NODE_GRAPHICS_LAYERS are ignored.
+ *
+ * @param result - Whatever the hook returned, untrusted
+ */
+export const resolveLayers = (
+  result: NodeGraphicsResult,
+): ResolvedNodeGraphicsLayer[] => {
+  if (result === null || result === undefined) return []
+  if (!Array.isArray(result)) {
+    const layer = resolveLayer(result)
+    return layer === null ? [] : [layer]
+  }
+  if (result.length > MAX_NODE_GRAPHICS_LAYERS) {
+    logApp.warn(
+      `[nodeGraphics]: hook returned ${result.length} layers; only the first ${MAX_NODE_GRAPHICS_LAYERS} are drawn`,
+    )
+  }
+  return result
+    .slice(0, MAX_NODE_GRAPHICS_LAYERS)
+    .map(resolveLayer)
+    .filter((l): l is ResolvedNodeGraphicsLayer => l !== null)
+}
+
+/** One hook's answer for a node, ready to stack with the others'. */
+export interface HookLayers {
+  readonly hookId: string
+  readonly layers: readonly ResolvedNodeGraphicsLayer[]
+}
+
+/**
+ * Stack every hook's layers on one node: sorted by `order` from the bottom,
+ * ties kept in the order given (hooks in registration order, each hook's
+ * layers in array order). Null when no hook gave a usable layer.
+ */
+export const stackNodeGraphics = (
+  answers: readonly HookLayers[],
+): ResolvedNodeGraphics | null => {
+  const contributing = answers.filter((a) => a.layers.length > 0)
+  if (contributing.length === 0) return null
+  // Array.prototype.sort is stable, so equal orders keep their given order.
+  let sorted = contributing
+    .flatMap((a) => a.layers)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+  if (sorted.length > MAX_NODE_GRAPHICS_LAYERS) {
+    logApp.warn(
+      `[nodeGraphics]: hooks returned ${sorted.length} layers for one node; only the bottom ${MAX_NODE_GRAPHICS_LAYERS} are drawn`,
+    )
+    sorted = sorted.slice(0, MAX_NODE_GRAPHICS_LAYERS)
+  }
+  // Cytoscape.js draws every 'inside' image before every 'over' image, so an
+  // 'inside' layer above an 'over' one would end up below it. Promote the
+  // layers above the first 'over' to 'over', keeping first-at-bottom order.
+  const firstOver = sorted.findIndex((l) => l.containment === 'over')
+  const layers =
+    firstOver < 0
+      ? sorted
+      : sorted.map((l, i) =>
+          i > firstOver && l.containment !== 'over'
+            ? { ...l, containment: 'over' as const }
+            : l,
+        )
+  const [bottom, ...above] = layers
+  const hookId = contributing[0].hookId
+  const attribution =
+    contributing.length > 1
+      ? { hookId, hookIds: contributing.map((a) => a.hookId) }
+      : { hookId }
+  return above.length === 0
+    ? { ...bottom, ...attribution }
+    : { ...bottom, above, ...attribution }
+}
+
+/**
+ * Normalize one hook's result. Returns null when the hook declined (`null`) or
  * returned something unusable. An array becomes stacked layers; unusable
  * entries are dropped, and layers past MAX_NODE_GRAPHICS_LAYERS are ignored.
  *
@@ -172,41 +250,8 @@ const resolveLayer = (raw: unknown): ResolvedNodeGraphicsLayer | null => {
 export const resolveNodeGraphics = (
   result: NodeGraphicsResult,
   hookId: string,
-): ResolvedNodeGraphics | null => {
-  if (result === null || result === undefined) return null
-
-  if (!Array.isArray(result)) {
-    const layer = resolveLayer(result)
-    return layer === null ? null : { ...layer, hookId }
-  }
-
-  if (result.length > MAX_NODE_GRAPHICS_LAYERS) {
-    logApp.warn(
-      `[nodeGraphics]: hook returned ${result.length} layers; only the first ${MAX_NODE_GRAPHICS_LAYERS} are drawn`,
-    )
-  }
-  const resolved = result
-    .slice(0, MAX_NODE_GRAPHICS_LAYERS)
-    .map(resolveLayer)
-    .filter((l): l is ResolvedNodeGraphicsLayer => l !== null)
-  if (resolved.length === 0) return null
-  // Cytoscape.js draws every 'inside' image before every 'over' image, so an
-  // 'inside' layer above an 'over' one would end up below it. Promote the
-  // layers above the first 'over' to 'over', keeping first-at-bottom order.
-  const firstOver = resolved.findIndex((l) => l.containment === 'over')
-  const layers =
-    firstOver < 0
-      ? resolved
-      : resolved.map((l, i) =>
-          i > firstOver && l.containment !== 'over'
-            ? { ...l, containment: 'over' as const }
-            : l,
-        )
-  const [bottom, ...above] = layers
-  return above.length === 0
-    ? { ...bottom, hookId }
-    : { ...bottom, above, hookId }
-}
+): ResolvedNodeGraphics | null =>
+  stackNodeGraphics([{ hookId, layers: resolveLayers(result) }])
 
 /** The result's layers, bottom to top. */
 export const layersOf = (

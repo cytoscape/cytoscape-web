@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { resolveNodeGraphics } from './nodeGraphicsResolve'
+import {
+  resolveLayers,
+  resolveNodeGraphics,
+  stackNodeGraphics,
+} from './nodeGraphicsResolve'
 
 const HOOK_ID = 'hook-1'
 const URL = 'https://example.com/a.png'
@@ -241,5 +245,62 @@ describe('resolveNodeGraphics', () => {
       const r = resolveNodeGraphics(Array(12).fill(URL), HOOK_ID)
       expect(r?.above).toHaveLength(7)
     })
+  })
+})
+
+describe('stackNodeGraphics', () => {
+  const layers = (result: Parameters<typeof resolveLayers>[0]) =>
+    resolveLayers(result)
+
+  it('keeps a finite order and drops the default', () => {
+    expect(layers({ image: 'https://a/x.png', order: 3 })[0].order).toBe(3)
+    expect(
+      layers({ image: 'https://a/x.png', order: 0 })[0].order,
+    ).toBeUndefined()
+    expect(
+      layers({ image: 'https://a/x.png', order: Number.NaN })[0].order,
+    ).toBeUndefined()
+  })
+
+  it('returns null when no hook gave a layer', () => {
+    expect(
+      stackNodeGraphics([
+        { hookId: 'a', layers: [] },
+        { hookId: 'b', layers: layers(null) },
+      ]),
+    ).toBeNull()
+  })
+
+  it('credits only the hooks that gave layers', () => {
+    const r = stackNodeGraphics([
+      { hookId: 'a', layers: [] },
+      { hookId: 'b', layers: layers('https://b/x.png') },
+    ])
+    expect(r?.hookId).toBe('b')
+    expect(r?.hookIds).toBeUndefined()
+  })
+
+  it('promotes layers stacked above another hook’s over layer', () => {
+    const r = stackNodeGraphics([
+      {
+        hookId: 'a',
+        layers: layers({ image: 'https://a/x.png', containment: 'over' }),
+      },
+      { hookId: 'b', layers: layers({ image: 'https://b/x.png', order: 2 }) },
+    ])
+    expect(r?.above?.[0].containment).toBe('over')
+  })
+
+  it('caps the combined stack, keeping the bottom layers', () => {
+    const r = stackNodeGraphics([
+      { hookId: 'a', layers: layers(Array(6).fill('https://a/x.png')) },
+      {
+        hookId: 'b',
+        layers: layers(Array(6).fill({ image: 'https://b/x.png', order: -1 })),
+      },
+    ])
+    expect(r?.image).toBe('https://b/x.png')
+    expect(r?.above).toHaveLength(7)
+    expect(r?.above?.[6].image).toBe('https://a/x.png')
   })
 })
