@@ -39,7 +39,9 @@ import { customGraphicsLayoutResolver } from '../../../models/VisualStyleModel/i
 import {
   layersOf,
   overflowOf,
-  resolveNodeGraphics,
+  resolveLayers,
+  stackNodeGraphics,
+  type HookLayers,
 } from './nodeGraphicsResolve'
 
 /** Writes inside this window merge into one flush. */
@@ -70,6 +72,8 @@ const isSameGraphics = (
   next: ResolvedNodeGraphics,
 ): boolean => {
   if (existing === undefined || existing.hookId !== next.hookId) return false
+  if ((existing.hookIds ?? []).join('\n') !== (next.hookIds ?? []).join('\n'))
+    return false
   const a = layersOf(existing)
   const b = layersOf(next)
   return (
@@ -87,6 +91,7 @@ const isSameLayer = (
   a.crossOrigin === b.crossOrigin &&
   a.containment === b.containment &&
   (a.clip ?? 'node') === (b.clip ?? 'node') &&
+  (a.order ?? 0) === (b.order ?? 0) &&
   sameOverflow(overflowOf(a), overflowOf(b))
 
 const sameOverflow = (
@@ -351,19 +356,22 @@ export const useNodeGraphicsSync = (
   }
 
   /**
-   * Call hooks in registration order; the first non-null result wins. A hook
-   * returning null yields to the next one, which is what makes multiple apps
-   * compose.
+   * Call every hook and stack their images on the node, sorted by each image's
+   * `order` (ties in registration order). A hook returning null adds nothing,
+   * so apps that draw different things on the same node compose, and an app
+   * that declines leaves the node to the others.
    *
-   * Returns `'declined'` only when a hook actually ran and answered "no image".
-   * A chain where every hook threw or is disabled returns `'noop'`, so a
-   * tripped circuit breaker never erases images the hook produced while healthy.
+   * Returns `'declined'` only when a hook actually ran and no hook answered
+   * with an image. A chain where every hook threw or is disabled returns
+   * `'noop'`, so a tripped circuit breaker never erases images the hook
+   * produced while healthy.
    */
   const runHooks = (
     activeHooks: RegisteredNodeGraphicsHook[],
     request: NodeGraphicsRequest,
   ): HookOutcome => {
-    let declined = false
+    let answered = false
+    const answers: HookLayers[] = []
     for (const hook of activeHooks) {
       // Re-checked per call, not just per flush: a hook that starts failing on
       // node 1 of 100000 must stop being called on node 21, not at the next
@@ -383,9 +391,9 @@ export const useNodeGraphicsSync = (
         noteFailure(hook.hookId, `took ${elapsed.toFixed(0)}ms`)
       }
 
-      let resolved
+      let layers
       try {
-        resolved = resolveNodeGraphics(result, hook.hookId)
+        layers = resolveLayers(result)
       } catch (e) {
         // Normalization reads properties off an untrusted object, so a throwing
         // getter lands here rather than in the call above. Same treatment: a
@@ -393,10 +401,12 @@ export const useNodeGraphicsSync = (
         noteFailure(hook.hookId, `returned an unreadable value: ${String(e)}`)
         continue
       }
-      if (resolved !== null) return resolved
-      declined = true
+      answered = true
+      answers.push({ hookId: hook.hookId, layers })
     }
-    return declined ? 'declined' : 'noop'
+    const stacked = stackNodeGraphics(answers)
+    if (stacked !== null) return stacked
+    return answered ? 'declined' : 'noop'
   }
 
   /**

@@ -47,11 +47,17 @@ export type {
  * - `'overflow'`: an image's `clip` and `overflow` are honored.
  * - `'customGraphicsLayout'`: requests carry `customGraphics` (each slot's
  *   Size and Position at the node) and `borderWidth`.
+ * - `'compose'`: every hook's images are stacked on the node, sorted by each
+ *   image's `order`; without it the first hook to answer is the only one drawn.
  */
-export type NodeGraphicsFeature = 'layers' | 'overflow' | 'customGraphicsLayout'
+export type NodeGraphicsFeature =
+  | 'layers'
+  | 'overflow'
+  | 'customGraphicsLayout'
+  | 'compose'
 
 export const NODE_GRAPHICS_FEATURES: readonly NodeGraphicsFeature[] =
-  Object.freeze(['layers', 'overflow', 'customGraphicsLayout'])
+  Object.freeze(['layers', 'overflow', 'customGraphicsLayout', 'compose'])
 
 export interface NodeGraphicsApi {
   /** Optional hook-result features this host supports. */
