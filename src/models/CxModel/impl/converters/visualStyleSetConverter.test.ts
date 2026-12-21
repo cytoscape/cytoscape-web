@@ -6,7 +6,6 @@ import NetworkFn, { Network } from '../../../NetworkModel'
 import { createTable } from '../../../TableModel/impl/inMemoryTable'
 import { createViewModel } from '../../../ViewModel/impl/viewModelImpl'
 import VisualStyleFn, {
-  DEFAULT_STYLE_NAME,
   IMPORTED_STYLE_NAME,
   VisualStyle,
   VisualStyleSet,
@@ -262,7 +261,7 @@ describe('createVisualStyleSetFromCx fallbacks (malformed external data)', () =>
     const styleSet = createVisualStyleSetFromCx(cx, activeStyle)
     const entries = Object.values(styleSet.styles)
     expect(entries).toHaveLength(1)
-    expect(entries[0].name).toBe(DEFAULT_STYLE_NAME)
+    expect(entries[0].name).toBe(IMPORTED_STYLE_NAME)
     expect(entries[0].visualStyle).toBe(activeStyle)
     expect(styleSet.activeStyleId).toBe(entries[0].id)
   }

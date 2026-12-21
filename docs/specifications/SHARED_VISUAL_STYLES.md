@@ -69,9 +69,7 @@
 - Earlier versions named such styles "Default", which read as the style new
   networks get. In a CX2 document that name means "no name": export omits it,
   and import replaces it when it is the document's only style. Workspace
-  styles that have it keep it. A document whose `cyWebVisualStyles` aspect
-  cannot be read still gives its style this name, so that saving under another
-  network name does not replace the aspect (§4.1).
+  styles that have it keep it.
 - Names are untrusted text when they come from files or apps: control
   characters are removed, blanks collapsed, length capped at 200
   (`normalizeStyleName`). They are displayed as text only.
@@ -420,8 +418,11 @@ the converters, the registry and service apps; the registry stores none.
   from the standard aspects alone: a bad aspect never breaks loading.
 - **Kept when unusable.** The raw aspect then stays in `otherAspects` and is
   written back as it came, so a document from a newer format version survives
-  an open-and-save. A raw copy is dropped only when export writes a fresh
-  aspect.
+  an open-and-save. A save never replaces it with the network's own
+  one-entry aspect, whatever the style is called: the registry can merge or
+  number a style on import, so its name does not show a choice of the user. The
+  cost is that a new name for that network's style is not saved; its look is, in
+  the standard aspects. A raw copy this version can read is replaced.
 - **The standard aspects win** for the active entry's content: tools that do
   not know this aspect edit only `visualProperties`, and a stale entry must not
   revert their edits.

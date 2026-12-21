@@ -97,7 +97,7 @@ export const getCyWebVisualStylesAspect = (cx: Cx2): unknown => {
 }
 
 /** The name of a style the document does not name: after its network. */
-const nameForUnnamedStyle = (cx: Cx2): string =>
+export const nameForUnnamedStyle = (cx: Cx2): string =>
   importedStyleName(createNetworkAttributesFromCx('', cx).attributes.name)
 
 /**
@@ -209,22 +209,22 @@ export const parseCyWebVisualStylesAspect = (
 }
 
 /**
- * The one-entry set of a document with no usable `cyWebVisualStyles` aspect.
- * When the document has one that this version cannot read, the style is named
- * "Default" (no name), not after the network: export then never writes an
- * aspect just for a generated name, which would replace the unreadable one
- * once the network is renamed or copied.
+ * Whether a raw `cyWebVisualStyles` aspect holds data this version cannot
+ * read (malformed, or from a newer major version). Export keeps such an
+ * aspect instead of writing its own.
  */
-export const createFallbackStyleSet = (
-  cx: Cx2,
+export const isUnreadableStylesAspect = (
+  rawAspect: unknown,
   visualStyle: VisualStyle,
-): VisualStyleSet =>
-  createStyleSet(
-    visualStyle,
-    getCyWebVisualStylesAspect(cx) === undefined
-      ? nameForUnnamedStyle(cx)
-      : DEFAULT_STYLE_NAME,
+): boolean => {
+  const cx = [
+    { [CY_WEB_VISUAL_STYLES_ASPECT_TAG]: rawAspect },
+  ] as unknown as Cx2
+  return (
+    getCyWebVisualStylesAspect(cx) !== undefined &&
+    parseCyWebVisualStylesAspect(cx, visualStyle) === undefined
   )
+}
 
 /**
  * Build a VisualStyleSet from a CX2 document, falling back to a single-style
@@ -236,7 +236,7 @@ export const createVisualStyleSetFromCx = (
   activeVisualStyle: VisualStyle,
 ): VisualStyleSet =>
   parseCyWebVisualStylesAspect(cx, activeVisualStyle) ??
-  createFallbackStyleSet(cx, activeVisualStyle)
+  createStyleSet(activeVisualStyle, nameForUnnamedStyle(cx))
 
 /**
  * Whether a style set needs the custom aspect at all. A single style needs it
