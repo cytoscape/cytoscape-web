@@ -80,21 +80,28 @@ type BypassTableRow =
 const DIVIDER_ROW: BypassTableRow = { kind: 'divider' }
 
 /**
- * Element rows sorted by their label in the chosen column. Empty labels go
+ * Element rows sorted by their label in the chosen column, or by their ID
+ * when `column` is undefined or the element has no table row. Empty labels go
  * last. Each label is computed once, not once per comparison.
  */
 const sortedRows = (
   ids: readonly IdType[],
   hasBypass: boolean,
   table: DataTable,
-  column: string,
+  column: string | undefined,
 ): BypassTableRow[] => {
-  const rows = ids.map((id) => ({
-    kind: 'element' as const,
-    id,
-    label: getKeybyAttribute(table.rows.get(id)?.[column] ?? '').toString(),
-    hasBypass,
-  }))
+  const rows = ids.map((id) => {
+    const row = table.rows.get(id)
+    return {
+      kind: 'element' as const,
+      id,
+      label:
+        column === undefined || row === undefined
+          ? id
+          : getKeybyAttribute(row[column] ?? '').toString(),
+      hasBypass,
+    }
+  })
   return rows.sort((a, b) => {
     if (a.label === '' && b.label !== '') return 1
     if (b.label === '' && a.label !== '') return -1
@@ -176,17 +183,21 @@ function BypassFormContent(props: {
     repositionPopover()
   }
 
-  const defaultColName = selectedElementTable.columns
-    .map((col) => col.name.toLowerCase())
-    .includes('name')
-    ? (selectedElementTable.columns.find(
-        (col) => col.name.toLowerCase() === 'name',
-      )?.name as string)
-    : selectedElementTable.columns[0].name
-
-  const [eleNameByCol, setEleNameByCol] = useState(defaultColName)
+  const { columns } = selectedElementTable
+  const [chosenColName, setChosenColName] = useState<string | undefined>(
+    undefined,
+  )
+  // The chosen column can be missing from the table: a label mapping may name
+  // one that does not exist. Undefined when the table has no columns at all
+  // (e.g. the edges of a network created from an edge list); the elements are
+  // then named by their ID.
+  const nameColumn: string | undefined = (
+    columns.find((col) => col.name === chosenColName) ??
+    columns.find((col) => col.name.toLowerCase() === 'name') ??
+    columns.at(0)
+  )?.name
   const handleEleNameChange = (event: SelectChangeEvent<string>) => {
-    setEleNameByCol(event.target.value)
+    setChosenColName(event.target.value)
   }
 
   const labelName = isNode
@@ -199,7 +210,7 @@ function BypassFormContent(props: {
       mapping !== undefined &&
       mapping.type === MappingFunctionType.Passthrough
     ) {
-      setEleNameByCol(mapping.attribute)
+      setChosenColName(mapping.attribute)
     }
   }, [labelVp])
 
@@ -235,11 +246,14 @@ function BypassFormContent(props: {
     }
     // Use Case II: users want to know what elements have bypasses
     else {
-      const elements = Array.from(selectedElementTable.rows.keys())
+      // An element without attributes may have no table row, so look in the
+      // view too. A bypass can also outlive its element: leave those out.
+      const views =
+        (isNode ? networkView?.nodeViews : networkView?.edgeViews) ?? {}
 
       const withBypass: Map<string, boolean> = new Map()
-      elements.forEach((id) => {
-        if (bypassElementIds.has(id)) {
+      bypassElementIds.forEach((id) => {
+        if (selectedElementTable.rows.has(id) || Object.hasOwn(views, id)) {
           withBypass.set(id, true)
         }
       })
@@ -275,13 +289,12 @@ function BypassFormContent(props: {
   const withBypassIds = useElementIds(elementsWithBypass)
   const withoutBypassIds = useElementIds(elementsWithoutBypass)
   const withBypassRows = React.useMemo(
-    () => sortedRows(withBypassIds, true, selectedElementTable, eleNameByCol),
-    [withBypassIds, selectedElementTable, eleNameByCol],
+    () => sortedRows(withBypassIds, true, selectedElementTable, nameColumn),
+    [withBypassIds, selectedElementTable, nameColumn],
   )
   const withoutBypassRows = React.useMemo(
-    () =>
-      sortedRows(withoutBypassIds, false, selectedElementTable, eleNameByCol),
-    [withoutBypassIds, selectedElementTable, eleNameByCol],
+    () => sortedRows(withoutBypassIds, false, selectedElementTable, nameColumn),
+    [withoutBypassIds, selectedElementTable, nameColumn],
   )
   // Elements with a bypass first, then a divider row, then the rest.
   const tableRows: BypassTableRow[] = React.useMemo(
@@ -493,22 +506,31 @@ function BypassFormContent(props: {
               <TableHead>
                 <TableRow>
                   <TableCell sx={{ minWidth: 150 }}>
-                    <Select
-                      data-testid="bypass-form-element-name-select"
-                      size="small"
-                      labelId="label"
-                      value={eleNameByCol}
-                      onChange={handleEleNameChange}
-                      sx={{ maxWidth: 155 }}
-                    >
-                      {selectedElementTable.columns.map((col: Column) => {
-                        return (
-                          <MenuItem key={col.name} value={col.name}>
-                            {col.name}
-                          </MenuItem>
-                        )
-                      })}
-                    </Select>
+                    {nameColumn === undefined ? (
+                      <Box
+                        data-testid="bypass-form-element-id-header"
+                        sx={{ pl: 1.75 }}
+                      >
+                        ID
+                      </Box>
+                    ) : (
+                      <Select
+                        data-testid="bypass-form-element-name-select"
+                        size="small"
+                        labelId="label"
+                        value={nameColumn}
+                        onChange={handleEleNameChange}
+                        sx={{ maxWidth: 155 }}
+                      >
+                        {columns.map((col: Column) => {
+                          return (
+                            <MenuItem key={col.name} value={col.name}>
+                              {col.name}
+                            </MenuItem>
+                          )
+                        })}
+                      </Select>
+                    )}
                   </TableCell>
                   <TableCell sx={{ minWidth: 180 }}>
                     Bypass/Overwrite
