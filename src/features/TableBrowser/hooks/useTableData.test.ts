@@ -188,4 +188,37 @@ describe('useTableData', () => {
     expect(column('__targetNodeName').getValue(row)).toBe('Node 2')
     expect(column('__sourceNodeName').getValue({ id: 'missing' })).toBe('')
   })
+
+  // #1127 review: the network object stays the same when an edge is added,
+  // so the edge index must follow the topology version, not the object
+  it('names the nodes of an edge added after the first render', () => {
+    const edges = [{ id: 'edge1', s: 'node1', t: 'node2' }]
+    const network = { id: 'net', nodes: [], edges }
+    const props = {
+      currentTabIndex: TableBrowserTab.EDGES,
+      nodeTable: mockNodeTable as any,
+      edgeTable: mockEdgeTable as any,
+      network: network as any,
+      tableDisplayConfiguration: undefined,
+      selectedNodes: [],
+      selectedEdges: [],
+    }
+    const { result, rerender } = renderHook(
+      (topologyVersion: number) => useTableData({ ...props, topologyVersion }),
+      { initialProps: 1 },
+    )
+    const source = () =>
+      (
+        result.current.allColumns.find(
+          (c: any) => c.id === '__sourceNodeName',
+        ) as any
+      ).getValue({ id: 'edge2' })
+    expect(source()).toBe('')
+
+    // Mutated in place, as NetworkFn.addEdge does
+    edges.push({ id: 'edge2', s: 'node2', t: 'node1' })
+    rerender(2)
+
+    expect(source()).toBe('Node 2')
+  })
 })

@@ -179,6 +179,10 @@ export default function TableBrowser(props: {
   const nodeTable = tables[networkId]?.nodeTable
   const edgeTable = tables[networkId]?.edgeTable
   const network = useNetworkStore((state) => state.networks.get(networkId))
+  // Networks are mutated in place; this says their edges changed (#861)
+  const topologyVersion = useNetworkStore((state) =>
+    state.topologyVersions.get(networkId),
+  )
 
   const { minNodeId, maxNodeId, minEdgeId, maxEdgeId } = useTableMinMaxIds(
     nodeTable,
@@ -198,6 +202,7 @@ export default function TableBrowser(props: {
     nodeTable,
     edgeTable,
     network,
+    topologyVersion,
     tableDisplayConfiguration,
     selectedNodes,
     selectedEdges,

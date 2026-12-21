@@ -16,6 +16,11 @@ export interface UseTableDataProps {
   nodeTable: Table | undefined
   edgeTable: Table | undefined
   network: Network | undefined
+  /**
+   * `NetworkStore.topologyVersions` for the network. Networks are mutated in
+   * place, so this is what changes when edges are added (#861).
+   */
+  topologyVersion?: number
   tableDisplayConfiguration: TableDisplayConfiguration | undefined
   selectedNodes: string[]
   selectedEdges: string[]
@@ -26,6 +31,7 @@ export const useTableData = ({
   nodeTable,
   edgeTable,
   network,
+  topologyVersion,
   tableDisplayConfiguration,
   selectedNodes,
   selectedEdges,
@@ -129,16 +135,21 @@ export const useTableData = ({
     return map
   }, [nodeTable])
 
+  // Every Source/Target cell looks its edge up, on paint and on a column
+  // fit: index the edges once instead of scanning them per cell. The network
+  // object stays the same when edges are added, so the index is rebuilt on
+  // its topology version.
+  const edgesById = React.useMemo(
+    () =>
+      new Map((network?.edges ?? []).map((e) => [String(e.id), e] as const)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- networks are mutated in place; the topology version marks a change
+    [network, topologyVersion],
+  )
+
   const virtualColumns = React.useMemo(() => {
     if (currentTabIndex !== TableBrowserTab.EDGES) {
       return []
     }
-
-    // Every Source/Target cell looks its edge up, on paint and on a column
-    // fit; index the edges once instead of scanning them per cell
-    const edgesById = new Map(
-      (network?.edges ?? []).map((e) => [String(e.id), e] as const),
-    )
 
     return [
       {
@@ -171,7 +182,7 @@ export const useTableData = ({
         },
       },
     ]
-  }, [currentTabIndex, nodeNameMap, network])
+  }, [currentTabIndex, nodeNameMap, edgesById])
 
   const idColumn = React.useMemo(
     () => ({
