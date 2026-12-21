@@ -239,6 +239,15 @@ describe('SharedStyleStore', () => {
   })
 
   describe('styles arriving from CX2', () => {
+    it('get a generic name that is not "Default" when they have none', () => {
+      const { result } = setup()
+      let id = ''
+      act(() => {
+        id = result.current.bindNetworkStyle('a', fromCx2(red()))!
+      })
+      expect(result.current.styles[id].name).toBe('Imported Style')
+    })
+
     it('merge into one style when identical, ignoring names and bypasses', () => {
       const { result } = setup()
       let first = ''

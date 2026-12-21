@@ -180,4 +180,112 @@ describe('CX2 export through the shared-style registry', () => {
     ) as { cyWebVisualStyles: Array<{ styles: Array<{ name: string }> }> }
     expect(JSON.stringify(named)).toContain('Publication')
   })
+
+  describe('a style aspect this version cannot read', () => {
+    const TAG = 'cyWebVisualStyles'
+    const unreadable = {
+      version: '2.0',
+      activeStyleId: 'future',
+      styles: [{ id: 'future', name: 'Future', visualProperties: {} }],
+    }
+
+    /** Networks with the same look; "Second" may carry the given aspect. */
+    const network = (name: string, aspect?: unknown): CyNetwork =>
+      createCyNetworkFromCx2(name, [
+        { CXVersion: '2.0', hasFragments: false },
+        { networkAttributes: [{ name }] },
+        { nodes: [{ id: 1, x: 0, y: 0, v: {} }] },
+        { edges: [] },
+        {
+          visualProperties: [
+            {
+              default: {
+                network: {},
+                edge: {},
+                node: { NODE_BACKGROUND_COLOR: '#123456' },
+              },
+              nodeMapping: {},
+              edgeMapping: {},
+            },
+          ],
+        },
+        ...(aspect === undefined ? [] : [{ [TAG]: [aspect] }]),
+      ] as unknown as Parameters<typeof createCyNetworkFromCx2>[1])
+
+    const store = () => useVisualStyleStore.getState()
+
+    const bind = (cyNetwork: CyNetwork) =>
+      act(() => {
+        bindStylesOfCyNetwork(cyNetwork.network.id, cyNetwork, {
+          fromCx2: true,
+        })
+      })
+
+    const rename = (networkId: string, name: string) =>
+      act(() => {
+        store().renameStyle(store().bindings[networkId].styleId, name)
+      })
+
+    /** Every style aspect in the file `cyNetwork` is saved as. */
+    const savedAspects = (cyNetwork: CyNetwork, savedName?: string) => {
+      const cx2 = exportCyNetworkToCx2(
+        { ...cyNetwork, ...resolveEffectiveStyle(cyNetwork.network.id)! },
+        undefined,
+        savedName,
+      ) as Record<string, unknown[]>[]
+      return cx2.filter((entry) => TAG in entry).map((entry) => entry[TAG])
+    }
+
+    it.each([undefined, 'Copy of Second'])(
+      "survives a merge into another network's style (saved as %s)",
+      (savedName) => {
+        const second = network('Second', unreadable)
+        bind(network('First'))
+        bind(second)
+        expect(store().bindings.Second.styleId).toBe(
+          store().bindings.First.styleId,
+        )
+        expect(savedAspects(second, savedName)).toEqual([[unreadable]])
+      },
+    )
+
+    it('survives a name that was already taken', () => {
+      const second = network('Second', unreadable)
+      bind(network('First'))
+      act(() => {
+        store().setDefault(
+          'First',
+          VisualPropertyName.NodeBackgroundColor,
+          '#ABCDEF',
+        )
+      })
+      rename('First', 'Second Style')
+      bind(second)
+      expect(store().styles[store().bindings.Second.styleId].name).toBe(
+        'Second Style 2',
+      )
+      expect(savedAspects(second)).toEqual([[unreadable]])
+    })
+
+    it('survives renaming the style', () => {
+      const second = network('Second', unreadable)
+      bind(second)
+      rename('Second', 'Publication')
+      expect(savedAspects(second)).toEqual([[unreadable]])
+    })
+
+    it('is replaced when it is only an old copy this version can read', () => {
+      const second = network('Second')
+      bind(second)
+      rename('Second', 'Publication')
+      const stale = { ...unreadable, version: '1.0' }
+      const saved = savedAspects({
+        ...second,
+        otherAspects: [{ [TAG]: [stale] }],
+      })
+      expect(saved).toHaveLength(1)
+      expect(JSON.stringify(saved)).toContain('Publication')
+      expect(JSON.stringify(saved)).not.toContain('Future')
+    })
+  })
 })

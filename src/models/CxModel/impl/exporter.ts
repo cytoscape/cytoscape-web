@@ -20,6 +20,7 @@ import {
 import {
   buildCyWebVisualStylesAspect,
   CY_WEB_VISUAL_STYLES_ASPECT_TAG,
+  isUnreadableStylesAspect,
 } from './converters/visualStyleSetConverter'
 import { customGraphicsSizeSync } from '../../VisualStyleModel/VisualStyleOptions'
 import { networkPropertyType } from './networkProperties'
@@ -201,12 +202,25 @@ export const exportCyNetworkToCx2 = (
 
   // Multi-style support: the full named-style set travels in a custom
   // aspect while the active style stays in the standard aspects above.
+  // A single style adds only its name there, so it never replaces an aspect
+  // this version cannot read: that would destroy the styles in it, and the
+  // name may not even be the user's choice (the registry merges and numbers
+  // styles on import).
+  const styleSet = cyNetwork.visualStyleSet
+  const keepsRawStyles =
+    styleSet !== undefined &&
+    Object.keys(styleSet.styles).length === 1 &&
+    isUnreadableStylesAspect(
+      opaqueAspects?.[CY_WEB_VISUAL_STYLES_ASPECT_TAG],
+      vs,
+    )
   const cyWebVisualStyles =
-    cyNetwork.visualStyleSet !== undefined
+    styleSet !== undefined && !keepsRawStyles
       ? buildCyWebVisualStylesAspect(
-          cyNetwork.visualStyleSet,
+          styleSet,
           nodeTable,
           edgeTable,
+          networkAttributes[0].name,
         )
       : undefined
 
@@ -238,7 +252,7 @@ export const exportCyNetworkToCx2 = (
     .concat(
       Object.entries(opaqueAspects ?? {})
         // When a fresh style-set aspect is emitted above, an opaque copy
-        // would be stale — drop it. When NOT emitting (single default style,
+        // would be stale — drop it. When NOT emitting (a single unnamed style,
         // or an aspect this version could not consume), pass the copy
         // through untouched so the data is never destroyed by a save.
         .filter(

@@ -2,10 +2,18 @@ import { IdType } from '../IdType'
 import { VisualStyle } from './VisualStyle'
 
 /**
- * Name given to the initial style of a network when no explicit
- * name is available (e.g. single-style CX2 documents, legacy DB rows).
+ * The name earlier versions gave every style that had none. It now means "no
+ * name" in a CX2 document: export omits it, and import replaces it when it is
+ * the document's only style. Styles migrated from old database rows still get
+ * it, and workspace styles that have it keep it.
  */
 export const DEFAULT_STYLE_NAME = 'Default'
+
+/**
+ * Name of a style imported from CX2 when neither the document nor its network
+ * gives one. With a network name, see `importedStyleName`.
+ */
+export const IMPORTED_STYLE_NAME = 'Imported Style'
 
 /**
  * Upper bound on the entries of a `cyWebVisualStyles` CX2 aspect: a larger

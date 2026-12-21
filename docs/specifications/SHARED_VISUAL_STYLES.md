@@ -43,8 +43,8 @@
 - **Fallback style** — `FALLBACK_STYLE_ID` = the built-in **Minimal**. A network
   imported from a source with no style (SIF, a table, an edge list, a CX2
   without `visualProperties`) is bound to it, and so is every network whose
-  style is deleted. There is no built-in "Default": CX2 files already use that
-  name for their own styles.
+  style is deleted. There is no built-in "Default": styles imported by earlier
+  versions already have that name.
 
 ## 2. Rules
 
@@ -59,7 +59,17 @@
 ### 2.2 Names
 
 - Names are unique in the registry, compared case-insensitively. A clash gets a
-  number: "Default", "Default 2". Duplicates are never allowed.
+  number: "Yeast Style", "Yeast Style 2". Duplicates are never allowed.
+- A style whose CX2 document does not name it is named after its network
+  (`importedStyleName`): the network name, cut to 35 characters, and "Style"
+  ("WP1984 - Integrated breast cancer… Style"). The cut is at a word, or inside
+  one when no word ends in the second half of the limit. With no network name it
+  is "Imported Style". The name is set once: renaming the network, or sharing
+  the style with others, leaves it.
+- Earlier versions named such styles "Default", which read as the style new
+  networks get. In a CX2 document that name means "no name": export omits it,
+  and import replaces it when it is the document's only style. Workspace
+  styles that have it keep it.
 - Names are untrusted text when they come from files or apps: control
   characters are removed, blanks collapsed, length capped at 200
   (`normalizeStyleName`). They are displayed as text only.
@@ -363,8 +373,8 @@ binding (never opened here) is written as its NDEx copy has it.
 registry exactly as the converter's own output does. Export writes the effective
 style into the standard aspects (`visualProperties`, `nodeBypasses`,
 `edgeBypasses`, `visualEditorProperties`) and a one-entry `cyWebVisualStyles`
-aspect carrying the style's id and name (§4.1; omitted when the name is
-"Default"). Import binds the
+aspect carrying the style's id and name (§4.1; omitted when the style has no
+name of its own). Import binds the
 network through `bindNetworkStyle`; every entry of a legacy multi-style
 `cyWebVisualStyles` aspect goes through the same merge, the active one becomes
 the binding, and bypasses of inactive entries are dropped. A network saved with
@@ -399,16 +409,20 @@ the converters, the registry and service apps; the registry stores none.
 }]}
 ```
 
-- **Omitted** when the style is named "Default": the standard aspects already
-  say everything, so the common case stays plain CX2.
+- **Omitted** when the style is named "Default", or has the name import would
+  generate again from the document's network name (§2.2): the standard aspects
+  already say everything, so the common case stays plain CX2.
 - **Validated on import** with zod. A malformed shape, a dangling
   `activeStyleId`, duplicate ids, an unsupported major `version` or more than
   `MAX_STYLES_PER_NETWORK` (50) entries logs a warning, and the network is read
   from the standard aspects alone: a bad aspect never breaks loading.
 - **Kept when unusable.** The raw aspect then stays in `otherAspects` and is
   written back as it came, so a document from a newer format version survives
-  an open-and-save. A raw copy is dropped only when export writes a fresh
-  aspect.
+  an open-and-save. A save never replaces it with the network's own
+  one-entry aspect, whatever the style is called: the registry can merge or
+  number a style on import, so its name does not show a choice of the user. The
+  cost is that a new name for that network's style is not saved; its look is, in
+  the standard aspects. A raw copy this version can read is replaced.
 - **The standard aspects win** for the active entry's content: tools that do
   not know this aspect edit only `visualProperties`, and a stale entry must not
   revert their edits.

@@ -36,8 +36,8 @@ import {
 } from '../../../models/StoreModel/SharedStyleStoreModel'
 import { ValueTypeName } from '../../../models/TableModel'
 import {
-  DEFAULT_STYLE_NAME,
   FALLBACK_STYLE_ID,
+  IMPORTED_STYLE_NAME,
   IncomingStyle,
   NetworkBypasses,
   NetworkStyleBinding,
@@ -449,7 +449,7 @@ const resolveIncoming = (
       name: uniqueRegistryStyleName(
         incoming.name ?? '',
         Object.values(styles),
-        incoming.fromCx2 ? DEFAULT_STYLE_NAME : NEW_STYLE_NAME,
+        incoming.fromCx2 ? IMPORTED_STYLE_NAME : NEW_STYLE_NAME,
       ),
       kind: 'workspace',
       visualStyle,
