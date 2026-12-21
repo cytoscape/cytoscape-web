@@ -134,6 +134,12 @@ export const useTableData = ({
       return []
     }
 
+    // Every Source/Target cell looks its edge up, on paint and on a column
+    // fit; index the edges once instead of scanning them per cell
+    const edgesById = new Map(
+      (network?.edges ?? []).map((e) => [String(e.id), e] as const),
+    )
+
     return [
       {
         id: '__sourceNodeName',
@@ -145,10 +151,7 @@ export const useTableData = ({
         // No width: node names vary wildly in length, so let the grid measure.
         isVirtual: true,
         getValue: (edgeData: any) => {
-          const edgeId = edgeData?.id?.toString()
-          const edge = network?.edges?.find(
-            (e: any) => e.id?.toString() === edgeId,
-          )
+          const edge = edgesById.get(String(edgeData?.id))
           const sourceId = edge?.s?.toString()
           return sourceId ? nodeNameMap.get(sourceId) || `Node ${sourceId}` : ''
         },
@@ -162,10 +165,7 @@ export const useTableData = ({
         index: 1,
         isVirtual: true,
         getValue: (edgeData: any) => {
-          const edgeId = edgeData?.id?.toString()
-          const edge = network?.edges?.find(
-            (e: any) => e.id?.toString() === edgeId,
-          )
+          const edge = edgesById.get(String(edgeData?.id))
           const targetId = edge?.t?.toString()
           return targetId ? nodeNameMap.get(targetId) || `Node ${targetId}` : ''
         },

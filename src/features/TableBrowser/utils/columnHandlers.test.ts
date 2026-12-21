@@ -2,7 +2,11 @@
 import { GridColumn } from '@glideapps/glide-data-grid'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { handleColumnMove, handleColumnResize } from './columnHandlers'
+import {
+  handleColumnMove,
+  handleColumnResize,
+  handleColumnResizes,
+} from './columnHandlers'
 
 describe('columnHandlers', () => {
   const mockMoveColumn = vi.fn()
@@ -159,6 +163,111 @@ describe('columnHandlers', () => {
 
       expect(mockSetColumnWidth).not.toHaveBeenCalled()
       expect(mockSetTableDisplayConfiguration).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('handleColumnResizes', () => {
+    const configuration = {
+      nodeTable: {
+        columnConfiguration: [
+          { attributeName: 'col1', visible: true, columnWidth: 100 },
+          { attributeName: 'col2', visible: true, columnWidth: 100 },
+          { attributeName: 'col3', visible: true, columnWidth: 100 },
+        ],
+        sortColumn: undefined,
+        sortDirection: undefined,
+      },
+    } as any
+
+    // #1126 review: one call per column started each save from the same
+    // render-time configuration, so only the last column's width stuck
+    it('saves every width of one gesture in one configuration', () => {
+      const allColumns = [{ id: 'col1' }, { id: 'col2' }, { id: 'col3' }]
+
+      handleColumnResizes({
+        ...baseArgs,
+        resizes: [
+          { column: { id: 'col1' } as GridColumn, newSize: 150, colIndex: 0 },
+          { column: { id: 'col3' } as GridColumn, newSize: 250, colIndex: 2 },
+        ],
+        allColumns,
+        tableDisplayConfiguration: configuration,
+        setColumnWidth: mockSetColumnWidth,
+      })
+
+      expect(mockCreateUpdatedTableDisplayConfiguration).toHaveBeenCalledTimes(
+        1,
+      )
+      expect(mockCreateUpdatedTableDisplayConfiguration).toHaveBeenCalledWith({
+        columnConfiguration: [
+          { attributeName: 'col1', visible: true, columnWidth: 150 },
+          { attributeName: 'col2', visible: true, columnWidth: 100 },
+          { attributeName: 'col3', visible: true, columnWidth: 250 },
+        ],
+      })
+      expect(mockSetTableDisplayConfiguration).toHaveBeenCalledTimes(1)
+      expect(mockSetColumnWidth).toHaveBeenCalledWith(
+        networkId,
+        'node',
+        'col1',
+        150,
+      )
+      expect(mockSetColumnWidth).toHaveBeenCalledWith(
+        networkId,
+        'node',
+        'col3',
+        250,
+      )
+      expect(mockSetNetworkModified).toHaveBeenCalledTimes(1)
+    })
+
+    it('skips virtual columns and saves the rest', () => {
+      const allColumns = [
+        { id: '__elementId', isVirtual: true },
+        { id: 'col2' },
+      ]
+
+      handleColumnResizes({
+        ...baseArgs,
+        resizes: [
+          {
+            column: { id: '__elementId' } as GridColumn,
+            newSize: 150,
+            colIndex: 0,
+          },
+          { column: { id: 'col2' } as GridColumn, newSize: 90, colIndex: 1 },
+        ],
+        allColumns,
+        tableDisplayConfiguration: configuration,
+        setColumnWidth: mockSetColumnWidth,
+      })
+
+      expect(mockSetColumnWidth).toHaveBeenCalledTimes(1)
+      expect(mockCreateUpdatedTableDisplayConfiguration).toHaveBeenCalledWith({
+        columnConfiguration: [
+          { attributeName: 'col1', visible: true, columnWidth: 100 },
+          { attributeName: 'col2', visible: true, columnWidth: 90 },
+          { attributeName: 'col3', visible: true, columnWidth: 100 },
+        ],
+      })
+    })
+
+    it('writes nothing when every column is virtual', () => {
+      handleColumnResizes({
+        ...baseArgs,
+        resizes: [
+          {
+            column: { id: '__elementId' } as GridColumn,
+            newSize: 150,
+            colIndex: 0,
+          },
+        ],
+        allColumns: [{ id: '__elementId', isVirtual: true }],
+        setColumnWidth: mockSetColumnWidth,
+      })
+
+      expect(mockSetTableDisplayConfiguration).not.toHaveBeenCalled()
+      expect(mockSetNetworkModified).not.toHaveBeenCalled()
     })
   })
 })

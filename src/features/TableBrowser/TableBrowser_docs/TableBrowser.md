@@ -102,7 +102,12 @@ The TableBrowser is a complex component that manages three separate data grids:
   click used to shrink the column: the hook passes `onColumnResize` to tell a
   drag from a click, and a click keeps the width. Glide reports a release for
   each selected column after the pressed one, in one task; the hook treats
-  them as one gesture, so a double-click fits every selected column
+  them as one gesture, so a double-click fits every selected column. The
+  widths of one gesture are saved together (`handleColumnResizes`): saved one
+  call at a time, each call started from the configuration of the last render
+  and only the last column's width stuck. Virtual columns (ID, Source Node,
+  Target Node) have no configuration entry and keep their width, fitted or
+  dragged
 
 ### Integration Points
 

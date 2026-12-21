@@ -8,6 +8,7 @@ import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MAX_COLUMN_AUTO_WIDTH } from '../utils/columnFit'
+import type { ColumnResize } from '../utils/columnHandlers'
 import { DOUBLE_CLICK_MS, useColumnAutoFit } from './useColumnAutoFit'
 
 // Glide reports a resize like this (data-grid-dnd.tsx, 5.3.2):
@@ -18,7 +19,8 @@ import { DOUBLE_CLICK_MS, useColumnAutoFit } from './useColumnAutoFit'
 // - when the column is part of a column selection, the release also calls
 //   onColumnResize, then onColumnResizeEnd, for every other selected column.
 // The calls of one release run in one task; the hook ends a gesture on the
-// next microtask.
+// next microtask and hands its widths over in one batch. `saved` records
+// each width of a batch, `batches` the batches.
 
 const columns: GridColumn[] = [
   { id: 'name', title: 'name', width: 100 },
@@ -40,7 +42,8 @@ const settle = async (): Promise<void> => {
 describe('useColumnAutoFit', () => {
   let now: number
   let cellText: (col: number, row: number) => string
-  const onColumnResizeEnd = vi.fn()
+  const saved = vi.fn()
+  let batches: ColumnResize[][]
   const getCellContent = vi.fn(
     ([col, row]: readonly [number, number]): GridCell => {
       const value = cellText(col, row)
@@ -59,7 +62,10 @@ describe('useColumnAutoFit', () => {
         rows: ROWS,
         getCellContent,
         theme: getDefaultTheme(),
-        onColumnResizeEnd,
+        onColumnsResizeEnd: (resizes: ColumnResize[]) => {
+          batches.push(resizes)
+          for (const r of resizes) saved(r.column, r.newSize, r.colIndex)
+        },
         measureText,
         now: () => now,
       }),
@@ -68,7 +74,8 @@ describe('useColumnAutoFit', () => {
   beforeEach(() => {
     now = 1000
     cellText = () => 'x'
-    onColumnResizeEnd.mockClear()
+    saved.mockClear()
+    batches = []
     getCellContent.mockClear()
   })
 
@@ -103,14 +110,31 @@ describe('useColumnAutoFit', () => {
   it('passes a dragged width on', async () => {
     const hook = render()
     await drag(hook, 1, 240)
-    expect(onColumnResizeEnd).toHaveBeenCalledTimes(1)
-    expect(onColumnResizeEnd).toHaveBeenCalledWith(columns[1], 240, 1)
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(saved).toHaveBeenCalledWith(columns[1], 240, 1)
+  })
+
+  it('saves a drag of several selected columns in one batch', async () => {
+    const hook = render()
+    hook.current.onColumnResizeStart(columns[1], 100, 1)
+    hook.current.onColumnResize(columns[1], 150, 1)
+    hook.current.onColumnResize(columns[2], 150, 2)
+    hook.current.onColumnResizeEnd(columns[1], 150, 1)
+    hook.current.onColumnResizeEnd(columns[2], 150, 2)
+    expect(batches).toHaveLength(0)
+    await settle()
+    expect(batches).toEqual([
+      [
+        { column: columns[1], newSize: 150, colIndex: 1 },
+        { column: columns[2], newSize: 150, colIndex: 2 },
+      ],
+    ])
   })
 
   it('passes a drag down to the minimum width on', async () => {
     const hook = render()
     await drag(hook, 1, 80)
-    expect(onColumnResizeEnd).toHaveBeenCalledWith(columns[1], 80, 1)
+    expect(saved).toHaveBeenCalledWith(columns[1], 80, 1)
   })
 
   // The bug behind the request: Glide shrinks the column to the minimum on a
@@ -118,13 +142,13 @@ describe('useColumnAutoFit', () => {
   it('keeps the width on a single click of the border', async () => {
     const hook = render()
     await click(hook, 1)
-    expect(onColumnResizeEnd).not.toHaveBeenCalled()
+    expect(saved).not.toHaveBeenCalled()
   })
 
   it('keeps every selected column on a single click of the border', async () => {
     const hook = render()
     await click(hook, 1, [0, 2])
-    expect(onColumnResizeEnd).not.toHaveBeenCalled()
+    expect(saved).not.toHaveBeenCalled()
   })
 
   it('keeps the width on a click Glide reports without a start', async () => {
@@ -133,7 +157,7 @@ describe('useColumnAutoFit', () => {
     const hook = render()
     hook.current.onColumnResizeEnd(columns[2], 80, 2)
     await settle()
-    expect(onColumnResizeEnd).not.toHaveBeenCalled()
+    expect(saved).not.toHaveBeenCalled()
   })
 
   it('fits the column to its name on a double-click', async () => {
@@ -141,8 +165,8 @@ describe('useColumnAutoFit', () => {
     await click(hook, 1)
     now += 200
     await click(hook, 1)
-    expect(onColumnResizeEnd).toHaveBeenCalledTimes(1)
-    expect(onColumnResizeEnd).toHaveBeenCalledWith(
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(saved).toHaveBeenCalledWith(
       columns[1],
       fitted('a long column name'.length),
       1,
@@ -155,7 +179,7 @@ describe('useColumnAutoFit', () => {
     hook.current.onVisibleRegionChanged({ x: 0, y: 0, width: 3, height: 10 })
     await click(hook, 1)
     await click(hook, 1)
-    expect(onColumnResizeEnd).toHaveBeenCalledWith(
+    expect(saved).toHaveBeenCalledWith(
       columns[1],
       fitted('a value wider than the name'.length),
       1,
@@ -191,22 +215,21 @@ describe('useColumnAutoFit', () => {
     const hook = render()
     await click(hook, 1)
     await click(hook, 1)
-    expect(onColumnResizeEnd).toHaveBeenCalledWith(
-      columns[1],
-      MAX_COLUMN_AUTO_WIDTH,
-      1,
-    )
+    expect(saved).toHaveBeenCalledWith(columns[1], MAX_COLUMN_AUTO_WIDTH, 1)
   })
 
   it('fits every selected column on a double-click', async () => {
     const hook = render()
     await click(hook, 1, [0, 2])
     await click(hook, 1, [0, 2])
-    expect(onColumnResizeEnd.mock.calls).toEqual([
+    expect(saved.mock.calls).toEqual([
       [columns[1], fitted('a long column name'.length), 1],
       [columns[0], 80, 0],
       [columns[2], 80, 2],
     ])
+    // Saved together: one save per column would each start from the same
+    // configuration, and only the last width would stick
+    expect(batches).toHaveLength(1)
   })
 
   it('does not fit on two clicks too far apart', async () => {
@@ -214,14 +237,14 @@ describe('useColumnAutoFit', () => {
     await click(hook, 1)
     now += DOUBLE_CLICK_MS + 1
     await click(hook, 1)
-    expect(onColumnResizeEnd).not.toHaveBeenCalled()
+    expect(saved).not.toHaveBeenCalled()
   })
 
   it('does not fit on clicks on two different borders', async () => {
     const hook = render()
     await click(hook, 1)
     await click(hook, 2)
-    expect(onColumnResizeEnd).not.toHaveBeenCalled()
+    expect(saved).not.toHaveBeenCalled()
   })
 
   it('does not count a click before a drag toward a double-click', async () => {
@@ -229,8 +252,8 @@ describe('useColumnAutoFit', () => {
     await click(hook, 1)
     await drag(hook, 1, 200)
     await click(hook, 1)
-    expect(onColumnResizeEnd).toHaveBeenCalledTimes(1)
-    expect(onColumnResizeEnd).toHaveBeenCalledWith(columns[1], 200, 1)
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(saved).toHaveBeenCalledWith(columns[1], 200, 1)
   })
 
   it('needs two new clicks after a fit', async () => {
@@ -238,6 +261,6 @@ describe('useColumnAutoFit', () => {
     await click(hook, 1)
     await click(hook, 1)
     await click(hook, 1)
-    expect(onColumnResizeEnd).toHaveBeenCalledTimes(1)
+    expect(saved).toHaveBeenCalledTimes(1)
   })
 })

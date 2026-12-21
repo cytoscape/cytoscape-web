@@ -2,7 +2,6 @@ import DataEditor, {
   CellClickedEventArgs,
   DataEditorRef,
   getDefaultTheme,
-  GridColumn,
   GridMouseEventArgs,
   GridSelection,
   Item,
@@ -14,6 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 
 import { useColumnAutoFit } from '../hooks/useColumnAutoFit'
 import { MAX_COLUMN_AUTO_WIDTH, MIN_COLUMN_WIDTH } from '../utils/columnFit'
+import type { ColumnResize } from '../utils/columnHandlers'
 
 export interface TableGridProps {
   testId: string
@@ -36,11 +36,8 @@ export interface TableGridProps {
   onItemHovered: (args: GridMouseEventArgs) => void
   /** Called when the pointer leaves the grid entirely. */
   onGridMouseLeave?: () => void
-  onColumnResizeEnd: (
-    column: GridColumn,
-    newSize: number,
-    colIndex: number,
-  ) => void
+  /** The widths one resize or fit gesture set, to save together */
+  onColumnsResizeEnd: (resizes: ColumnResize[]) => void
   width: number
   height: number
   getCellContent: (cell: readonly [number, number]) => any
@@ -68,7 +65,7 @@ export const TableGrid: FC<TableGridProps> = ({
   onColumnMoved,
   onItemHovered,
   onGridMouseLeave,
-  onColumnResizeEnd,
+  onColumnsResizeEnd,
   width,
   height,
   getCellContent,
@@ -98,7 +95,7 @@ export const TableGrid: FC<TableGridProps> = ({
     rows,
     getCellContent,
     theme: fullTheme,
-    onColumnResizeEnd,
+    onColumnsResizeEnd,
   })
   const onRegionChanged = autoFit.onVisibleRegionChanged
 

@@ -14,6 +14,7 @@ import {
   MIN_COLUMN_WIDTH,
   MAX_COLUMN_AUTO_WIDTH,
 } from '../utils/columnFit'
+import type { ColumnResize } from '../utils/columnHandlers'
 
 /** Two clicks on one border at most this far apart are a double-click */
 export const DOUBLE_CLICK_MS = 500
@@ -31,8 +32,12 @@ export interface UseColumnAutoFitArgs {
   rows: number
   getCellContent: (cell: Item) => GridCell
   theme: ColumnFitTheme
-  /** Receives a dragged width, and the width a double-click fits */
-  onColumnResizeEnd: ResizeCallback
+  /**
+   * Receives the widths one gesture set, once the gesture ends: a drag's, or
+   * the fitted ones of a double-click. A gesture covers every selected
+   * column, and they must be saved together (see `handleColumnResizes`).
+   */
+  onColumnsResizeEnd: (resizes: ColumnResize[]) => void
   min?: number
   max?: number
   /** Injected by tests; the default measures on an offscreen canvas */
@@ -52,6 +57,8 @@ interface Gesture {
   colIndex: number
   moved: boolean
   doubleClick: boolean
+  /** The widths to save when the gesture ends */
+  resizes: ColumnResize[]
 }
 
 let measureContext: CanvasRenderingContext2D | null | undefined
@@ -82,7 +89,7 @@ export const useColumnAutoFit = ({
   rows,
   getCellContent,
   theme,
-  onColumnResizeEnd,
+  onColumnsResizeEnd,
   min = MIN_COLUMN_WIDTH,
   max = MAX_COLUMN_AUTO_WIDTH,
   measureText = canvasMeasureText,
@@ -94,7 +101,7 @@ export const useColumnAutoFit = ({
     rows,
     getCellContent,
     theme,
-    onColumnResizeEnd,
+    onColumnsResizeEnd,
     min,
     max,
     measureText,
@@ -105,7 +112,7 @@ export const useColumnAutoFit = ({
       rows,
       getCellContent,
       theme,
-      onColumnResizeEnd,
+      onColumnsResizeEnd,
       min,
       max,
       measureText,
@@ -151,10 +158,11 @@ export const useColumnAutoFit = ({
   }, [])
 
   // One release calls this once for the pressed column, then once for each
-  // other selected column, all in one task
+  // other selected column, all in one task; the widths are handed over
+  // together on the next microtask
   const onColumnResizeEndWrapped = useCallback<ResizeCallback>(
     (column, newSize, colIndex) => {
-      const { now, onColumnResizeEnd } = latest.current
+      const { now } = latest.current
       let current = gesture.current
       if (current === undefined) {
         const moved = movedColumns.current.has(colIndex)
@@ -167,22 +175,31 @@ export const useColumnAutoFit = ({
           time - previous.time <= DOUBLE_CLICK_MS
         lastClick.current =
           moved || doubleClick ? undefined : { colIndex, time }
-        current = { colIndex, moved, doubleClick }
-        gesture.current = current
+        const started: Gesture = {
+          colIndex,
+          moved,
+          doubleClick,
+          resizes: [],
+        }
+        current = started
+        gesture.current = started
         queueMicrotask(() => {
           gesture.current = undefined
           movedColumns.current.clear()
+          if (started.resizes.length > 0) {
+            latest.current.onColumnsResizeEnd(started.resizes)
+          }
         })
       }
 
       if (current.moved) {
-        onColumnResizeEnd(column, newSize, colIndex)
+        current.resizes.push({ column, newSize, colIndex })
       } else if (current.doubleClick) {
         const width = fit(column, colIndex)
         logUi.info(
           `[useColumnAutoFit] Fitted column ${column.id ?? colIndex} to ${width}px`,
         )
-        onColumnResizeEnd(column, width, colIndex)
+        current.resizes.push({ column, newSize: width, colIndex })
       }
       // A single click: Glide's reported width is the minimum, not a choice
     },

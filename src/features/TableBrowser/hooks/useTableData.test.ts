@@ -159,4 +159,33 @@ describe('useTableData', () => {
     expect(columnIds).not.toContain('__sourceNodeName')
     expect(columnIds).not.toContain('__targetNodeName')
   })
+
+  it('names the source and target node of each edge row', () => {
+    const network = {
+      id: 'net',
+      nodes: [{ id: 'node1' }, { id: 'node2' }],
+      edges: [
+        { id: 'edge0', s: 'node2', t: 'node2' },
+        { id: 'edge1', s: 'node1', t: 'node2' },
+      ],
+    }
+    const { result } = renderHook(() =>
+      useTableData({
+        currentTabIndex: TableBrowserTab.EDGES,
+        nodeTable: mockNodeTable as any,
+        edgeTable: mockEdgeTable as any,
+        network: network as any,
+        tableDisplayConfiguration: undefined,
+        selectedNodes: [],
+        selectedEdges: [],
+      }),
+    )
+
+    const column = (id: string) =>
+      result.current.allColumns.find((c: any) => c.id === id) as any
+    const row = { id: 'edge1' }
+    expect(column('__sourceNodeName').getValue(row)).toBe('Node 1')
+    expect(column('__targetNodeName').getValue(row)).toBe('Node 2')
+    expect(column('__sourceNodeName').getValue({ id: 'missing' })).toBe('')
+  })
 })
