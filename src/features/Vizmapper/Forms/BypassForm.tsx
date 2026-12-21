@@ -81,8 +81,8 @@ const DIVIDER_ROW: BypassTableRow = { kind: 'divider' }
 
 /**
  * Element rows sorted by their label in the chosen column, or by their ID
- * when `column` is undefined. Empty labels go last. Each label is computed
- * once, not once per comparison.
+ * when `column` is undefined or the element has no table row. Empty labels go
+ * last. Each label is computed once, not once per comparison.
  */
 const sortedRows = (
   ids: readonly IdType[],
@@ -90,15 +90,18 @@ const sortedRows = (
   table: DataTable,
   column: string | undefined,
 ): BypassTableRow[] => {
-  const rows = ids.map((id) => ({
-    kind: 'element' as const,
-    id,
-    label:
-      column === undefined
-        ? id
-        : getKeybyAttribute(table.rows.get(id)?.[column] ?? '').toString(),
-    hasBypass,
-  }))
+  const rows = ids.map((id) => {
+    const row = table.rows.get(id)
+    return {
+      kind: 'element' as const,
+      id,
+      label:
+        column === undefined || row === undefined
+          ? id
+          : getKeybyAttribute(row[column] ?? '').toString(),
+      hasBypass,
+    }
+  })
   return rows.sort((a, b) => {
     if (a.label === '' && b.label !== '') return 1
     if (b.label === '' && a.label !== '') return -1

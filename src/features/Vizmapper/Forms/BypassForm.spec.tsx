@@ -433,6 +433,23 @@ describe('BypassForm for a table with no columns', () => {
     )
   })
 
+  // Adding a column to a network created from an edge list adds no rows
+  it.each([VisualPropertyGroup.Node, VisualPropertyGroup.Edge])(
+    'names %s elements with no row by ID when the table has columns',
+    (group) => {
+      setup({
+        group,
+        selected: [],
+        bypassed: ['e0', 'e1'],
+        tableColumns: columns,
+        rows: new Map([['e0', { name: 'value-0' }]]),
+      })
+
+      expect(screen.getByText('value-0')).toBeTruthy()
+      expect(screen.getByText('e1')).toBeTruthy()
+    },
+  )
+
   it('names elements by ID when the label is mapped to a missing column', () => {
     setup({
       group: VisualPropertyGroup.Edge,
