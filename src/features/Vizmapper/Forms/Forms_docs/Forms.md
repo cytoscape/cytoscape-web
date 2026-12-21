@@ -71,6 +71,8 @@ A network can be current before its node and edge tables are in `TableStore`: af
 
 - Adds per-element overrides (by ID or selection) that take precedence over mapping/defaults.
 - Provides remove-all and per-entry deletion.
+- The details table names each element by a column the user picks: at first the column the label is mapped to, else `name`, else the first column. A label mapping can name a column the table does not have; it is skipped. When the table has no columns, a plain **ID** header replaces the column list and elements are named by their ID (#1112).
+- With nothing selected, the form lists every element that has a bypass. An element without attributes may have no table row, so the form accepts an ID found in the table or in the network view. A bypass whose element is in neither is left out.
 - The details table is windowed (see [Windowed tables](#windowed-tables)). Each element's label is computed once, and the sort reruns only when the element set, its order, or the label column changes. Setting or removing one bypass replaces the element map but keeps its keys, so `useElementIds` returns the same id array and the sort memo does not rerun. The divider between the two sections is one fixed-height row. Element rows are keyed `element:<id>`, so the divider's `divider` key cannot equal an element's key.
 
 ### Windowed tables
