@@ -6,6 +6,7 @@ import NetworkFn, { Network } from '../../../NetworkModel'
 import { createTable } from '../../../TableModel/impl/inMemoryTable'
 import { createViewModel } from '../../../ViewModel/impl/viewModelImpl'
 import VisualStyleFn, {
+  DEFAULT_STYLE_NAME,
   IMPORTED_STYLE_NAME,
   VisualStyle,
   VisualStyleSet,
@@ -261,7 +262,7 @@ describe('createVisualStyleSetFromCx fallbacks (malformed external data)', () =>
     const styleSet = createVisualStyleSetFromCx(cx, activeStyle)
     const entries = Object.values(styleSet.styles)
     expect(entries).toHaveLength(1)
-    expect(entries[0].name).toBe(IMPORTED_STYLE_NAME)
+    expect(entries[0].name).toBe(DEFAULT_STYLE_NAME)
     expect(entries[0].visualStyle).toBe(activeStyle)
     expect(styleSet.activeStyleId).toBe(entries[0].id)
   }
@@ -502,13 +503,20 @@ describe('names of imported styles', () => {
     expect(nameAfterRoundTrip(cx)).toBe(styleName)
   })
 
-  it('should keep an unusable aspect when a named network is saved', () => {
-    const unusable = { version: '2.0', activeStyleId: 'x', styles: [] }
-    const cx = [
-      ...(exportNamed('Default', 'Yeast') as unknown as object[]),
-      { [CY_WEB_VISUAL_STYLES_ASPECT_TAG]: [unusable] },
-    ] as unknown as Cx2
-    const saved = exportCyNetworkToCx2(createCyNetworkFromCx2(NETWORK_ID, cx))
-    expect(getCyWebVisualStylesAspect(saved as Cx2)).toEqual(unusable)
-  })
+  it.each(['Yeast', 'Copy of Yeast', 'Renamed'])(
+    'should keep an unusable aspect when the network is saved as "%s"',
+    (savedName) => {
+      const unusable = { version: '2.0', activeStyleId: 'x', styles: [] }
+      const cx = [
+        ...(exportNamed('Default', 'Yeast') as unknown as object[]),
+        { [CY_WEB_VISUAL_STYLES_ASPECT_TAG]: [unusable] },
+      ] as unknown as Cx2
+      const saved = exportCyNetworkToCx2(
+        createCyNetworkFromCx2(NETWORK_ID, cx),
+        undefined,
+        savedName,
+      )
+      expect(getCyWebVisualStylesAspect(saved as Cx2)).toEqual(unusable)
+    },
+  )
 })

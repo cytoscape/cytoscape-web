@@ -9,11 +9,11 @@ import { OpaqueAspects } from '../../OpaqueAspectModel'
 import { Table } from '../../TableModel'
 import { NetworkView } from '../../ViewModel'
 import { VisualStyle, VisualStyleSet } from '../../VisualStyleModel'
-import { createStyleSet } from '../../VisualStyleModel/impl/visualStyleSetImpl'
 import { VisualStyleOptions } from '../../VisualStyleModel/VisualStyleOptions'
 import { Cx2 } from '../Cx2'
 import { CoreAspectTag } from '../Cx2/CoreAspectTag'
 import {
+  createFallbackStyleSet,
   createNetworkAttributesFromCx,
   createNetworkFromCx,
   createTablesFromCx,
@@ -21,7 +21,6 @@ import {
   createVisualStyleFromCx,
   createVisualStyleOptionsFromCx,
   CY_WEB_VISUAL_STYLES_ASPECT_TAG,
-  nameForUnnamedStyle,
   parseCyWebVisualStylesAspect,
 } from './converters'
 import { getOptionalAspects } from './extractor'
@@ -80,7 +79,7 @@ export const createCyNetworkFromCx2 = (
   const parsedStyleSet: VisualStyleSet | undefined =
     parseCyWebVisualStylesAspect(cxData, visualStyle)
   const visualStyleSet: VisualStyleSet =
-    parsedStyleSet ?? createStyleSet(visualStyle, nameForUnnamedStyle(cxData))
+    parsedStyleSet ?? createFallbackStyleSet(cxData, visualStyle)
   const networkView: NetworkView = createViewModelFromCX(networkId, cxData)
   const networkAttributes: NetworkAttributes = createNetworkAttributesFromCx(
     networkId,

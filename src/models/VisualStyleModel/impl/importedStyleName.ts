@@ -4,7 +4,11 @@ import { normalizeStyleName } from './sharedStyleImpl'
 /** Longest part of a network name used in a style name, in characters. */
 const MAX_NETWORK_PART_LENGTH = 35
 
-/** A network name cut to the limit, at a word when one ends far enough in. */
+/**
+ * A network name cut to the limit: at the last word that ends in its second
+ * half, otherwise inside a word, since "Yeast…" would say too little of
+ * "Yeast Phosphoproteomic-Regulatory-Network".
+ */
 const shorten = (name: string): string => {
   // Code points, so that a cut never splits a surrogate pair
   const chars = Array.from(name)

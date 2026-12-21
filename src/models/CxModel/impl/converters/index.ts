@@ -13,9 +13,9 @@ export {
 } from './visualStyleConverter'
 export {
   buildCyWebVisualStylesAspect,
+  createFallbackStyleSet,
   createVisualStyleSetFromCx,
   CY_WEB_VISUAL_STYLES_ASPECT_TAG,
-  nameForUnnamedStyle,
   parseCyWebVisualStylesAspect,
   styleSetNeedsCustomAspect,
 } from './visualStyleSetConverter'

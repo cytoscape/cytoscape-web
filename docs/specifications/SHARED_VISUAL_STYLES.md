@@ -61,14 +61,17 @@
 - Names are unique in the registry, compared case-insensitively. A clash gets a
   number: "Yeast Style", "Yeast Style 2". Duplicates are never allowed.
 - A style whose CX2 document does not name it is named after its network
-  (`importedStyleName`): the network name, cut to 35 characters at a word, and
-  "Style" ("WP1984 - Integrated breast cancer… Style"). With no network name it
+  (`importedStyleName`): the network name, cut to 35 characters, and "Style"
+  ("WP1984 - Integrated breast cancer… Style"). The cut is at a word, or inside
+  one when no word ends in the second half of the limit. With no network name it
   is "Imported Style". The name is set once: renaming the network, or sharing
   the style with others, leaves it.
 - Earlier versions named such styles "Default", which read as the style new
   networks get. In a CX2 document that name means "no name": export omits it,
   and import replaces it when it is the document's only style. Workspace
-  styles that have it keep it.
+  styles that have it keep it. A document whose `cyWebVisualStyles` aspect
+  cannot be read still gives its style this name, so that saving under another
+  network name does not replace the aspect (§4.1).
 - Names are untrusted text when they come from files or apps: control
   characters are removed, blanks collapsed, length capped at 200
   (`normalizeStyleName`). They are displayed as text only.
