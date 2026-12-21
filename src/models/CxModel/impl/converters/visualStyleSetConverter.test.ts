@@ -6,7 +6,7 @@ import NetworkFn, { Network } from '../../../NetworkModel'
 import { createTable } from '../../../TableModel/impl/inMemoryTable'
 import { createViewModel } from '../../../ViewModel/impl/viewModelImpl'
 import VisualStyleFn, {
-  DEFAULT_STYLE_NAME,
+  IMPORTED_STYLE_NAME,
   VisualStyle,
   VisualStyleSet,
 } from '../../../VisualStyleModel'
@@ -246,7 +246,7 @@ describe('round trip (export → import)', () => {
     if (importedSet === undefined) return
     const entries = Object.values(importedSet.styles)
     expect(entries).toHaveLength(1)
-    expect(entries[0].name).toBe(DEFAULT_STYLE_NAME)
+    expect(entries[0].name).toBe(IMPORTED_STYLE_NAME)
     expect(entries[0].visualStyle).toBe(imported.visualStyle)
   })
 })
@@ -261,7 +261,7 @@ describe('createVisualStyleSetFromCx fallbacks (malformed external data)', () =>
     const styleSet = createVisualStyleSetFromCx(cx, activeStyle)
     const entries = Object.values(styleSet.styles)
     expect(entries).toHaveLength(1)
-    expect(entries[0].name).toBe(DEFAULT_STYLE_NAME)
+    expect(entries[0].name).toBe(IMPORTED_STYLE_NAME)
     expect(entries[0].visualStyle).toBe(activeStyle)
     expect(styleSet.activeStyleId).toBe(entries[0].id)
   }
@@ -362,7 +362,7 @@ describe('createVisualStyleSetFromCx fallbacks (malformed external data)', () =>
     expect(getCyWebVisualStylesAspect(reExported)).toEqual(unusableAspect)
   })
 
-  it('should use the default name for blank style names', () => {
+  it('should use the generic name for blank style names', () => {
     const cx = [
       {
         [CY_WEB_VISUAL_STYLES_ASPECT_TAG]: [
@@ -374,7 +374,7 @@ describe('createVisualStyleSetFromCx fallbacks (malformed external data)', () =>
       },
     ] as unknown as Cx2
     const styleSet = createVisualStyleSetFromCx(cx, activeStyle)
-    expect(styleSet.styles['a'].name).toBe(DEFAULT_STYLE_NAME)
+    expect(styleSet.styles['a'].name).toBe(IMPORTED_STYLE_NAME)
   })
 })
 
@@ -405,5 +405,110 @@ describe('buildCyWebVisualStylesAspect', () => {
     expect(pub.nodeBypasses[0].id).toBe(1)
     expect(pub.edgeBypasses).toHaveLength(1)
     expect(pub.edgeBypasses[0].id).toBe(1)
+  })
+})
+
+describe('names of imported styles', () => {
+  const activeStyle = VisualStyleFn.createVisualStyle()
+
+  const docWith = (
+    networkName: unknown,
+    styles?: { id: string; name: string }[],
+  ): Cx2 =>
+    [
+      { networkAttributes: [{ name: networkName }] },
+      ...(styles === undefined
+        ? []
+        : [
+            {
+              [CY_WEB_VISUAL_STYLES_ASPECT_TAG]: [
+                {
+                  activeStyleId: styles[0].id,
+                  styles: styles.map((s) => ({ ...s, visualProperties: {} })),
+                },
+              ],
+            },
+          ]),
+    ] as unknown as Cx2
+
+  const importedNames = (cx: Cx2): string[] =>
+    Object.values(createVisualStyleSetFromCx(cx, activeStyle).styles).map(
+      (s) => s.name,
+    )
+
+  it('should name an unnamed style after the network', () => {
+    expect(importedNames(docWith('Yeast'))).toEqual(['Yeast Style'])
+  })
+
+  it('should ignore a network name that is not a string', () => {
+    expect(importedNames(docWith({ toString: null }))).toEqual([
+      IMPORTED_STYLE_NAME,
+    ])
+  })
+
+  it('should treat a lone "Default" or blank name as no name', () => {
+    expect(
+      importedNames(docWith('Yeast', [{ id: 'a', name: 'Default' }])),
+    ).toEqual(['Yeast Style'])
+    expect(importedNames(docWith('Yeast', [{ id: 'a', name: ' ' }]))).toEqual([
+      'Yeast Style',
+    ])
+  })
+
+  it('should keep the names a document gives its styles', () => {
+    expect(
+      importedNames(docWith('Yeast', [{ id: 'a', name: 'Main' }])),
+    ).toEqual(['Main'])
+    expect(
+      importedNames(
+        docWith('Yeast', [
+          { id: 'a', name: 'Default' },
+          { id: 'b', name: 'Print' },
+        ]),
+      ),
+    ).toEqual(['Default', 'Print'])
+  })
+
+  const exportNamed = (styleName: string, networkName: string): Cx2 => {
+    const { cyNetwork } = buildMultiStyleCyNetwork()
+    return exportCyNetworkToCx2(
+      {
+        ...cyNetwork,
+        visualStyleSet: createStyleSet(cyNetwork.visualStyle, styleName),
+      },
+      undefined,
+      networkName,
+    ) as Cx2
+  }
+
+  const nameAfterRoundTrip = (cx: Cx2): string | undefined => {
+    const set = createCyNetworkFromCx2(NETWORK_ID, cx).visualStyleSet
+    return set?.styles[set.activeStyleId].name
+  }
+
+  it('should NOT export a name that importing would generate again', () => {
+    const cx = exportNamed('Yeast Style', 'Yeast')
+    expect(getCyWebVisualStylesAspect(cx)).toBeUndefined()
+    expect(nameAfterRoundTrip(cx)).toBe('Yeast Style')
+  })
+
+  it.each([
+    ['Yeast Style', 'Renamed network'],
+    ['Yeast Style 2', 'Yeast'],
+    [IMPORTED_STYLE_NAME, 'Yeast'],
+  ])('should keep "%s" across a save of "%s"', (styleName, networkName) => {
+    const cx = exportNamed(styleName, networkName)
+    expect(getCyWebVisualStylesAspect(cx)).toBeDefined()
+    expect(nameAfterRoundTrip(cx)).toBe(styleName)
+  })
+
+  it('should keep an unusable aspect when a named network is saved', () => {
+    const unusable = { version: '2.0', activeStyleId: 'x', styles: [] }
+    const cx = [
+      ...(exportNamed('Default', 'Yeast') as unknown as object[]),
+      { [CY_WEB_VISUAL_STYLES_ASPECT_TAG]: [unusable] },
+    ] as unknown as Cx2
+    const saved = exportCyNetworkToCx2(createCyNetworkFromCx2(NETWORK_ID, cx))
+    expect(getCyWebVisualStylesAspect(saved as Cx2)).toEqual(unusable)
   })
 })

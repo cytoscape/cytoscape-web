@@ -207,6 +207,7 @@ export const exportCyNetworkToCx2 = (
           cyNetwork.visualStyleSet,
           nodeTable,
           edgeTable,
+          networkAttributes[0].name,
         )
       : undefined
 
@@ -238,7 +239,7 @@ export const exportCyNetworkToCx2 = (
     .concat(
       Object.entries(opaqueAspects ?? {})
         // When a fresh style-set aspect is emitted above, an opaque copy
-        // would be stale — drop it. When NOT emitting (single default style,
+        // would be stale — drop it. When NOT emitting (a single unnamed style,
         // or an aspect this version could not consume), pass the copy
         // through untouched so the data is never destroyed by a save.
         .filter(

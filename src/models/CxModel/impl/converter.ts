@@ -21,6 +21,7 @@ import {
   createVisualStyleFromCx,
   createVisualStyleOptionsFromCx,
   CY_WEB_VISUAL_STYLES_ASPECT_TAG,
+  nameForUnnamedStyle,
   parseCyWebVisualStylesAspect,
 } from './converters'
 import { getOptionalAspects } from './extractor'
@@ -79,7 +80,7 @@ export const createCyNetworkFromCx2 = (
   const parsedStyleSet: VisualStyleSet | undefined =
     parseCyWebVisualStylesAspect(cxData, visualStyle)
   const visualStyleSet: VisualStyleSet =
-    parsedStyleSet ?? createStyleSet(visualStyle)
+    parsedStyleSet ?? createStyleSet(visualStyle, nameForUnnamedStyle(cxData))
   const networkView: NetworkView = createViewModelFromCX(networkId, cxData)
   const networkAttributes: NetworkAttributes = createNetworkAttributesFromCx(
     networkId,
