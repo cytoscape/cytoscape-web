@@ -65,6 +65,31 @@ describe('useLiveColumnWidths', () => {
     expect(result.current.columns).toBe(saved)
   })
 
+  it('drops the live widths when a gesture ends without a save', async () => {
+    // A plain click on the border of a selected column: Glide's release
+    // reports the other selected columns at the minimum width, and
+    // useColumnAutoFit saves nothing
+    const { result } = render()
+    act(() => {
+      result.current.onColumnResize(columns[2], 80, 2)
+      result.current.onColumnResizeEnd()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current.columns).toBe(columns)
+  })
+
+  it('keeps the live widths until the task of the release has run', () => {
+    const { result } = render()
+    act(() => {
+      result.current.onColumnResize(columns[1], 140, 1)
+      result.current.onColumnResizeEnd()
+    })
+    // The save runs on the next microtask; the clear must not come first
+    expect(widths(result.current.columns)).toEqual([80, 140, 120])
+  })
+
   it('ignores a live width once the column at that index changed', () => {
     const { result, rerender } = render()
     act(() => result.current.onColumnResize(columns[1], 140, 1))

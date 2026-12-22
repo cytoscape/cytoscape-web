@@ -1,5 +1,5 @@
 import { GridColumn } from '@glideapps/glide-data-grid'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 
 /** A width shown while a drag lasts, for the column it was set on */
 interface LiveWidth {
@@ -16,6 +16,11 @@ export interface LiveColumnWidths<C extends GridColumn> {
     newSize: number,
     colIndex: number,
   ) => void
+  /**
+   * Wire to Glide's `onColumnResizeEnd`, after the save's handler: drops the
+   * live widths once the release's task has run, whether it saved or not
+   */
+  onColumnResizeEnd: () => void
   /** Drop the live widths: call it in the same task as the save */
   clear: () => void
 }
@@ -31,8 +36,11 @@ export interface LiveColumnWidths<C extends GridColumn> {
  * so a step costs the same whatever the number of rows.
  *
  * Call `clear` in the same task as the save, so the saved widths replace the
- * live ones in one render, with no frame at the old width. Virtual columns
- * (ID, Source Node, Target Node) have no saved width and keep theirs.
+ * live ones in one render, with no frame at the old width. A release can also
+ * end with no save, a plain click on a border, and Glide still reports the
+ * other selected columns at the minimum width as it ends; `onColumnResizeEnd`
+ * drops those, on a microtask queued after the save's. Virtual columns (ID,
+ * Source Node, Target Node) have no saved width and keep theirs.
  */
 export const useLiveColumnWidths = <C extends GridColumn>(
   columns: readonly C[],
@@ -58,6 +66,17 @@ export const useLiveColumnWidths = <C extends GridColumn>(
     setLive((previous) => (previous.size === 0 ? previous : new Map()))
   }, [])
 
+  // One release ends a resize once per selected column, in one task
+  const clearQueued = useRef(false)
+  const onColumnResizeEnd = useCallback((): void => {
+    if (clearQueued.current) return
+    clearQueued.current = true
+    queueMicrotask(() => {
+      clearQueued.current = false
+      clear()
+    })
+  }, [clear])
+
   const shown = useMemo(() => {
     if (live.size === 0) return columns
     return columns.map((column, index) => {
@@ -68,5 +87,5 @@ export const useLiveColumnWidths = <C extends GridColumn>(
     })
   }, [columns, live])
 
-  return { columns: shown, onColumnResize, clear }
+  return { columns: shown, onColumnResize, onColumnResizeEnd, clear }
 }

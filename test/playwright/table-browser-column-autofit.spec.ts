@@ -236,6 +236,44 @@ test.describe('Table Browser column border clicks', () => {
     expect(await contentWidth(page)).toBe(dragged)
   })
 
+  test('a click on the border of a selected column keeps every width', async ({
+    page,
+  }) => {
+    // Glide's release reports the other selected columns at the minimum
+    // width even when nothing moved; they must not be shown at it
+    const first = 'a_long_column_name_selected_first'
+    const second = 'a_long_column_name_selected_last'
+    const networkId = await seedColumn(page, first, 'v')
+    const firstBorder = await lastBorderX(page)
+    const created = await page.evaluate(
+      ([id, column]) =>
+        (window as any).CyWebApi.table.createColumn(
+          id,
+          'node',
+          column,
+          'string',
+          'v',
+        ).success,
+      [networkId, second],
+    )
+    expect(created).toBe(true)
+    await contentWidthSettled(page)
+    const grid = page.locator(NODE_GRID)
+    const border = await lastBorderX(page)
+
+    await grid.click({ position: { x: firstBorder - 30, y: HEADER_Y } })
+    await grid.click({
+      position: { x: border - 30, y: HEADER_Y },
+      modifiers: ['Shift'],
+    })
+    const before = await contentWidth(page)
+
+    await grid.click({ position: { x: border - 2, y: HEADER_Y } })
+    await page.waitForTimeout(1000)
+    expect(await contentWidth(page)).toBe(before)
+    expect(await persistedWidth(page, networkId, first)).toBeUndefined()
+  })
+
   test('a double-click fits a long value up to the maximum width', async ({
     page,
   }) => {

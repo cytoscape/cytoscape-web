@@ -100,7 +100,10 @@ The TableBrowser is a complex component that manages three separate data grids:
   on release, so the grid lays the drag's widths over its columns until then.
   A drag step re-renders `TableGrid` alone, and Glide redraws only the cells in
   view, so it costs the same on any table. The live widths are dropped in the
-  task that saves, so the saved ones replace them in one render. Virtual
+  task that saves, so the saved ones replace them in one render, and on every
+  release whether it saved or not: a plain click on the border of a selected
+  column still gets the other selected columns reported at the minimum width
+  as Glide ends the press, and those must not stay drawn. Virtual
   columns get no live width, as they get no saved one. Other selected columns
   follow during the drag when the dragged column is the first selected one
   (Glide reports them on each move only then), otherwise on release

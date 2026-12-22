@@ -92,7 +92,11 @@ export const TableGrid: FC<TableGridProps> = ({
   const fullTheme = useMemo(() => ({ ...getDefaultTheme(), ...theme }), [theme])
   // A drag shows its widths as it goes; they are saved on release
   const live = useLiveColumnWidths(columns)
-  const { clear: clearLiveWidths, onColumnResize: showLiveWidth } = live
+  const {
+    clear: clearLiveWidths,
+    onColumnResize: showLiveWidth,
+    onColumnResizeEnd: endLiveWidths,
+  } = live
   // The save and the clear run in one task, so React renders the saved
   // widths in place of the live ones at once
   const saveColumnWidths = useCallback(
@@ -124,6 +128,15 @@ export const TableGrid: FC<TableGridProps> = ({
       showLiveWidth(column, newSize, colIndex)
     },
     [trackFit, showLiveWidth],
+  )
+  const { onColumnResizeEnd: endFit } = autoFit
+  // After the fit's handler, so the clear it queues runs after the save
+  const onColumnResizeEnd = useCallback<typeof autoFit.onColumnResizeEnd>(
+    (column, newSize, colIndex) => {
+      endFit(column, newSize, colIndex)
+      endLiveWidths()
+    },
+    [endFit, endLiveWidths],
   )
   const onRegionChanged = autoFit.onVisibleRegionChanged
 
@@ -165,7 +178,7 @@ export const TableGrid: FC<TableGridProps> = ({
         overscrollY={10}
         onColumnResizeStart={onColumnResizeStart}
         onColumnResize={onColumnResize}
-        onColumnResizeEnd={autoFit.onColumnResizeEnd}
+        onColumnResizeEnd={onColumnResizeEnd}
         minColumnWidth={MIN_COLUMN_WIDTH}
         maxColumnAutoWidth={MAX_COLUMN_AUTO_WIDTH}
         width={width}
