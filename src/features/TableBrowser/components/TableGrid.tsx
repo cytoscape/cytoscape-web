@@ -1,23 +1,19 @@
 import DataEditor, {
   CellClickedEventArgs,
   DataEditorRef,
-  GridColumn,
+  getDefaultTheme,
   GridMouseEventArgs,
   GridSelection,
   Item,
+  Rectangle,
   Theme,
 } from '@glideapps/glide-data-grid'
 import type { FC, RefObject } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 
-/**
- * Bounds for auto-sized columns (the ones `useTableData` hands over without a
- * `width`). The floor keeps a short name like "id" from collapsing to a stub;
- * the ceiling keeps one long text value from pushing every other column off
- * screen — drag wider from there and the width is remembered.
- */
-const MIN_COLUMN_WIDTH = 80
-const MAX_COLUMN_AUTO_WIDTH = 320
+import { useColumnAutoFit } from '../hooks/useColumnAutoFit'
+import { MAX_COLUMN_AUTO_WIDTH, MIN_COLUMN_WIDTH } from '../utils/columnFit'
+import type { ColumnResize } from '../utils/columnHandlers'
 
 export interface TableGridProps {
   testId: string
@@ -40,11 +36,8 @@ export interface TableGridProps {
   onItemHovered: (args: GridMouseEventArgs) => void
   /** Called when the pointer leaves the grid entirely. */
   onGridMouseLeave?: () => void
-  onColumnResizeEnd: (
-    column: GridColumn,
-    newSize: number,
-    colIndex: number,
-  ) => void
+  /** The widths one resize or fit gesture set, to save together */
+  onColumnsResizeEnd: (resizes: ColumnResize[]) => void
   width: number
   height: number
   getCellContent: (cell: readonly [number, number]) => any
@@ -72,7 +65,7 @@ export const TableGrid: FC<TableGridProps> = ({
   onColumnMoved,
   onItemHovered,
   onGridMouseLeave,
-  onColumnResizeEnd,
+  onColumnsResizeEnd,
   width,
   height,
   getCellContent,
@@ -93,11 +86,28 @@ export const TableGrid: FC<TableGridProps> = ({
     const report = onLaidOutRef
     return () => report.current?.(undefined)
   }, [])
+  const rows = maxId - minId + 1
+  // The fonts and paddings Glide draws with: ours override colors only
+  const fullTheme = useMemo(() => ({ ...getDefaultTheme(), ...theme }), [theme])
+  // A click on a header border keeps the width; a double-click fits the
+  // column to its name and the rows in view
+  const autoFit = useColumnAutoFit({
+    rows,
+    getCellContent,
+    theme: fullTheme,
+    onColumnsResizeEnd,
+  })
+  const onRegionChanged = autoFit.onVisibleRegionChanged
+
   // Glide records its measured size, then calls this; it calls it again on
   // every scroll and resize
-  const onVisibleRegionChanged = useCallback(() => {
-    onLaidOutRef.current?.(widthRef.current)
-  }, [])
+  const onVisibleRegionChanged = useCallback(
+    (range: Rectangle) => {
+      onRegionChanged(range)
+      onLaidOutRef.current?.(widthRef.current)
+    },
+    [onRegionChanged],
+  )
 
   return (
     <div
@@ -125,7 +135,9 @@ export const TableGrid: FC<TableGridProps> = ({
         onItemHovered={onItemHovered}
         overscrollX={10}
         overscrollY={10}
-        onColumnResizeEnd={onColumnResizeEnd}
+        onColumnResizeStart={autoFit.onColumnResizeStart}
+        onColumnResize={autoFit.onColumnResize}
+        onColumnResizeEnd={autoFit.onColumnResizeEnd}
         minColumnWidth={MIN_COLUMN_WIDTH}
         maxColumnAutoWidth={MAX_COLUMN_AUTO_WIDTH}
         width={width}
@@ -133,7 +145,7 @@ export const TableGrid: FC<TableGridProps> = ({
         getCellContent={getCellContent}
         onCellEdited={onCellEdited}
         columns={columns}
-        rows={maxId - minId + 1}
+        rows={rows}
         theme={theme}
         onVisibleRegionChanged={onVisibleRegionChanged}
       />

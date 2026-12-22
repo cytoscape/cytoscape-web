@@ -95,10 +95,14 @@ export const handleColumnMove = ({
   setNetworkModified(networkId, true)
 }
 
-export interface HandleColumnResizeArgs {
+/** One column's new width, as Glide reports it */
+export interface ColumnResize {
   column: GridColumn
   newSize: number
   colIndex: number
+}
+
+interface ColumnResizeContext {
   allColumns: any[]
   networkId: IdType
   currentTable: Table | undefined
@@ -121,10 +125,31 @@ export interface HandleColumnResizeArgs {
   setNetworkModified: (networkId: IdType, isModified: boolean) => void
 }
 
+export type HandleColumnResizeArgs = ColumnResize & ColumnResizeContext
+
+export interface HandleColumnResizesArgs extends ColumnResizeContext {
+  resizes: readonly ColumnResize[]
+}
+
 export const handleColumnResize = ({
   column,
   newSize,
   colIndex,
+  ...context
+}: HandleColumnResizeArgs): void => {
+  handleColumnResizes({ ...context, resizes: [{ column, newSize, colIndex }] })
+}
+
+/**
+ * Save the widths of every column one gesture resized, in one configuration
+ * write. Glide resizes each selected column along with the dragged (or
+ * fitted) one; saving them one call at a time, every call would start from
+ * the configuration of the last render and only the last width would stick.
+ * Virtual columns (ID, Source Node, Target Node) have no configuration entry
+ * and keep their width.
+ */
+export const handleColumnResizes = ({
+  resizes,
   allColumns,
   networkId,
   currentTable,
@@ -135,23 +160,21 @@ export const handleColumnResize = ({
   createUpdatedTableDisplayConfiguration,
   setTableDisplayConfiguration,
   setNetworkModified,
-}: HandleColumnResizeArgs): void => {
-  if (column?.id === undefined) {
+}: HandleColumnResizesArgs): void => {
+  const widths = new Map<string, number>()
+  for (const { column, newSize, colIndex } of resizes) {
+    if (column?.id === undefined) continue
+    if ((allColumns[colIndex] as any)?.isVirtual) continue
+    widths.set(column.id, newSize)
+  }
+  if (widths.size === 0) {
     return
   }
 
-  // Don't allow resizing virtual columns
-  const columnData = allColumns[colIndex]
-  if ((columnData as any)?.isVirtual) {
-    return
+  const tableType = currentTable === nodeTable ? 'node' : 'edge'
+  for (const [columnId, width] of widths) {
+    setColumnWidth(networkId, tableType, columnId, width)
   }
-
-  setColumnWidth(
-    networkId,
-    currentTable === nodeTable ? 'node' : 'edge',
-    column.id,
-    newSize,
-  )
 
   // Update the width in the tableDisplayConfiguration
   const defaultConfig: any = {
@@ -172,7 +195,9 @@ export const handleColumnResize = ({
       : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
 
   const nextColumnConfig = currentConfig.columnConfiguration.map((col: any) =>
-    col.attributeName === column.id ? { ...col, columnWidth: newSize } : col,
+    widths.has(col.attributeName)
+      ? { ...col, columnWidth: widths.get(col.attributeName) }
+      : col,
   )
 
   const newTableDisplayConfiguration = createUpdatedTableDisplayConfiguration({

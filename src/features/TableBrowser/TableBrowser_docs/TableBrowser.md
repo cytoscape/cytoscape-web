@@ -93,7 +93,21 @@ The TableBrowser is a complex component that manages three separate data grids:
 - **Edit Column**: Modify column name and data type. The same name rules apply, but changing only the case of the column's own name is allowed (except to a variant of `id`)
 - **Delete Column**: Remove columns from tables
 - **Sort**: Sort table rows by column values (ascending/descending)
-- **Resize**: Adjust column widths
+- **Resize**: Adjust column widths by dragging a header border
+- **Fit**: Double-click a header border to fit the column on its left to its
+  name and the rows in view, between 80 and 320px (`useColumnAutoFit`,
+  `utils/columnFit.ts`). Only the rows in view are read, so a fit costs a few
+  dozen text measures on any table. Glide 5 ends every press on a border as a
+  resize, and a press that never moved reports the minimum width, so a plain
+  click used to shrink the column: the hook passes `onColumnResize` to tell a
+  drag from a click, and a click keeps the width. Glide reports a release for
+  each selected column after the pressed one, in one task; the hook treats
+  them as one gesture, so a double-click fits every selected column. The
+  widths of one gesture are saved together (`handleColumnResizes`): saved one
+  call at a time, each call started from the configuration of the last render
+  and only the last column's width stuck. Virtual columns (ID, Source Node,
+  Target Node) have no configuration entry and keep their width, fitted or
+  dragged
 
 ### Integration Points
 

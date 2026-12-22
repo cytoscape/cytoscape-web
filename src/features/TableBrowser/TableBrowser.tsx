@@ -5,7 +5,6 @@ import {
   DataEditorRef,
   EditableGridCell,
   GridCell,
-  GridColumn,
   GridMouseEventArgs,
   Item,
 } from '@glideapps/glide-data-grid'
@@ -29,7 +28,11 @@ import { IdType } from '../../models/IdType'
 import { Table, ValueTypeName } from '../../models/TableModel'
 import { handleGetCellContent } from './utils/cellContentHandler'
 import { handleCellEdit } from './utils/cellEditHandler'
-import { handleColumnMove, handleColumnResize } from './utils/columnHandlers'
+import {
+  ColumnResize,
+  handleColumnMove,
+  handleColumnResizes,
+} from './utils/columnHandlers'
 import { handlePaste } from './utils/pasteHandler'
 import { TableContextMenu } from './components/TableContextMenu'
 import { TableGrid } from './components/TableGrid'
@@ -176,6 +179,10 @@ export default function TableBrowser(props: {
   const nodeTable = tables[networkId]?.nodeTable
   const edgeTable = tables[networkId]?.edgeTable
   const network = useNetworkStore((state) => state.networks.get(networkId))
+  // Networks are mutated in place; this says their edges changed (#861)
+  const topologyVersion = useNetworkStore((state) =>
+    state.topologyVersions.get(networkId),
+  )
 
   const { minNodeId, maxNodeId, minEdgeId, maxEdgeId } = useTableMinMaxIds(
     nodeTable,
@@ -195,6 +202,7 @@ export default function TableBrowser(props: {
     nodeTable,
     edgeTable,
     network,
+    topologyVersion,
     tableDisplayConfiguration,
     selectedNodes,
     selectedEdges,
@@ -304,12 +312,10 @@ export default function TableBrowser(props: {
     [onHeaderHovered, rows],
   )
 
-  const onColumnResize = React.useCallback(
-    (column: GridColumn, newSize: number, colIndex: number): void => {
-      handleColumnResize({
-        column,
-        newSize,
-        colIndex,
+  const onColumnsResize = React.useCallback(
+    (resizes: ColumnResize[]): void => {
+      handleColumnResizes({
+        resizes,
         allColumns,
         networkId,
         currentTable,
@@ -520,7 +526,7 @@ export default function TableBrowser(props: {
           onColumnMoved={onColMoved}
           onItemHovered={onItemHovered}
           onGridMouseLeave={clearHeaderTooltip}
-          onColumnResizeEnd={onColumnResize}
+          onColumnsResizeEnd={onColumnsResize}
           width={width}
           height={props.height - GRID_GAP}
           getCellContent={getContent}
@@ -545,7 +551,7 @@ export default function TableBrowser(props: {
           onColumnMoved={onColMoved}
           onItemHovered={onItemHovered}
           onGridMouseLeave={clearHeaderTooltip}
-          onColumnResizeEnd={onColumnResize}
+          onColumnsResizeEnd={onColumnsResize}
           width={width}
           height={props.height - GRID_GAP}
           getCellContent={getContent}
