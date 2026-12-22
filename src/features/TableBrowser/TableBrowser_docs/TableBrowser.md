@@ -93,7 +93,20 @@ The TableBrowser is a complex component that manages three separate data grids:
 - **Edit Column**: Modify column name and data type. The same name rules apply, but changing only the case of the column's own name is allowed (except to a variant of `id`)
 - **Delete Column**: Remove columns from tables
 - **Sort**: Sort table rows by column values (ascending/descending)
-- **Resize**: Adjust column widths by dragging a header border
+- **Resize**: Adjust column widths by dragging a header border. The column
+  widens or narrows as the pointer moves (`useLiveColumnWidths`): Glide draws
+  each column at the width its `columns` prop gives, and the save
+  (`handleColumnResizes`: store, display configuration, undo entry) runs only
+  on release, so the grid lays the drag's widths over its columns until then.
+  A drag step re-renders `TableGrid` alone, and Glide redraws only the cells in
+  view, so it costs the same on any table. The live widths are dropped in the
+  task that saves, so the saved ones replace them in one render, and on every
+  release whether it saved or not: a plain click on the border of a selected
+  column still gets the other selected columns reported at the minimum width
+  as Glide ends the press, and those must not stay drawn. Virtual
+  columns get no live width, as they get no saved one. Other selected columns
+  follow during the drag when the dragged column is the first selected one
+  (Glide reports them on each move only then), otherwise on release
 - **Fit**: Double-click a header border to fit the column on its left to its
   name and the rows in view, between 80 and 320px (`useColumnAutoFit`,
   `utils/columnFit.ts`). Only the rows in view are read, so a fit costs a few

@@ -200,6 +200,80 @@ test.describe('Table Browser column border clicks', () => {
     expect(await contentWidth(page)).toBeGreaterThan(before)
   })
 
+  test('a drag resizes the column as the pointer moves', async ({ page }) => {
+    const column = 'live_width'
+    const networkId = await seedColumn(page, column, 'v')
+    const grid = page.locator(NODE_GRID)
+
+    const before = await contentWidth(page)
+    const border = await lastBorderX(page)
+    await page.mouse.move(0, 0)
+    const box = (await grid.boundingBox())!
+    const y = box.y + HEADER_Y
+    await page.mouse.move(box.x + border - 2, y)
+    await page.mouse.down()
+
+    // Glide measures the new width from the column's left edge, so pressing
+    // 2px inside the border costs 2px; allow a pixel of rounding either way
+    const near = (target: number) => async () => {
+      const width = await contentWidth(page)
+      return Math.abs(width - target) <= 3 ? target : width
+    }
+    await page.mouse.move(box.x + border + 58, y, { steps: 5 })
+    await expect.poll(near(before + 58), { timeout: 5000 }).toBe(before + 58)
+    await page.mouse.move(box.x + border + 98, y, { steps: 5 })
+    await expect.poll(near(before + 98), { timeout: 5000 }).toBe(before + 98)
+    // Nothing is saved until the release
+    await page.waitForTimeout(500)
+    expect(await persistedWidth(page, networkId, column)).toBeUndefined()
+
+    const dragged = await contentWidth(page)
+    await page.mouse.up()
+    await expect
+      .poll(() => persistedWidth(page, networkId, column), { timeout: 10000 })
+      .toBeDefined()
+    // The saved width replaced the live one where it was
+    expect(await contentWidth(page)).toBe(dragged)
+  })
+
+  test('a click on the border of a selected column keeps every width', async ({
+    page,
+  }) => {
+    // Glide's release reports the other selected columns at the minimum
+    // width even when nothing moved; they must not be shown at it
+    const first = 'a_long_column_name_selected_first'
+    const second = 'a_long_column_name_selected_last'
+    const networkId = await seedColumn(page, first, 'v')
+    const firstBorder = await lastBorderX(page)
+    const created = await page.evaluate(
+      ([id, column]) =>
+        (window as any).CyWebApi.table.createColumn(
+          id,
+          'node',
+          column,
+          'string',
+          'v',
+        ).success,
+      [networkId, second],
+    )
+    expect(created).toBe(true)
+    await contentWidthSettled(page)
+    const grid = page.locator(NODE_GRID)
+    const border = await lastBorderX(page)
+
+    await grid.click({ position: { x: firstBorder - 30, y: HEADER_Y } })
+    await grid.click({
+      position: { x: border - 30, y: HEADER_Y },
+      modifiers: ['Shift'],
+    })
+    const before = await contentWidth(page)
+
+    await grid.click({ position: { x: border - 2, y: HEADER_Y } })
+    await page.waitForTimeout(1000)
+    expect(await contentWidth(page)).toBe(before)
+    expect(await persistedWidth(page, networkId, first)).toBeUndefined()
+  })
+
   test('a double-click fits a long value up to the maximum width', async ({
     page,
   }) => {

@@ -12,6 +12,7 @@ import type { FC, RefObject } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 
 import { useColumnAutoFit } from '../hooks/useColumnAutoFit'
+import { useLiveColumnWidths } from '../hooks/useLiveColumnWidths'
 import { MAX_COLUMN_AUTO_WIDTH, MIN_COLUMN_WIDTH } from '../utils/columnFit'
 import type { ColumnResize } from '../utils/columnHandlers'
 
@@ -89,14 +90,54 @@ export const TableGrid: FC<TableGridProps> = ({
   const rows = maxId - minId + 1
   // The fonts and paddings Glide draws with: ours override colors only
   const fullTheme = useMemo(() => ({ ...getDefaultTheme(), ...theme }), [theme])
+  // A drag shows its widths as it goes; they are saved on release
+  const live = useLiveColumnWidths(columns)
+  const {
+    clear: clearLiveWidths,
+    onColumnResize: showLiveWidth,
+    onColumnResizeEnd: endLiveWidths,
+  } = live
+  // The save and the clear run in one task, so React renders the saved
+  // widths in place of the live ones at once
+  const saveColumnWidths = useCallback(
+    (resizes: ColumnResize[]): void => {
+      onColumnsResizeEnd(resizes)
+      clearLiveWidths()
+    },
+    [onColumnsResizeEnd, clearLiveWidths],
+  )
   // A click on a header border keeps the width; a double-click fits the
   // column to its name and the rows in view
   const autoFit = useColumnAutoFit({
     rows,
     getCellContent,
     theme: fullTheme,
-    onColumnsResizeEnd,
+    onColumnsResizeEnd: saveColumnWidths,
   })
+  const { onColumnResizeStart: startFit, onColumnResize: trackFit } = autoFit
+  const onColumnResizeStart = useCallback<typeof autoFit.onColumnResizeStart>(
+    (column, newSize, colIndex) => {
+      clearLiveWidths()
+      startFit(column, newSize, colIndex)
+    },
+    [clearLiveWidths, startFit],
+  )
+  const onColumnResize = useCallback<typeof autoFit.onColumnResize>(
+    (column, newSize, colIndex) => {
+      trackFit(column, newSize, colIndex)
+      showLiveWidth(column, newSize, colIndex)
+    },
+    [trackFit, showLiveWidth],
+  )
+  const { onColumnResizeEnd: endFit } = autoFit
+  // After the fit's handler, so the clear it queues runs after the save
+  const onColumnResizeEnd = useCallback<typeof autoFit.onColumnResizeEnd>(
+    (column, newSize, colIndex) => {
+      endFit(column, newSize, colIndex)
+      endLiveWidths()
+    },
+    [endFit, endLiveWidths],
+  )
   const onRegionChanged = autoFit.onVisibleRegionChanged
 
   // Glide records its measured size, then calls this; it calls it again on
@@ -135,16 +176,16 @@ export const TableGrid: FC<TableGridProps> = ({
         onItemHovered={onItemHovered}
         overscrollX={10}
         overscrollY={10}
-        onColumnResizeStart={autoFit.onColumnResizeStart}
-        onColumnResize={autoFit.onColumnResize}
-        onColumnResizeEnd={autoFit.onColumnResizeEnd}
+        onColumnResizeStart={onColumnResizeStart}
+        onColumnResize={onColumnResize}
+        onColumnResizeEnd={onColumnResizeEnd}
         minColumnWidth={MIN_COLUMN_WIDTH}
         maxColumnAutoWidth={MAX_COLUMN_AUTO_WIDTH}
         width={width}
         height={height}
         getCellContent={getCellContent}
         onCellEdited={onCellEdited}
-        columns={columns}
+        columns={live.columns}
         rows={rows}
         theme={theme}
         onVisibleRegionChanged={onVisibleRegionChanged}
