@@ -107,7 +107,7 @@ const CASES: DialogCase[] = [
     },
   },
   {
-    name: 'New filter (FILTER tab)',
+    name: 'New Filter (FILTER tab)',
     testId: 'filter-name-dialog',
     open: async (page) => {
       await page

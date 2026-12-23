@@ -1,24 +1,29 @@
-import ArrowRightAltIcon from '@mui/icons-material/ArrowRightAlt'
-import CropSquareIcon from '@mui/icons-material/CropSquare'
+import DeleteIcon from '@mui/icons-material/Delete'
 import EditIcon from '@mui/icons-material/Edit'
-import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
-import ImageIcon from '@mui/icons-material/Image'
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
-import NotesIcon from '@mui/icons-material/Notes'
-import TextFieldsIcon from '@mui/icons-material/TextFields'
+import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import {
   Box,
   Button,
+  Divider,
   IconButton,
   InputBase,
+  ListItemIcon,
+  ListItemText,
   Menu,
   MenuItem,
   Tooltip,
   Typography,
 } from '@mui/material'
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import {
   canGroup,
@@ -46,19 +51,10 @@ import type { IdType } from '@/models/IdType'
 import { useAnnotationsReadOnly } from '@/ReadOnlyContext'
 
 import { annotationTree, type AnnotationTreeNode } from './annotationTree'
+import { TYPE_ICONS } from './annotationTypeIcons'
 
 const EMPTY: readonly string[] = []
 const ROW_HEIGHT = 24
-
-const TYPE_ICONS: Record<AnnotationType, typeof CropSquareIcon> = {
-  Shape: CropSquareIcon,
-  Text: TextFieldsIcon,
-  BoundedText: NotesIcon,
-  Image: ImageIcon,
-  Arrow: ArrowRightAltIcon,
-  Group: FolderOutlinedIcon,
-  Unknown: HelpOutlineIcon,
-}
 
 /** The row label: the `name` field, else the type. */
 const labelOf = (a: Annotation): string => {
@@ -472,18 +468,22 @@ export const AnnotationPanel = ({
   const closeRowMenu = (): void => setRowMenu(undefined)
   const rowMenuItems: {
     label: string
+    icon: ReactNode
     testId: string
     disabled: boolean
+    divider?: boolean // Whether to show a divider before this menu item
     run: () => unknown
   }[] = [
     {
       label: 'Edit…',
+      icon: <EditIcon />,
       testId: 'annotation-row-menu-edit',
       disabled: !canEdit,
       run: openEditor,
     },
     {
       label: 'Rename',
+      icon: <EditIcon />,
       testId: 'annotation-row-menu-rename',
       disabled: false,
       // The menu restores focus to the row as it closes. A rename box
@@ -497,14 +497,17 @@ export const AnnotationPanel = ({
     },
     {
       label: 'Duplicate',
+      icon: <LibraryAddOutlinedIcon />,
       testId: 'annotation-row-menu-duplicate',
       disabled: false,
       run: () => duplicateSelectedAnnotations(networkId),
     },
     {
       label: 'Delete',
+      icon: <DeleteIcon />,
       testId: 'annotation-row-menu-delete',
       disabled: false,
+      divider: true,
       run: () => deleteSelectedAnnotations(networkId),
     },
   ]
@@ -545,8 +548,8 @@ export const AnnotationPanel = ({
       run: () => ungroupSelectedAnnotations(networkId),
     },
     {
-      label: 'Remove',
-      testId: 'annotation-remove',
+      label: 'Delete',
+      testId: 'annotation-delete',
       disabled: !hasSelection,
       run: () => deleteSelectedAnnotations(networkId),
     },
@@ -596,10 +599,12 @@ export const AnnotationPanel = ({
             : { top: rowMenu.top, left: rowMenu.left }
         }
       >
-        {rowMenuItems.map((item) => (
+        {/* A flat list, not fragments: Menu looks at its direct children to
+            choose the item that gets the focus */}
+        {rowMenuItems.flatMap((item) => [
+          ...(item.divider ? [<Divider key={`${item.testId}-divider`} />] : []),
           <MenuItem
             key={item.testId}
-            dense
             data-testid={item.testId}
             disabled={item.disabled}
             onClick={() => {
@@ -608,9 +613,10 @@ export const AnnotationPanel = ({
               item.run()
             }}
           >
-            {item.label}
-          </MenuItem>
-        ))}
+            <ListItemIcon>{item.icon}</ListItemIcon>
+            <ListItemText>{item.label}</ListItemText>
+          </MenuItem>,
+        ])}
       </Menu>
       <Layer
         title="Foreground Layer"

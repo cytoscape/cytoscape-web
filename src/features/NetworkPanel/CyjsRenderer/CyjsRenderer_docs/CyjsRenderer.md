@@ -612,7 +612,7 @@ Cytoscape.
 | `annotations/annotationEditor.ts`       | Mouse handling, the inline text box and the SVG overlay (`data-testid="annotation-edit-overlay"`, `data-selected`). |
 | `annotations/annotationEditing.ts`      | Pure geometry: hit test, rubber band, handles, move/resize/rotate field updates.                                    |
 | `annotations/useAnnotationEditor.ts`    | Attaches the editor once per Cytoscape instance; holds the context menu anchor and the image dialog point.          |
-| `annotations/AnnotationContextMenu.tsx` | Right-click menu: z-order, layer, modify, add arrow, remove.                                                        |
+| `annotations/AnnotationContextMenu.tsx` | Right-click menu: z-order, layer, modify, add arrow, delete.                                                        |
 | `src/data/edit/annotationEdits.ts`      | The commands; each records one `SET_ANNOTATIONS` undo entry.                                                        |
 
 Gestures, following Desktop:
@@ -749,7 +749,7 @@ existing one. It follows pan and zoom and shows the annotation's font family and
 | `annotations/AnnotationCreateHint.tsx`                 | Create prompt, arrow miss note, selection hint.  |
 | `annotations/AnnotationImageDialog.tsx`                | Image URL dialog, URL checks, natural-size load. |
 | `annotations/AnnotationPropertiesPanel.tsx`            | Properties editor of the selected annotations.   |
-| `NetworkContextMenu.tsx`                               | "Add <Type> Annotation" items on empty canvas.   |
+| `NetworkContextMenu.tsx`                               | Empty canvas: add by type, delete the selection. |
 | `src/features/FloatingToolBar/AddAnnotationButton.tsx` | Toolbar menu of the five types.                  |
 
 ## Design Decisions

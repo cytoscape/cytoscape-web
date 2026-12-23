@@ -1,7 +1,7 @@
 import AddBoxOutlinedIcon from '@mui/icons-material/AddBoxOutlined'
-import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import DeleteIcon from '@mui/icons-material/Delete'
 import EditIcon from '@mui/icons-material/Edit'
+import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
@@ -313,8 +313,8 @@ export const StyleManager = (props: {
             }}
             data-testid="style-manager-new-menu-item"
           >
-            <ListItemIcon sx={{ color: 'inherit' }}>
-              <AddBoxOutlinedIcon fontSize="small" />
+            <ListItemIcon>
+              <AddBoxOutlinedIcon />
             </ListItemIcon>
             <ListItemText>New Style…</ListItemText>
           </MenuItem>
@@ -325,8 +325,8 @@ export const StyleManager = (props: {
             }}
             data-testid="style-manager-duplicate-menu-item"
           >
-            <ListItemIcon sx={{ color: 'inherit' }}>
-              <ContentCopyIcon fontSize="small" />
+            <ListItemIcon>
+              <LibraryAddOutlinedIcon />
             </ListItemIcon>
             <ListItemText>Duplicate Style</ListItemText>
           </MenuItem>
@@ -343,8 +343,8 @@ export const StyleManager = (props: {
               }}
               data-testid="style-manager-reset-menu-item"
             >
-              <ListItemIcon sx={{ color: 'inherit' }}>
-                <RestartAltIcon fontSize="small" />
+              <ListItemIcon>
+                <RestartAltIcon />
               </ListItemIcon>
               <ListItemText>Reset to Original</ListItemText>
             </MenuItem>
@@ -358,8 +358,8 @@ export const StyleManager = (props: {
                 }}
                 data-testid="style-manager-rename-menu-item"
               >
-                <ListItemIcon sx={{ color: 'inherit' }}>
-                  <EditIcon fontSize="small" />
+                <ListItemIcon>
+                  <EditIcon />
                 </ListItemIcon>
                 <ListItemText>Rename Style…</ListItemText>
               </MenuItem>,
@@ -373,7 +373,7 @@ export const StyleManager = (props: {
                 }}
                 data-testid="style-manager-favorite-menu-item"
               >
-                <ListItemIcon sx={{ color: 'inherit' }}>
+                <ListItemIcon>
                   <FavoriteIcon favorite={isFavorite} />
                 </ListItemIcon>
                 <ListItemText>Favorite</ListItemText>
@@ -387,8 +387,8 @@ export const StyleManager = (props: {
                 }}
                 data-testid="style-manager-delete-menu-item"
               >
-                <ListItemIcon sx={{ color: 'inherit' }}>
-                  <DeleteIcon fontSize="small" />
+                <ListItemIcon>
+                  <DeleteIcon />
                 </ListItemIcon>
                 <ListItemText>Delete Style</ListItemText>
               </MenuItem>,

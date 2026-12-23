@@ -64,6 +64,42 @@ describe('AnnotationContextMenu', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('shows icons on the edit rows and indents the rows without one', () => {
+    const { getByTestId } = render(
+      <AnnotationContextMenu
+        anchor={{ top: 10, left: 10 }}
+        networkId="n1"
+        onClose={vi.fn()}
+      />,
+    )
+    const row = (id: string): HTMLElement =>
+      getByTestId(`annotation-menu-${id}`)
+    const icons = {
+      modify: 'EditIcon',
+      'add-arrow': 'ArrowRightAltIcon',
+      'copy-style': 'ContentCopyIcon',
+      'paste-style': 'ContentPasteIcon',
+      delete: 'DeleteIcon',
+    }
+    for (const [id, icon] of Object.entries(icons)) {
+      expect(row(id).querySelector('svg')?.getAttribute('data-testid')).toBe(
+        icon,
+      )
+    }
+    for (const id of [
+      'front',
+      'forward',
+      'backward',
+      'back',
+      'foreground',
+      'background',
+    ]) {
+      expect(row(id).querySelector('svg')).toBeNull()
+      expect(row(id).querySelector('.MuiListItemText-inset')).not.toBeNull()
+    }
+    expect(row('delete').textContent).toBe('Delete Selected Annotations')
+  })
+
   describe('style rows', () => {
     const NET = 'menu-style-net'
     const seed = (strings: string[]): void => {

@@ -247,9 +247,9 @@ Desktop. See `src/features/ToolBar/SelectMenu/SelectMenu_docs/SelectMenu.md`.
 The tab (`src/features/Filter/`, see `Filter_docs/Filter.md`) follows
 Cytoscape Desktop's Filter tab:
 
-- A filter picker (sorted by name) and an options menu: New filter, Rename,
-  Copy, Remove (with confirmation; not the last filter), Export filters,
-  Import filters. A new filter is suggested "My filter"; a rename to a taken
+- A filter picker (sorted by name) and an options menu: New Filter…,
+  Duplicate Filter, Rename Filter…, Export Filters, Import Filters…, Delete
+  Filter (with confirmation; not the last filter). A new filter is suggested "My filter"; a rename to a taken
   name is refused. There is always a filter ("Default filter").
 - The conditions of the filter, with "Match all (AND)" / "Match any (OR)" once
   there are two, and a "+" menu: Column filter, Degree filter, Topology

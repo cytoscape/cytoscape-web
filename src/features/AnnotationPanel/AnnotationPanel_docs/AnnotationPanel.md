@@ -9,6 +9,7 @@ structural commands on them. Behaviour follows Desktop's annotation panel.
 | File                                        | Role                                                                            |
 | ------------------------------------------- | ------------------------------------------------------------------------------- |
 | `AnnotationPanel.tsx`                       | Add/Edit bar, the two layer trees, row menu, rename input, action buttons.      |
+| `annotationTypeIcons.ts`                    | `TYPE_ICONS`: the icon of each type, shared with the canvas context menus.      |
 | `annotationTree.ts`                         | Pure: builds one layer's tree from the annotation list.                         |
 | `src/data/edit/annotationEdits.ts`          | The commands; each records one `SET_ANNOTATIONS` undo entry.                    |
 | `src/models/AnnotationModel/impl/groups.ts` | `groupParents`, `memberUuidsOf`: group membership by `parent` or `memberUUIDs`. |
@@ -60,7 +61,7 @@ cancels the exit and drops the pending rename. Choosing another item drops it to
 | Edit…     | As the Edit button.                          | —                       |
 | Rename    | Starts the in-place rename on that row.      | Rename Annotation       |
 | Duplicate | `duplicateSelectedAnnotations`, as Ctrl/⌘+D. | Duplicate Annotation(s) |
-| Delete    | `deleteSelectedAnnotations`, as Remove.      | Remove Annotation(s)    |
+| Delete    | `deleteSelectedAnnotations`, as the button.  | Remove Annotation(s)    |
 
 Buttons below the trees:
 
@@ -70,7 +71,7 @@ Buttons below the trees:
 | Select All / Select None                | Selects every top-level row / clears the selection.                                                                                                                                                                    | —                    |
 | Group                                   | Enabled for two or more selected sharing one parent. Adds a `Group <n>` holding them; it takes their parent and becomes the selection.                                                                                 | Group Annotations    |
 | Ungroup                                 | Each selected group's members move to the group's parent and become the selection; the group is removed.                                                                                                               | Ungroup Annotations  |
-| Remove                                  | As Delete on the canvas: a group goes with its members.                                                                                                                                                                | Remove Annotation(s) |
+| Delete                                  | As Delete on the canvas: a group goes with its members.                                                                                                                                                                | Remove Annotation(s) |
 | Push to Background / Pull to Foreground | Moves the selection to the front of the other layer.                                                                                                                                                                   | Reorder Annotations  |
 | Double-click, Space or F2 on a row      | Renames that row in place. Enter or leaving the field commits; Esc cancels; a blank or unchanged name writes nothing. Enter on a name with `\|` or `=` keeps the box open with an error; leaving the box then cancels. | Rename Annotation    |
 

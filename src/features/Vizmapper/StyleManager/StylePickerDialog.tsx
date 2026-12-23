@@ -1,6 +1,6 @@
-import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import DeleteIcon from '@mui/icons-material/Delete'
 import EditIcon from '@mui/icons-material/Edit'
+import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SearchIcon from '@mui/icons-material/Search'
 import {
@@ -132,13 +132,13 @@ export const StylePickerDialog = (
           {
             id: 'duplicate',
             label: 'Duplicate',
-            icon: <ContentCopyIcon fontSize="small" />,
+            icon: <LibraryAddOutlinedIcon />,
             onSelect: () => onDuplicate(style.id),
           },
           {
             id: 'reset',
             label: 'Reset to Original',
-            icon: <RestartAltIcon fontSize="small" />,
+            icon: <RestartAltIcon />,
             onSelect: () => onReset(style.id),
             // Nothing to reset until the built-in has been edited
             disabled: !isBuiltinEdited(style),
@@ -148,13 +148,13 @@ export const StylePickerDialog = (
           {
             id: 'rename',
             label: 'Rename…',
-            icon: <EditIcon fontSize="small" />,
+            icon: <EditIcon />,
             onSelect: () => onRename(style.id),
           },
           {
             id: 'duplicate',
             label: 'Duplicate',
-            icon: <ContentCopyIcon fontSize="small" />,
+            icon: <LibraryAddOutlinedIcon />,
             onSelect: () => onDuplicate(style.id),
           },
           {
@@ -167,7 +167,7 @@ export const StylePickerDialog = (
           {
             id: 'delete',
             label: 'Delete',
-            icon: <DeleteIcon fontSize="small" />,
+            icon: <DeleteIcon />,
             divider: true,
             onSelect: () => onDelete(style.id),
           },

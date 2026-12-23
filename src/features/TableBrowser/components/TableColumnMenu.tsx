@@ -69,7 +69,7 @@ export const TableColumnMenu = ({
         onClick={choose(onCopyValues)}
       >
         <ListItemIcon>
-          <ContentCopyIcon fontSize="small" />
+          <ContentCopyIcon />
         </ListItemIcon>
         <ListItemText>Copy Column Values</ListItemText>
       </MenuItem>
@@ -79,7 +79,7 @@ export const TableColumnMenu = ({
         onClick={choose(onRename)}
       >
         <ListItemIcon>
-          <EditIcon fontSize="small" />
+          <EditIcon />
         </ListItemIcon>
         <ListItemText>Rename Column...</ListItemText>
       </MenuItem>
@@ -89,7 +89,7 @@ export const TableColumnMenu = ({
         onClick={choose(onDuplicate)}
       >
         <ListItemIcon>
-          <LibraryAddOutlinedIcon fontSize="small" />
+          <LibraryAddOutlinedIcon />
         </ListItemIcon>
         <ListItemText>Duplicate Column</ListItemText>
       </MenuItem>
@@ -100,7 +100,7 @@ export const TableColumnMenu = ({
         onClick={choose(onDelete)}
       >
         <ListItemIcon>
-          <DeleteIcon fontSize="small" />
+          <DeleteIcon />
         </ListItemIcon>
         <ListItemText>Delete Column</ListItemText>
       </MenuItem>

@@ -366,9 +366,7 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
                   action.onSelect()
                 }}
               >
-                <ListItemIcon sx={{ color: 'inherit' }}>
-                  {action.icon}
-                </ListItemIcon>
+                <ListItemIcon>{action.icon}</ListItemIcon>
                 <ListItemText>{action.label}</ListItemText>
               </MenuItem>,
             ])}

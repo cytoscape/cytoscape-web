@@ -1,4 +1,4 @@
-import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import { ReactElement } from 'react'
 
 import { useCloneNetwork } from '../../../data/hooks/useCloneNetwork'
@@ -31,7 +31,7 @@ export const DuplicateNetworkMenuItem = (
   return (
     <DropdownMenuItem
       label="Duplicate Network"
-      icon={<ContentCopyIcon />}
+      icon={<LibraryAddOutlinedIcon />}
       tooltip={enabled ? '' : 'Load a network first to duplicate it'}
       disabled={!enabled}
       dataTestId="duplicate-network"

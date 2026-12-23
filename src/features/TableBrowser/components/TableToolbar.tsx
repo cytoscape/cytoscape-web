@@ -79,7 +79,6 @@ const ToolbarIconButton = ({
           height: 40,
           p: 0,
           color: (theme) => theme.palette.text.primary,
-          // border: (theme) => `1px solid ${theme.palette.text.secondary}`,
         }}
       >
         {children}
