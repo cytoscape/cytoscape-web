@@ -1,3 +1,4 @@
+import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined'
 import AddBoxOutlinedIcon from '@mui/icons-material/AddBoxOutlined'
 import DeleteIcon from '@mui/icons-material/Delete'
 import FileUploadIcon from '@mui/icons-material/FileUpload'
@@ -17,6 +18,7 @@ import {
 import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useJoinTableToNetworkStore } from '../../TableDataLoader/store/joinTableToNetworkStore'
+import { ExportTable } from '../../ToolBar/DataMenu/ExportTableToFile/ExportTable'
 import { columnNameProblem } from '../utils/columnNameProblem'
 import { rowsOfSelectedElements } from '../utils/contextMenuActions'
 
@@ -198,6 +200,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
 
   // Modals state
   const [showCreateColumnForm, setShowCreateColumnForm] = React.useState(false)
+  const [showExportTable, setShowExportTable] = React.useState(false)
   const [createColumnFormError, setCreateColumnFormError] = React.useState<
     string | undefined
   >(undefined)
@@ -400,6 +403,20 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
       >
         <ImportTableIcon />
       </ToolbarIconButton>
+      <ToolbarIconButton
+        testId="export-table-button"
+        title="Export table to file…"
+        disabled={currentTable === undefined}
+        onClick={() => setShowExportTable(true)}
+      >
+        <FileDownloadOutlined />
+      </ToolbarIconButton>
+      {showExportTable && (
+        <ExportTable
+          initialTableType={currentTable === nodeTable ? 'node' : 'edge'}
+          handleClose={() => setShowExportTable(false)}
+        />
+      )}
       <CreateTableColumnForm
         error={createColumnFormError}
         open={showCreateColumnForm}

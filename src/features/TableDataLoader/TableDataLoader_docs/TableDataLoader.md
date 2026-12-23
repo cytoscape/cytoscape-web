@@ -94,7 +94,16 @@ The TableDataLoader feature consists of two main workflows:
      - **Target Node Attribute**: Attribute for target nodes
      - **Edge Attribute**: Attribute for edges
      - **Not Imported**: Column to ignore
-   - System infers types and meanings where possible
+   - System infers types and meanings where possible (`inferColumnType`):
+     the type most values match wins, and a tie goes to the more specific
+     type in `typeOrder` (Integer, then Long, then Double, as in Cytoscape
+     Desktop). Empty cells do not count. A missing-number token (`NA`,
+     `NaN`, `#NUM!`, `null`, matched exactly) counts as a match for the
+     number types and for String, so `1, NA` is Integer and `abc, NA` is
+     String. In a source or target node column a token is a node name, so it
+     must fit the column type (`validateColumnValues`), and a number-typed
+     node column names nodes from the trimmed text
+   - Numbers are matched with spaces around them ignored
    - User can override inferences
 
 3. **Validation**
@@ -106,8 +115,10 @@ The TableDataLoader feature consists of two main workflows:
 4. **Network Creation**
    - Creates network with nodes and edges
    - Creates node and edge tables with assigned attributes
-   - Converts each value to its column's data type; an empty cell writes no
-     value, so a node keeps a value from a later row
+   - Converts each value to its column's data type; an empty cell, or a
+     missing-number token in an Integer, Long or Double column
+     (`isNoValue`), writes no value, so a node keeps a value from a later
+     row. A String column keeps the token as text
    - Applies default visual style
    - Adds network to workspace
 
@@ -120,7 +131,10 @@ The TableDataLoader feature consists of two main workflows:
 
 2. **Key Column Selection**
    - User selects key column from uploaded table
-   - System matches key column to network table column
+   - System matches key column to network table column, or to the element
+     id when the network key is **Element ID** (`ELEMENT_ID_KEY`, listed
+     first by `networkKeyOptions`). The form defaults to the first table
+     column that can be a key, and to Element ID when there is none
    - Validates key column type compatibility
 
 3. **Column Selection**
@@ -132,7 +146,8 @@ The TableDataLoader feature consists of two main workflows:
    - Matches rows by key column values
    - Appends selected columns to matching rows
    - Converts each value to its column's data type (the file gives text);
-     an empty cell writes no value
+     an empty cell, or a missing-number token in a number column, writes no
+     value
    - Handles multiple matches (appends to all)
    - Updates network table
    - New columns come after the existing ones. When the Table Browser shows

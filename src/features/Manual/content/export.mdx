@@ -86,19 +86,23 @@ SVG has only Export full network image. The image has the network's background c
 
 ## Exporting Tables
 
-To use the node or edge data in a spreadsheet or a script, choose
-**Data → Export → Table to File...**. The **Export Table To File** window
-opens:
+To use the node, edge or network data in a spreadsheet or a script, choose
+**Data → Export → Table to File...**, or click the **Export table to
+file...** button in the table toolbar, which opens with the table shown
+already chosen. The **Export Table To File** window opens:
 
-1. Choose the **Table**: **Nodes** or **Edges**.
+1. Choose the **Table**: **Nodes**, **Edges** or **Network**. The network
+   table holds the network's properties, as the **Network** tab of the table
+   panel lists them, in one row.
 2. Choose the **File type**: **CSV (comma-separated)** or
    **TSV (tab-separated)**.
 3. Keep **Include element ID** checked to write each node's or edge's ID in a
    first `id` column. Names can repeat and an edge table may have no columns
    at all, so the ID is what tells the rows apart. Uncheck it for the table
    columns only.
-4. To export only part of the table, select nodes or edges in the network
-   view first, then check **Selected nodes only** or **Selected edges only**.
+4. To export only part of the node or edge table, select nodes or edges in
+   the network view first, then check **Selected nodes only** or **Selected
+   edges only**.
 5. Click **Export CSV** or **Export TSV**. The browser saves the file to your
    downloads, or asks where to save it, depending on your browser settings.
 
@@ -112,12 +116,11 @@ columns can be exported only with Include element ID.
 The file loads back through **Data → Import → Table from File...**; see
 [Import Data Table Files](node-and-edge-column-data#import_data_table_files).
 Check each column's **Data Type** there, because the import guesses it from
-the values: it reads an Integer or Long integer column as Double, and a list
-column as String. For a list column, choose its list data type and check that
+the values: it reads a list column as String. For a list column, choose its list data type and check that
 the **List Delimiter** is `|`. If the columns of a TSV file are not split
-correctly, set **File Delimiter** to **Tab**. The **Key Column for Network**
-there lists table columns only, not the element ID, so join on a column such
-as `name` and set the file's `id` column to **Not imported**.
+correctly, set **File Delimiter** to **Tab**. To join the rows back on the
+element ID, choose **Element ID** under **Key Column for Network** and make
+the file's `id` column the key.
 
 <Note>
   Not everything reads back the same. A list item that itself contains `|` is
