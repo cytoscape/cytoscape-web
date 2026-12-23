@@ -292,6 +292,24 @@ describe('renameTableColumn', () => {
   })
 })
 
+describe('renameTableColumn on a missing column', () => {
+  it('reports it and records no edit', () => {
+    const { context } = contextWith()
+    const setColumnName = vi.fn()
+    const postEdit = vi.fn()
+    const problem = renameTableColumn({
+      ...context,
+      column: column('gone'),
+      newName: 'other',
+      setColumnName,
+      postEdit,
+    })
+    expect(problem).toMatch(/no longer/)
+    expect(postEdit).not.toHaveBeenCalled()
+    expect(setColumnName).not.toHaveBeenCalled()
+  })
+})
+
 describe('deleteTableColumns', () => {
   const run = (columns: ActionColumn[]) => {
     const fixture = contextWith()
@@ -330,6 +348,12 @@ describe('deleteTableColumns', () => {
       'id',
     ])
     expect(writtenNames()).toEqual(['foo'])
+  })
+
+  it('deletes nothing when one of the columns is gone', () => {
+    const { deleteColumn, postEdit } = run([column('foo'), column('gone')])
+    expect(postEdit).not.toHaveBeenCalled()
+    expect(deleteColumn).not.toHaveBeenCalled()
   })
 
   it('does nothing for virtual columns alone', () => {

@@ -58,6 +58,9 @@ type PostEdit = (
   redoParams: any[],
 ) => void
 
+const hasColumn = (table: Table | undefined, name: string): boolean =>
+  table?.columns.some((column) => column.name === name) === true
+
 /** The table's column entries, hidden columns included, in listed order */
 const columnEntries = ({
   tableType,
@@ -216,6 +219,9 @@ export const renameTableColumn = ({
   ...context
 }: RenameTableColumnArgs): string | undefined => {
   const { networkId, tableType, currentTable } = context
+  if (!hasColumn(currentTable, column.id)) {
+    return `Column '${column.title}' is no longer in the table`
+  }
   const nameProblem = columnNameProblem(
     currentTable?.columns ?? [],
     newName,
@@ -267,7 +273,8 @@ export interface DeleteTableColumnsArgs extends ColumnActionContext {
 
 /**
  * Delete columns, with their configuration entries and (when chosen) their
- * style mappings, as one undo entry. Virtual columns are left out.
+ * style mappings, as one undo entry. Virtual columns are left out. Deletes
+ * nothing when one of the columns is no longer in the table.
  */
 export const deleteTableColumns = ({
   columns,
@@ -280,6 +287,8 @@ export const deleteTableColumns = ({
   const names = columns.filter((c) => c.isVirtual !== true).map((c) => c.id)
   // No table, nothing to delete or to restore on undo
   if (currentTable === undefined || names.length === 0) return
+  // The user confirmed the whole list: do not delete a part of it
+  if (!names.every((name) => hasColumn(currentTable, name))) return
 
   const entries = columnEntries(context)
   // The columns' entries and indexes go into the undo params, so undo puts

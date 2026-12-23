@@ -44,7 +44,8 @@ export interface ColumnMenuButtonProps {
  * whose menu is open, else the one under the pointer. It is transparent, and
  * lets clicks through to the header, until one of those applies or it gets
  * the keyboard focus. It is one Tab stop before the grid, on the selected
- * column (or the first in view); the left and right arrows move it.
+ * column (or the first in view, when that one is not); the left and right
+ * arrows move it.
  */
 export const ColumnMenuButton = ({
   editorRef,
@@ -60,14 +61,15 @@ export const ColumnMenuButton = ({
   onKeyboardMove,
 }: ColumnMenuButtonProps): ReactElement | null => {
   const [keyboardColumn, setKeyboardColumn] = useState<number>()
-  const [position, setPosition] = useState<{ left: number; top: number }>()
+  const [placed, setPlaced] = useState<{
+    column: number
+    left: number
+    top: number
+  }>()
 
+  const pinned = menuColumn ?? hoveredColumn ?? keyboardColumn
   const target = Math.min(
-    menuColumn ??
-      hoveredColumn ??
-      keyboardColumn ??
-      selectedColumns.first() ??
-      firstVisibleColumn,
+    pinned ?? placed?.column ?? selectedColumns.first() ?? firstVisibleColumn,
     columns.length - 1,
   )
 
@@ -75,37 +77,48 @@ export const ColumnMenuButton = ({
   // this component, as the button comes before the grid (for the Tab order).
   useEffect(() => {
     const container = containerRef.current
-    const bounds =
-      target < firstVisibleColumn
-        ? undefined
-        : editorRef.current?.getBounds(target + ROW_MARKER_COLUMNS, -1)
-    if (container === null || bounds === undefined) {
-      setPosition(undefined)
-      return
+    const place = (index: number) => {
+      const bounds =
+        index < firstVisibleColumn || index >= columns.length
+          ? undefined
+          : editorRef.current?.getBounds(index + ROW_MARKER_COLUMNS, -1)
+      if (container === null || bounds === undefined) return undefined
+      const origin = container.getBoundingClientRect()
+      const right = bounds.x + bounds.width - origin.x
+      if (right > gridWidth + 1) return undefined
+      return {
+        column: index,
+        left: right - HEADER_MENU_BUTTON_INSET - HEADER_MENU_BUTTON_SIZE,
+        top:
+          bounds.y - origin.y + (bounds.height - HEADER_MENU_BUTTON_SIZE) / 2,
+      }
     }
-    const origin = container.getBoundingClientRect()
-    const right = bounds.x + bounds.width - origin.x
-    const left = right - HEADER_MENU_BUTTON_INSET - HEADER_MENU_BUTTON_SIZE
-    const top =
-      bounds.y - origin.y + (bounds.height - HEADER_MENU_BUTTON_SIZE) / 2
-    if (right > gridWidth + 1) {
-      setPosition(undefined)
-      return
-    }
-    setPosition((previous) =>
-      previous?.left === left && previous.top === top
+    // A selected column scrolled out of view cannot show the button
+    const next =
+      pinned !== undefined
+        ? place(pinned)
+        : (place(selectedColumns.first() ?? firstVisibleColumn) ??
+          place(firstVisibleColumn))
+    setPlaced((previous) =>
+      previous?.column === next?.column &&
+      previous?.left === next?.left &&
+      previous?.top === next?.top
         ? previous
-        : { left, top },
+        : next,
     )
   }, [
     containerRef,
     editorRef,
-    target,
+    pinned,
+    selectedColumns,
     columns,
     gridWidth,
     firstVisibleColumn,
     scrollOffset,
   ])
+
+  // Where the button was for another column is no place for this one
+  const position = placed?.column === target ? placed : undefined
 
   const column = columns[target]
   if (column === undefined) return null

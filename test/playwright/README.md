@@ -67,6 +67,7 @@ or removing a spec.
 - **`remote-app-load.spec.ts`** — host loads a real federated remote (3 tests)
 - **`self-loop-creation.spec.ts`** — Self-loop creation (1 test)
 - **`smoke.spec.ts`** — App Shell (3 tests)
+- **`table-browser-column-menu.spec.ts`** — Table Browser column menu, and deleting several columns from the toolbar (8 tests)
 - **`table-browser-header-tooltip.spec.ts`** — Table Browser header tooltip (2 tests)
 - **`table-browser-tabs.spec.ts`** — TableBrowser Tab Navigation (5 tests)
 - **`table-browser.spec.ts`** — Table Browser (4 tests)

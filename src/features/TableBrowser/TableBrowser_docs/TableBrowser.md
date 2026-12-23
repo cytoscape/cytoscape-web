@@ -103,6 +103,10 @@ The TableBrowser is a complex component that manages three separate data grids:
   hidden it lets clicks through to the canvas. A real button rather than Glide's
   own `hasMenu` drawing: that one cannot take the keyboard focus. It is one Tab
   stop before the grid; the left and right arrows move it between columns
+- The table can change while the menu or a column dialog is open (an app, or
+  another tab of the workspace). `useColumnTarget` keeps their columns by name
+  with the network and table, and closes them when another table is shown or
+  one of the columns is gone
 - `drawColumnHeader` replaces Glide's header drawing to crop a name with an
   ellipsis where the button's room starts (`HEADER_MENU_SPACE`). The room is
   kept whether the button shows or not, so a name does not change on hover
@@ -117,7 +121,7 @@ The TableBrowser is a complex component that manages three separate data grids:
 - **Duplicate Column**: Adds a copy right after the original, with its width, and selects and scrolls to it. `TableStore.duplicateColumn` returns the copy's name, and `duplicateTableColumn` writes the copy's configuration entry after the original's entry (counting hidden columns); without that entry the copy would be listed last (#1042)
 - **Edit Column**: Modify column name and data type. The same name rules apply, but changing only the case of the column's own name is allowed (except to a variant of `id`)
 - **Delete Column**: Remove columns from tables. The menu deletes its column; the toolbar's button deletes every selected column that is not virtual, after one confirmation that lists them, as one undo entry (`DELETE_COLUMNS`; a single column stays `DELETE_COLUMN`)
-- **Sort**: Sort table rows by column values (ascending/descending). Source Node and Target Node sort by the node names shown, ID by its number (`e2` before `e10`, `elementIdSortKeys`). The sort is saved per table: a table without one is shown unsorted, whatever the table shown before was sorted by
+- **Sort**: Sort table rows by column values (ascending/descending). Source Node and Target Node sort by the node names shown, ID by its number (`e2` before `e10`, `-1` before `1`, `elementIdSortKeys`). The sort is saved per table: a table without one is shown unsorted, whatever the table shown before was sorted by
 - **Resize**: Adjust column widths by dragging a header border. The column
   widens or narrows as the pointer moves (`useLiveColumnWidths`): Glide draws
   each column at the width its `columns` prop gives, and the save

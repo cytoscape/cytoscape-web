@@ -81,6 +81,18 @@ describe('ColumnMenuButton', () => {
     expect(label()).toBe('Actions for column "score"')
   })
 
+  it('is on the first column in view when the selected one is not', () => {
+    const selectedColumns = CompactSelection.fromSingleSelection(0)
+    renderButton({ selectedColumns, firstVisibleColumn: 1 })
+    expect(label()).toBe('Actions for column "name"')
+  })
+
+  it('is on the first column in view when the selected one ends past it', () => {
+    const selectedColumns = CompactSelection.fromSingleSelection(2)
+    renderButton({ selectedColumns, gridWidth: 300 })
+    expect(label()).toBe('Actions for column "ID"')
+  })
+
   it('moves with the arrow keys and stops at the ends', () => {
     const { scrollTo } = renderButton()
     fireEvent.keyDown(button(), { key: 'ArrowLeft' })

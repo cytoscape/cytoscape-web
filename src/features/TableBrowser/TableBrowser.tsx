@@ -45,6 +45,7 @@ import {
   sortByColumn,
 } from './utils/columnActions'
 import { handlePaste } from './utils/pasteHandler'
+import { useColumnTarget } from './hooks/useColumnTarget'
 import { TableColumnDialog } from './components/TableColumnDialog'
 import { TableColumnMenu } from './components/TableColumnMenu'
 import { TableContextMenu } from './components/TableContextMenu'
@@ -421,11 +422,36 @@ export default function TableBrowser(props: {
     ],
   )
 
+  const tableType = currentTable === nodeTable ? 'node' : 'edge'
+
   // The rename or delete dialog, and the columns it is about
-  const [columnDialog, setColumnDialog] = React.useState<{
-    kind: 'rename' | 'delete'
-    columns: ActionColumn[]
-  } | null>(null)
+  const onColumnDialogLost = React.useCallback(
+    () =>
+      addMessage({
+        message: 'The table changed, so the column dialog was closed.',
+        duration: 5000,
+        severity: MessageSeverity.WARNING,
+      }),
+    [addMessage],
+  )
+  const {
+    target: columnDialog,
+    open: openDialog,
+    close: closeColumnDialog,
+  } = useColumnTarget<{ kind: 'rename' | 'delete'; columns: ActionColumn[] }>({
+    networkId,
+    tableType,
+    columns: allColumns,
+    onLost: onColumnDialogLost,
+  })
+  const openColumnDialog = (
+    kind: 'rename' | 'delete',
+    columns: ActionColumn[],
+  ): void =>
+    openDialog(
+      columns.map((column) => column.id),
+      { kind, columns },
+    )
 
   const tableBrowserToolbar = (
     <TableToolbar
@@ -442,9 +468,7 @@ export default function TableBrowser(props: {
       setNetworkModified={setNetworkModified}
       postEdit={postEdit}
       addColumn={addColumn}
-      onDeleteColumns={(columns) =>
-        setColumnDialog({ kind: 'delete', columns })
-      }
+      onDeleteColumns={(columns) => openColumnDialog('delete', columns)}
       applyValueToElements={applyValueToElemenets}
       exclusiveSelect={exclusiveSelect}
       selectedElementIds={selectedElements ?? []}
@@ -453,15 +477,15 @@ export default function TableBrowser(props: {
 
   // The column menu, opened from a header's button. The column stays set while
   // the menu closes, so its items do not change as it fades out
-  const [columnMenu, setColumnMenu] = React.useState<{
+  const { target: columnMenu, open: openColumnMenu } = useColumnTarget<{
     open: boolean
-    columnIndex: number
     anchorEl: HTMLElement
-  } | null>(null)
-  const menuColumnIndex =
-    columnMenu?.open === true ? columnMenu.columnIndex : undefined
-  const menuColumn: ActionColumn | undefined =
-    columnMenu === null ? undefined : allColumns[columnMenu.columnIndex]
+  }>({ networkId, tableType, columns: allColumns })
+  const menuColumnId = columnMenu?.columnIds[0]
+  // -1 without a menu
+  const menuColumnAt = allColumns.findIndex(({ id }) => id === menuColumnId)
+  const menuColumn: ActionColumn | undefined = allColumns[menuColumnAt]
+  const menuIsOpen = columnMenu?.data.open === true
 
   const selectOnlyColumn = (columnIndex: number): void =>
     setSelection({
@@ -475,12 +499,12 @@ export default function TableBrowser(props: {
   ): void => {
     clearHeaderTooltip()
     selectOnlyColumn(columnIndex)
-    setColumnMenu({ open: true, columnIndex, anchorEl })
+    openColumnMenu([allColumns[columnIndex].id], { open: true, anchorEl })
   }
 
   const columnActionContext: ColumnActionContext = {
     networkId,
-    tableType: currentTable === nodeTable ? 'node' : 'edge',
+    tableType,
     currentTable,
     tableDisplayConfiguration,
     createUpdatedTableDisplayConfiguration,
@@ -511,7 +535,7 @@ export default function TableBrowser(props: {
   }
 
   const onDuplicateColumn = (): void => {
-    if (menuColumn === undefined || columnMenu === null) return
+    if (menuColumn === undefined) return
     const copyName = duplicateTableColumn({
       ...columnActionContext,
       column: menuColumn,
@@ -519,13 +543,11 @@ export default function TableBrowser(props: {
       setNetworkModified,
     })
     // The grid lists the copy right after the original
-    if (copyName !== undefined) selectOnlyColumn(columnMenu.columnIndex + 1)
+    if (copyName !== undefined) selectOnlyColumn(menuColumnAt + 1)
   }
 
-  const openColumnDialog = (kind: 'rename' | 'delete'): void => {
-    if (menuColumn !== undefined) {
-      setColumnDialog({ kind, columns: [menuColumn] })
-    }
+  const openMenuColumnDialog = (kind: 'rename' | 'delete'): void => {
+    if (menuColumn !== undefined) openColumnDialog(kind, [menuColumn])
   }
 
   const isContextCellVirtual = useIsContextCellVirtual(contextMenu, allColumns)
@@ -601,7 +623,7 @@ export default function TableBrowser(props: {
           onItemHovered={onItemHovered}
           onGridMouseLeave={clearHeaderTooltip}
           onColumnMenuOpen={onColumnMenuOpen}
-          menuColumn={menuColumnIndex}
+          menuColumn={menuIsOpen ? menuColumnAt : undefined}
           onColumnsResizeEnd={onColumnsResize}
           width={width}
           height={props.height - GRID_GAP}
@@ -628,7 +650,7 @@ export default function TableBrowser(props: {
           onItemHovered={onItemHovered}
           onGridMouseLeave={clearHeaderTooltip}
           onColumnMenuOpen={onColumnMenuOpen}
-          menuColumn={menuColumnIndex}
+          menuColumn={menuIsOpen ? menuColumnAt : undefined}
           onColumnsResizeEnd={onColumnsResize}
           width={width}
           height={props.height - GRID_GAP}
@@ -644,28 +666,32 @@ export default function TableBrowser(props: {
       </TabPanel>
       <TableHeaderTooltip target={headerTooltipTarget} columns={allColumns} />
       <TableColumnMenu
-        anchorEl={columnMenu?.anchorEl ?? null}
-        open={columnMenu?.open === true}
+        anchorEl={columnMenu?.data.anchorEl ?? null}
+        open={menuIsOpen}
         isVirtual={menuColumn?.isVirtual === true}
-        onClose={() =>
-          setColumnMenu((menu) => menu && { ...menu, open: false })
-        }
+        onClose={() => {
+          if (columnMenu === null) return
+          openColumnMenu(columnMenu.columnIds, {
+            ...columnMenu.data,
+            open: false,
+          })
+        }}
         onSort={onSortColumn}
         onCopyValues={onCopyColumnValues}
-        onRename={() => openColumnDialog('rename')}
+        onRename={() => openMenuColumnDialog('rename')}
         onDuplicate={onDuplicateColumn}
-        onDelete={() => openColumnDialog('delete')}
+        onDelete={() => openMenuColumnDialog('delete')}
       />
       {columnDialog !== null ? (
         <TableColumnDialog
           {...columnActionContext}
-          kind={columnDialog.kind}
-          columns={columnDialog.columns}
+          kind={columnDialog.data.kind}
+          columns={columnDialog.data.columns}
           visualStyle={visualStyle}
           setColumnName={setColumnName}
           deleteColumn={deleteColumn}
           postEdit={postEdit}
-          onClose={() => setColumnDialog(null)}
+          onClose={closeColumnDialog}
           onDeleted={() =>
             setSelection({
               columns: CompactSelection.empty(),

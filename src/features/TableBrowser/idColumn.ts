@@ -24,9 +24,13 @@ const splitElementId = (row: {
   id?: unknown
 }): { prefix: string; number: number } => {
   const id = getElementId(row)
-  // Up to 15 digits: more would not be exact as a number
-  const match = /^(\D*)(\d{1,15})$/.exec(id)
+  // Up to 15 digits: more would not be exact as a number. A hyphen is a sign
+  // on a plain or edge id only (`-1`, `e-1`), not in `node-1`
+  const match = /^(?:(e?)(-\d{1,15})|(\D*)(\d{1,15}))$/.exec(id)
   return match === null
     ? { prefix: id, number: -1 }
-    : { prefix: match[1], number: Number(match[2]) }
+    : {
+        prefix: match[1] ?? match[3],
+        number: Number(match[2] ?? match[4]),
+      }
 }

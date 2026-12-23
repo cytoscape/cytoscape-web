@@ -46,6 +46,19 @@ describe('elementIdSortKeys', () => {
     expect(sort(['e10', 'e9', 'e1'])).toEqual(['e1', 'e9', 'e10'])
   })
 
+  it('reads a sign on the ids the app and CX2 files use', () => {
+    expect(sort(['1', '-1', '0', '-10'])).toEqual(['-10', '-1', '0', '1'])
+    expect(sort(['e1', 'e-1', 'e-10'])).toEqual(['e-10', 'e-1', 'e1'])
+  })
+
+  it('reads the hyphen of other ids as text', () => {
+    expect(sort(['node-10', 'node-2', 'node-1'])).toEqual([
+      'node-1',
+      'node-2',
+      'node-10',
+    ])
+  })
+
   it('orders other ids as text', () => {
     expect(sort(['b-1x', 'a', 'b'])).toEqual(['a', 'b', 'b-1x'])
   })

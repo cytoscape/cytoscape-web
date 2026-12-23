@@ -34,6 +34,14 @@ const columnNames = async (page: Page): Promise<string[]> =>
     return api.table.getColumns(id, 'node').data.columns.map((c: any) => c.name)
   })
 
+const deleteColumnByApi = async (page: Page, name: string): Promise<void> => {
+  await page.evaluate((column) => {
+    const api = (window as any).CyWebApi
+    const id = api.workspace.getCurrentNetworkId().data.networkId
+    api.table.deleteColumn(id, 'node', column)
+  }, name)
+}
+
 const headerSelected = async (page: Page, name: string): Promise<boolean> =>
   (await page
     .locator(`${NODE_GRID} [role="columnheader"]`, { hasText: name })
@@ -79,7 +87,9 @@ test.describe('Table Browser column menu', () => {
     const firstCell = page
       .locator(`${NODE_GRID} [role="gridcell"][aria-colindex="2"]`)
       .first()
-    const lowest = await firstCell.innerText()
+    await expect(firstCell).not.toHaveText('')
+    // Not innerText: Firefox returns '' for it inside a canvas
+    const lowest = (await firstCell.textContent()) ?? ''
 
     await chooseColumnMenuItem(page, 'ID', 'sort-desc')
     await expect(firstCell).not.toHaveText(lowest)
@@ -119,6 +129,29 @@ test.describe('Table Browser column menu', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
     await expect.poll(() => headerSelected(page, 'name')).toBe(true)
+  })
+
+  // #1134 review: an app can change the table while a menu or dialog is open
+  test('acts on its column after another one is deleted', async ({ page }) => {
+    await seed(page, ['alpha', 'beta', 'gamma'])
+    await openColumnMenu(page, 'beta')
+    await deleteColumnByApi(page, 'alpha')
+    await page.locator('[data-testid="table-column-menu-delete"]').click()
+    await page
+      .locator('[data-testid="delete-table-column-confirm-button"]')
+      .click()
+    await expect.poll(() => columnNames(page)).not.toContain('beta')
+    expect(await columnNames(page)).toContain('gamma')
+  })
+
+  test('closes the dialog when its column is deleted', async ({ page }) => {
+    await seed(page, ['alpha', 'beta'])
+    await chooseColumnMenuItem(page, 'alpha', 'delete')
+    const dialog = page.locator('[data-testid="delete-table-column-dialog"]')
+    await expect(dialog).toBeVisible()
+    await deleteColumnByApi(page, 'alpha')
+    await expect(dialog).toBeHidden()
+    expect(await columnNames(page)).toContain('beta')
   })
 
   test('the toolbar deletes every selected column, and one undo restores them', async ({
