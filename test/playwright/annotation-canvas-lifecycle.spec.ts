@@ -697,7 +697,9 @@ test.describe('Annotation canvas lifecycle', () => {
         const api = (window as unknown as { CyWebApi: any }).CyWebApi
         const { networkId } = api.workspace.getCurrentNetworkId().data
         const listed = api.annotation.listAnnotations(networkId)
-        return listed.success ? listed.data.length : 0
+        // A failed read must not pass for an empty list
+        if (!listed.success) throw new Error(listed.error.message)
+        return listed.data.length
       })
 
     // Nothing selected yet: the item is there, disabled.

@@ -5,6 +5,7 @@ import { deleteSelectedAnnotations } from '../../../data/edit/annotationEdits'
 import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
 import { useContextMenuItemStore } from '../../../data/hooks/stores/ContextMenuItemStore'
 import {
+  type Annotation,
   AnnotationType,
   CREATABLE_TYPES,
 } from '../../../models/AnnotationModel'
@@ -91,6 +92,15 @@ describe('NetworkContextMenu', () => {
   })
 
   describe('Delete Selected Annotations', () => {
+    const annotate = (networkId: string, uuids: string[]): void => {
+      act(() =>
+        useAnnotationStore.setState({
+          annotations: {
+            [networkId]: uuids.map((uuid) => ({ uuid }) as Annotation),
+          },
+        }),
+      )
+    }
     const select = (networkId: string, uuids: string[]): void => {
       act(() =>
         useAnnotationStore.setState({ selected: { [networkId]: uuids } }),
@@ -101,9 +111,11 @@ describe('NetworkContextMenu', () => {
 
     beforeEach(() => {
       vi.mocked(deleteSelectedAnnotations).mockClear()
+      annotate('n1', ['a'])
       select('n1', [])
     })
     afterEach(() => {
+      annotate('n1', [])
       act(() => useContextMenuItemStore.setState({ items: [] }))
     })
 
@@ -117,6 +129,15 @@ describe('NetworkContextMenu', () => {
     it('is disabled while the network has no annotation selected', () => {
       select('other', ['a'])
       renderMenu(CANVAS, vi.fn())
+      expect(deleteItem()?.getAttribute('aria-disabled')).toBe('true')
+    })
+
+    it('is disabled once the selected annotation no longer exists', () => {
+      // A delete through the app API leaves the uuid in the selection.
+      select('n1', ['A'])
+      renderMenu(CANVAS, vi.fn())
+      expect(deleteItem()?.getAttribute('aria-disabled')).toBeNull()
+      annotate('n1', [])
       expect(deleteItem()?.getAttribute('aria-disabled')).toBe('true')
     })
 

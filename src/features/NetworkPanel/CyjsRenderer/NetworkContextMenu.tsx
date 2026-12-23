@@ -70,9 +70,16 @@ export const NetworkContextMenu = ({
   // Read app-registered items from store
   const registeredItems = useContextMenuItemStore((state) => state.items)
 
-  const hasSelectedAnnotations = useAnnotationStore(
-    (state) => (state.selected[contextMenu.networkId]?.length ?? 0) > 0,
-  )
+  // The selection can name annotations that no longer exist: a delete through
+  // the app API leaves it as it was.
+  const hasSelectedAnnotations = useAnnotationStore((state) => {
+    const selected = new Set(
+      state.selected[contextMenu.networkId]?.map((uuid) => uuid.toLowerCase()),
+    )
+    return (state.annotations[contextMenu.networkId] ?? []).some((a) =>
+      selected.has(a.uuid.toLowerCase()),
+    )
+  })
 
   // Determine current target type
   const target: ContextMenuTarget =
