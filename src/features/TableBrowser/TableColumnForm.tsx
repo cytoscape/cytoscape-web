@@ -34,10 +34,9 @@ import {
   VisualPropertyValueType,
 } from '../../models/VisualStyleModel'
 import { ListValueEditorDialog } from './ListValueEditorDialog'
-import { TableColumn } from './TableBrowser'
 
 interface TableFormProps {
-  column: TableColumn
+  column: { id: string }
   open: boolean
   error?: string
   onClose: () => void
@@ -49,7 +48,8 @@ interface TableFormProps {
 }
 
 interface DeleteTableColumnFormProps {
-  column: TableColumn
+  /** At least one; all are deleted together */
+  columns: readonly { id: string }[]
   open: boolean
   error?: string
   onClose: () => void
@@ -172,6 +172,8 @@ export function DeleteTableColumnForm(
     'delete' | undefined
   >(undefined)
 
+  const several = props.columns.length > 1
+  const names = props.columns.map((column) => column.id)
   const columnHasDependentProperties =
     props.dependentVisualProperties.length > 0
 
@@ -189,14 +191,37 @@ export function DeleteTableColumnForm(
       fullWidth={true}
       open={props.open}
     >
-      <DialogTitle>Delete Column</DialogTitle>
+      <DialogTitle>{several ? 'Delete Columns' : 'Delete Column'}</DialogTitle>
       <DialogContent>
-        <Box>
-          Are you sure you want to delete column &quot;{props.column.id}&quot;?
-        </Box>
+        {several ? (
+          <>
+            <Box>
+              Are you sure you want to delete these {names.length} columns?
+            </Box>
+            <Box
+              component="ul"
+              data-testid="delete-table-column-list"
+              sx={{
+                my: 1,
+                pl: 3,
+                maxHeight: 200,
+                overflowY: 'auto',
+                overflowWrap: 'anywhere',
+              }}
+            >
+              {names.map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </Box>
+          </>
+        ) : (
+          <Box>
+            Are you sure you want to delete column &quot;{names[0]}&quot;?
+          </Box>
+        )}
         {columnHasDependentProperties ? (
-          <Alert severity="warning">{`Warning, the following visual properties have mappings that are dependent on column ${
-            props.column.id
+          <Alert severity="warning">{`Warning, the following visual properties have mappings that are dependent on ${
+            several ? 'these columns' : `column ${names[0]}`
           }. Changes to the following visual properties may be needed: ${props.dependentVisualProperties
             .map((vp) => vp.displayName)
             .join(', ')}`}</Alert>

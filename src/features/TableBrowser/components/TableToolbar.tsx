@@ -1,3 +1,6 @@
+import AddBoxOutlinedIcon from '@mui/icons-material/AddBoxOutlined'
+import DeleteIcon from '@mui/icons-material/Delete'
+import FileUploadIcon from '@mui/icons-material/FileUpload'
 import { Box, Button, Tooltip } from '@mui/material'
 import React from 'react'
 import { CompactSelection, GridSelection } from '@glideapps/glide-data-grid'
@@ -12,33 +15,18 @@ import {
   serializedStringIsValid,
 } from '../../../models/TableModel/impl/valueTypeImpl'
 import { useTableScrollStore } from '../../../data/hooks/stores/TableScrollStore'
-import { deleteColumnUndoParams } from '../../../data/tableDisplay/columnConfiguration'
-import {
-  finishColumnMappingCascade,
-  pendingColumnMappings,
-} from '../../../data/tableDisplay/columnMappingUndo'
-import {
-  findColumnEntry,
-  renameColumnEntry,
-} from '../../../models/TableModel/impl/tableDisplayConfiguration'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useJoinTableToNetworkStore } from '../../TableDataLoader/store/joinTableToNetworkStore'
-import { VisualProperty } from '../../../models/VisualStyleModel'
 import { columnNameProblem } from '../utils/columnNameProblem'
 import { rowsOfSelectedElements } from '../utils/contextMenuActions'
 
-import {
-  CreateTableColumnForm,
-  DeleteTableColumnForm,
-  EditTableColumnForm,
-} from '../TableColumnForm'
+import { CreateTableColumnForm } from '../TableColumnForm'
+import type { ActionColumn } from '../utils/columnActions'
 
-/**
- * Glyphs of the Cytoscape icon font (`src/assets/icons.css`) on the two
- * toolbar buttons. The manual draws the same glyphs (UiIcon).
- */
-export const INSERT_COLUMN_GLYPH = '\u2011'
-export const IMPORT_TABLE_GLYPH = ','
+/** The buttons' icons; the manual draws the same ones (UiIcon). */
+export const InsertColumnIcon = AddBoxOutlinedIcon
+export const DeleteColumnIcon = DeleteIcon
+export const ImportTableIcon = FileUploadIcon
 
 // --- Helper Components ---
 const ButtonTooltip = ({
@@ -86,11 +74,12 @@ const ToolbarIconButton = ({
         disabled={disabled}
         onClick={onClick}
         sx={{
-          minWidth: 48,
-          maxWidth: 48,
-          height: 48,
+          minWidth: 40,
+          maxWidth: 40,
+          height: 40,
           p: 0,
           color: (theme) => theme.palette.text.primary,
+          // border: (theme) => `1px solid ${theme.palette.text.secondary}`,
         }}
       >
         {children}
@@ -138,23 +127,18 @@ export interface TableToolbarProps {
   currentNetworkId: IdType
   currentTable: Table | undefined
   nodeTable: Table | undefined
-  edgeTable: Table | undefined
   tables: Record<string, any>
   selection: GridSelection
   setSelection: (selection: GridSelection) => void
   rows: any[] | undefined
   allColumns: any[] | undefined
   tableDisplayConfiguration: TableDisplayConfiguration | undefined
-  createUpdatedTableDisplayConfiguration: (
-    config: any,
-  ) => TableDisplayConfiguration
   setTableDisplayConfiguration: (
     networkId: IdType,
     config: TableDisplayConfiguration,
   ) => void
   /**
-   * Sort, duplicate and insert-column record no undo entry, so they mark the
-   * network themselves. Every other write in this toolbar is marked by
+   * Insert-column records no undo entry, so it marks the network itself. Every other write in this toolbar is marked by
    * `postEdit` (#680).
    */
   setNetworkModified: (networkId: IdType, modified: boolean) => void
@@ -171,17 +155,8 @@ export interface TableToolbarProps {
     dataType: ValueTypeName,
     defValue: any,
   ) => void
-  deleteColumn: (
-    networkId: IdType,
-    tableType: 'node' | 'edge',
-    colName: string,
-  ) => void
-  setColumnName: (
-    networkId: IdType,
-    tableType: 'node' | 'edge',
-    oldName: string,
-    newName: string,
-  ) => void
+  /** Asks for a confirmation, then deletes the columns together */
+  onDeleteColumns: (columns: ActionColumn[]) => void
   applyValueToElements: (
     networkId: IdType,
     tableType: 'node' | 'edge',
@@ -194,14 +169,6 @@ export interface TableToolbarProps {
     nodeIds: string[],
     edgeIds: string[],
   ) => void
-  visualPropertiesDependentOnSelectedColumn: VisualProperty<any>[]
-  setSort: (sort: any) => void
-  /** Returns the copy's name, or undefined when nothing was copied */
-  duplicateColumn: (
-    networkId: IdType,
-    tableType: 'node' | 'edge',
-    colName: string,
-  ) => string | undefined
   // Elements selected in the network view, for the current table
   selectedElementIds: IdType[]
 }
@@ -210,25 +177,19 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   currentNetworkId,
   currentTable,
   nodeTable,
-  edgeTable,
   tables,
   selection,
   setSelection,
   rows,
   allColumns,
   tableDisplayConfiguration,
-  createUpdatedTableDisplayConfiguration,
   setTableDisplayConfiguration,
   setNetworkModified,
   postEdit,
   addColumn,
-  deleteColumn,
-  setColumnName,
+  onDeleteColumns,
   applyValueToElements,
   exclusiveSelect,
-  visualPropertiesDependentOnSelectedColumn,
-  setSort,
-  duplicateColumn,
   selectedElementIds,
 }) => {
   const showTableJoinForm = useJoinTableToNetworkStore(
@@ -240,365 +201,19 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   const [createColumnFormError, setCreateColumnFormError] = React.useState<
     string | undefined
   >(undefined)
-  const [showEditColumnForm, setShowEditColumnForm] = React.useState(false)
-  const [columnFormError, setColumnFormError] = React.useState<
-    string | undefined
-  >(undefined)
-  const [showDeleteColumnForm, setShowDeleteColumnForm] = React.useState(false)
-  const [deleteColumnFormError, setDeleteColumnFormError] = React.useState<
-    string | undefined
-  >(undefined)
 
   // Derived state
-  const selectedColumnIndex = selection.columns.first()
-  const selectedColumn =
-    selectedColumnIndex !== undefined && allColumns != null
-      ? allColumns[selectedColumnIndex]
-      : null
+  // ID, Source Node and Target Node are not columns of the table
+  const deletableColumns: ActionColumn[] = selection.columns
+    .toArray()
+    .map((index) => allColumns?.[index])
+    .filter((column) => column != null && column.isVirtual !== true)
 
   const selectedCell = selection.current?.cell ?? null
   const isSelectedCellVirtual =
     selectedCell != null &&
     allColumns?.[selectedCell[0]] &&
     (allColumns[selectedCell[0]] as any).isVirtual
-
-  const selectedColumnToolbar =
-    selectedColumnIndex !== undefined &&
-    selectedColumn != null &&
-    !(selectedColumn as any).isVirtual ? (
-      <>
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1,
-            ml: 2,
-            backgroundColor: 'transparent',
-          }}
-        >
-          <ToolbarTextButton
-            testId="table-toolbar-sort-asc-button"
-            onClick={() => {
-              if (selectedColumn != null) {
-                const columnKey = selectedColumn.id
-                const columnType = selectedColumn.type
-                setSort({
-                  column: columnKey,
-                  direction: 'asc',
-                  valueType: columnType,
-                })
-                const newTableDisplayConfiguration =
-                  createUpdatedTableDisplayConfiguration({
-                    sortColumn: columnKey,
-                    sortDirection: 'ascending',
-                  })
-                setTableDisplayConfiguration(
-                  currentNetworkId,
-                  newTableDisplayConfiguration,
-                )
-                setNetworkModified(currentNetworkId, true)
-              }
-            }}
-          >
-            Sort Asc
-          </ToolbarTextButton>
-          <ToolbarTextButton
-            testId="table-toolbar-sort-desc-button"
-            onClick={() => {
-              if (selectedColumn != null) {
-                const columnKey = selectedColumn.id
-                const columnType = selectedColumn.type
-                setSort({
-                  column: columnKey,
-                  direction: 'desc',
-                  valueType: columnType,
-                })
-                const newTableDisplayConfiguration =
-                  createUpdatedTableDisplayConfiguration({
-                    sortColumn: columnKey,
-                    sortDirection: 'descending',
-                  })
-                setTableDisplayConfiguration(
-                  currentNetworkId,
-                  newTableDisplayConfiguration,
-                )
-                setNetworkModified(currentNetworkId, true)
-              }
-            }}
-          >
-            Sort Desc
-          </ToolbarTextButton>
-          <ToolbarTextButton
-            testId="table-toolbar-duplicate-column-button"
-            onClick={() => {
-              if (
-                selectedColumn === null ||
-                selectedColumnIndex === undefined ||
-                (selectedColumn as any)?.isVirtual
-              ) {
-                return
-              }
-              const columnKey = selectedColumn.id
-              const tableType = currentTable === nodeTable ? 'node' : 'edge'
-              const copyName = duplicateColumn(
-                currentNetworkId,
-                tableType,
-                columnKey,
-              )
-              if (copyName === undefined) return
-              setNetworkModified(currentNetworkId, true)
-
-              // The copy goes right after the original (#1042). Placed by
-              // the original's entry in the configuration, which also lists
-              // hidden columns, and with its width. Without an entry the
-              // Table Browser would list the copy last.
-              const entries =
-                (tableType === 'node'
-                  ? tableDisplayConfiguration?.nodeTable
-                  : tableDisplayConfiguration?.edgeTable
-                )?.columnConfiguration ??
-                (currentTable?.columns ?? [])
-                  .filter((col) => col.name !== copyName)
-                  .map((col) => ({
-                    attributeName: col.name,
-                    visible: true,
-                    columnWidth: undefined,
-                  }))
-              const originalAt = entries.findIndex(
-                (col) => col.attributeName === columnKey,
-              )
-              if (originalAt !== -1) {
-                const copyEntry = {
-                  ...entries[originalAt],
-                  attributeName: copyName,
-                }
-                setTableDisplayConfiguration(
-                  currentNetworkId,
-                  createUpdatedTableDisplayConfiguration({
-                    columnConfiguration: [
-                      ...entries.slice(0, originalAt + 1),
-                      copyEntry,
-                      ...entries.slice(originalAt + 1),
-                    ],
-                  }),
-                )
-              }
-
-              // The grid lists the copy right after the selected original
-              setSelection({
-                ...selection,
-                columns: CompactSelection.fromSingleSelection(
-                  selectedColumnIndex + 1,
-                ),
-              })
-              useTableScrollStore.getState().requestScrollToColumn({
-                networkId: currentNetworkId,
-                tableType,
-                columnName: copyName,
-              })
-            }}
-          >
-            Duplicate
-          </ToolbarTextButton>
-          <ToolbarTextButton
-            testId="table-toolbar-edit-column-button"
-            onClick={() => setShowEditColumnForm(true)}
-          >
-            Edit Column Name
-          </ToolbarTextButton>
-          <ToolbarTextButton
-            testId="table-toolbar-delete-column-button"
-            onClick={() => setShowDeleteColumnForm(true)}
-          >
-            Delete Column
-          </ToolbarTextButton>
-        </Box>
-        <EditTableColumnForm
-          error={columnFormError}
-          dependentVisualProperties={visualPropertiesDependentOnSelectedColumn}
-          open={showEditColumnForm}
-          column={selectedColumn}
-          onClose={() => {
-            setShowEditColumnForm(false)
-            setColumnFormError(undefined)
-          }}
-          onSubmit={(
-            newColumnName: string,
-            mappingUpdateType?: 'delete' | 'rename',
-          ) => {
-            const nameProblem = columnNameProblem(
-              currentTable?.columns ?? [],
-              newColumnName,
-              selectedColumn.id,
-            )
-            if (nameProblem !== undefined) {
-              setColumnFormError(nameProblem)
-            } else {
-              // The dialog's choice for the mappings; the entry gets the
-              // record of what it changes once the cascade has run: undo
-              // puts them back, redo repeats the choice (#1053)
-              const pendingMappings = pendingColumnMappings(mappingUpdateType)
-              const mappingParams =
-                pendingMappings === undefined ? [] : [pendingMappings]
-              postEdit(
-                UndoCommandType.RENAME_COLUMN,
-                `Rename column '${selectedColumn.title}' to '${newColumnName}'`,
-                [
-                  currentNetworkId,
-                  currentTable === nodeTable ? 'node' : 'edge',
-                  newColumnName,
-                  selectedColumn.id,
-                  ...mappingParams,
-                ],
-                [
-                  currentNetworkId,
-                  currentTable === nodeTable ? 'node' : 'edge',
-                  selectedColumn.id,
-                  newColumnName,
-                  ...mappingParams,
-                ],
-              )
-              setColumnName(
-                currentNetworkId,
-                currentTable === nodeTable ? 'node' : 'edge',
-                selectedColumn.id,
-                newColumnName,
-              )
-
-              const defaultConfig = {
-                columnConfiguration:
-                  (currentTable === nodeTable
-                    ? nodeTable
-                    : edgeTable
-                  )?.columns?.map((col: any) => ({
-                    attributeName: col.name,
-                    visible: true,
-                    columnWidth: undefined,
-                  })) ?? [],
-                sortColumn: undefined,
-                sortDirection: undefined,
-              }
-              const currentConfig =
-                currentTable === nodeTable
-                  ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
-                  : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
-              const newColumnConfig = renameColumnEntry(
-                currentConfig.columnConfiguration,
-                selectedColumn.id,
-                newColumnName,
-              )
-              const newTableDisplayConfiguration =
-                createUpdatedTableDisplayConfiguration({
-                  columnConfiguration: newColumnConfig,
-                })
-              setTableDisplayConfiguration(
-                currentNetworkId,
-                newTableDisplayConfiguration,
-              )
-
-              // On the mappings as they are after the write, which a store
-              // listener may change
-              finishColumnMappingCascade(
-                currentNetworkId,
-                currentTable === nodeTable ? 'node' : 'edge',
-                selectedColumn.id,
-                pendingMappings,
-                newColumnName,
-              )
-              setColumnFormError(undefined)
-              setShowEditColumnForm(false)
-            }
-          }}
-        />
-        <DeleteTableColumnForm
-          error={deleteColumnFormError}
-          dependentVisualProperties={visualPropertiesDependentOnSelectedColumn}
-          open={showDeleteColumnForm}
-          column={selectedColumn}
-          onClose={() => {
-            setShowDeleteColumnForm(false)
-            setDeleteColumnFormError(undefined)
-          }}
-          onSubmit={(mappingUpdateType?: 'delete') => {
-            // No table, nothing to delete or to restore on undo
-            if (currentTable === undefined) {
-              setShowDeleteColumnForm(false)
-              return
-            }
-            const tableType = currentTable === nodeTable ? 'node' : 'edge'
-            const defaultConfig = {
-              columnConfiguration:
-                (currentTable === nodeTable
-                  ? nodeTable
-                  : edgeTable
-                )?.columns?.map((col: any) => ({
-                  attributeName: col.name,
-                  visible: true,
-                  columnWidth: undefined,
-                })) ?? [],
-              sortColumn: undefined,
-              sortDirection: undefined,
-            }
-            const currentConfig =
-              currentTable === nodeTable
-                ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
-                : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
-
-            // The dialog's choice for the mappings; the entry gets the
-            // record of what it deletes once the cascade has run: undo puts
-            // them back, redo deletes them again (#1053)
-            const pendingMappings = pendingColumnMappings(mappingUpdateType)
-            // The column's entry and index go into the undo params, so undo
-            // puts the column back where it is listed now (#1051)
-            const params = deleteColumnUndoParams(
-              currentNetworkId,
-              tableType,
-              currentTable,
-              selectedColumn.id,
-              findColumnEntry(
-                currentConfig.columnConfiguration,
-                selectedColumn.id,
-              ),
-              pendingMappings,
-            )
-            postEdit(
-              UndoCommandType.DELETE_COLUMN,
-              `Delete ${tableType} column ${selectedColumn.title}`,
-              params,
-              params,
-            )
-            deleteColumn(currentNetworkId, tableType, selectedColumn.id)
-
-            const newColumnConfig = currentConfig.columnConfiguration.filter(
-              (col: any) => col.attributeName !== selectedColumn.id,
-            )
-            const newTableDisplayConfiguration =
-              createUpdatedTableDisplayConfiguration({
-                columnConfiguration: newColumnConfig,
-              })
-            setTableDisplayConfiguration(
-              currentNetworkId,
-              newTableDisplayConfiguration,
-            )
-
-            // On the mappings as they are after the write, which a store
-            // listener may change
-            finishColumnMappingCascade(
-              currentNetworkId,
-              tableType,
-              selectedColumn.id,
-              pendingMappings,
-            )
-            setShowDeleteColumnForm(false)
-            setDeleteColumnFormError(undefined)
-            setSelection({
-              columns: CompactSelection.empty(),
-              rows: CompactSelection.empty(),
-            })
-          }}
-        />
-      </>
-    ) : null
 
   const selectedCellToolbar =
     selectedCell != null && !isSelectedCellVirtual ? (
@@ -752,26 +367,38 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
       sx={{
         display: 'flex',
         alignItems: 'center',
-        gap: 2,
+        gap: 1,
         ml: 1,
         backgroundColor: 'transparent',
       }}
     >
       <ToolbarIconButton
         testId="insert-column-button"
-        title="Insert new column"
+        title="Insert new column…"
         disabled={tables[currentNetworkId] === undefined}
         onClick={() => setShowCreateColumnForm(true)}
       >
-        <span className="icon">{INSERT_COLUMN_GLYPH}</span>
+        <InsertColumnIcon />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        testId="delete-column-button"
+        title={
+          deletableColumns.length > 1
+            ? `Delete ${deletableColumns.length} columns`
+            : 'Delete column'
+        }
+        disabled={deletableColumns.length === 0}
+        onClick={() => onDeleteColumns(deletableColumns)}
+      >
+        <DeleteColumnIcon />
       </ToolbarIconButton>
       <ToolbarIconButton
         testId="import-table-button"
-        title="Import table from file..."
+        title="Import table from file…"
         disabled={tables[currentNetworkId] === undefined}
         onClick={() => showTableJoinForm(true)}
       >
-        <span className="icon">{IMPORT_TABLE_GLYPH}</span>
+        <ImportTableIcon />
       </ToolbarIconButton>
       <CreateTableColumnForm
         error={createColumnFormError}
@@ -847,7 +474,6 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
           }
         }}
       />
-      {selectedColumnToolbar}
       {selectedCellToolbar}
       {selectedRowToolbar}
     </Box>

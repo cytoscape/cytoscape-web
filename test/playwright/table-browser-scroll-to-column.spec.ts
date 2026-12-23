@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test'
 
+import { chooseColumnMenuItem } from './columnMenu'
 import { expect, gotoAndSeedNetwork, test } from './fixtures'
 
 // #1042: a column added to a table comes last in the Table Browser (a
@@ -334,17 +335,7 @@ test.describe('Table Browser scrolls to a column (#1042)', () => {
     const before = await headers()
     expect(before.slice(-3)).toEqual(['alpha', 'beta', 'gamma'])
 
-    // Select alpha by its header, then duplicate it
-    const width = (await page.locator(NODE_GRID).boundingBox())?.width ?? 0
-    let alphaX: number | undefined
-    for (let x = 170; x < width && alphaX === undefined; x += 60) {
-      if ((await headerAt(page, x)) === 'alpha') alphaX = x
-    }
-    expect(alphaX).toBeDefined()
-    await page.locator(NODE_GRID).click({ position: { x: alphaX!, y: 15 } })
-    await page
-      .locator('[data-testid="table-toolbar-duplicate-column-button"]')
-      .click()
+    await chooseColumnMenuItem(page, 'alpha', 'duplicate')
 
     await expect
       .poll(async () => (await headers()).slice(-4), { timeout: 30000 })

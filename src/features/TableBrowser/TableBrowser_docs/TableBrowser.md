@@ -22,6 +22,10 @@ The TableBrowser is a complex component that manages three separate data grids:
 
 ### Supporting Components
 - **TableColumnForm.tsx**: Forms for creating, editing, and deleting table columns
+- **components/ColumnMenuButton.tsx**: The menu button of the column headers
+- **components/TableColumnMenu.tsx**: The menu it opens
+- **components/TableColumnDialog.tsx**: The rename and delete dialogs, opened from the menu and the toolbar
+- **utils/columnActions.ts**: Sort, copy values, duplicate, rename and delete columns
 - **NetworkInfoPanel.tsx**: Displays network-level information in the Network tab
 - **Icon.tsx**: Custom icons for table operations (sort, edit, duplicate, rename)
 - **TableBrowserContextMenu.tsx**: Context menu for table operations
@@ -87,12 +91,37 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Selecting nodes/edges in the network view updates table row selections
 - Multi-select is supported with checkboxes
 
+### Column Menu
+- Every header has a menu button (`MoreVert`) at its right, shown on hover or
+  keyboard focus. Opening it selects that column only. The items: Sort A to Z,
+  Sort Z to A, Copy Column Values, Rename Column..., Duplicate Column, Delete
+  Column. For the virtual columns (ID, Source Node, Target Node), which are not
+  in the table, only the two sorts and the copy are enabled
+- Glide paints the headers on a canvas, so there is no element per header.
+  `ColumnMenuButton` is ONE real button laid over the grid, moved to the
+  hovered header (Glide's `onItemHovered`), or the one whose menu is open. While
+  hidden it lets clicks through to the canvas. A real button rather than Glide's
+  own `hasMenu` drawing: that one cannot take the keyboard focus. It is one Tab
+  stop before the grid; the left and right arrows move it between columns
+- The table can change while the menu or a column dialog is open (an app, or
+  another tab of the workspace). `useColumnTarget` keeps their columns by name
+  with the network and table, and closes them when another table is shown or
+  one of the columns is gone
+- `drawColumnHeader` replaces Glide's header drawing to crop a name with an
+  ellipsis where the button's room starts (`HEADER_MENU_SPACE`). The room is
+  kept whether the button shows or not, so a name does not change on hover
+- A column with no saved width is sized by `useAutoColumnWidths`, not by Glide:
+  Glide measures the name in the lighter cell font and knows nothing of the
+  button. It measures the header and ten rows, once per column
+- Copy Column Values writes one value per line in the order of the rows shown,
+  quoting a value with a line break, tab or quote as Glide's own copy does
+
 ### Column Operations
 - **Create Column**: Add new attribute columns to node or edge tables. The new column comes last, after the existing columns, which keep their order; it is selected and scrolled into view (#1042). Insert new column writes no configuration entry, so the column is listed last the same way a column added by any other path is. Names are compared ignoring case, as in Cytoscape Desktop: a name another column already has is rejected, and so is `id` in any letter case
-- **Duplicate Column**: Adds a copy right after the original, with its width, and selects and scrolls to it. `TableStore.duplicateColumn` returns the copy's name, and the toolbar writes the copy's configuration entry after the original's entry (counting hidden columns); without that entry the copy would be listed last (#1042)
+- **Duplicate Column**: Adds a copy right after the original, with its width, and selects and scrolls to it. `TableStore.duplicateColumn` returns the copy's name, and `duplicateTableColumn` writes the copy's configuration entry after the original's entry (counting hidden columns); without that entry the copy would be listed last (#1042)
 - **Edit Column**: Modify column name and data type. The same name rules apply, but changing only the case of the column's own name is allowed (except to a variant of `id`)
-- **Delete Column**: Remove columns from tables
-- **Sort**: Sort table rows by column values (ascending/descending)
+- **Delete Column**: Remove columns from tables. The menu deletes its column; the toolbar's button deletes every selected column that is not virtual, after one confirmation that lists them, as one undo entry (`DELETE_COLUMNS`; a single column stays `DELETE_COLUMN`)
+- **Sort**: Sort table rows by column values (ascending/descending). Source Node and Target Node sort by the node names shown, ID by its number (`e2` before `e10`, `-1` before `1`, `elementIdSortKeys`). The sort is saved per table: a table without one is shown unsorted, whatever the table shown before was sorted by
 - **Resize**: Adjust column widths by dragging a header border. The column
   widens or narrows as the pointer moves (`useLiveColumnWidths`): Glide draws
   each column at the width its `columns` prop gives, and the save
@@ -156,7 +185,7 @@ The TableBrowser is a complex component that manages three separate data grids:
 - Undo/redo operations restore both table data and network visualization state
 - Undoing a column delete puts the column back where it was listed: same
   position, width and shown/hidden state (#1051). Both delete paths (the
-  toolbar's Delete Column, App API `table.deleteColumn`) drop the column's
+  Table Browser's Delete Column, App API `table.deleteColumn`) drop the column's
   configuration entry, so they record it and its index in the DELETE_COLUMN
   undo params, built by `deleteColumnUndoParams` in
   `data/tableDisplay/columnConfiguration.ts`. Undo restores the table and

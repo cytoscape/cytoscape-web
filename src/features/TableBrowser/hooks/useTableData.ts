@@ -7,7 +7,12 @@ import {
   TableDisplayConfiguration,
   ColumnConfiguration,
 } from '../../../models/TableModel/TableDisplayConfiguration'
-import { getElementId, ID_COLUMN_ID, ID_COLUMN_TITLE } from '../idColumn'
+import {
+  elementIdSortKeys,
+  getElementId,
+  ID_COLUMN_ID,
+  ID_COLUMN_TITLE,
+} from '../idColumn'
 import { SortType } from '../../../models/TableModel/impl/valueTypeImpl'
 import { TableBrowserTab } from '../components/TableBrowserTabs'
 
@@ -65,6 +70,13 @@ export const useTableData = ({
           currentTableConfig.sortDirection === 'ascending' ? 'asc' : 'desc',
         valueType: sortColumn?.type ?? ValueTypeName.String,
       })
+    } else {
+      // The sort of the table shown before does not apply to this one
+      setSort((previous) =>
+        previous.column === undefined
+          ? previous
+          : { column: undefined, direction: undefined, valueType: undefined },
+      )
     }
   }, [
     tableDisplayConfiguration,
@@ -225,30 +237,16 @@ export const useTableData = ({
       sort.direction != null &&
       sort.valueType != null
     ) {
-      if (
-        sort.column === '__sourceNodeName' ||
-        sort.column === '__targetNodeName'
-      ) {
+      const virtualColumn = virtualColumns.find((c) => c.id === sort.column)
+      if (virtualColumn !== undefined) {
+        // By the text its cells show: the values are not in the rows
+        result = orderBy(result, virtualColumn.getValue, sort.direction)
+      } else if (sort.column === ID_COLUMN_ID) {
         result = orderBy(
           result,
-          (o) => {
-            if (sort.column === '__sourceNodeName') {
-              const sourceId = (o as any).s?.toString()
-              return sourceId
-                ? nodeNameMap.get(sourceId) || `Node ${sourceId}`
-                : ''
-            } else if (sort.column === '__targetNodeName') {
-              const targetId = (o as any).t?.toString()
-              return targetId
-                ? nodeNameMap.get(targetId) || `Node ${targetId}`
-                : ''
-            }
-            return ''
-          },
-          sort.direction,
+          elementIdSortKeys,
+          elementIdSortKeys.map(() => sort.direction as 'asc' | 'desc'),
         )
-      } else if (sort.column === ID_COLUMN_ID) {
-        result = orderBy(result, (o) => getElementId(o), sort.direction)
       } else {
         result = orderBy(
           result,
@@ -262,7 +260,7 @@ export const useTableData = ({
     }
 
     return result
-  }, [selectedElements, rowsWithIds, sort, nodeNameMap])
+  }, [selectedElements, rowsWithIds, sort, virtualColumns])
 
   const createUpdatedTableDisplayConfiguration = React.useCallback(
     (updates: {

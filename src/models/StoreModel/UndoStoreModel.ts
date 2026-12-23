@@ -20,6 +20,10 @@ export const UndoCommandType = {
   DELETE_BYPASS_MAP: 'DELETE_BYPASS_MAP',
   RENAME_COLUMN: 'RENAME_COLUMN',
   DELETE_COLUMN: 'DELETE_COLUMN',
+  // Several columns of one table deleted together: one undo entry. Params
+  // are built by `deleteColumnsUndoParams`
+  // (src/data/tableDisplay/columnConfiguration.ts).
+  DELETE_COLUMNS: 'DELETE_COLUMNS',
   MOVE_NODES: 'MOVE_NODES',
   APPLY_LAYOUT: 'APPLY_LAYOUT',
   // Undo params end with the arrow annotations taken off the deleted nodes

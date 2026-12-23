@@ -1,5 +1,3 @@
-import '@/assets/icons.css'
-
 import SearchIcon from '@mui/icons-material/Search'
 import { Avatar, Box } from '@mui/material'
 import type { ReactElement, ReactNode } from 'react'
@@ -12,20 +10,15 @@ import { OpenInCytoscapeIcon } from '@/features/FloatingToolBar/OpenInCytoscapeB
 import { ShareIcon } from '@/features/FloatingToolBar/ShareNetworkButton'
 import { NetworkSourceChip } from '@/features/SummaryPanel/NetworkSourceChip'
 import {
-  IMPORT_TABLE_GLYPH,
-  INSERT_COLUMN_GLYPH,
+  DeleteColumnIcon,
+  ImportTableIcon,
+  InsertColumnIcon,
 } from '@/features/TableBrowser/components/TableToolbar'
 import { columnMeaningIconMap } from '@/features/TableDataLoader/components/CreateNetworkFromTable/ColumnMeaningForm'
 import { ColumnAssignmentType } from '@/features/TableDataLoader/model/ColumnAssignmentType'
 import { SearchSettingsIcon } from '@/features/ToolBar/Search/SearchControls'
 import { OpenPanelIcon } from '@/features/Workspace/SidePanel/OpenRightPanelButton'
 import type { UiIconName } from './uiIconNames'
-
-const glyph = (char: string): ReactNode => (
-  <span className="icon" style={{ fontSize: '1.15em' }}>
-    {char}
-  </span>
-)
 
 /**
  * Icons and small labels of the app, drawn in manual text instead of
@@ -43,8 +36,9 @@ const UI_ICONS: Record<UiIconName, ReactNode> = {
   embed: <EmbedIcon fontSize="inherit" />,
   'search-settings': <SearchSettingsIcon fontSize="inherit" />,
   'open-panel': <OpenPanelIcon fontSize="inherit" />,
-  'insert-column': glyph(INSERT_COLUMN_GLYPH),
-  'import-table': glyph(IMPORT_TABLE_GLYPH),
+  'insert-column': <InsertColumnIcon fontSize="inherit" />,
+  'delete-column': <DeleteColumnIcon fontSize="inherit" />,
+  'import-table': <ImportTableIcon fontSize="inherit" />,
   'ndex-label': <NetworkSourceChip isNdex />,
   'local-label': <NetworkSourceChip isNdex={false} />,
   'not-imported': columnMeaningIconMap[ColumnAssignmentType.NotImported],

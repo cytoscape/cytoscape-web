@@ -132,20 +132,30 @@ export const findColumnMappingUndo = (
   return undefined
 }
 
+/** One column, or the columns one edit deletes together */
+type ColumnNames = string | readonly string[]
+
 /**
- * The mappings of the network's active style that read `columnName` and
- * belong to the column's table, each as it is now.
+ * The mappings of the network's active style that read any of `columnNames`
+ * and belong to the columns' table, each as it is now.
  */
 export const dependentColumnMappings = (
   networkId: IdType,
   tableType: ColumnTableType,
-  columnName: string,
+  columnNames: ColumnNames,
 ): RecordedColumnMapping[] => {
+  const names: ReadonlySet<string | undefined> = new Set(
+    typeof columnNames === 'string' ? [columnNames] : columnNames,
+  )
   const visualStyle = useVisualStyleStore.getState().visualStyles[networkId]
   if (visualStyle === undefined) return []
   const recorded: RecordedColumnMapping[] = []
   Object.entries(visualStyle).forEach(([vpName, vp]) => {
-    if (vp?.group !== tableType || vp?.mapping?.attribute !== columnName) {
+    if (
+      vp?.group !== tableType ||
+      vp.mapping === undefined ||
+      !names.has(vp.mapping.attribute)
+    ) {
       return
     }
     recorded.push({ vpName: vpName as VisualPropertyName, mapping: vp.mapping })
@@ -179,12 +189,12 @@ export const pendingColumnMappings = (
 export const cascadeColumnMappings = (
   networkId: IdType,
   tableType: ColumnTableType,
-  columnName: string,
+  columnNames: ColumnNames,
   action: ColumnMappingAction | undefined,
   newName?: string,
 ): ColumnMappingUndo | undefined => {
   if (action === undefined) return undefined
-  const mappings = dependentColumnMappings(networkId, tableType, columnName)
+  const mappings = dependentColumnMappings(networkId, tableType, columnNames)
   const { setMapping } = useVisualStyleStore.getState()
   mappings.forEach(({ vpName, mapping }) => {
     if (action === 'delete' || newName === undefined) {
@@ -221,7 +231,7 @@ export const withColumnMappingRecord = (
 export const finishColumnMappingCascade = (
   networkId: IdType,
   tableType: ColumnTableType,
-  columnName: string,
+  columnNames: ColumnNames,
   pending: ColumnMappingUndo | undefined,
   newName?: string,
 ): void => {
@@ -229,7 +239,7 @@ export const finishColumnMappingCascade = (
   const record = cascadeColumnMappings(
     networkId,
     tableType,
-    columnName,
+    columnNames,
     pending.action,
     newName,
   )

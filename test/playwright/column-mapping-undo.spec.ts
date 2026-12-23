@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test'
 
+import { chooseColumnMenuItem } from './columnMenu'
 import { expect, gotoAndSeedNetwork, test } from './fixtures'
 
 // #1053: Edit ▸ Undo of a column delete or rename did not restore the style
@@ -7,9 +8,8 @@ import { expect, gotoAndSeedNetwork, test } from './fixtures'
 // an undone rename left them reading the new name, which no longer existed.
 // The undo entry now records the mappings as they were.
 //
-// Mappings are read back through CyWebApi; headers are painted into the
-// grid's canvas, so the toolbar test finds its column with the header
-// tooltip (see table-browser-delete-column-undo.spec.ts).
+// Mappings are read back through CyWebApi; the Table Browser test deletes
+// from the column's header menu (see columnMenu.ts).
 
 const NODE_GRID = '[data-testid="table-browser-node-editor"]'
 
@@ -89,21 +89,6 @@ const clickEditMenuItem = async (page: Page, name: RegExp): Promise<void> => {
   await expect(item).not.toBeVisible()
 }
 
-/** The name of the column whose header is at `x`, from its tooltip */
-const headerAt = async (page: Page, x: number): Promise<string | undefined> => {
-  const grid = page.locator(NODE_GRID)
-  const title = page.locator('[data-testid="table-header-tooltip-title"]')
-  await page.locator('[data-testid="table-browser-nodes-tab"]').hover()
-  await expect(title).toBeHidden()
-  await grid.hover({ position: { x, y: 15 } })
-  try {
-    await title.waitFor({ state: 'visible', timeout: 2000 })
-  } catch {
-    return undefined
-  }
-  return (await title.innerText()).trim()
-}
-
 test.describe('Undo of a column edit restores its style mappings (#1053)', () => {
   test('table.deleteColumn: undo puts the mappings back, redo removes them', async ({
     page,
@@ -162,16 +147,7 @@ test.describe('Undo of a column edit restores its style mappings (#1053)', () =>
   }) => {
     const id = await seedMappedColumn(page)
 
-    const width = (await page.locator(NODE_GRID).boundingBox())?.width ?? 0
-    let x: number | undefined
-    for (let at = 170; at < width && x === undefined; at += 60) {
-      if ((await headerAt(page, at)) === 'score') x = at
-    }
-    expect(x, 'header score').toBeDefined()
-    await page.locator(NODE_GRID).click({ position: { x: x!, y: 15 } })
-    await page
-      .locator('[data-testid="table-toolbar-delete-column-button"]')
-      .click()
+    await chooseColumnMenuItem(page, 'score', 'delete')
     const dialog = page.locator('[data-testid="delete-table-column-dialog"]')
     await dialog.getByLabel('Delete the style mapping(s)').check()
     await page

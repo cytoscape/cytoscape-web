@@ -25,7 +25,11 @@ import {
   ColumnConfiguration,
   TableDisplayConfiguration,
 } from '../../models/TableModel/TableDisplayConfiguration'
-import { deleteColumnUndoParams } from '../tableDisplay/columnConfiguration'
+import {
+  deleteColumnsUndoParams,
+  deleteColumnUndoParams,
+  dropColumnEntries,
+} from '../tableDisplay/columnConfiguration'
 import { findColumnEntry } from '../../models/TableModel/impl/tableDisplayConfiguration'
 import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
@@ -396,5 +400,72 @@ describe('undo of a column delete keeps its Table Browser position (#1051)', () 
     expect(
       storedConfig()?.nodeTable.columnConfiguration.map((c) => c.attributeName),
     ).toEqual(['name', 'A', 'B', 'C'])
+  })
+
+  describe('several columns deleted together', () => {
+    // Selected out of table order, with entries that are not next to each
+    // other: each must still go back to its own place
+    const deleteTogether = (
+      postEdit: ReturnType<typeof useUndoStack>['postEdit'],
+      names: string[],
+      entries: unknown[] = names.map((name) =>
+        findColumnEntry(NODE_CONFIG, name),
+      ),
+    ): void => {
+      const params = deleteColumnsUndoParams(
+        NETWORK_ID,
+        'node',
+        useTableStore.getState().tables[NETWORK_ID].nodeTable,
+        names,
+        entries as any,
+      )
+      postEdit(UndoCommandType.DELETE_COLUMNS, 'delete', params, params)
+      names.forEach((name) =>
+        useTableStore.getState().deleteColumn(NETWORK_ID, 'node', name),
+      )
+      dropColumnEntries(NETWORK_ID, 'node', names)
+    }
+    const names = () =>
+      listed().nodeTable.columnConfiguration.map((c) => c.attributeName)
+
+    it('one undo restores them all in place, redo deletes them again', () => {
+      act(() => seedConfiguration())
+      const { result } = renderUndo()
+
+      act(() => deleteTogether(result.current.postEdit, ['C', 'name', 'B']))
+      expect(names()).toEqual(['A'])
+
+      act(() => result.current.undoLastEdit())
+      expect(listed().nodeTable.columnConfiguration).toEqual(NODE_CONFIG)
+      expect(
+        useTableStore.getState().tables[NETWORK_ID].nodeTable.rows.get('n1'),
+      ).toEqual({ name: 'n1', A: 'a', B: 'b', C: 'c' })
+
+      act(() => result.current.redoLastEdit())
+      expect(names()).toEqual(['A'])
+
+      act(() => result.current.undoLastEdit())
+      expect(listed().nodeTable.columnConfiguration).toEqual(NODE_CONFIG)
+    })
+
+    it('skips malformed persisted entries', () => {
+      act(() => seedConfiguration())
+      const { result } = renderUndo()
+
+      act(() =>
+        deleteTogether(
+          result.current.postEdit,
+          ['A', 'B'],
+          [
+            { entry: { attributeName: 42 }, index: -3 },
+            findColumnEntry(NODE_CONFIG, 'B'),
+          ],
+        ),
+      )
+      act(() => result.current.undoLastEdit())
+
+      // A is listed last, as any column the configuration does not name
+      expect(names()).toEqual(['name', 'C', 'B', 'A'])
+    })
   })
 })

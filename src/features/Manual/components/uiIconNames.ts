@@ -13,6 +13,7 @@ export const UI_ICON_NAMES = [
   'search-settings',
   'open-panel',
   'insert-column',
+  'delete-column',
   'import-table',
   'ndex-label',
   'local-label',

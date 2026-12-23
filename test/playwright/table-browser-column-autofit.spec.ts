@@ -20,6 +20,8 @@ const HEADER_Y = 15
 const HEADER_FONT =
   '600 13px Inter, Roboto, -apple-system, BlinkMacSystemFont, avenir next, avenir, segoe ui, helvetica neue, helvetica, Ubuntu, noto, arial, sans-serif'
 const CELL_PADDING = 8
+// Room for the header's menu button (HEADER_MENU_SPACE in columnFit.ts)
+const MENU_SPACE = 30
 
 const MIN_WIDTH = 80
 const MAX_AUTO_WIDTH = 320
@@ -168,7 +170,7 @@ const headerFit = async (page: Page, title: string): Promise<number> => {
     },
     [title, HEADER_FONT],
   )
-  const width = Math.ceil(CELL_PADDING + textWidth + CELL_PADDING)
+  const width = Math.ceil(CELL_PADDING + textWidth + MENU_SPACE)
   return Math.min(MAX_AUTO_WIDTH, Math.max(MIN_WIDTH, width))
 }
 
@@ -190,14 +192,25 @@ test.describe('Table Browser column border clicks', () => {
     expect(await contentWidth(page)).toBe(before)
     expect(await persistedWidth(page, networkId, column)).toBeUndefined()
 
-    // Glide auto-sized the column with its cell font; the name is drawn in
-    // the bolder header font and was clipped
+    // An auto-sized column already fits its name: narrow it first
     const expected = await headerFit(page, column)
-    await grid.dblclick({ position: { x: border - 2, y: HEADER_Y } })
+    await page.mouse.move(0, 0)
+    const box = (await grid.boundingBox())!
+    await page.mouse.move(box.x + border - 2, box.y + HEADER_Y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + border - 102, box.y + HEADER_Y, { steps: 5 })
+    await page.mouse.up()
+    await expect
+      .poll(() => persistedWidth(page, networkId, column), { timeout: 10000 })
+      .toBeLessThan(expected)
+
+    const narrowed = await lastBorderX(page)
+    await grid.dblclick({ position: { x: narrowed - 2, y: HEADER_Y } })
     await expect
       .poll(() => persistedWidth(page, networkId, column), { timeout: 10000 })
       .toBe(expected)
-    expect(await contentWidth(page)).toBeGreaterThan(before)
+    // The automatic width was this fit
+    expect(await contentWidth(page)).toBe(before)
   })
 
   test('a drag resizes the column as the pointer moves', async ({ page }) => {
@@ -261,9 +274,9 @@ test.describe('Table Browser column border clicks', () => {
     const grid = page.locator(NODE_GRID)
     const border = await lastBorderX(page)
 
-    await grid.click({ position: { x: firstBorder - 30, y: HEADER_Y } })
+    await grid.click({ position: { x: firstBorder - 60, y: HEADER_Y } })
     await grid.click({
-      position: { x: border - 30, y: HEADER_Y },
+      position: { x: border - 60, y: HEADER_Y },
       modifiers: ['Shift'],
     })
     const before = await contentWidth(page)

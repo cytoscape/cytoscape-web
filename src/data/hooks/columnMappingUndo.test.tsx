@@ -29,7 +29,10 @@ import {
   findColumnMappingUndo,
   pendingColumnMappings,
 } from '../tableDisplay/columnMappingUndo'
-import { deleteColumnUndoParams } from '../tableDisplay/columnConfiguration'
+import {
+  deleteColumnsUndoParams,
+  deleteColumnUndoParams,
+} from '../tableDisplay/columnConfiguration'
 import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useUndoStore } from './stores/UndoStore'
@@ -189,6 +192,48 @@ describe('undo of a column edit restores the style mappings it changed (#1053)',
       useWorkspaceStore.getState().setCurrentNetworkId(NETWORK_ID)
       seed()
     })
+  })
+
+  it('columns deleted together: one undo restores the mappings of each', () => {
+    const before = snapshot()
+    const { result } = renderUndo()
+
+    act(() => {
+      const names = ['score', 'name']
+      const pending = pendingColumnMappings('delete')
+      const params = deleteColumnsUndoParams(
+        NETWORK_ID,
+        'node',
+        useTableStore.getState().tables[NETWORK_ID].nodeTable,
+        names,
+        [],
+        pending,
+      )
+      result.current.postEdit(
+        UndoCommandType.DELETE_COLUMNS,
+        'delete',
+        params,
+        params,
+      )
+      names.forEach((name) =>
+        useTableStore.getState().deleteColumn(NETWORK_ID, 'node', name),
+      )
+      finishColumnMappingCascade(NETWORK_ID, 'node', names, pending)
+    })
+    // The edge mapping on an edge column of the same name is left alone
+    const cleared = {
+      fill: undefined,
+      width: undefined,
+      label: undefined,
+      edgeWidth: before.edgeWidth,
+    }
+    expect(snapshot()).toEqual(cleared)
+
+    act(() => result.current.undoLastEdit())
+    expect(snapshot()).toEqual(before)
+
+    act(() => result.current.redoLastEdit())
+    expect(snapshot()).toEqual(cleared)
   })
 
   describe('App API', () => {

@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test'
 
+import { chooseColumnMenuItem } from './columnMenu'
 import { expect, gotoAndSeedNetwork, test } from './fixtures'
 
 // #1051: Edit ▸ Undo of a column delete brought the column back last in the
@@ -78,18 +79,9 @@ const headers = async (page: Page): Promise<string[]> => {
   return names
 }
 
-/** Select a column by clicking its header and delete it from the toolbar */
-const deleteFromToolbar = async (page: Page, name: string): Promise<void> => {
-  const width = (await page.locator(NODE_GRID).boundingBox())?.width ?? 0
-  let x: number | undefined
-  for (let at = 170; at < width && x === undefined; at += 60) {
-    if ((await headerAt(page, at)) === name) x = at
-  }
-  expect(x, `header ${name}`).toBeDefined()
-  await page.locator(NODE_GRID).click({ position: { x: x!, y: 15 } })
-  await page
-    .locator('[data-testid="table-toolbar-delete-column-button"]')
-    .click()
+/** Delete a column from its header's menu */
+const deleteFromMenu = async (page: Page, name: string): Promise<void> => {
+  await chooseColumnMenuItem(page, name, 'delete')
   await page
     .locator('[data-testid="delete-table-column-confirm-button"]')
     .click()
@@ -119,7 +111,7 @@ test.describe('Undo of a column delete keeps its place (#1051)', () => {
     await seedNetwork(page, ['alpha', 'beta', 'gamma'])
     expect(await lastHeaders(page, 3)).toEqual(['alpha', 'beta', 'gamma'])
 
-    await deleteFromToolbar(page, 'beta')
+    await deleteFromMenu(page, 'beta')
     await expect
       .poll(() => lastHeaders(page, 2), { timeout: 30000 })
       .toEqual(['alpha', 'gamma'])
@@ -142,9 +134,9 @@ test.describe('Undo of a column delete keeps its place (#1051)', () => {
       'gamma',
       'delta',
     ])
-    // A toolbar delete stores the display configuration, so the App API
+    // A Table Browser delete stores the display configuration, so the App API
     // delete below has an entry to drop
-    await deleteFromToolbar(page, 'delta')
+    await deleteFromMenu(page, 'delta')
     await expect
       .poll(() => lastHeaders(page, 3), { timeout: 30000 })
       .toEqual(['alpha', 'beta', 'gamma'])
