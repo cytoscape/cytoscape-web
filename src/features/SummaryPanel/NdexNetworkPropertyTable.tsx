@@ -289,9 +289,7 @@ const NetworkPropertyTable = (props: {
                       data-testid={`ndex-network-property-delete-button-${index}`}
                       onClick={() => deleteNetworkProperty(index)}
                     >
-                      <Delete
-                        sx={{ color: (theme) => theme.palette.text.primary }}
-                      />
+                      <Delete />
                     </IconButton>
                   </TableCell>
                 </TableRow>

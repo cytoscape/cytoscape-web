@@ -88,13 +88,13 @@ export const ThemeToggleButton = (): ReactElement | null => {
             onClick={() => handleSelect(optionMode)}
           >
             <ListItemIcon>
-              <Icon fontSize="small" />
+              <Icon />
             </ListItemIcon>
             <ListItemText>{label}</ListItemText>
             {/* Trailing checkmark: the selected-row tint alone is too faint.
                 Unchecked rows keep the slot empty so the labels line up. */}
             <ListItemIcon sx={{ minWidth: '0 !important', ml: 2, width: 20 }}>
-              {optionMode === current.mode && <CheckIcon fontSize="small" />}
+              {optionMode === current.mode && <CheckIcon />}
             </ListItemIcon>
           </MenuItem>
         ))}

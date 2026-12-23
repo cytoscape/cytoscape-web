@@ -92,20 +92,20 @@ describe('FilterHeader', () => {
     expect(useFilterStore.getState().workspaceFilters.f1.name).toBe('Big hubs')
   })
 
-  it('copies the current filter and selects the copy', () => {
+  it('duplicates the current filter and selects the copy', () => {
     render(<Harness />)
-    openMenuItem('filter-copy-menu-item')
+    openMenuItem('filter-duplicate-menu-item')
 
     expect(filtersInStore().map((f) => f.name)).toEqual(['Hubs', 'Hubs 2'])
     expect(useFilterStore.getState().selectedWorkspaceFilterId).not.toBe('f1')
   })
 
-  it('removes the current filter after confirmation, but never the last one', () => {
+  it('deletes the current filter after confirmation, but never the last one', () => {
     const { rerender } = render(<Harness />)
     fireEvent.click(screen.getByTestId('filter-options-button'))
     expect(
       screen
-        .getByTestId('filter-remove-menu-item')
+        .getByTestId('filter-delete-menu-item')
         .getAttribute('aria-disabled'),
     ).toBe('true')
 
@@ -113,7 +113,7 @@ describe('FilterHeader', () => {
       .getState()
       .putWorkspaceFilter(createWorkspaceFilter('f2', 'Kinases'))
     rerender(<Harness />)
-    fireEvent.click(screen.getByTestId('filter-remove-menu-item'))
+    fireEvent.click(screen.getByTestId('filter-delete-menu-item'))
     fireEvent.click(screen.getByTestId('confirmation-dialog-confirm'))
 
     expect(filtersInStore().map((f) => f.name)).toEqual(['Kinases'])

@@ -79,7 +79,7 @@ export const DebugIndicator = (): JSX.Element | null => {
             }}
           >
             <ListItemIcon>
-              {renderer === value ? <CheckIcon fontSize="small" /> : null}
+              {renderer === value ? <CheckIcon /> : null}
             </ListItemIcon>
             <ListItemText primary={label} secondary={hint} />
           </MenuItem>

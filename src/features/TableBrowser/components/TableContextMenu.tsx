@@ -308,14 +308,14 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
 
       <MenuItem data-testid="context-menu-copy" onClick={onCopyValue}>
         <ListItemIcon>
-          <ContentCopy fontSize="small" />
+          <ContentCopy />
         </ListItemIcon>
         <ListItemText>Copy</ListItemText>
       </MenuItem>
 
       <MenuItem data-testid="context-menu-paste" onClick={onPaste}>
         <ListItemIcon>
-          <ContentPaste fontSize="small" />
+          <ContentPaste />
         </ListItemIcon>
         <ListItemText>Paste</ListItemText>
       </MenuItem>
@@ -328,14 +328,14 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
         onClick={onCopySelected}
       >
         <ListItemIcon>
-          <ContentCopy fontSize="small" />
+          <ContentCopy />
         </ListItemIcon>
         <ListItemText>Copy Selected</ListItemText>
       </MenuItem>
 
       <MenuItem data-testid="context-menu-copy-id" onClick={onCopyId}>
         <ListItemIcon>
-          <ContentCopy fontSize="small" />
+          <ContentCopy />
         </ListItemIcon>
         <ListItemText>Copy {elementTypeName} ID</ListItemText>
       </MenuItem>
@@ -355,7 +355,7 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
         onClick={onSelectFromSelection}
       >
         <ListItemIcon>
-          <CheckBoxOutlinedIcon fontSize="small" />
+          <CheckBoxOutlinedIcon />
         </ListItemIcon>
         <ListItemText>
           Select {pluralElementTypeName} from selection

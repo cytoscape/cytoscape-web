@@ -41,16 +41,11 @@ export const SearchControls = ({
           />
         ) : null}
 
-        <IconButton
-          data-testid="search-submit-button"
-          sx={{ color: theme.palette.text.primary }}
-          onClick={startSearch}
-        >
+        <IconButton data-testid="search-submit-button" onClick={startSearch}>
           <SearchIcon />
         </IconButton>
         <IconButton
           data-testid="search-settings-button"
-          sx={{ color: theme.palette.text.primary }}
           onClick={handleOpenSettings}
         >
           <SearchSettingsIcon />

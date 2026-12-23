@@ -54,6 +54,9 @@ export const darkPalette = {
   },
 }
 
+// MUI's default is 36, too wide for the small icons used in the menus
+const MENU_ICON_WIDTH = 32
+
 export const theme = extendTheme({
   breakpoints: {
     values: {
@@ -83,13 +86,6 @@ export const theme = extendTheme({
         },
       },
     },
-    MuiDialog: {
-      styleOverrides: {
-        paper: {
-          backgroundImage: 'none',
-        },
-      },
-    },
     MuiAccordionSummary: {
       styleOverrides: {
         expandIconWrapper: ({ theme }) => ({
@@ -98,6 +94,23 @@ export const theme = extendTheme({
             color: theme.palette.text.primary,
           },
         }),
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          backgroundImage: 'none',
+        },
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        // Only the default color: overrides are applied after MUI's own styles,
+        // so an unconditional one would defeat the `color` prop.
+        root: ({ theme, ownerState }) =>
+          ownerState.color === 'default' && {
+            color: (theme.vars || theme).palette.text.primary,
+          },
       },
     },
     MuiLink: {
@@ -109,6 +122,26 @@ export const theme = extendTheme({
             textDecoration: 'underline',
           },
         },
+      },
+    },
+    MuiMenuItem: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          // The color goes on the <ListItemIcon>, not on the icon, so that an
+          // icon can still set its own (e.g. <DeleteIcon color="error" />)
+          '& .MuiListItemIcon-root': {
+            color: (theme.vars || theme).palette.text.primary,
+            minWidth: MENU_ICON_WIDTH,
+          },
+          // Rows without an icon line up with the ones that have it
+          '& .MuiListItemText-inset': {
+            paddingLeft: MENU_ICON_WIDTH,
+          },
+          // Same as fontSize="small", so menu icons do not need to set it
+          '& .MuiSvgIcon-root': {
+            fontSize: theme.typography.pxToRem(20),
+          },
+        }),
       },
     },
     MuiPaper: {

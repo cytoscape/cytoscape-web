@@ -1,5 +1,10 @@
+import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import ContentPasteIcon from '@mui/icons-material/ContentPaste'
+import DeleteIcon from '@mui/icons-material/Delete'
+import EditIcon from '@mui/icons-material/Edit'
 import {
   Divider,
+  ListItemIcon,
   ListItemText,
   Menu,
   MenuItem,
@@ -7,6 +12,7 @@ import {
 } from '@mui/material'
 import type { MouseEvent } from 'react'
 
+import { TYPE_ICONS } from '@/features/AnnotationPanel/annotationTypeIcons'
 import {
   annotationReorderKeyShortcuts,
   annotationReorderShortcutLabel,
@@ -35,6 +41,8 @@ const REORDER_ROWS: readonly { kind: ReorderKind; label: string }[] = [
   { kind: 'back', label: 'Send Annotations to Back' },
 ]
 
+const ArrowIcon = TYPE_ICONS[AnnotationType.Arrow]
+
 const isBackdrop = (target: EventTarget): boolean =>
   target instanceof HTMLElement &&
   target.classList.contains('MuiModal-backdrop')
@@ -48,8 +56,8 @@ interface AnnotationContextMenuProps {
 
 /**
  * Right-click menu of the selected annotations. Labels follow
- * Desktop's Edit and canvas menus. Each item is one
- * undo entry.
+ * Desktop's Edit and canvas menus, except "Delete" for its "Remove". Each
+ * item is one undo entry. `inset` lines up the rows that have no icon.
  */
 export const AnnotationContextMenu = ({
   anchor,
@@ -118,7 +126,7 @@ export const AnnotationContextMenu = ({
           aria-keyshortcuts={annotationReorderKeyShortcuts(kind)}
           onClick={run(() => reorderSelectedAnnotations(networkId, kind))}
         >
-          <ListItemText>{label}</ListItemText>
+          <ListItemText inset>{label}</ListItemText>
           <Typography
             data-testid={`annotation-menu-${kind}-shortcut`}
             variant="body2"
@@ -133,13 +141,13 @@ export const AnnotationContextMenu = ({
         data-testid="annotation-menu-foreground"
         onClick={run(() => moveSelectedToCanvas(networkId, 'foreground'))}
       >
-        Pull Annotations to Foreground Layer
+        <ListItemText inset>Pull Annotations to Foreground Layer</ListItemText>
       </MenuItem>
       <MenuItem
         data-testid="annotation-menu-background"
         onClick={run(() => moveSelectedToCanvas(networkId, 'background'))}
       >
-        Push Annotations to Background Layer
+        <ListItemText inset>Push Annotations to Background Layer</ListItemText>
       </MenuItem>
       <Divider />
       <MenuItem
@@ -149,7 +157,10 @@ export const AnnotationContextMenu = ({
           useAnnotationStore.getState().setPropertiesOpen(true),
         )}
       >
-        Modify Annotation...
+        <ListItemIcon>
+          <EditIcon />
+        </ListItemIcon>
+        <ListItemText>Modify Annotation...</ListItemText>
       </MenuItem>
       <MenuItem
         data-testid="annotation-menu-add-arrow"
@@ -160,7 +171,10 @@ export const AnnotationContextMenu = ({
             .setCreating({ type: 'Arrow', source: single?.uuid }),
         )}
       >
-        Add Arrow Annotation...
+        <ListItemIcon>
+          <ArrowIcon />
+        </ListItemIcon>
+        <ListItemText>Add Arrow Annotation...</ListItemText>
       </MenuItem>
       <Divider />
       <MenuItem
@@ -168,21 +182,30 @@ export const AnnotationContextMenu = ({
         disabled={!canCopyStyle}
         onClick={run(() => copySelectedAnnotationStyle(networkId))}
       >
-        Copy Annotation Style
+        <ListItemIcon>
+          <ContentCopyIcon />
+        </ListItemIcon>
+        <ListItemText>Copy Annotation Style</ListItemText>
       </MenuItem>
       <MenuItem
         data-testid="annotation-menu-paste-style"
         disabled={!canPasteStyle}
         onClick={run(() => pasteAnnotationStyle(networkId))}
       >
-        Paste Annotation Style
+        <ListItemIcon>
+          <ContentPasteIcon />
+        </ListItemIcon>
+        <ListItemText>Paste Annotation Style</ListItemText>
       </MenuItem>
       <Divider />
       <MenuItem
         data-testid="annotation-menu-delete"
         onClick={run(() => deleteSelectedAnnotations(networkId))}
       >
-        Remove Selected Annotations
+        <ListItemIcon>
+          <DeleteIcon />
+        </ListItemIcon>
+        <ListItemText>Delete Selected Annotations</ListItemText>
       </MenuItem>
     </Menu>
   )

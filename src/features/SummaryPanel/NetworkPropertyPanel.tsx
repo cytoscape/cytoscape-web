@@ -1,10 +1,10 @@
 import CloudUploadIcon from '@mui/icons-material/CloudUpload'
-import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import DeleteIcon from '@mui/icons-material/Delete'
 import DownloadIcon from '@mui/icons-material/Download'
 import EditIcon from '@mui/icons-material/Edit'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import LaptopChromebookIcon from '@mui/icons-material/LaptopChromebook'
+import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import ShareIcon from '@mui/icons-material/Share'
 import {
@@ -331,9 +331,7 @@ export const NetworkPropertyPanel = ({
             },
           }}
         >
-          <MoreVertIcon
-            sx={{ fontSize: 18, color: theme.palette.text.primary }}
-          />
+          <MoreVertIcon fontSize="small" />
         </Badge>
       </IconButton>
     </Tooltip>
@@ -361,9 +359,8 @@ export const NetworkPropertyPanel = ({
               a plain action icon like the rest of the menu. */}
           <CloudUploadIcon
             sx={{
-              fontSize: 18,
               color: saveButtonState.upToDate
-                ? theme.palette.text.primary
+                ? 'inherit'
                 : theme.palette.warning.main,
             }}
           />
@@ -393,7 +390,7 @@ export const NetworkPropertyPanel = ({
         }}
       >
         <ListItemIcon>
-          <EditIcon sx={{ fontSize: 18, color: theme.palette.text.primary }} />
+          <EditIcon />
         </ListItemIcon>
         <ListItemText primary="Edit Network Properties" />
       </MenuItem>
@@ -411,9 +408,7 @@ export const NetworkPropertyPanel = ({
         }}
       >
         <ListItemIcon>
-          <LaptopChromebookIcon
-            sx={{ fontSize: 18, color: theme.palette.text.primary }}
-          />
+          <LaptopChromebookIcon />
         </ListItemIcon>
         <ListItemText
           primary="Open Network in Cytoscape Desktop"
@@ -430,9 +425,7 @@ export const NetworkPropertyPanel = ({
         }}
       >
         <ListItemIcon>
-          <ContentCopyIcon
-            sx={{ fontSize: 18, color: theme.palette.text.primary }}
-          />
+          <LibraryAddOutlinedIcon />
         </ListItemIcon>
         <ListItemText
           primary="Duplicate Network"
@@ -449,9 +442,7 @@ export const NetworkPropertyPanel = ({
         }}
       >
         <ListItemIcon>
-          <DownloadIcon
-            sx={{ fontSize: 18, color: theme.palette.text.primary }}
-          />
+          <DownloadIcon />
         </ListItemIcon>
         <ListItemText
           primary="Download Network File (.cx2)"
@@ -469,9 +460,7 @@ export const NetworkPropertyPanel = ({
         }}
       >
         <ListItemIcon>
-          <ImageOutlinedIcon
-            sx={{ fontSize: 18, color: theme.palette.text.primary }}
-          />
+          <ImageOutlinedIcon />
         </ListItemIcon>
         <ListItemText
           primary="Export Network to Image"
@@ -488,7 +477,7 @@ export const NetworkPropertyPanel = ({
         }}
       >
         <ListItemIcon>
-          <ShareIcon sx={{ fontSize: 18, color: theme.palette.text.primary }} />
+          <ShareIcon />
         </ListItemIcon>
         <ListItemText
           primary="Share Network (Copy URL to Clipboard)"
@@ -501,9 +490,7 @@ export const NetworkPropertyPanel = ({
         onClick={onClickDelete}
       >
         <ListItemIcon>
-          <DeleteIcon
-            sx={{ fontSize: 18, color: theme.palette.text.primary }}
-          />
+          <DeleteIcon />
         </ListItemIcon>
         <ListItemText primary="Remove the Network from Workspace" />
       </MenuItem>

@@ -1,8 +1,16 @@
+import AddBoxOutlinedIcon from '@mui/icons-material/AddBoxOutlined'
+import DeleteIcon from '@mui/icons-material/Delete'
+import EditIcon from '@mui/icons-material/Edit'
+import FileDownloadIcon from '@mui/icons-material/FileDownload'
+import FileUploadIcon from '@mui/icons-material/FileUpload'
+import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import {
   Box,
   Divider,
   IconButton,
+  ListItemIcon,
+  ListItemText,
   Menu,
   MenuItem,
   Select,
@@ -78,8 +86,8 @@ interface FilterHeaderProps {
 }
 
 /**
- * The filter picker and its options menu: new, rename, copy, remove, export
- * and import (Cytoscape Desktop's named-filter combo box)
+ * The filter picker and its options menu: new, duplicate, rename, export,
+ * import and delete (Cytoscape Desktop's named-filter combo box)
  */
 export const FilterHeader = ({
   filters,
@@ -108,7 +116,7 @@ export const FilterHeader = ({
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [nameDialog, setNameDialog] = useState<NameDialogMode | undefined>()
   const [nameError, setNameError] = useState<string | undefined>()
-  const [confirmRemove, setConfirmRemove] = useState<boolean>(false)
+  const [confirmDelete, setConfirmDelete] = useState<boolean>(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const closeMenuAnd = (action: () => void) => (): void => {
@@ -190,7 +198,7 @@ export const FilterHeader = ({
           </MenuItem>
         ))}
       </Select>
-      <Tooltip title="Options...">
+      <Tooltip title="Options…">
         <IconButton
           size="small"
           aria-label="Filter options"
@@ -209,30 +217,31 @@ export const FilterHeader = ({
           data-testid="filter-new-menu-item"
           onClick={closeMenuAnd(() => openNameDialog('new'))}
         >
-          New filter
+          <ListItemIcon>
+            <AddBoxOutlinedIcon />
+          </ListItemIcon>
+          <ListItemText>New Filter…</ListItemText>
         </MenuItem>
         <MenuItem
-          data-testid="filter-rename-menu-item"
-          onClick={closeMenuAnd(() => openNameDialog('rename'))}
-        >
-          Rename current filter
-        </MenuItem>
-        <MenuItem
-          data-testid="filter-copy-menu-item"
+          data-testid="filter-duplicate-menu-item"
           onClick={closeMenuAnd(() => {
             const copy = copyWorkspaceFilter(selected.id)
             if (copy !== undefined) setSelected(copy.id)
           })}
         >
-          Copy current filter
+          <ListItemIcon>
+            <LibraryAddOutlinedIcon />
+          </ListItemIcon>
+          <ListItemText>Duplicate Filter</ListItemText>
         </MenuItem>
         <MenuItem
-          data-testid="filter-remove-menu-item"
-          // As in Cytoscape Desktop, the last filter cannot be removed
-          disabled={filters.length < 2}
-          onClick={closeMenuAnd(() => setConfirmRemove(true))}
+          data-testid="filter-rename-menu-item"
+          onClick={closeMenuAnd(() => openNameDialog('rename'))}
         >
-          Remove current filter
+          <ListItemIcon>
+            <EditIcon />
+          </ListItemIcon>
+          <ListItemText>Rename Filter…</ListItemText>
         </MenuItem>
         <Divider />
         <MenuItem
@@ -241,13 +250,31 @@ export const FilterHeader = ({
             downloadText(serializeCyFilters(filters), FILTER_EXPORT_FILE_NAME),
           )}
         >
-          Export filters...
+          <ListItemIcon>
+            <FileDownloadIcon />
+          </ListItemIcon>
+          <ListItemText>Export Filters</ListItemText>
         </MenuItem>
         <MenuItem
           data-testid="filter-import-menu-item"
           onClick={closeMenuAnd(() => fileInput.current?.click())}
         >
-          Import filters...
+          <ListItemIcon>
+            <FileUploadIcon />
+          </ListItemIcon>
+          <ListItemText>Import Filters…</ListItemText>
+        </MenuItem>
+        <Divider />
+        <MenuItem
+          data-testid="filter-delete-menu-item"
+          // As in Cytoscape Desktop, the last filter cannot be deleted
+          disabled={filters.length < 2}
+          onClick={closeMenuAnd(() => setConfirmDelete(true))}
+        >
+          <ListItemIcon>
+            <DeleteIcon />
+          </ListItemIcon>
+          <ListItemText>Delete Filter</ListItemText>
         </MenuItem>
       </Menu>
       <input
@@ -272,11 +299,11 @@ export const FilterHeader = ({
         onCancel={() => setNameDialog(undefined)}
       />
       <ConfirmationDialog
-        open={confirmRemove}
-        setOpen={setConfirmRemove}
-        title="Remove Filter"
-        message={`Remove the filter "${selected.name}"?`}
-        buttonTitle="Remove"
+        open={confirmDelete}
+        setOpen={setConfirmDelete}
+        title="Delete Filter"
+        message={`Delete the filter "${selected.name}"?`}
+        buttonTitle="Delete"
         isAlert
         onConfirm={() => {
           const next = filters.find((filter) => filter.id !== selected.id)

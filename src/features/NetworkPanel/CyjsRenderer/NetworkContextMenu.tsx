@@ -1,6 +1,16 @@
-import { Divider, Menu, MenuItem, Tooltip } from '@mui/material'
+import DeleteIcon from '@mui/icons-material/Delete'
+import {
+  Divider,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
+  Tooltip,
+} from '@mui/material'
 import { ReactElement, useEffect } from 'react'
 
+import { deleteSelectedAnnotations } from '../../../data/edit/annotationEdits'
+import { useAnnotationStore } from '../../../data/hooks/stores/AnnotationStore'
 import { useContextMenuItemStore } from '../../../data/hooks/stores/ContextMenuItemStore'
 import { logUi } from '../../../debug'
 import {
@@ -12,6 +22,7 @@ import { IdType } from '../../../models/IdType'
 import { ContextMenuTarget } from '../../../models/StoreModel/ContextMenuItemStoreModel'
 import { NetworkView } from '../../../models/ViewModel'
 import { catalogAppId, trackEvent } from '@/data/analytics/trackEvent'
+import { TYPE_ICONS } from '@/features/AnnotationPanel/annotationTypeIcons'
 
 export interface ContextMenuState {
   open: boolean
@@ -28,7 +39,10 @@ interface NetworkContextMenuProps {
   onClose: () => void
   onCreateNode: (position: [number, number]) => void
   onCreateEdgeFromNode: (sourceNodeId: IdType) => void
-  /** Adds an annotation at the right-clicked point; absent hides the items. */
+  /**
+   * Adds an annotation at the right-clicked point. Absent when annotations are
+   * read-only, which hides every annotation item.
+   */
   onCreateAnnotation?: (
     type: CreatableAnnotationType,
     position: [number, number],
@@ -39,7 +53,8 @@ interface NetworkContextMenuProps {
 /**
  * Context menu for network canvas interactions
  * Shows different options based on what was right-clicked:
- * - Empty space: "Create Node"
+ * - Empty space: "Create Node", "Add <Type> Annotation" and "Delete Selected
+ *   Annotations" (a right-click there keeps the annotation selection)
  * - Node: "Create Edge from this Node"
  * - Edge: (future: "Delete Edge", "Edit Properties")
  */
@@ -54,6 +69,10 @@ export const NetworkContextMenu = ({
 }: NetworkContextMenuProps): ReactElement => {
   // Read app-registered items from store
   const registeredItems = useContextMenuItemStore((state) => state.items)
+
+  const hasSelectedAnnotations = useAnnotationStore(
+    (state) => (state.selected[contextMenu.networkId]?.length ?? 0) > 0,
+  )
 
   // Determine current target type
   const target: ContextMenuTarget =
@@ -138,6 +157,11 @@ export const NetworkContextMenu = ({
   const clickedOnNode = contextMenu.clickedNodeId !== null
   const clickedOnEdge = contextMenu.clickedEdgeId !== null
   const clickedOnCanvas = !clickedOnNode && !clickedOnEdge
+
+  // Only the annotation items have icons. The other items of that menu are
+  // inset to line up with them.
+  const showAnnotationItems =
+    clickedOnCanvas && onCreateAnnotation !== undefined
 
   // Log when menu state changes
   useEffect(() => {
@@ -248,33 +272,42 @@ export const NetworkContextMenu = ({
               }}
               disabled={!isCreationEnabled}
             >
-              Create Node
+              <ListItemText inset={showAnnotationItems}>
+                Create Node
+              </ListItemText>
             </MenuItem>
           </span>
         </Tooltip>
       )}
 
       {/* Empty canvas: Desktop's "Add > <Type> Annotation..." */}
-      {clickedOnCanvas && onCreateAnnotation !== undefined && <Divider />}
-      {clickedOnCanvas &&
-        onCreateAnnotation !== undefined &&
-        CREATABLE_TYPES.map((type) => (
-          <MenuItem
-            key={type}
-            data-testid={`context-add-annotation-${type}`}
-            disabled={!canCreateInView()}
-            onClick={(event) => {
-              event.stopPropagation()
-              if (contextMenu.networkPosition !== null) {
-                onCreateAnnotation(type, contextMenu.networkPosition)
-              }
-              onClose()
-            }}
-          >
-            Add {ANNOTATION_TYPE_LABELS[type]} Annotation
-            {type === 'Image' || type === 'Arrow' ? '...' : ''}
-          </MenuItem>
-        ))}
+      {showAnnotationItems && <Divider />}
+      {showAnnotationItems &&
+        CREATABLE_TYPES.map((type) => {
+          const Icon = TYPE_ICONS[type]
+          return (
+            <MenuItem
+              key={type}
+              data-testid={`context-add-annotation-${type}`}
+              disabled={!canCreateInView()}
+              onClick={(event) => {
+                event.stopPropagation()
+                if (contextMenu.networkPosition !== null) {
+                  onCreateAnnotation(type, contextMenu.networkPosition)
+                }
+                onClose()
+              }}
+            >
+              <ListItemIcon>
+                <Icon />
+              </ListItemIcon>
+              <ListItemText>
+                Add {ANNOTATION_TYPE_LABELS[type]} Annotation
+                {type === 'Image' || type === 'Arrow' ? '...' : ''}
+              </ListItemText>
+            </MenuItem>
+          )
+        })}
 
       {/* Node clicked: Show "Create Edge from this Node" */}
       {clickedOnNode && (
@@ -302,14 +335,18 @@ export const NetworkContextMenu = ({
               }}
               disabled={!isCreationEnabled}
             >
-              Create Edge from this Node
+              <ListItemText>Create Edge from this Node</ListItemText>
             </MenuItem>
           </span>
         </Tooltip>
       )}
 
       {/* Edge clicked: Future options (Delete, Edit Properties) */}
-      {clickedOnEdge && <MenuItem disabled>Edit Edge (Coming soon)</MenuItem>}
+      {clickedOnEdge && (
+        <MenuItem disabled>
+          <ListItemText>Edit Edge (Coming soon)</ListItemText>
+        </MenuItem>
+      )}
 
       {/* App-registered context menu items */}
       {appItems.map((item) => (
@@ -332,9 +369,28 @@ export const NetworkContextMenu = ({
             onClose()
           }}
         >
-          {item.label}
+          <ListItemText inset={showAnnotationItems}>{item.label}</ListItemText>
         </MenuItem>
       ))}
+
+      {/* Empty canvas: always last, after the app items */}
+      {showAnnotationItems && <Divider />}
+      {showAnnotationItems && (
+        <MenuItem
+          data-testid="context-delete-annotations"
+          disabled={!hasSelectedAnnotations}
+          onClick={(event) => {
+            event.stopPropagation()
+            deleteSelectedAnnotations(contextMenu.networkId)
+            onClose()
+          }}
+        >
+          <ListItemIcon>
+            <DeleteIcon />
+          </ListItemIcon>
+          <ListItemText>Delete Selected Annotations</ListItemText>
+        </MenuItem>
+      )}
     </Menu>
   )
 }

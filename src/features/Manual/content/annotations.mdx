@@ -57,7 +57,7 @@ Right-click a row for **Edit…**, **Rename**, **Duplicate** and **Delete**.
 A right-click on a row outside the selection selects that row first; on a
 selected row, the menu acts on the whole selection. **Duplicate** adds
 copies 15 units right and down and selects them, as Ctrl/⌘+D does.
-**Delete** removes as **Remove** does.
+**Delete** does the same as the **Delete** button below the lists.
 
 The buttons below the lists act on the selection:
 
@@ -66,7 +66,7 @@ The buttons below the lists act on the selection:
 | **Select All** / **Select None**                | Selects every annotation, or none.                                                                                                                              |
 | **Group**                                       | Groups two or more selected annotations. A click on any member in the network view selects the whole group.                                                     |
 | **Ungroup**                                     | Splits each selected group back into its members.                                                                                                               |
-| **Remove**                                      | Removes the selection. Removing a group removes its members; removing a group's last member removes the group. An arrow goes with the annotation at either end. |
+| **Delete**                                      | Deletes the selection. Deleting a group deletes its members; deleting a group's last member removes the group. An arrow goes with the annotation at either end. |
 | **Push to Background** / **Pull to Foreground** | Moves the selection to the front of the other layer.                                                                                                            |
 
 Every action in the tab, a rename included, is one step of **Edit → Undo**.
@@ -127,7 +127,7 @@ To add and edit an annotation from the tab alone:
 3. Click **Push to Background** to move the selection to the front of the
    background layer, under the nodes and edges. **Pull to Foreground**
    moves it back over them.
-4. Click **Remove** to remove the selection.
+4. Click **Delete** to delete the selection.
 5. **Edit → Undo** brings it back.
 
 </Steps>
@@ -281,7 +281,12 @@ Right-click a selected annotation for these commands:
 | **Add Arrow Annotation...**                                                         | Starts an arrow from the selected annotation.                                                                                                    |
 | **Copy Annotation Style**                                                           | Remembers the colours, border, shape, font or arrow heads of the one selected annotation.                                                        |
 | **Paste Annotation Style**                                                          | Gives the selection the copied style. Each takes only the parts its type has; position, size and text stay.                                      |
-| **Remove Selected Annotations**                                                     | Removes the selection.                                                                                                                           |
+| **Delete Selected Annotations**                                                     | Deletes the selection.                                                                                                                           |
+
+**Delete Selected Annotations** is also the last item of the menu that opens
+when you right-click empty canvas. A right-click there keeps the selection,
+so you can delete an annotation that a node covers. The item is disabled
+while no annotation is selected.
 
 Every change to an annotation is one step of **Edit → Undo**, including a
 change an app makes.

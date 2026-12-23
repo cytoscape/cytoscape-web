@@ -277,6 +277,24 @@ describe('AnnotationPanel', () => {
     expect(useAnnotationStore.getState().propertiesOpen).toBe(true)
   })
 
+  it('focuses the first row menu item when the menu opens', async () => {
+    seed([shape()])
+    render(<AnnotationPanel networkId={NET} />)
+    fireEvent.contextMenu(screen.getByTestId(`annotation-row-${UUID_A}`))
+
+    // Menu picks the focused item from its direct children, so a Fragment
+    // around the items leaves the arrow keys dead.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByTestId('annotation-row-menu-edit'),
+      ),
+    )
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(
+      screen.getByTestId('annotation-row-menu-delete'),
+    )
+  })
+
   it('the row menu edits, duplicates and deletes, one undo entry each', () => {
     seed([shape(), shape({ uuid: UUID_B, name: 'B', z: '1' })])
     render(<AnnotationPanel networkId={NET} />)
@@ -356,7 +374,7 @@ describe('AnnotationPanel', () => {
     for (const id of [
       'annotation-panel-add-button',
       'annotation-edit',
-      'annotation-remove',
+      'annotation-delete',
       'annotation-push-background',
     ]) {
       expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(true)

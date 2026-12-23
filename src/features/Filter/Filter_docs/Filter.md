@@ -9,7 +9,7 @@ format are specified in `docs/specifications/FILTER_SPECIFICATION.md`.
 | File                                   | Role                                                                       |
 | -------------------------------------- | -------------------------------------------------------------------------- |
 | `FilterTab.tsx`                        | The tab: picks the filter, wires editing, applying and auto-apply          |
-| `components/FilterHeader.tsx`          | Filter picker and options menu: new, rename, copy, remove, export, import  |
+| `components/FilterHeader.tsx`          | Filter picker and its menu: new, duplicate, rename, export, import, delete |
 | `components/FilterNameDialog.tsx`      | "Create New Filter" / "Rename Filter"                                      |
 | `components/ConditionList.tsx`         | A group's conditions (recursive), match all/any, "+" menu, topology header |
 | `components/ConditionDnd.tsx`          | Drag and drop of conditions: provider, drag handle and drop target hooks   |

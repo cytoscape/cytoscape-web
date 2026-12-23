@@ -676,6 +676,46 @@ test.describe('Annotation canvas lifecycle', () => {
     expect(await order()).toEqual(backToFront)
   })
 
+  test('deletes the selected annotation from the empty canvas menu', async ({
+    page,
+  }) => {
+    await gotoAndWaitReady(page)
+    await importNetworkFile(page, PLAIN_CX2)
+    await expect
+      .poll(() => getWorkspaceNetworkCount(page), { timeout: 30000 })
+      .toBe(1)
+    await waitForRenderedNetwork(page)
+    const box = await page.locator('#cy-container').boundingBox()
+    if (box === null) throw new Error('no renderer on screen')
+
+    const overlay = page.locator('[data-testid="annotation-edit-overlay"]')
+    const deleteItem = page.locator(
+      '[data-testid="context-delete-annotations"]',
+    )
+    const count = (): Promise<number> =>
+      page.evaluate(() => {
+        const api = (window as unknown as { CyWebApi: any }).CyWebApi
+        const { networkId } = api.workspace.getCurrentNetworkId().data
+        const listed = api.annotation.listAnnotations(networkId)
+        return listed.success ? listed.data.length : 0
+      })
+
+    // Nothing selected yet: the item is there, disabled.
+    await page.mouse.click(box.x + 60, box.y + 60, { button: 'right' })
+    await expect(deleteItem).toHaveAttribute('aria-disabled', 'true')
+    await page.locator('[data-testid="context-add-annotation-Shape"]').click()
+    await expect.poll(count).toBe(1)
+    await expect(overlay).not.toHaveAttribute('data-selected', '')
+    await expect(page.getByRole('menu', { includeHidden: true })).toHaveCount(0)
+
+    // A right-click on empty canvas, off the new shape, keeps it selected.
+    await page.mouse.click(box.x + 60, box.y + box.height * 0.85, {
+      button: 'right',
+    })
+    await deleteItem.click()
+    await expect.poll(count).toBe(0)
+  })
+
   test('copies a shape pair and its arrow with Ctrl/⌘+C, pastes with Ctrl/⌘+V as one undo step, duplicates with Ctrl/⌘+D, and keeps each copied arrow on its copied shapes through export and re-import', async ({
     page,
   }, testInfo) => {

@@ -1373,17 +1373,17 @@ export const SCREENSHOT_SEQUENCES: readonly ScreenshotSequence[] = [
       },
       {
         id: 'remove',
-        alt: 'Drug target now in the Background Layer, and the Remove button ringed',
+        alt: 'Drug target now in the Background Layer, and the Delete button ringed',
         step: 4,
         steps: [{ click: { testid: 'annotation-push-background' } }],
-        highlight: [{ testid: 'annotation-remove' }],
+        highlight: [{ testid: 'annotation-delete' }],
       },
       {
         id: 'undo',
         alt: 'Drug target gone from both lists, and Undo ringed in the Edit menu',
         step: 5,
         steps: [
-          { click: { testid: 'annotation-remove' } },
+          { click: { testid: 'annotation-delete' } },
           { click: EDIT_MENU },
           { waitFor: UNDO_ITEM },
         ],
