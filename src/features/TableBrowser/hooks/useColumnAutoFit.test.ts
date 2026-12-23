@@ -7,7 +7,7 @@ import {
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { MAX_COLUMN_AUTO_WIDTH } from '../utils/columnFit'
+import { HEADER_MENU_SPACE, MAX_COLUMN_AUTO_WIDTH } from '../utils/columnFit'
 import type { ColumnResize } from '../utils/columnHandlers'
 import { DOUBLE_CLICK_MS, useColumnAutoFit } from './useColumnAutoFit'
 
@@ -34,6 +34,8 @@ const ROWS = 50
 const measureText = (text: string): number => text.length * 7
 const { cellHorizontalPadding: pad } = getDefaultTheme()
 const fitted = (chars: number): number => pad + chars * 7 + pad
+const fittedName = (name: string): number =>
+  pad + name.length * 7 + HEADER_MENU_SPACE
 
 const settle = async (): Promise<void> => {
   await Promise.resolve()
@@ -168,7 +170,7 @@ describe('useColumnAutoFit', () => {
     expect(saved).toHaveBeenCalledTimes(1)
     expect(saved).toHaveBeenCalledWith(
       columns[1],
-      fitted('a long column name'.length),
+      fittedName('a long column name'),
       1,
     )
   })
@@ -223,7 +225,7 @@ describe('useColumnAutoFit', () => {
     await click(hook, 1, [0, 2])
     await click(hook, 1, [0, 2])
     expect(saved.mock.calls).toEqual([
-      [columns[1], fitted('a long column name'.length), 1],
+      [columns[1], fittedName('a long column name'), 1],
       [columns[0], 80, 0],
       [columns[2], 80, 2],
     ])

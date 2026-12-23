@@ -3,11 +3,14 @@ import { GridCell, GridCellKind } from '@glideapps/glide-data-grid'
 import { describe, expect, it } from 'vitest'
 
 import {
+  autoColumnWidth,
   BOOLEAN_CELL_WIDTH,
   cellFitWidth,
   ColumnFitTheme,
+  cropText,
   fitColumnWidth,
   headerFitWidth,
+  HEADER_MENU_SPACE,
   MAX_COLUMN_AUTO_WIDTH,
   MIN_COLUMN_WIDTH,
 } from './columnFit'
@@ -32,9 +35,9 @@ const text = (displayData: string): GridCell => ({
 })
 
 describe('headerFitWidth', () => {
-  it('fits the name in the header font between the paddings', () => {
+  it('fits the name in the header font and the menu button', () => {
     expect(headerFitWidth({ title: 'abcdefghij' }, theme, measureText)).toBe(
-      8 + 80 + 8,
+      8 + 80 + HEADER_MENU_SPACE,
     )
   })
 
@@ -46,7 +49,7 @@ describe('headerFitWidth', () => {
         theme,
         measureText,
       ),
-    ).toBe(8 + 24 + 80 + 8)
+    ).toBe(8 + 24 + 80 + HEADER_MENU_SPACE)
   })
 
   it('measures with the header font, not the cell font', () => {
@@ -107,7 +110,7 @@ describe('fitColumnWidth', () => {
         theme,
         measureText,
       }),
-    ).toBe(8 + 18 * 8 + 8)
+    ).toBe(8 + 18 * 8 + HEADER_MENU_SPACE)
   })
 
   it('fits the widest value when it is wider than the header', () => {
@@ -151,6 +154,50 @@ describe('fitColumnWidth', () => {
         theme,
         measureText: () => 100.2,
       }),
-    ).toBe(117)
+    ).toBe(Math.ceil(8 + 100.2 + HEADER_MENU_SPACE))
+  })
+})
+
+describe('autoColumnWidth', () => {
+  const width = (cells: GridCell[]) =>
+    autoColumnWidth({ column: { title: 'a' }, cells, theme, measureText })
+
+  it('leaves one very long value out', () => {
+    const values = Array.from({ length: 9 }, () => text('x'.repeat(12)))
+    expect(width([...values, text('x'.repeat(100))])).toBe(8 + 12 * 7 + 8)
+  })
+
+  it('counts every value when there are only a few', () => {
+    expect(width([text('x'), text('x'.repeat(20))])).toBe(8 + 20 * 7 + 8)
+  })
+
+  it('fits the header of a table with no rows', () => {
+    expect(width([])).toBe(MIN_COLUMN_WIDTH)
+  })
+})
+
+describe('cropText', () => {
+  const measure = (t: string): number => Array.from(t).length * 10
+
+  it('keeps a text that fits', () => {
+    expect(cropText('name', 40, measure)).toBe('name')
+  })
+
+  it('keeps as much as fits before an ellipsis', () => {
+    expect(cropText('column_name', 60, measure)).toBe('colum\u2026')
+  })
+
+  it('leaves no space before the ellipsis', () => {
+    expect(cropText('one two', 50, measure)).toBe('one\u2026')
+  })
+
+  it('does not split a character outside the basic plane', () => {
+    expect(cropText('\u{1F9EC}\u{1F9EC}\u{1F9EC}', 20, measure)).toBe(
+      '\u{1F9EC}\u2026',
+    )
+  })
+
+  it('is empty when not even the ellipsis fits', () => {
+    expect(cropText('name', 5, measure)).toBe('')
   })
 })

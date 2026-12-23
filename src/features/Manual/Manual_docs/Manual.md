@@ -211,7 +211,7 @@ Images of the app come from the app, not from a camera.
 
 - **Icons** — `<UiIcon name="fit" label="Fit button" />` draws an app icon in
   the text. Most entries import the icon the app's component exports
-  (`FitIcon`, `ShareIcon`, `INSERT_COLUMN_GLYPH`, `NetworkSourceChip`…), so
+  (`FitIcon`, `ShareIcon`, `InsertColumnIcon`, `NetworkSourceChip`…), so
   a changed icon changes in the manual too. Names: `components/uiIconNames.ts`.
 - **Screenshots** — `<Screenshot id="cell-view" />` shows
   `public/manual-assets/generated/<id>.png`, captured by a recipe in

@@ -38,8 +38,10 @@ import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import ViewModelFn from '../../models/ViewModel'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
 import {
+  dropColumnEntries,
   dropColumnEntry,
   renameStoredColumnEntry,
+  restoreDeletedColumnEntries,
   restoreDeletedColumnEntry,
 } from '../tableDisplay/columnConfiguration'
 import {
@@ -353,6 +355,11 @@ export const useUndoStack = () => {
         // ...and the mappings the delete removed (#1053); none in entries
         // recorded before that, or when the delete left mappings alone
         restoreColumnMappings(params[0], findColumnMappingUndo(params.slice(4)))
+      },
+      [UndoCommandType.DELETE_COLUMNS]: (params: any[]) => {
+        setTable(params[0], params[1], params[2])
+        restoreDeletedColumnEntries(params[0], params[1], params[4])
+        restoreColumnMappings(params[0], findColumnMappingUndo(params.slice(5)))
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {
         setColumnName(params[0], params[1], params[2], params[3])
@@ -710,6 +717,18 @@ export const useUndoStack = () => {
           params[1],
           params[3].id,
           findColumnMappingUndo(params.slice(4))?.action,
+        )
+      },
+      [UndoCommandType.DELETE_COLUMNS]: (params: any[]) => {
+        const ids: string[] = params[3].ids
+        ids.forEach((id) => deleteColumn(params[0], params[1], id))
+        dropColumnEntries(params[0], params[1], ids)
+        // As for DELETE_COLUMN: one record covers every column's mappings
+        return cascadeColumnMappings(
+          params[0],
+          params[1],
+          ids,
+          findColumnMappingUndo(params.slice(5))?.action,
         )
       },
       [UndoCommandType.RENAME_COLUMN]: (params: any[]) => {

@@ -64,7 +64,7 @@ interface Gesture {
 let measureContext: CanvasRenderingContext2D | null | undefined
 
 /** Measures text the way Glide draws it, on one shared offscreen canvas */
-const canvasMeasureText: MeasureText = (text, font) => {
+export const canvasMeasureText: MeasureText = (text, font) => {
   measureContext ??= document.createElement('canvas').getContext('2d')
   if (measureContext === null) return 0
   measureContext.font = font

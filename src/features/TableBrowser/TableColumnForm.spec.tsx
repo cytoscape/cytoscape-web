@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ValueTypeName } from '../../models/TableModel/ValueTypeName'
-import { CreateTableColumnForm } from './TableColumnForm'
+import { CreateTableColumnForm, DeleteTableColumnForm } from './TableColumnForm'
 
 describe('CreateTableColumnForm', () => {
   it('resets its state when reopened instead of when submitted', () => {
@@ -81,5 +81,48 @@ describe('CreateTableColumnForm', () => {
           .querySelector('input') as HTMLInputElement
       ).value,
     ).toBe('')
+  })
+})
+
+describe('DeleteTableColumnForm', () => {
+  const renderForm = (names: string[], dependent: any[] = []) => {
+    const onSubmit = vi.fn()
+    render(
+      <DeleteTableColumnForm
+        open
+        columns={names.map((id) => ({ id }))}
+        dependentVisualProperties={dependent}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    )
+    return onSubmit
+  }
+
+  it('names the one column', () => {
+    renderForm(['foo'])
+    expect(screen.getByText('Delete Column')).toBeTruthy()
+    expect(
+      screen.getByText('Are you sure you want to delete column "foo"?'),
+    ).toBeTruthy()
+    expect(screen.queryByTestId('delete-table-column-list')).toBeNull()
+  })
+
+  it('counts and lists several columns', () => {
+    renderForm(['foo', 'bar'])
+    expect(screen.getByText('Delete Columns')).toBeTruthy()
+    expect(
+      screen.getByText('Are you sure you want to delete these 2 columns?'),
+    ).toBeTruthy()
+    expect(
+      screen.getAllByRole('listitem').map((item) => item.textContent),
+    ).toEqual(['foo', 'bar'])
+  })
+
+  it('submits the choice for the style mappings, delete by default', () => {
+    const onSubmit = renderForm(['foo', 'bar'], [{ displayName: 'Node Label' }])
+    expect(screen.getByText(/these columns.*Node Label/)).toBeTruthy()
+    fireEvent.click(screen.getByTestId('delete-table-column-confirm-button'))
+    expect(onSubmit).toHaveBeenCalledWith('delete')
   })
 })

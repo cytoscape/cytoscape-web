@@ -8,13 +8,23 @@ import DataEditor, {
   Rectangle,
   Theme,
 } from '@glideapps/glide-data-grid'
-import type { FC, RefObject } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { FC, MouseEvent, RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
+import { useAutoColumnWidths } from '../hooks/useAutoColumnWidths'
 import { useColumnAutoFit } from '../hooks/useColumnAutoFit'
 import { useLiveColumnWidths } from '../hooks/useLiveColumnWidths'
 import { MAX_COLUMN_AUTO_WIDTH, MIN_COLUMN_WIDTH } from '../utils/columnFit'
 import type { ColumnResize } from '../utils/columnHandlers'
+import { drawColumnHeader } from '../utils/drawColumnHeader'
+import { ColumnMenuButton } from './ColumnMenuButton'
 
 export interface TableGridProps {
   testId: string
@@ -37,6 +47,10 @@ export interface TableGridProps {
   onItemHovered: (args: GridMouseEventArgs) => void
   /** Called when the pointer leaves the grid entirely. */
   onGridMouseLeave?: () => void
+  /** The menu button of a column header was clicked */
+  onColumnMenuOpen: (columnIndex: number, anchorEl: HTMLElement) => void
+  /** The column whose menu is open */
+  menuColumn: number | undefined
   /** The widths one resize or fit gesture set, to save together */
   onColumnsResizeEnd: (resizes: ColumnResize[]) => void
   width: number
@@ -66,6 +80,8 @@ export const TableGrid: FC<TableGridProps> = ({
   onColumnMoved,
   onItemHovered,
   onGridMouseLeave,
+  onColumnMenuOpen,
+  menuColumn,
   onColumnsResizeEnd,
   width,
   height,
@@ -87,11 +103,22 @@ export const TableGrid: FC<TableGridProps> = ({
     const report = onLaidOutRef
     return () => report.current?.(undefined)
   }, [])
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [hoveredColumn, setHoveredColumn] = useState<number>()
+  const [dragging, setDragging] = useState(false)
+  // Undefined until Glide has laid out: it cannot place a header before that
+  const [scroll, setScroll] = useState<{ column: number; offset: number }>()
   const rows = maxId - minId + 1
   // The fonts and paddings Glide draws with: ours override colors only
   const fullTheme = useMemo(() => ({ ...getDefaultTheme(), ...theme }), [theme])
+  const sizedColumns = useAutoColumnWidths({
+    columns,
+    rows,
+    getCellContent,
+    theme: fullTheme,
+  })
   // A drag shows its widths as it goes; they are saved on release
-  const live = useLiveColumnWidths(columns)
+  const live = useLiveColumnWidths(sizedColumns)
   const {
     clear: clearLiveWidths,
     onColumnResize: showLiveWidth,
@@ -143,19 +170,80 @@ export const TableGrid: FC<TableGridProps> = ({
   // Glide records its measured size, then calls this; it calls it again on
   // every scroll and resize
   const onVisibleRegionChanged = useCallback(
-    (range: Rectangle) => {
+    (range: Rectangle, tx = 0) => {
       onRegionChanged(range)
+      setScroll((previous) =>
+        previous?.column === range.x && previous.offset === tx
+          ? previous
+          : { column: range.x, offset: tx },
+      )
       onLaidOutRef.current?.(widthRef.current)
     },
     [onRegionChanged],
   )
 
+  const onItemHoveredWithMenu = useCallback(
+    (args: GridMouseEventArgs): void => {
+      // Column -1 holds the row checkboxes
+      setHoveredColumn(
+        args.kind === 'header' && args.location[0] >= 0
+          ? args.location[0]
+          : undefined,
+      )
+      onItemHovered(args)
+    },
+    [onItemHovered],
+  )
+  const onMouseLeave = useCallback(
+    (event: MouseEvent<HTMLDivElement>): void => {
+      onGridMouseLeave?.()
+      // An open menu's backdrop also takes the pointer from the grid. Glide
+      // does not report the header again when the pointer comes back to it,
+      // so the hover is kept while the pointer is still inside
+      const box = event.currentTarget.getBoundingClientRect()
+      const inside =
+        event.clientX > box.left &&
+        event.clientX < box.right &&
+        event.clientY > box.top &&
+        event.clientY < box.bottom
+      if (!inside) setHoveredColumn(undefined)
+    },
+    [onGridMouseLeave],
+  )
+  // Glide reports no hover during a drag: on the drop, the pointer is on the
+  // place the column was dropped at
+  const onColumnMovedWithMenu = useCallback(
+    (startIndex: number, endIndex: number): void => {
+      setHoveredColumn(endIndex)
+      onColumnMoved(startIndex, endIndex)
+    },
+    [onColumnMoved],
+  )
+
   return (
     <div
+      ref={containerRef}
       data-testid={testId}
-      style={{ width: width, height: height }}
-      onMouseLeave={onGridMouseLeave}
+      style={{ position: 'relative', width: width, height: height }}
+      onMouseLeave={onMouseLeave}
+      onPointerMove={(event) => setDragging(event.buttons !== 0)}
     >
+      {scroll !== undefined && (
+        <ColumnMenuButton
+          editorRef={editorRef}
+          containerRef={containerRef}
+          columns={live.columns}
+          gridWidth={width}
+          // Hidden while a header or its border is dragged
+          hoveredColumn={dragging ? undefined : hoveredColumn}
+          selectedColumns={selection.columns}
+          menuColumn={menuColumn}
+          firstVisibleColumn={scroll.column}
+          scrollOffset={scroll.offset}
+          onOpen={onColumnMenuOpen}
+          onKeyboardMove={() => setHoveredColumn(undefined)}
+        />
+      )}
       <DataEditor
         ref={editorRef}
         gridSelection={selection}
@@ -172,8 +260,9 @@ export const TableGrid: FC<TableGridProps> = ({
         onCellActivated={onCellActivated}
         onPaste={onPaste}
         getCellsForSelection={true}
-        onColumnMoved={onColumnMoved}
-        onItemHovered={onItemHovered}
+        onColumnMoved={onColumnMovedWithMenu}
+        onItemHovered={onItemHoveredWithMenu}
+        drawHeader={drawColumnHeader}
         overscrollX={10}
         overscrollY={10}
         onColumnResizeStart={onColumnResizeStart}
