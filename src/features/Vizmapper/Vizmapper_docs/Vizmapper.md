@@ -53,12 +53,15 @@ Every network uses one style from the workspace registry (`useSharedStyleStore`,
 #1060); several networks can share one, and editing it restyles all of them.
 
 - **StyleManager/StyleManager.tsx**: Selector row rendered above the tabs
-  - Shows the network's style; clicking it opens the Styles dialog
+  - Shows the network's style by name, with a filled star before a favorite's
+    (#1070) and a lock at the right for a built-in; clicking it opens the
+    Styles dialog
   - When other workspace networks use the same style, a notice under the row:
     "Used by N networks — changes apply to all"
-  - Menu: New Style (copy of current), Duplicate Current Style, Rename Current
-    Style, Delete Current Style, and Reset to Original for a built-in (enabled
-    once it is edited). Rename and Delete are disabled for built-ins
+  - Menu: New Style (copy of current) and Duplicate Style, then Rename Style,
+    Favorite and Delete Style, or for a built-in only Reset to Original
+    (enabled once it is edited). Deleting a favorite says it also leaves
+    Favorites
   - New Style creates a workspace style and assigns it; Duplicate only adds a
     style. Assigning a style posts an undoable `ASSIGN_STYLE` edit
     (`Use style "…"`), which marks the network modified
@@ -68,35 +71,44 @@ Every network uses one style from the workspace registry (`useSharedStyleStore`,
     neither can be undone
   - Usage counts are of workspace networks only (`getStyleUsage`)
 - **StyleManager/StyleNameDialog.tsx**: Name prompt shared by create/rename
-- **StyleManager/StylePickerDialog.tsx**: The Styles dialog, a grid of style
-  tiles in two groups: the workspace styles by name (no header), then
-  **Presets** (built-ins, each with its one-line description)
-  - The network's style has a ring and a check badge (top-left); a tile used
-    by any workspace network shows how many in a badge at the bottom-right of
-    its thumbnail, with "Used by N networks" on hover
+- **StyleManager/StylePickerDialog.tsx**: The Styles dialog, one grid of style
+  tiles (#1094): every workspace style by name, favorites included, then the
+  built-in presets by name. The search and the "Click to use" hint stay above
+  the grid while it scrolls; the note about networks not opened yet is at the
+  bottom, beside Close.
+  - The network's style has a ring and a check badge (top-left)
   - Clicking any tile assigns that style; nothing is copied
-  - Workspace style tiles have a ⋮ menu with Rename, Duplicate and Delete;
-    built-in tiles offer Duplicate and Reset to Original (enabled once edited)
+  - Workspace style tiles have a ⋮ menu with Rename, Duplicate, Favorite
+    (a filled star on a favorite, an outlined one otherwise; the label never
+    changes) and Delete; built-in tiles offer Duplicate and
+    Reset to Original (enabled once edited)
   - The Styles dialog stays open under the Rename / Delete / Reset dialogs and
-    shows the result; only Close or assigning a style closes it
-- **StyleManager/StyleTile.tsx**: one tile: thumbnail, name, second line,
-  selected badge, usage badge (`usageCount`), and the ⋮ menu
-- **StyleManager/preview/**: thumbnails, shared by the tiles and the style
-  button. `previewSample.ts` builds the graph from the style alone, never
-  from the network: node 1 on the left, node 2 on the right, three edges from
-  1 to 2. Each Discrete or Continuous mapping gets a column of the same name
-  and type. Discrete: node 1 gets the first key and node 2 the last; edges get
-  the first, middle (lower middle for an even count) and last key; with fewer
-  keys than elements, the rest get no cell and draw the default. Continuous:
-  nodes get min and max, edges min, midpoint (rounded for an integer column)
-  and max. The first mapping in visual-property order to name a column fills
-  it. `toPreviewStyle` drops the bypasses and every passthrough mapping. A
-  Node Label passthrough becomes a bypass on both nodes reading
-  `Source`/`Target`, `1`/`2`, `0.1`/`0.2` or `true`/`false` by its column
-  type (none for a list column), never the column's values: those can be long
-  enough to zoom the thumbnail out. Edge labels are not shown.
-  `renderStylePreview.ts` spaces the nodes by their computed widths and
-  caches one PNG per style object
+    shows the result. Close, Esc, a backdrop click or assigning a style closes
+    it (an exception to `docs/specifications/DIALOG_DISMISS_POLICY.md`)
+- **StyleManager/StyleTile.tsx**: one tile: the thumbnail with the selected
+  badge and the ⋮ menu over it, then a description box: a star, filled
+  on a favorite, that toggles it on a click (or a lock for a built-in), the name, a preset's one-line description, and how many
+  workspace networks use the style ("Used by N networks" on hover)
+- **StyleManager/preview/**: the tiles' thumbnails. `previewSample.ts` builds
+  the graph from the style alone, never from the network: a triangle of three
+  nodes and three edges. `previewPositions` places node 1 at the middle of the top
+  and 2 and 3 in the bottom corners, from the node sizes and `PREVIEW_LAYOUT`
+  in `renderStylePreview.ts`: the image's `width`, `height` and `padding`, and
+  `zoom`, how much larger than their own size nodes and labels are drawn. To
+  try another look, change those four; a higher `zoom` means larger nodes and
+  shorter edges. Nodes too large for the zoom are kept apart and drawn smaller.
+  Each Discrete or Continuous mapping gets a column of the same name and type.
+  Discrete: nodes, and edges, 1 to 3 get the first, middle (lower middle for
+  an even count) and last key; with fewer than three keys, the rest get no
+  cell and draw the default. Continuous: min, midpoint (rounded for an integer
+  column) and max. The first mapping in visual-property order to name a column
+  fills it. `toPreviewStyle` drops the bypasses and every passthrough mapping.
+  A Node Label passthrough becomes a bypass on every node reading
+  `Node A`/`Node B`/`Node C`, `1`/`2`/`3`, `0.1`/`0.2`/`0.3` or
+  `true`/`false`/`true` by its column type (none for a list column), never the
+  column's values: those can be long enough to zoom the thumbnail out. Edge
+  labels are not shown. `renderStylePreview.ts` fits the node sizes and labels
+  into the image and caches one PNG per style object
 - See `docs/specifications/SHARED_VISUAL_STYLES.md` for the model,
   persistence and CX2 rules
 

@@ -31,7 +31,6 @@ import {
   reportHydrationBatchSuccess,
 } from './crossTabSyncHealth'
 import type { NetworkView } from '@/models/ViewModel'
-import { isBuiltinStyleId } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 
 /**
  * Mirrors dexie-observable's `DatabaseChangeType`. Declared locally rather than
@@ -246,24 +245,26 @@ const prepareChange = async (
       }
     }
 
-    // Shared styles (#1060). A deletion is applied as one; a row that is gone
-    // or unreadable on a create or update is skipped, like the other tables.
-    // Edited built-ins live in cyweb-profile-db and reach peers through
-    // profileStyleSync (#1071): a built-in row here is a leftover being
-    // deleted, or an older tab's write, and never changes this tab's built-in.
+    // Shared styles (#1060). A row that is gone or unreadable on a create or
+    // update is skipped, like the other tables. A deletion reads the row too:
+    // this tab may have written it again since.
     case 'cyStyles': {
-      if (isBuiltinStyleId(key)) {
-        return null
-      }
-      if (type === ChangeType.DELETED) {
-        return () =>
-          useSharedStyleStore.getState().applyStoredStyle(key, undefined)
-      }
+      const localEntry = () => useSharedStyleStore.getState().styles[key]
+      const before = localEntry()
       const style = await getSharedStyleFromDb(key)
-      if (!style) {
+      if (!style && type !== ChangeType.DELETED) {
         return null
       }
-      return () => useSharedStyleStore.getState().applyStoredStyle(key, style)
+      return () => {
+        if (localEntry() !== before) {
+          // Changed here during the read, so the row read may be older than
+          // this tab's own write, which no change message corrects later:
+          // read it again.
+          void hydrateFromCrossTabChange([change])
+          return
+        }
+        useSharedStyleStore.getState().applyStoredStyle(key, style)
+      }
     }
 
     case 'cyStyleBindings': {

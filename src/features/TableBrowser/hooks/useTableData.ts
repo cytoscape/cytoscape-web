@@ -7,7 +7,12 @@ import {
   TableDisplayConfiguration,
   ColumnConfiguration,
 } from '../../../models/TableModel/TableDisplayConfiguration'
-import { getElementId, ID_COLUMN_ID, ID_COLUMN_TITLE } from '../idColumn'
+import {
+  elementIdSortKeys,
+  getElementId,
+  ID_COLUMN_ID,
+  ID_COLUMN_TITLE,
+} from '../idColumn'
 import { SortType } from '../../../models/TableModel/impl/valueTypeImpl'
 import { TableBrowserTab } from '../components/TableBrowserTabs'
 
@@ -16,6 +21,11 @@ export interface UseTableDataProps {
   nodeTable: Table | undefined
   edgeTable: Table | undefined
   network: Network | undefined
+  /**
+   * `NetworkStore.topologyVersions` for the network. Networks are mutated in
+   * place, so this is what changes when edges are added (#861).
+   */
+  topologyVersion?: number
   tableDisplayConfiguration: TableDisplayConfiguration | undefined
   selectedNodes: string[]
   selectedEdges: string[]
@@ -26,6 +36,7 @@ export const useTableData = ({
   nodeTable,
   edgeTable,
   network,
+  topologyVersion,
   tableDisplayConfiguration,
   selectedNodes,
   selectedEdges,
@@ -59,6 +70,13 @@ export const useTableData = ({
           currentTableConfig.sortDirection === 'ascending' ? 'asc' : 'desc',
         valueType: sortColumn?.type ?? ValueTypeName.String,
       })
+    } else {
+      // The sort of the table shown before does not apply to this one
+      setSort((previous) =>
+        previous.column === undefined
+          ? previous
+          : { column: undefined, direction: undefined, valueType: undefined },
+      )
     }
   }, [
     tableDisplayConfiguration,
@@ -129,6 +147,17 @@ export const useTableData = ({
     return map
   }, [nodeTable])
 
+  // Every Source/Target cell looks its edge up, on paint and on a column
+  // fit: index the edges once instead of scanning them per cell. The network
+  // object stays the same when edges are added, so the index is rebuilt on
+  // its topology version.
+  const edgesById = React.useMemo(
+    () =>
+      new Map((network?.edges ?? []).map((e) => [String(e.id), e] as const)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- networks are mutated in place; the topology version marks a change
+    [network, topologyVersion],
+  )
+
   const virtualColumns = React.useMemo(() => {
     if (currentTabIndex !== TableBrowserTab.EDGES) {
       return []
@@ -145,10 +174,7 @@ export const useTableData = ({
         // No width: node names vary wildly in length, so let the grid measure.
         isVirtual: true,
         getValue: (edgeData: any) => {
-          const edgeId = edgeData?.id?.toString()
-          const edge = network?.edges?.find(
-            (e: any) => e.id?.toString() === edgeId,
-          )
+          const edge = edgesById.get(String(edgeData?.id))
           const sourceId = edge?.s?.toString()
           return sourceId ? nodeNameMap.get(sourceId) || `Node ${sourceId}` : ''
         },
@@ -162,16 +188,13 @@ export const useTableData = ({
         index: 1,
         isVirtual: true,
         getValue: (edgeData: any) => {
-          const edgeId = edgeData?.id?.toString()
-          const edge = network?.edges?.find(
-            (e: any) => e.id?.toString() === edgeId,
-          )
+          const edge = edgesById.get(String(edgeData?.id))
           const targetId = edge?.t?.toString()
           return targetId ? nodeNameMap.get(targetId) || `Node ${targetId}` : ''
         },
       },
     ]
-  }, [currentTabIndex, nodeNameMap, network])
+  }, [currentTabIndex, nodeNameMap, edgesById])
 
   const idColumn = React.useMemo(
     () => ({
@@ -214,30 +237,16 @@ export const useTableData = ({
       sort.direction != null &&
       sort.valueType != null
     ) {
-      if (
-        sort.column === '__sourceNodeName' ||
-        sort.column === '__targetNodeName'
-      ) {
+      const virtualColumn = virtualColumns.find((c) => c.id === sort.column)
+      if (virtualColumn !== undefined) {
+        // By the text its cells show: the values are not in the rows
+        result = orderBy(result, virtualColumn.getValue, sort.direction)
+      } else if (sort.column === ID_COLUMN_ID) {
         result = orderBy(
           result,
-          (o) => {
-            if (sort.column === '__sourceNodeName') {
-              const sourceId = (o as any).s?.toString()
-              return sourceId
-                ? nodeNameMap.get(sourceId) || `Node ${sourceId}`
-                : ''
-            } else if (sort.column === '__targetNodeName') {
-              const targetId = (o as any).t?.toString()
-              return targetId
-                ? nodeNameMap.get(targetId) || `Node ${targetId}`
-                : ''
-            }
-            return ''
-          },
-          sort.direction,
+          elementIdSortKeys,
+          elementIdSortKeys.map(() => sort.direction as 'asc' | 'desc'),
         )
-      } else if (sort.column === ID_COLUMN_ID) {
-        result = orderBy(result, (o) => getElementId(o), sort.direction)
       } else {
         result = orderBy(
           result,
@@ -251,7 +260,7 @@ export const useTableData = ({
     }
 
     return result
-  }, [selectedElements, rowsWithIds, sort, nodeNameMap])
+  }, [selectedElements, rowsWithIds, sort, virtualColumns])
 
   const createUpdatedTableDisplayConfiguration = React.useCallback(
     (updates: {

@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
@@ -26,6 +33,7 @@ const noopHandlers = {
   onDuplicate: vi.fn(),
   onDelete: vi.fn(),
   onReset: vi.fn(),
+  onToggleFavorite: vi.fn(),
 }
 
 const renderDialog = (
@@ -37,6 +45,16 @@ const renderDialog = (
 }
 
 const store = () => useVisualStyleStore.getState()
+
+/** The names on the tiles, in the order the grid shows them. */
+const tileNames = (): Array<string | null> =>
+  within(screen.getByTestId('style-picker-grid'))
+    .getAllByTestId(/^style-picker-tile-.+-name$/)
+    .map((element) => element.textContent)
+
+const PRESET_NAMES = PRESET_VISUAL_STYLES.map((preset) => preset.name).sort(
+  (a, b) => a.localeCompare(b),
+)
 
 /** A workspace style no network uses. */
 const addStyle = (name: string): IdType => {
@@ -72,37 +90,45 @@ describe('StylePickerDialog', () => {
   it("shows the network's style and marks it selected", async () => {
     renderDialog()
 
-    const tile = screen.getByTestId(`style-picker-workspace-${ownId}`)
+    const tile = screen.getByTestId(`style-picker-tile-${ownId}`)
     expect(tile.getAttribute('aria-selected')).toBe('true')
     expect(
-      screen.getByTestId(`style-picker-workspace-${ownId}-selected-badge`),
+      screen.getByTestId(`style-picker-tile-${ownId}-selected-badge`),
     ).toBeDefined()
     // Rendered through the (stubbed) preview pipeline rather than left blank.
     await waitFor(() =>
       expect(
-        screen.getByTestId(`style-picker-workspace-${ownId}-thumbnail`),
+        screen.getByTestId(`style-picker-tile-${ownId}-thumbnail`),
       ).toBeDefined(),
     )
   })
 
-  it('lists the other workspace styles, by name', () => {
-    const b = addStyle('Bravo')
-    const a = addStyle('Alpha')
+  // An option of a listbox hides the buttons inside it from screen readers
+  it('is a grid, whose cells may hold the star and menu buttons', () => {
     renderDialog()
 
-    const section = screen.getByTestId('style-picker-section-workspace')
-    const order = Array.from(
-      section.querySelectorAll('[data-testid^="style-picker-workspace-"]'),
-    )
-      .map((element) => element.getAttribute('data-testid'))
-      .filter(
-        (testId) =>
-          testId === `style-picker-workspace-${a}` ||
-          testId === `style-picker-workspace-${b}`,
-      )
-    expect(order).toEqual([
-      `style-picker-workspace-${a}`,
-      `style-picker-workspace-${b}`,
+    const grid = screen.getByRole('grid', { name: 'Styles' })
+    const cells = within(within(grid).getByRole('row')).getAllByRole('gridcell')
+    expect(cells).toHaveLength(Object.keys(store().styles).length)
+    expect(within(cells[0]).getAllByRole('button')).toHaveLength(2)
+  })
+
+  // #1094: one grid, no sections
+  it('lists every style by name, with the presets last', () => {
+    addStyle('Zulu')
+    const favorite = addStyle('Mike')
+    addStyle('alpha')
+    act(() => {
+      store().setFavorite(favorite, true)
+    })
+    renderDialog()
+
+    expect(tileNames()).toEqual([
+      'alpha',
+      'Default',
+      'Mike',
+      'Zulu',
+      ...PRESET_NAMES,
     ])
   })
 
@@ -111,9 +137,9 @@ describe('StylePickerDialog', () => {
     const handlers = renderDialog()
     const countBefore = Object.keys(store().styles).length
 
-    fireEvent.click(screen.getByTestId(`style-picker-workspace-${otherId}`))
+    fireEvent.click(screen.getByTestId(`style-picker-tile-${otherId}`))
     fireEvent.click(
-      screen.getByTestId(`style-picker-preset-${FALLBACK_STYLE_ID}`),
+      screen.getByTestId(`style-picker-tile-${FALLBACK_STYLE_ID}`),
     )
 
     expect(handlers.onSwitch).toHaveBeenNthCalledWith(1, otherId)
@@ -121,7 +147,7 @@ describe('StylePickerDialog', () => {
     expect(Object.keys(store().styles)).toHaveLength(countBefore)
   })
 
-  it('filters every section by the search query', () => {
+  it('filters the styles by the search query', () => {
     addStyle('Publication')
     renderDialog()
 
@@ -129,8 +155,7 @@ describe('StylePickerDialog', () => {
       target: { value: 'publi' },
     })
 
-    expect(screen.getByText('Publication')).toBeDefined()
-    expect(screen.queryByText('Default')).toBeNull()
+    expect(tileNames()).toEqual(['Publication'])
   })
 
   it('reports when nothing matches instead of showing an empty grid', () => {
@@ -141,26 +166,29 @@ describe('StylePickerDialog', () => {
     })
 
     expect(screen.getByTestId('style-picker-no-matches')).toBeDefined()
-    expect(screen.queryByTestId('style-picker-section-workspace')).toBeNull()
+    expect(screen.queryByTestId('style-picker-grid')).toBeNull()
+    expect(screen.queryByTestId('style-picker-click-hint')).toBeNull()
   })
 
-  // #1060 phase 6: the workspace styles with no header, then Presets; the
-  // network's style is marked by its badge wherever it sits
-  it('shows two groups and no This Network section', () => {
-    addStyle('Other')
+  it('says once, above the grid, what a click does', () => {
     renderDialog()
 
-    expect(screen.queryByTestId('style-picker-section-local')).toBeNull()
-    const workspace = screen.getByTestId('style-picker-section-workspace')
-    expect(workspace.textContent).not.toContain('This Network')
-    expect(
-      workspace.querySelector(
-        `[data-testid="style-picker-workspace-${ownId}-selected-badge"]`,
-      ),
-    ).not.toBeNull()
-    expect(
-      screen.getByTestId('style-picker-section-presets').textContent,
-    ).toContain('Presets')
+    expect(screen.getByTestId('style-picker-click-hint').textContent).toContain(
+      'Click to use',
+    )
+    expect(screen.getByTestId('style-picker-grid').textContent).not.toContain(
+      'Click to use',
+    )
+  })
+
+  // A browser with nothing to lose: DIALOG_DISMISS_POLICY.md exception
+  it('closes on Escape and on its Close button', () => {
+    const handlers = renderDialog()
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(handlers.onClose).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('style-picker-close-button'))
+    expect(handlers.onClose).toHaveBeenCalledTimes(2)
   })
 
   it('badges each style with how many workspace networks use it', () => {
@@ -178,20 +206,30 @@ describe('StylePickerDialog', () => {
     const unused = addStyle('Unused')
     renderDialog()
 
-    const badge = screen.getByTestId(
-      `style-picker-workspace-${ownId}-usage-badge`,
-    )
+    const badge = screen.getByTestId(`style-picker-tile-${ownId}-usage-badge`)
     expect(badge.textContent).toBe('2')
     expect(badge.getAttribute('aria-label')).toBe('Used by 2 networks')
     expect(
-      screen.queryByTestId(`style-picker-workspace-${unused}-usage-badge`),
+      screen.queryByTestId(`style-picker-tile-${unused}-usage-badge`),
     ).toBeNull()
   })
 
-  it('has no library or per-network copy sections', () => {
+  it('caps the count on the usage badge, not in its label', () => {
+    act(() => {
+      const others = Array.from({ length: 100 }, (_, i) => `other-${i}`)
+      useWorkspaceStore.setState({
+        workspace: {
+          ...useWorkspaceStore.getState().workspace,
+          networkIds: [NETWORK_ID, ...others],
+        },
+      })
+      others.forEach((id) => store().bindNetworkLike(id, NETWORK_ID))
+    })
     renderDialog()
-    expect(screen.queryByTestId('style-picker-section-library')).toBeNull()
-    expect(screen.queryByTestId('style-picker-section-foreign')).toBeNull()
+
+    const badge = screen.getByTestId(`style-picker-tile-${ownId}-usage-badge`)
+    expect(badge.textContent).toBe('99+')
+    expect(badge.getAttribute('aria-label')).toBe('Used by 101 networks')
   })
 
   describe('workspace style tile menu', () => {
@@ -200,16 +238,14 @@ describe('StylePickerDialog', () => {
       const handlers = renderDialog()
 
       fireEvent.click(
-        screen.getByTestId(`style-picker-workspace-${otherId}-menu-button`),
+        screen.getByTestId(`style-picker-tile-${otherId}-menu-button`),
       )
-      for (const label of ['Rename', 'Duplicate', 'Delete']) {
+      for (const action of ['rename', 'duplicate', 'delete']) {
         fireEvent.click(
-          screen.getByTestId(
-            `style-picker-workspace-${otherId}-action-${label}`,
-          ),
+          screen.getByTestId(`style-picker-tile-${otherId}-action-${action}`),
         )
         fireEvent.click(
-          screen.getByTestId(`style-picker-workspace-${otherId}-menu-button`),
+          screen.getByTestId(`style-picker-tile-${otherId}-menu-button`),
         )
       }
 
@@ -220,14 +256,141 @@ describe('StylePickerDialog', () => {
     })
   })
 
+  // #1070
+  describe('favorites', () => {
+    const favorite = (name: string): IdType => {
+      const id = addStyle(name)
+      act(() => {
+        store().setFavorite(id, true)
+      })
+      return id
+    }
+
+    it('fills the star of favorite tiles only', () => {
+      const favId = favorite('Lab style')
+      renderDialog()
+
+      const star = screen.getByTestId(
+        `style-picker-tile-${favId}-favorite-star`,
+      )
+      expect(within(star).getByTestId('StarIcon')).toBeDefined()
+      // Read out by a screen reader, not only drawn (review on #1106)
+      expect(star.getAttribute('aria-pressed')).toBe('true')
+      expect(star.getAttribute('aria-label')).toBe(
+        'Favorite — keeps the style in this browser when you open another workspace',
+      )
+
+      const outline = screen.getByTestId(
+        `style-picker-tile-${ownId}-favorite-star`,
+      )
+      expect(within(outline).getByTestId('StarOutlineIcon')).toBeDefined()
+      expect(outline.getAttribute('aria-pressed')).toBe('false')
+
+      // Presets are never favorites: a lock instead
+      expect(
+        screen.queryByTestId(
+          `style-picker-tile-${FALLBACK_STYLE_ID}-favorite-star`,
+        ),
+      ).toBeNull()
+    })
+
+    it('toggles on a click on the star, without using the style', () => {
+      const favId = favorite('Lab style')
+      const handlers = renderDialog()
+
+      for (const id of [ownId, favId]) {
+        const star = screen.getByTestId(`style-picker-tile-${id}-favorite-star`)
+        // Enter on the star bubbles to the tile, which must ignore it
+        fireEvent.keyDown(star, { key: 'Enter' })
+        fireEvent.click(star)
+      }
+
+      expect(handlers.onToggleFavorite).toHaveBeenNthCalledWith(1, ownId)
+      expect(handlers.onToggleFavorite).toHaveBeenNthCalledWith(2, favId)
+      expect(handlers.onSwitch).not.toHaveBeenCalled()
+    })
+
+    it('filters favorites by the search query too', () => {
+      const favId = favorite('Lab style')
+      renderDialog()
+
+      fireEvent.change(screen.getByTestId('style-picker-search'), {
+        target: { value: 'nothing like it' },
+      })
+      expect(screen.queryByTestId(`style-picker-tile-${favId}`)).toBeNull()
+      fireEvent.change(screen.getByTestId('style-picker-search'), {
+        target: { value: 'lab' },
+      })
+      expect(screen.getByTestId(`style-picker-tile-${favId}`)).toBeDefined()
+    })
+
+    it('toggles Favorite from the tile menu, checked on a favorite', () => {
+      const favId = favorite('Lab style')
+      const handlers = renderDialog()
+      const favoriteItem = (id: IdType): HTMLElement => {
+        fireEvent.click(
+          screen.getByTestId(`style-picker-tile-${id}-menu-button`),
+        )
+        return screen.getByTestId(`style-picker-tile-${id}-action-favorite`)
+      }
+
+      const off = favoriteItem(ownId)
+      expect(off.getAttribute('role')).toBe('menuitemcheckbox')
+      expect(off.getAttribute('aria-checked')).toBe('false')
+      fireEvent.click(off)
+
+      const on = favoriteItem(favId)
+      expect(on.getAttribute('aria-checked')).toBe('true')
+      for (const action of ['rename', 'duplicate', 'delete']) {
+        expect(
+          screen.getByTestId(`style-picker-tile-${favId}-action-${action}`),
+        ).toBeDefined()
+      }
+      fireEvent.click(on)
+
+      expect(handlers.onToggleFavorite).toHaveBeenNthCalledWith(1, ownId)
+      expect(handlers.onToggleFavorite).toHaveBeenNthCalledWith(2, favId)
+      expect(handlers.onSwitch).not.toHaveBeenCalled()
+    })
+
+    it('offers no favorite action on a preset', () => {
+      renderDialog()
+
+      fireEvent.click(
+        screen.getByTestId(
+          `style-picker-tile-${FALLBACK_STYLE_ID}-menu-button`,
+        ),
+      )
+      expect(
+        screen.queryByTestId(
+          `style-picker-tile-${FALLBACK_STYLE_ID}-action-favorite`,
+        ),
+      ).toBeNull()
+    })
+  })
+
   describe('built-in presets', () => {
+    it('marks presets, and only presets, with a lock', () => {
+      renderDialog()
+
+      const lock = screen.getByTestId(
+        `style-picker-tile-${FALLBACK_STYLE_ID}-builtin-lock`,
+      )
+      expect(lock.getAttribute('aria-hidden')).not.toBe('true')
+      expect(lock.getAttribute('aria-label')).toBe(
+        'Built-in — cannot be renamed or deleted',
+      )
+      expect(
+        screen.queryByTestId(`style-picker-tile-${ownId}-builtin-lock`),
+      ).toBeNull()
+    })
+
     it('always offers the shipped catalogue', () => {
       renderDialog()
 
-      expect(screen.getByTestId('style-picker-section-presets')).toBeDefined()
       PRESET_VISUAL_STYLES.forEach((preset) => {
         expect(
-          screen.getByTestId(`style-picker-preset-${preset.id}`),
+          screen.getByTestId(`style-picker-tile-${preset.id}`),
         ).toBeDefined()
       })
     })
@@ -240,7 +403,7 @@ describe('StylePickerDialog', () => {
       })
 
       expect(
-        screen.getByTestId('style-picker-preset-preset-high-contrast'),
+        screen.getByTestId('style-picker-tile-preset-high-contrast'),
       ).toBeDefined()
       expect(screen.queryByTestId('style-picker-no-matches')).toBeNull()
     })
@@ -250,22 +413,22 @@ describe('StylePickerDialog', () => {
 
       fireEvent.click(
         screen.getByTestId(
-          `style-picker-preset-${FALLBACK_STYLE_ID}-menu-button`,
+          `style-picker-tile-${FALLBACK_STYLE_ID}-menu-button`,
         ),
       )
       expect(
         screen.queryByTestId(
-          `style-picker-preset-${FALLBACK_STYLE_ID}-action-Rename`,
+          `style-picker-tile-${FALLBACK_STYLE_ID}-action-rename`,
         ),
       ).toBeNull()
       expect(
         screen.queryByTestId(
-          `style-picker-preset-${FALLBACK_STYLE_ID}-action-Delete`,
+          `style-picker-tile-${FALLBACK_STYLE_ID}-action-delete`,
         ),
       ).toBeNull()
       fireEvent.click(
         screen.getByTestId(
-          `style-picker-preset-${FALLBACK_STYLE_ID}-action-Duplicate`,
+          `style-picker-tile-${FALLBACK_STYLE_ID}-action-duplicate`,
         ),
       )
       expect(handlers.onDuplicate).toHaveBeenCalledWith(FALLBACK_STYLE_ID)
@@ -274,12 +437,12 @@ describe('StylePickerDialog', () => {
     it('offers Reset to Original only once the built-in is edited', () => {
       const resetItem = () =>
         screen.getByTestId(
-          `style-picker-preset-${FALLBACK_STYLE_ID}-action-Reset to Original`,
+          `style-picker-tile-${FALLBACK_STYLE_ID}-action-reset`,
         )
       const openMenu = () =>
         fireEvent.click(
           screen.getByTestId(
-            `style-picker-preset-${FALLBACK_STYLE_ID}-menu-button`,
+            `style-picker-tile-${FALLBACK_STYLE_ID}-menu-button`,
           ),
         )
       act(() => {

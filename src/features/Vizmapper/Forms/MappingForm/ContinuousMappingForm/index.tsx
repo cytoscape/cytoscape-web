@@ -23,13 +23,14 @@ export function ContinuousMappingForm(props: {
     ?.mapping as ContinuousMappingFunction
 
   const group = props.visualProperty.group
-  const tables: Record<IdType, { nodeTable: Table; edgeTable: Table }> =
-    useTableStore((state) => state.tables)
-  const nodeTable = tables[props.currentNetworkId]?.nodeTable
-  const edgeTable = tables[props.currentNetworkId]?.edgeTable
-  const table = group === VisualPropertyGroup.Node ? nodeTable : edgeTable
+  // Undefined while the network's data is still loading
+  const table: Table | undefined = useTableStore((state) =>
+    group === VisualPropertyGroup.Node
+      ? state.tables[props.currentNetworkId]?.nodeTable
+      : state.tables[props.currentNetworkId]?.edgeTable,
+  )
 
-  if (m == null) {
+  if (m == null || table === undefined) {
     return <Box></Box>
   }
 

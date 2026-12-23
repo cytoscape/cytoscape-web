@@ -6,9 +6,9 @@
 ## Policy Statement
 
 **A modal closes through one of its own buttons and nothing else.** Backdrop click and
-<kbd>Esc</kbd> are inert on every modal in the app — with one documented exception: dialogs
+<kbd>Esc</kbd> are inert on every modal in the app — with two documented exceptions: dialogs
 rendered for third-party apps (see "Every app modal, structurally" below) also close on
-<kbd>Esc</kbd>.
+<kbd>Esc</kbd>, and the Styles dialog closes on both (see "Dialogs that opt in" below).
 
 **Every modal MUST offer a visible control that closes it**, reachable by keyboard. This is not a
 style preference — it is the only exit, and a dialog without one traps the user.
@@ -59,6 +59,18 @@ exactly "Close":
   <DialogContent>…</DialogContent>
 </CyDialog>
 ```
+
+## Dialogs that opt in
+
+`onDismiss` on `CyDialog` makes a dialog close on backdrop click and <kbd>Esc</kbd> too. It is for
+a dialog with nothing to lose: no form, no pending change. It still needs its visible Close button.
+
+| Dialog                                         | Why it may                                                                        |
+| ---------------------------------------------- | --------------------------------------------------------------------------------- |
+| `Vizmapper/StyleManager/StylePickerDialog.tsx` | A style browser: each action applies at once, so leaving discards nothing (#1094) |
+
+`dialogPolicy.test.ts` holds the same list, so opting in another dialog fails the tests until it is
+added there and here.
 
 ## Which surfaces this covers
 
@@ -143,7 +155,7 @@ half-filled form, and no dialog closes into a state the user did not choose.
 ## Tests
 
 - `src/components/CyDialog.spec.tsx` — asserts backdrop click and <kbd>Esc</kbd> leave the dialog
-  open, and that the dialog's own buttons still fire.
+  open, that both call `onDismiss` when it is given, and that the dialog's own buttons still fire.
 - `src/components/DialogCloseButton.spec.tsx` — the shared "X" is named exactly "Close" and fires
   `onClose`.
 - `src/components/dialogPolicy.test.ts` — asserts **every** `CyDialog` in `src/` holds a control

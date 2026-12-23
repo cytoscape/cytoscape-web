@@ -14,7 +14,9 @@ import { createVisualStyle } from '../../../../models/VisualStyleModel/impl/visu
 import { VisualPropertyValueTypeName } from '../../../../models/VisualStyleModel/VisualPropertyValueTypeName'
 import {
   buildStyleSample,
-  MIN_HALF_DISTANCE,
+  MIN_NODE_GAP,
+  PreviewLayout,
+  PreviewNodeSize,
   PreviewSample,
   previewPositions,
   STYLE_SAMPLE_EDGE_IDS,
@@ -82,7 +84,7 @@ const passthrough = (
   defaultValue: '',
 })
 
-/** The cell of `column` for each node (n1, n2), `undefined` when absent. */
+/** The cell of `column` for each node (n1, n2, n3), `undefined` when absent. */
 const nodeCells = (sample: PreviewSample, column: string) =>
   STYLE_SAMPLE_NODE_IDS.map((id) => sample.nodeTable.rows.get(id)?.[column])
 
@@ -105,22 +107,15 @@ const columnType = (
   )?.type
 
 describe('buildStyleSample', () => {
-  it('builds two nodes and three parallel edges from node 1 to node 2', () => {
+  it('builds a triangle with no parallel edges', () => {
     const sample = buildStyleSample(unmappedStyle())
 
-    expect(sample.network.nodes.map((n) => n.id)).toEqual(['n1', 'n2'])
+    expect(sample.network.nodes.map((n) => n.id)).toEqual(['n1', 'n2', 'n3'])
     expect(sample.network.edges).toEqual([
       { id: 'e1', s: 'n1', t: 'n2' },
-      { id: 'e2', s: 'n1', t: 'n2' },
-      { id: 'e3', s: 'n1', t: 'n2' },
+      { id: 'e2', s: 'n2', t: 'n3' },
+      { id: 'e3', s: 'n3', t: 'n1' },
     ])
-  })
-
-  it('places node 1 left of node 2 on the same row', () => {
-    const { positions } = buildStyleSample(unmappedStyle())
-
-    expect(positions.n1.x).toBeLessThan(positions.n2.x)
-    expect(positions.n1.y).toBe(positions.n2.y)
   })
 
   it('has no columns when the style maps nothing', () => {
@@ -128,12 +123,6 @@ describe('buildStyleSample', () => {
 
     expect(columnNames(sample, 'node')).toEqual([])
     expect(columnNames(sample, 'edge')).toEqual([])
-  })
-
-  it('keys every sample the same: it depends on the style alone', () => {
-    expect(buildStyleSample(unmappedStyle()).key).toBe(
-      buildStyleSample(createVisualStyle()).key,
-    )
   })
 
   describe('discrete mappings', () => {
@@ -149,17 +138,17 @@ describe('buildStyleSample', () => {
     }
 
     it.each([
-      [0, [undefined, undefined], [undefined, undefined, undefined]],
-      [1, ['a', undefined], ['a', undefined, undefined]],
-      [2, ['a', 'b'], ['a', 'b', undefined]],
-      [3, ['a', 'c'], ['a', 'b', 'c']],
-      [4, ['a', 'd'], ['a', 'b', 'd']],
-      [5, ['a', 'e'], ['a', 'c', 'e']],
-    ])('with %i keys, nodes get %j and edges get %j', (n, nodes, edges) => {
+      [0, [undefined, undefined, undefined]],
+      [1, ['a', undefined, undefined]],
+      [2, ['a', 'b', undefined]],
+      [3, ['a', 'b', 'c']],
+      [4, ['a', 'b', 'd']],
+      [5, ['a', 'c', 'e']],
+    ])('with %i keys, nodes and edges get %j', (n, cells) => {
       const sample = sampleWithKeys(n)
 
-      expect(nodeCells(sample, 'type')).toEqual(nodes)
-      expect(edgeCells(sample, 'kind')).toEqual(edges)
+      expect(nodeCells(sample, 'type')).toEqual(cells)
+      expect(edgeCells(sample, 'kind')).toEqual(cells)
     })
 
     it('keeps the column even when the mapping has no keys', () => {
@@ -184,7 +173,7 @@ describe('buildStyleSample', () => {
       const sample = buildStyleSample(style)
 
       expect(columnType(sample, 'node', 'rank')).toBe(ValueTypeName.Integer)
-      expect(nodeCells(sample, 'rank')).toEqual([1, 2])
+      expect(nodeCells(sample, 'rank')).toEqual([1, 2, undefined])
     })
 
     it.each([
@@ -218,18 +207,22 @@ describe('buildStyleSample', () => {
         ),
       )
 
-      expect(nodeCells(buildStyleSample(style), 'tags')).toEqual([['a'], ['b']])
+      expect(nodeCells(buildStyleSample(style), 'tags')).toEqual([
+        ['a'],
+        ['b'],
+        undefined,
+      ])
     })
   })
 
   describe('continuous mappings', () => {
-    it('gives nodes min and max, edges min, midpoint and max', () => {
+    it('gives nodes and edges the minimum, midpoint and maximum', () => {
       const style = unmappedStyle()
       withMapping(style, 'nodeWidth', continuous('score', 0, 1))
       withMapping(style, 'edgeWidth', continuous('weight', 2, 7))
       const sample = buildStyleSample(style)
 
-      expect(nodeCells(sample, 'score')).toEqual([0, 1])
+      expect(nodeCells(sample, 'score')).toEqual([0, 0.5, 1])
       expect(edgeCells(sample, 'weight')).toEqual([2, 4.5, 7])
       expect(columnType(sample, 'edge', 'weight')).toBe(ValueTypeName.Double)
     })
@@ -266,6 +259,7 @@ describe('buildStyleSample', () => {
       discrete('__proto__', [
         ['a', '#ff0000'],
         ['b', '#00ff00'],
+        ['c', '#0000ff'],
       ]),
     )
     const sample = buildStyleSample(style)
@@ -273,7 +267,7 @@ describe('buildStyleSample', () => {
     STYLE_SAMPLE_NODE_IDS.forEach((id, i) => {
       const row = sample.nodeTable.rows.get(id) ?? {}
       expect(Object.hasOwn(row, '__proto__')).toBe(true)
-      expect(row.__proto__).toBe(['a', 'b'][i])
+      expect(row.__proto__).toBe(['a', 'b', 'c'][i])
       // The row keeps the ordinary prototype.
       expect(Object.getPrototypeOf(row)).toBe(Object.prototype)
     })
@@ -305,7 +299,7 @@ describe('buildStyleSample', () => {
       )
       const sample = buildStyleSample(style)
 
-      expect(nodeCells(sample, 'type')).toEqual(['x', 'y'])
+      expect(nodeCells(sample, 'type')).toEqual(['x', 'y', undefined])
       expect(columnNames(sample, 'node')).toEqual(['type'])
     })
 
@@ -315,7 +309,7 @@ describe('buildStyleSample', () => {
       withMapping(style, 'edgeWidth', continuous('w', 100, 200))
       const sample = buildStyleSample(style)
 
-      expect(nodeCells(sample, 'w')).toEqual([0, 10])
+      expect(nodeCells(sample, 'w')).toEqual([0, 5, 10])
       expect(edgeCells(sample, 'w')).toEqual([100, 150, 200])
     })
   })
@@ -377,12 +371,12 @@ describe('toPreviewStyle', () => {
   })
 
   it.each([
-    [undefined, ['Source', 'Target']],
-    [ValueTypeName.String, ['Source', 'Target']],
-    [ValueTypeName.Integer, ['1', '2']],
-    [ValueTypeName.Long, ['1', '2']],
-    [ValueTypeName.Double, ['0.1', '0.2']],
-    [ValueTypeName.Boolean, ['true', 'false']],
+    [undefined, ['Node A', 'Node B', 'Node C']],
+    [ValueTypeName.String, ['Node A', 'Node B', 'Node C']],
+    [ValueTypeName.Integer, ['1', '2', '3']],
+    [ValueTypeName.Long, ['1', '2', '3']],
+    [ValueTypeName.Double, ['0.1', '0.2', '0.3']],
+    [ValueTypeName.Boolean, ['true', 'false', 'true']],
   ])(
     'labels the nodes by bypass for a %s Node Label passthrough: %j',
     (attributeType, values) => {
@@ -408,7 +402,11 @@ describe('toPreviewStyle', () => {
       ]),
     )
 
-    expect(labels(toPreviewStyle(style))).toEqual(['Source', 'Target'])
+    expect(labels(toPreviewStyle(style))).toEqual([
+      'Node A',
+      'Node B',
+      'Node C',
+    ])
   })
 
   it('sets no label for a list column', () => {
@@ -460,10 +458,11 @@ describe('toPreviewStyle', () => {
     expect(preview.edgeLabel.bypassMap.size).toBe(0)
   })
 
-  it('labels the default style with Source and Target', () => {
+  it('labels the default style', () => {
     expect(labels(toPreviewStyle(createVisualStyle()))).toEqual([
-      'Source',
-      'Target',
+      'Node A',
+      'Node B',
+      'Node C',
     ])
   })
 
@@ -481,24 +480,81 @@ describe('toPreviewStyle', () => {
 })
 
 describe('previewPositions', () => {
-  it('keeps the minimum distance for small nodes', () => {
-    expect(previewPositions(10, 10)).toEqual({
-      n1: { x: -MIN_HALF_DISTANCE, y: 0 },
-      n2: { x: MIN_HALF_DISTANCE, y: 0 },
-    })
+  const LAYOUT: PreviewLayout = {
+    width: 400,
+    height: 320,
+    padding: 20,
+    zoom: 2,
+  }
+
+  const sized = (width: number, height: number): PreviewNodeSize => ({
+    width,
+    height,
   })
 
-  it('moves large nodes apart so their edges stay visible', () => {
-    const { n1, n2 } = previewPositions(300, 500)
-    const gap = n2.x - n1.x - 300 / 2 - 500 / 2
+  /** The box around the three nodes, borders included, as cy.fit() sees it. */
+  const boundsOf = (
+    layout: PreviewLayout,
+    sizes: [PreviewNodeSize, PreviewNodeSize, PreviewNodeSize],
+  ) => {
+    const positions = previewPositions(layout, sizes)
+    const boxes = STYLE_SAMPLE_NODE_IDS.map((id, i) => ({
+      left: positions[id].x - sizes[i].width / 2,
+      right: positions[id].x + sizes[i].width / 2,
+      top: positions[id].y - sizes[i].height / 2,
+      bottom: positions[id].y + sizes[i].height / 2,
+    }))
+    return {
+      boxes,
+      width:
+        Math.max(...boxes.map((b) => b.right)) -
+        Math.min(...boxes.map((b) => b.left)),
+      height:
+        Math.max(...boxes.map((b) => b.bottom)) -
+        Math.min(...boxes.map((b) => b.top)),
+    }
+  }
 
-    expect(gap).toBeGreaterThan(0)
-    expect(n1.y).toBe(n2.y)
+  const node = sized(40, 20)
+
+  it.each([
+    [{ width: 400, height: 320, padding: 20, zoom: 1 }],
+    [{ width: 400, height: 320, padding: 20, zoom: 2 }],
+    [{ width: 440, height: 300, padding: 10, zoom: 1.5 }],
+    [{ width: 200, height: 500, padding: 0, zoom: 1 }],
+  ])('fills the image inside the padding once zoomed: %o', (layout) => {
+    const { width, height } = boundsOf(layout, [node, node, node])
+
+    expect(width * layout.zoom).toBeCloseTo(layout.width - 2 * layout.padding)
+    expect(height * layout.zoom).toBeCloseTo(layout.height - 2 * layout.padding)
   })
 
-  it('treats a non-numeric width as the minimum', () => {
-    expect(previewPositions(Number.NaN, Number.NaN)).toEqual(
-      previewPositions(0, 0),
+  it('puts node 1 top center, 2 bottom left and 3 bottom right', () => {
+    const { n1, n2, n3 } = previewPositions(LAYOUT, [node, node, node])
+
+    expect(n1.x).toBe((n2.x + n3.x) / 2)
+    expect(n2.x).toBeLessThan(n3.x)
+    expect(n1.y).toBeLessThan(n2.y)
+    expect(n2.y).toBe(n3.y)
+  })
+
+  it('keeps large nodes apart so their edges stay visible', () => {
+    const { boxes } = boundsOf(LAYOUT, [
+      sized(300, 200),
+      sized(100, 50),
+      sized(500, 400),
+    ])
+    const [top, bottomLeft, bottomRight] = boxes
+
+    expect(bottomRight.left - bottomLeft.right).toBeCloseTo(MIN_NODE_GAP)
+    expect(bottomRight.top - top.bottom).toBeCloseTo(MIN_NODE_GAP)
+  })
+
+  it('draws nodes of unknown size as points', () => {
+    const unknown = sized(Number.NaN, Number.NaN)
+
+    expect(previewPositions(LAYOUT, [unknown, unknown, unknown])).toEqual(
+      previewPositions(LAYOUT, [sized(0, 0), sized(0, 0), sized(0, 0)]),
     )
   })
 })

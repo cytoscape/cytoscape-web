@@ -2,10 +2,10 @@ import '../../assets/icons.css'
 
 import {
   CellClickedEventArgs,
+  CompactSelection,
   DataEditorRef,
   EditableGridCell,
   GridCell,
-  GridColumn,
   GridMouseEventArgs,
   Item,
 } from '@glideapps/glide-data-grid'
@@ -17,6 +17,7 @@ import { useEffect, useRef } from 'react'
 import { useTheme } from '@mui/material/styles'
 
 import { useContainerWidth } from '../../data/hooks/useContainerWidth'
+import { useMessageStore } from '../../data/hooks/stores/MessageStore'
 import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
@@ -26,11 +27,27 @@ import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import { useUndoStack } from '../../data/hooks/useUndoStack'
 import { useWindowSize } from '../../data/hooks/useWindowSize'
 import { IdType } from '../../models/IdType'
+import { MessageSeverity } from '../../models/MessageModel'
 import { Table, ValueTypeName } from '../../models/TableModel'
+import { copyToClipboard } from '../../utils/copyToClipboard'
 import { handleGetCellContent } from './utils/cellContentHandler'
 import { handleCellEdit } from './utils/cellEditHandler'
-import { handleColumnMove, handleColumnResize } from './utils/columnHandlers'
+import {
+  ColumnResize,
+  handleColumnMove,
+  handleColumnResizes,
+} from './utils/columnHandlers'
+import {
+  ActionColumn,
+  ColumnActionContext,
+  columnValuesText,
+  duplicateTableColumn,
+  sortByColumn,
+} from './utils/columnActions'
 import { handlePaste } from './utils/pasteHandler'
+import { useColumnTarget } from './hooks/useColumnTarget'
+import { TableColumnDialog } from './components/TableColumnDialog'
+import { TableColumnMenu } from './components/TableColumnMenu'
 import { TableContextMenu } from './components/TableContextMenu'
 import { TableGrid } from './components/TableGrid'
 import { TableHeaderTooltip } from './components/TableHeaderTooltip'
@@ -114,6 +131,8 @@ export default function TableBrowser(props: {
     setUi(nextUi)
   }
 
+  const addMessage = useMessageStore((state) => state.addMessage)
+
   const setColumnWidth = useUiStateStore((state) => state.setColumnWidth)
 
   const [contextMenu, setContextMenu] = React.useState<{
@@ -167,15 +186,19 @@ export default function TableBrowser(props: {
   const moveColumn = useTableStore((state) => state.moveColumn)
 
   // Still needed for the two display-configuration-only paths that record no
-  // undo entry: column move/resize (columnHandlers) and the toolbar's sort,
-  // duplicate and insert-column buttons. Everything else in this component
-  // marks the network through `postEdit` (#680).
+  // undo entry: column move/resize (columnHandlers), the column menu's sort
+  // and duplicate, and the toolbar's insert-column button. Everything else in
+  // this component marks the network through `postEdit` (#680).
   const setNetworkModified: (id: IdType, isModified: boolean) => void =
     useWorkspaceStore((state) => state.setNetworkModified)
 
   const nodeTable = tables[networkId]?.nodeTable
   const edgeTable = tables[networkId]?.edgeTable
   const network = useNetworkStore((state) => state.networks.get(networkId))
+  // Networks are mutated in place; this says their edges changed (#861)
+  const topologyVersion = useNetworkStore((state) =>
+    state.topologyVersions.get(networkId),
+  )
 
   const { minNodeId, maxNodeId, minEdgeId, maxEdgeId } = useTableMinMaxIds(
     nodeTable,
@@ -195,6 +218,7 @@ export default function TableBrowser(props: {
     nodeTable,
     edgeTable,
     network,
+    topologyVersion,
     tableDisplayConfiguration,
     selectedNodes,
     selectedEdges,
@@ -304,12 +328,10 @@ export default function TableBrowser(props: {
     [onHeaderHovered, rows],
   )
 
-  const onColumnResize = React.useCallback(
-    (column: GridColumn, newSize: number, colIndex: number): void => {
-      handleColumnResize({
-        column,
-        newSize,
-        colIndex,
+  const onColumnsResize = React.useCallback(
+    (resizes: ColumnResize[]): void => {
+      handleColumnResizes({
+        resizes,
         allColumns,
         networkId,
         currentTable,
@@ -400,53 +422,133 @@ export default function TableBrowser(props: {
     ],
   )
 
-  const selectedColumn =
-    selection.columns.length > 0 ? allColumns[selection.columns.first()!] : null
+  const tableType = currentTable === nodeTable ? 'node' : 'edge'
 
-  // The mappings that read the selected column, listed in the column edit
-  // dialogs. Only properties of the column's own table (node or edge): an
-  // edge mapping that reads an edge column of the same name is not affected,
-  // and the cascade (`cascadeColumnMappings`) leaves it alone too (#1053).
-  const selectedTableGroup = currentTable === nodeTable ? 'node' : 'edge'
-  const visualPropertiesDependentOnSelectedColumn = React.useMemo(() => {
-    return Object.values(visualStyle ?? {}).filter(
-      (vpValue) =>
-        selectedColumn?.id != null &&
-        vpValue?.group === selectedTableGroup &&
-        vpValue?.mapping?.attribute === selectedColumn.id,
+  // The rename or delete dialog, and the columns it is about
+  const onColumnDialogLost = React.useCallback(
+    () =>
+      addMessage({
+        message: 'The table changed, so the column dialog was closed.',
+        duration: 5000,
+        severity: MessageSeverity.WARNING,
+      }),
+    [addMessage],
+  )
+  const {
+    target: columnDialog,
+    open: openDialog,
+    close: closeColumnDialog,
+  } = useColumnTarget<{ kind: 'rename' | 'delete'; columns: ActionColumn[] }>({
+    networkId,
+    tableType,
+    columns: allColumns,
+    onLost: onColumnDialogLost,
+  })
+  const openColumnDialog = (
+    kind: 'rename' | 'delete',
+    columns: ActionColumn[],
+  ): void =>
+    openDialog(
+      columns.map((column) => column.id),
+      { kind, columns },
     )
-  }, [visualStyle, selectedColumn?.id, selectedTableGroup])
+
   const tableBrowserToolbar = (
     <TableToolbar
       currentNetworkId={props.currentNetworkId}
       currentTable={currentTable}
       nodeTable={nodeTable}
-      edgeTable={edgeTable}
       tables={tables}
       selection={selection}
       setSelection={setSelection}
       rows={rows}
       allColumns={allColumns}
       tableDisplayConfiguration={tableDisplayConfiguration}
-      createUpdatedTableDisplayConfiguration={
-        createUpdatedTableDisplayConfiguration
-      }
       setTableDisplayConfiguration={setTableDisplayConfiguration}
       setNetworkModified={setNetworkModified}
       postEdit={postEdit}
       addColumn={addColumn}
-      deleteColumn={deleteColumn}
-      setColumnName={setColumnName}
+      onDeleteColumns={(columns) => openColumnDialog('delete', columns)}
       applyValueToElements={applyValueToElemenets}
       exclusiveSelect={exclusiveSelect}
-      visualPropertiesDependentOnSelectedColumn={
-        visualPropertiesDependentOnSelectedColumn
-      }
-      setSort={setSort}
-      duplicateColumn={duplicateColumn}
       selectedElementIds={selectedElements ?? []}
     />
   )
+
+  // The column menu, opened from a header's button. The column stays set while
+  // the menu closes, so its items do not change as it fades out
+  const { target: columnMenu, open: openColumnMenu } = useColumnTarget<{
+    open: boolean
+    anchorEl: HTMLElement
+  }>({ networkId, tableType, columns: allColumns })
+  const menuColumnId = columnMenu?.columnIds[0]
+  // -1 without a menu
+  const menuColumnAt = allColumns.findIndex(({ id }) => id === menuColumnId)
+  const menuColumn: ActionColumn | undefined = allColumns[menuColumnAt]
+  const menuIsOpen = columnMenu?.data.open === true
+
+  const selectOnlyColumn = (columnIndex: number): void =>
+    setSelection({
+      columns: CompactSelection.fromSingleSelection(columnIndex),
+      rows: CompactSelection.empty(),
+    })
+
+  const onColumnMenuOpen = (
+    columnIndex: number,
+    anchorEl: HTMLElement,
+  ): void => {
+    clearHeaderTooltip()
+    selectOnlyColumn(columnIndex)
+    openColumnMenu([allColumns[columnIndex].id], { open: true, anchorEl })
+  }
+
+  const columnActionContext: ColumnActionContext = {
+    networkId,
+    tableType,
+    currentTable,
+    tableDisplayConfiguration,
+    createUpdatedTableDisplayConfiguration,
+    setTableDisplayConfiguration,
+  }
+
+  const onSortColumn = (direction: 'asc' | 'desc'): void => {
+    if (menuColumn === undefined) return
+    sortByColumn({
+      ...columnActionContext,
+      column: menuColumn,
+      direction,
+      setSort,
+      setNetworkModified,
+    })
+  }
+
+  const onCopyColumnValues = (): void => {
+    if (menuColumn === undefined) return
+    void copyToClipboard(columnValuesText(menuColumn, rows)).then((copied) => {
+      if (copied) return
+      addMessage({
+        message: 'Could not copy the column values to the clipboard.',
+        duration: 5000,
+        severity: MessageSeverity.ERROR,
+      })
+    })
+  }
+
+  const onDuplicateColumn = (): void => {
+    if (menuColumn === undefined) return
+    const copyName = duplicateTableColumn({
+      ...columnActionContext,
+      column: menuColumn,
+      duplicateColumn,
+      setNetworkModified,
+    })
+    // The grid lists the copy right after the original
+    if (copyName !== undefined) selectOnlyColumn(menuColumnAt + 1)
+  }
+
+  const openMenuColumnDialog = (kind: 'rename' | 'delete'): void => {
+    if (menuColumn !== undefined) openColumnDialog(kind, [menuColumn])
+  }
 
   const isContextCellVirtual = useIsContextCellVirtual(contextMenu, allColumns)
 
@@ -520,7 +622,9 @@ export default function TableBrowser(props: {
           onColumnMoved={onColMoved}
           onItemHovered={onItemHovered}
           onGridMouseLeave={clearHeaderTooltip}
-          onColumnResizeEnd={onColumnResize}
+          onColumnMenuOpen={onColumnMenuOpen}
+          menuColumn={menuIsOpen ? menuColumnAt : undefined}
+          onColumnsResizeEnd={onColumnsResize}
           width={width}
           height={props.height - GRID_GAP}
           getCellContent={getContent}
@@ -545,7 +649,9 @@ export default function TableBrowser(props: {
           onColumnMoved={onColMoved}
           onItemHovered={onItemHovered}
           onGridMouseLeave={clearHeaderTooltip}
-          onColumnResizeEnd={onColumnResize}
+          onColumnMenuOpen={onColumnMenuOpen}
+          menuColumn={menuIsOpen ? menuColumnAt : undefined}
+          onColumnsResizeEnd={onColumnsResize}
           width={width}
           height={props.height - GRID_GAP}
           getCellContent={getContent}
@@ -559,6 +665,41 @@ export default function TableBrowser(props: {
         <NetworkInfoPanel height={props.height - TOOLBAR_HEIGHT - 1} />
       </TabPanel>
       <TableHeaderTooltip target={headerTooltipTarget} columns={allColumns} />
+      <TableColumnMenu
+        anchorEl={columnMenu?.data.anchorEl ?? null}
+        open={menuIsOpen}
+        isVirtual={menuColumn?.isVirtual === true}
+        onClose={() => {
+          if (columnMenu === null) return
+          openColumnMenu(columnMenu.columnIds, {
+            ...columnMenu.data,
+            open: false,
+          })
+        }}
+        onSort={onSortColumn}
+        onCopyValues={onCopyColumnValues}
+        onRename={() => openMenuColumnDialog('rename')}
+        onDuplicate={onDuplicateColumn}
+        onDelete={() => openMenuColumnDialog('delete')}
+      />
+      {columnDialog !== null ? (
+        <TableColumnDialog
+          {...columnActionContext}
+          kind={columnDialog.data.kind}
+          columns={columnDialog.data.columns}
+          visualStyle={visualStyle}
+          setColumnName={setColumnName}
+          deleteColumn={deleteColumn}
+          postEdit={postEdit}
+          onClose={closeColumnDialog}
+          onDeleted={() =>
+            setSelection({
+              columns: CompactSelection.empty(),
+              rows: CompactSelection.empty(),
+            })
+          }
+        />
+      ) : null}
       <TableContextMenu
         contextMenu={contextMenu}
         handleContextMenuClose={handleContextMenuClose}

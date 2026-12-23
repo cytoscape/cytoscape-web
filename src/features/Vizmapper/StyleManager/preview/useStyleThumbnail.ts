@@ -19,10 +19,6 @@ export interface StyleThumbnail {
 /**
  * Render a style to a PNG data URL.
  *
- * Shared by the picker's grid tiles and by the Vizmapper's trigger button so
- * both go through the same cache — the active style's thumbnail is rendered
- * once and reused in both places.
- *
  * `enabled` lets a caller defer the work (the grid gates it on visibility);
  * passing an undefined style has the same effect, which is what an off-network
  * style does while its row is still being read. Neither counts as a failure.

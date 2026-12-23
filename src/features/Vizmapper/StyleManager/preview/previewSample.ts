@@ -5,27 +5,27 @@
  * half lives in renderStylePreview.ts, which is where the DOM dependency is
  * confined so this file stays unit-testable.
  *
- * The graph is built from the STYLE ALONE, never from a network: node 1 on the
- * left, node 2 on the right, and three parallel edges from 1 to 2. Thumbnails
- * used to sample up to 8 nodes of the network being viewed; on any real
- * network those nodes came out too small to see, and the picture showed the
- * network as much as the style.
+ * The graph is built from the STYLE ALONE, never from a network: a triangle of
+ * three nodes and three edges. Thumbnails used to sample up to 8 nodes of the
+ * network being viewed; on any real network those nodes came out too small to
+ * see, and the picture showed the network as much as the style. A triangle,
+ * rather than two nodes joined by parallel edges, because parallel edges are
+ * not how most networks look (#1094).
  *
- * Cytoscape Desktop draws a similar two-node graph but only with default
- * values, so styles that differ in their mappings look the same. Here the
- * table cells are made up from the style's own Discrete and Continuous
- * mappings, so a few mapped values show:
+ * Cytoscape Desktop draws a fixed graph too, but only with default values, so
+ * styles that differ in their mappings look the same. Here the table cells are
+ * made up from the style's own Discrete and Continuous mappings, so a few
+ * mapped values show. Nodes 1, 2 and 3, and edges 1, 2 and 3, get:
  *
- * - Discrete: node 1 gets the first key, node 2 the last. Edges 1, 2 and 3 get
- *   the first, middle (lower middle for an even count) and last key. With
- *   fewer keys than elements, the first elements get a key each and the rest
+ * - Discrete: the first, middle (lower middle for an even count) and last key.
+ *   With fewer than three keys, the first elements get a key each and the rest
  *   no cell, so they draw the mapping default.
- * - Continuous: node 1 gets the minimum, node 2 the maximum. Edges get the
- *   minimum, the midpoint (rounded for an integer column) and the maximum.
+ * - Continuous: the minimum, the midpoint (rounded for an integer column) and
+ *   the maximum.
  *
  * Passthrough mappings would need real data, so {@link toPreviewStyle} removes
- * them. A Node Label passthrough becomes a bypass on both nodes instead, with
- * made-up text ("Source" and "Target" for a string column): a style can
+ * them. A Node Label passthrough becomes a bypass on every node instead, with
+ * made-up text ("Node A", "Node B"... for a string column): a style can
  * identify nodes by their label alone, with no shape, and without one the
  * thumbnail would show edges linking nothing. The label only has to show its
  * font, size and color, so its text never comes from the column, whose values
@@ -57,9 +57,9 @@ import { cloneVisualStyle } from '../../../../models/VisualStyleModel/impl/visua
 
 const SAMPLE_ID = 'style-preview'
 
-/** Node 1 (left, every edge's source) and node 2 (right, their target). */
-export const STYLE_SAMPLE_NODE_IDS = ['n1', 'n2'] as const
-/** Three parallel edges from node 1 to node 2. */
+/** Top, bottom left and bottom right; see {@link previewPositions}. */
+export const STYLE_SAMPLE_NODE_IDS = ['n1', 'n2', 'n3'] as const
+/** The triangle's sides: n1 -> n2, n2 -> n3, n3 -> n1. */
 export const STYLE_SAMPLE_EDGE_IDS = ['e1', 'e2', 'e3'] as const
 
 /** The passthrough a thumbnail replaces with labels; see the file comment. */
@@ -67,10 +67,29 @@ const NODE_LABEL: VisualPropertyName = 'nodeLabel'
 /** Never drawn in a thumbnail; see the file comment. */
 const EDGE_LABEL: VisualPropertyName = 'edgeLabel'
 
-/** Half the distance between the node centers when the nodes are small. */
-export const MIN_HALF_DISTANCE = 60
-/** Clear space kept between the two nodes' borders, for the edges. */
-const EDGE_GAP = 80
+/** How a thumbnail image is laid out. */
+export interface PreviewLayout {
+  /** The image's size, in pixels. */
+  width: number
+  height: number
+  /** Space between the image's edges and the graph, in image pixels. */
+  padding: number
+  /**
+   * Image pixels per unit of node size: at 2, a node 75 wide is 150 pixels
+   * wide, and its label and edges are doubled too. A larger zoom shortens the
+   * edges to make room. Nodes that do not fit at this zoom are drawn smaller.
+   */
+  zoom: number
+}
+
+/** A node's size as the style draws it, before the zoom. */
+export interface PreviewNodeSize {
+  width: number
+  height: number
+}
+
+/** Clear space kept between nodes too large for the zoom, for the edges. */
+export const MIN_NODE_GAP = 40
 
 export interface PreviewPosition {
   x: number
@@ -81,18 +100,6 @@ export interface PreviewSample {
   network: Network
   nodeTable: Table
   edgeTable: Table
-  /**
-   * Positions for the nodes. Kept beside the network rather than in a
-   * NetworkView because applyVisualStyle() builds the view itself; the caller
-   * stamps these onto the resulting nodeViews. The renderer replaces them with
-   * {@link previewPositions} once it knows the nodes' widths.
-   */
-  positions: Record<IdType, PreviewPosition>
-  /**
-   * Identifies this sample for cache keys. The sample is a function of the
-   * style alone, so every sample has the same key.
-   */
-  key: string
 }
 
 /** The cell values of one column, by element id. Missing ids get no cell. */
@@ -140,17 +147,13 @@ const toCells = (
 }
 
 /**
- * The keys a discrete mapping shows: node 1 the first, node 2 the last; edges
- * the first, the (lower) middle and the last. Fewer keys than elements fill
- * the first elements and leave the rest empty.
+ * The keys a discrete mapping shows on the three elements: the first, the
+ * (lower) middle and the last. Fewer than three fill the first elements and
+ * leave the rest empty.
  */
-const discreteValues = (
-  keys: ValueType[],
-  count: number,
-): Array<ValueType | undefined> => {
+const discreteValues = (keys: ValueType[]): ValueType[] => {
   const n = keys.length
-  if (n < count) return keys
-  if (count === 2) return [keys[0], keys[n - 1]]
+  if (n < 3) return keys
   return [keys[0], keys[Math.floor((n - 1) / 2)], keys[n - 1]]
 }
 
@@ -164,7 +167,7 @@ const discreteColumn = (
   const type = mapping.attributeType ?? typeOfValue(keys[0])
   return {
     column: { name: mapping.attribute, type },
-    cells: toCells(ids, discreteValues(keys, ids.length), type),
+    cells: toCells(ids, discreteValues(keys), type),
   }
 }
 
@@ -178,10 +181,9 @@ const continuousColumn = (
   const type = mapping.attributeType ?? ValueTypeName.Double
   const rawMid = min + (max - min) / 2
   const mid = INTEGER_TYPES.has(type) ? Math.round(rawMid) : rawMid
-  const values = ids.length === 2 ? [min, max] : [min, mid, max]
   return {
     column: { name: mapping.attribute, type },
-    cells: toCells(ids, values, type),
+    cells: toCells(ids, [min, mid, max], type),
   }
 }
 
@@ -239,36 +241,57 @@ const buildTable = (
   )
 }
 
+const sizeOrZero = (size: number): number => (Number.isFinite(size) ? size : 0)
+
 /**
- * Node positions that keep {@link EDGE_GAP} between the nodes' borders, so
- * large mapped sizes never overlap and the edges stay visible. Both nodes sit
- * on y = 0; the renderer fits the result into the thumbnail.
+ * Node centers for a thumbnail, given the nodes' sizes in
+ * {@link STYLE_SAMPLE_NODE_IDS} order: node 1 at the middle of the top edge,
+ * nodes 2 and 3 in the bottom corners. The triangle takes the image's
+ * proportions and is sized so that, fitted to the image, the nodes' borders
+ * touch the padding and the zoom comes out as `layout.zoom`.
+ *
+ * Nodes too large for that (a continuous size mapping can reach hundreds) keep
+ * {@link MIN_NODE_GAP} between them instead, and the fit zooms out.
  */
 export const previewPositions = (
-  leftWidth: number,
-  rightWidth: number,
+  { width, height, padding, zoom }: PreviewLayout,
+  nodeSizes: PreviewNodeSize[],
 ): Record<IdType, PreviewPosition> => {
-  const left = Number.isFinite(leftWidth) ? leftWidth : 0
-  const right = Number.isFinite(rightWidth) ? rightWidth : 0
-  const half = Math.max(MIN_HALF_DISTANCE, (left + right) / 4 + EDGE_GAP / 2)
+  const [top, bottomLeft, bottomRight] = STYLE_SAMPLE_NODE_IDS
+  const [, w2, w3] = nodeSizes.map((size) => sizeOrZero(size.width))
+  const [h1, h2, h3] = nodeSizes.map((size) => sizeOrZero(size.height))
+  const bottomHeight = Math.max(h2, h3)
+
+  // Center to center: what the image has room for, less half a node each side
+  const dx = Math.max(
+    (width - 2 * padding) / zoom - (w2 + w3) / 2,
+    (w2 + w3) / 2 + MIN_NODE_GAP,
+  )
+  const dy = Math.max(
+    (height - 2 * padding) / zoom - (h1 + bottomHeight) / 2,
+    (h1 + bottomHeight) / 2 + MIN_NODE_GAP,
+  )
   return {
-    [STYLE_SAMPLE_NODE_IDS[0]]: { x: -half, y: 0 },
-    [STYLE_SAMPLE_NODE_IDS[1]]: { x: half, y: 0 },
+    [top]: { x: dx / 2, y: 0 },
+    [bottomLeft]: { x: 0, y: dy },
+    [bottomRight]: { x: dx, y: dy },
   }
 }
 
 /**
  * The graph a thumbnail of `style` is drawn on. Passthrough mappings get no
- * column; draw it with {@link toPreviewStyle}'s copy of the style.
+ * column; draw it with {@link toPreviewStyle}'s copy of the style, and place
+ * its nodes with {@link previewPositions}.
  */
 export const buildStyleSample = (style: VisualStyle): PreviewSample => {
-  const [n1, n2] = STYLE_SAMPLE_NODE_IDS
+  const [n1, n2, n3] = STYLE_SAMPLE_NODE_IDS
+  const [e1, e2, e3] = STYLE_SAMPLE_EDGE_IDS
   const nodes: Node[] = STYLE_SAMPLE_NODE_IDS.map((id) => ({ id }))
-  const edges: Edge[] = STYLE_SAMPLE_EDGE_IDS.map((id) => ({
-    id,
-    s: n1,
-    t: n2,
-  }))
+  const edges: Edge[] = [
+    { id: e1, s: n1, t: n2 },
+    { id: e2, s: n2, t: n3 },
+    { id: e3, s: n3, t: n1 },
+  ]
 
   return {
     network: NetworkFn.createNetworkFromLists(SAMPLE_ID, nodes, edges),
@@ -282,18 +305,16 @@ export const buildStyleSample = (style: VisualStyle): PreviewSample => {
       VisualPropertyGroup.Edge,
       STYLE_SAMPLE_EDGE_IDS,
     ),
-    positions: previewPositions(0, 0),
-    key: SAMPLE_ID,
   }
 }
 
-/** Node 1 and node 2's label text, by the Node Label column's type. */
-const LABEL_TEXT: Partial<Record<ValueTypeName, [string, string]>> = {
-  [ValueTypeName.String]: ['Source', 'Target'],
-  [ValueTypeName.Integer]: ['1', '2'],
-  [ValueTypeName.Long]: ['1', '2'],
-  [ValueTypeName.Double]: ['0.1', '0.2'],
-  [ValueTypeName.Boolean]: ['true', 'false'],
+/** The three nodes' label text, by the Node Label column's type. */
+const LABEL_TEXT: Partial<Record<ValueTypeName, [string, string, string]>> = {
+  [ValueTypeName.String]: ['Node A', 'Node B', 'Node C'],
+  [ValueTypeName.Integer]: ['1', '2', '3'],
+  [ValueTypeName.Long]: ['1', '2', '3'],
+  [ValueTypeName.Double]: ['0.1', '0.2', '0.3'],
+  [ValueTypeName.Boolean]: ['true', 'false', 'true'],
 }
 
 /**
@@ -303,7 +324,7 @@ const LABEL_TEXT: Partial<Record<ValueTypeName, [string, string]>> = {
  *   the preview graph they would miss or paint a meaningless override.
  * - No passthrough mappings, which would need a network's data, so the
  *   properties they drive show their defaults.
- * - A Node Label passthrough becomes a bypass on both nodes with made-up text
+ * - A Node Label passthrough becomes a bypass on every node with made-up text
  *   for its column type. A list column gets no label. See the file comment.
  * - No edge labels, whether set by the default or by any mapping: a long one
  *   widens what the renderer fits, which shrinks the nodes again.

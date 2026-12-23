@@ -23,8 +23,8 @@ values into colors, sizes, shapes or labels. See
 Try the table on the demo network:
 
 - Select nodes in the network. The **Nodes** tab narrows to their rows.
-- Click **Insert new column** to add a column, or select a column header to
-  sort, rename or delete it.
+- Click **Insert new column** to add a column, or open the menu of a column
+  header to sort, copy, rename or delete it.
 - Switch to the **Edges** tab to see the edge table.
 
 </DemoOnly>
@@ -82,7 +82,14 @@ dates, then its **Description** and **Properties**. It is read-only.
 | --- | --- |
 | Move a column | Drag its header to a new position. |
 | Resize a column | Drag the edge of its header. |
-| Sort | Click a column header, then click **Sort Asc** or **Sort Desc** in the toolbar above the table. |
+| Fit a column to its contents | Double-click the right edge of its header. The column widens to show its whole name and the values in the rows on screen, up to 320 pixels; drag the edge for a wider column. |
+| Sort | Open the column's menu and choose **Sort A to Z** or **Sort Z to A**. Numbers sort by value. |
+
+To open a column's menu, hover over its header and click the three-dot button
+at its right. From the keyboard, press Tab from the table toolbar to reach the
+button, use the left and right arrow keys to choose a column, and press Enter.
+A name too long for its column ends with an ellipsis; hover over the header to
+read it in full.
 
 Cytoscape Web remembers the column order, widths and sort for each network.
 
@@ -156,15 +163,26 @@ Click **Confirm**. The new column is added after the existing columns, which
 keep their order. It is selected, and the table scrolls to it if it is out of
 view.
 
-### Duplicating, Renaming and Deleting a Column
+### Copying, Duplicating, Renaming and Deleting a Column
 
-Click a column header to select the column. The toolbar then shows:
+Open the column's menu from its header. Opening it also selects the column,
+and only that column.
 
-| Button | What it does |
+| Menu item | What it does |
 | --- | --- |
-| Duplicate | Adds a copy of the column next to it and selects the copy. The copy's name is the original name followed by `_copy_` and a number. |
-| Edit Column Name | Opens the **Rename Column** dialog. The new name must be unique in the table, ignoring case, and cannot be `id`. Changing only the case of a column's own name is allowed. The data type cannot be changed. |
-| Delete Column | Removes the column and its values from the network. |
+| Copy Column Values | Copies the column's values to the clipboard, one per line, in the order the table shows them. The column name is not copied. When nodes or edges are selected in the network, only the rows shown are copied. |
+| Duplicate Column | Adds a copy of the column next to it and selects the copy. The copy's name is the original name followed by `_copy_` and a number. |
+| Rename Column... | Opens the **Rename Column** dialog. The new name must be unique in the table, ignoring case, and cannot be `id`. Changing only the case of a column's own name is allowed. The data type cannot be changed. |
+| Delete Column | Removes the column and its values from the network, after a confirmation. |
+
+The ID, Source Node and Target Node columns are read-only: you can sort by
+them and copy their values, but not rename, duplicate or delete them.
+
+To delete several columns at once, click the first column's header, then
+Shift-click or Ctrl-click (⌘-click on a Mac) the others, and click the
+<UiIcon name="delete-column" label="Delete column button" /> button in the
+table toolbar. Its tooltip says how many columns it deletes, and the dialog
+lists them. One **Edit → Undo** brings them all back.
 
 When a style mapping reads the column, the rename and delete dialogs list the
 affected visual properties and ask what to do with the mappings:
@@ -213,7 +231,7 @@ row can hold the column names.
 1. Open the network you want to add data to. See
    [Creating Networks](creating-networks).
 2. Choose **Data → Import → Table from File...**, or click the
-   **Import table from file...** button
+   **Import table from file…** button
    <UiIcon name="import-table" label="Import table from file button" />
    in the table toolbar.
 3. In **Upload Tabular Data File**, click **Browse** or drag the file onto

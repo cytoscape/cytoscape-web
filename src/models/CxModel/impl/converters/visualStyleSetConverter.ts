@@ -41,12 +41,14 @@ import {
   VisualStyle,
   VisualStyleSet,
 } from '../../../VisualStyleModel'
+import { importedStyleName } from '../../../VisualStyleModel/impl/importedStyleName'
 import {
   cloneVisualStyle,
   createStyleSet,
 } from '../../../VisualStyleModel/impl/visualStyleSetImpl'
 import { Cx2 } from '../../Cx2'
 import { buildVisualStyleAspects } from '../styleAspectBuilder'
+import { createNetworkAttributesFromCx } from './networkAttributesConverter'
 import { createVisualStyleFromCx } from './visualStyleConverter'
 
 export const CY_WEB_VISUAL_STYLES_ASPECT_TAG = 'cyWebVisualStyles'
@@ -93,6 +95,10 @@ export const getCyWebVisualStylesAspect = (cx: Cx2): unknown => {
   }
   return undefined
 }
+
+/** The name of a style the document does not name: after its network. */
+export const nameForUnnamedStyle = (cx: Cx2): string =>
+  importedStyleName(createNetworkAttributesFromCx('', cx).attributes.name)
 
 /**
  * Try to parse the `cyWebVisualStyles` aspect of a CX2 document into a
@@ -156,10 +162,15 @@ export const parseCyWebVisualStylesAspect = (
     return undefined
   }
 
+  const unnamed = nameForUnnamedStyle(cx)
+  const isOnlyStyle = aspect.styles.length === 1
   const styles: Record<string, NamedVisualStyle> = {}
   for (const styleCx of aspect.styles) {
+    const givenName = styleCx.name.trim()
     const name =
-      styleCx.name.trim() === '' ? DEFAULT_STYLE_NAME : styleCx.name.trim()
+      givenName === '' || (isOnlyStyle && givenName === DEFAULT_STYLE_NAME)
+        ? unnamed
+        : givenName
     if (styleCx.id === aspect.activeStyleId) {
       // The standard aspects are authoritative for the active style so that
       // edits made by tools unaware of this aspect are not silently reverted.
@@ -198,6 +209,24 @@ export const parseCyWebVisualStylesAspect = (
 }
 
 /**
+ * Whether a raw `cyWebVisualStyles` aspect holds data this version cannot
+ * read (malformed, or from a newer major version). Export keeps such an
+ * aspect instead of writing its own.
+ */
+export const isUnreadableStylesAspect = (
+  rawAspect: unknown,
+  visualStyle: VisualStyle,
+): boolean => {
+  const cx = [
+    { [CY_WEB_VISUAL_STYLES_ASPECT_TAG]: rawAspect },
+  ] as unknown as Cx2
+  return (
+    getCyWebVisualStylesAspect(cx) !== undefined &&
+    parseCyWebVisualStylesAspect(cx, visualStyle) === undefined
+  )
+}
+
+/**
  * Build a VisualStyleSet from a CX2 document, falling back to a single-style
  * set around `activeVisualStyle` when the custom aspect is absent or
  * unusable. Never throws.
@@ -207,19 +236,25 @@ export const createVisualStyleSetFromCx = (
   activeVisualStyle: VisualStyle,
 ): VisualStyleSet =>
   parseCyWebVisualStylesAspect(cx, activeVisualStyle) ??
-  createStyleSet(activeVisualStyle)
+  createStyleSet(activeVisualStyle, nameForUnnamedStyle(cx))
 
 /**
- * Whether a style set needs the custom aspect at all. A set holding a single
- * style with the default name is exactly what the standard aspects already
- * express, so exporting the custom aspect would be pure noise.
+ * Whether a style set needs the custom aspect at all. A single style needs it
+ * only for its name: not when that is "Default" (no name), nor when it is the
+ * name importing the document would generate again from `networkName`, the
+ * network name the document is written with.
  */
 export const styleSetNeedsCustomAspect = (
   styleSet: VisualStyleSet,
+  networkName?: unknown,
 ): boolean => {
   const entries = Object.values(styleSet.styles)
+  const generatedName = importedStyleName(networkName)
   return (
-    entries.length > 1 || entries.some((s) => s.name !== DEFAULT_STYLE_NAME)
+    entries.length > 1 ||
+    entries.some(
+      (s) => s.name !== DEFAULT_STYLE_NAME && s.name !== generatedName,
+    )
   )
 }
 
@@ -227,14 +262,15 @@ export const styleSetNeedsCustomAspect = (
  * Build the `cyWebVisualStyles` aspect element for export.
  *
  * @returns The single aspect element, or undefined when the set does not
- *   need the custom aspect (single style with the default name).
+ *   need the custom aspect (see {@link styleSetNeedsCustomAspect}).
  */
 export const buildCyWebVisualStylesAspect = (
   styleSet: VisualStyleSet,
   nodeTable: Table,
   edgeTable: Table,
+  networkName?: unknown,
 ): CyWebVisualStylesAspect | undefined => {
-  if (!styleSetNeedsCustomAspect(styleSet)) {
+  if (!styleSetNeedsCustomAspect(styleSet, networkName)) {
     return undefined
   }
 

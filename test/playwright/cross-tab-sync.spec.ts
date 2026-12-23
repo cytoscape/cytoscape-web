@@ -280,9 +280,8 @@ test.describe('cross-tab synchronization', () => {
     await tabB.close()
   })
 
-  // #1071: edited presets live in cyweb-profile-db, which dexie-observable
-  // does not track. They reach other tabs over a BroadcastChannel hint, and
-  // nothing else carries this change: the network's binding row is the same.
+  // An edited preset is a row of its own in cyStyles (#1071). Nothing else
+  // carries this change: the network's binding row stays the same.
   test('a preset edited in one tab reaches the other', async ({ context }) => {
     const tabA = await context.newPage()
     const tabB = await context.newPage()
@@ -304,7 +303,7 @@ test.describe('cross-tab synchronization', () => {
         },
         { id: networkId },
       )
-    // Tab B has the binding before the edit, so only the hint can bring it
+    // Tab B has the binding before the edit, so only the style row can bring it
     await expect
       .poll(async () => await fillOf(tabB), { timeout: 15_000 })
       .toBeDefined()

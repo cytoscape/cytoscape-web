@@ -138,6 +138,8 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
 7. **Viewport handling**
    - Restore saved viewport from `RendererStore` when available
    - Otherwise, perform a fit on first render (`forceFit`), but avoid subsequent fits when the user has moved nodes
+   - A network opened empty has nothing to fit: the camera resets to the origin at zoom 1. The first nodes created on it keep the camera,
+     which is then saved, unless one lies out of frame (#1102)
    - Every fit goes through `networkFit.ts` and frames the fit target: the union of the node
      extent and the annotation bounds (`layers.bounds()`), in model coordinates (`fitTarget`
      in `viewportRecovery.ts`). Cytoscape Desktop's fit includes annotations too. A network

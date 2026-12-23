@@ -1010,8 +1010,9 @@ follow them directly. Two limits:
 
 - The network's tables must already be loaded (`table.getColumns` succeeds).
   After a page reload a workspace network has no tables until it has been
-  opened, and `switchCurrentNetwork` alone does not load them: the call fails
-  with `APP1`.
+  opened. `switchCurrentNetwork` starts that load, but the load is
+  asynchronous, so a `scrollToColumn` made right after it fails with `APP1`:
+  wait for `network:loaded` first.
 - When a Sub Network Viewer subnetwork of the network is selected, switching to
   the network keeps it, and the Table Browser shows the subnetwork's table. The
   call then does nothing.
@@ -1735,6 +1736,21 @@ Switches the active network. Triggers `network:switched` via the Event Bus.
 The workspace's own tools — the table browser, the layout tools, the toolbar
 search — then act on the network switched to. Switching to the network already
 shown keeps a Sub Network Viewer subnetwork that is selected in it.
+
+A network whose data is not loaded yet — after a page reload, any workspace
+network not opened since — is loaded, the same as a click on it in the
+workspace list: the address bar moves to the network, adding a history entry,
+and `network:loaded` fires once its tables and view are readable. Until then
+reads of its data fail with `APP1`. A network already loaded is only made
+current: the address bar is left alone, because a load reads the stored copy
+over the one in memory and would replace what you write to it next. If another
+network is still loading at that point, it finishes loading in the background
+and does not become current again.
+
+The workspace editor does the loading. Where it is not on the page — before it
+appears at startup, for example — the switch still returns `ok` but nothing
+loads and `network:loaded` does not fire, so do not wait for that event without
+a timeout.
 
 | Error Code | Condition                           |
 | ---------- | ----------------------------------- |
@@ -3317,7 +3333,8 @@ Also triggered by `WorkspaceApi.switchCurrentNetwork`.
 
 **Switching is not loading.** After a page reload the workspace holds only
 network summaries; a network's tables and view are loaded the first time it
-becomes current, and `network:switched` fires before that async load lands.
+becomes current (`switchCurrentNetwork` starts that load too), and
+`network:switched` fires before that async load lands.
 A `tableApi` / `elementApi` / `viewportApi` read made in that window fails
 with `APP1`. Subscribe to `network:loaded` to read again.
 

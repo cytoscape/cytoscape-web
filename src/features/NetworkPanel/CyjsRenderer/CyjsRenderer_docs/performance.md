@@ -444,6 +444,7 @@ The check runs only when a node moved or was removed, so a style or cell edit sk
 Its `nodeMargin` pad reads each node's size and font size once, with no label measurement.
 The fit is `fitAfterPositionSync` (`networkFit.ts`).
 With no saved viewport, a network of `FRAMED_LOAD_MIN_ELEMENTS` elements or fewer fits with `fitNetwork`, counting node sizes and labels.
+A network opened empty keeps its camera instead, and saves it, while every node is in frame: a fit would zoom the first created node to fill the canvas (#1102).
 A larger network with no saved viewport fits with `fitToPositions`, measuring no element.
 With a saved viewport, `fitToPositions` runs only when moved nodes left the frame.
 `fitToPositions` falls back to `fitNetwork` for one node or a canvas below the padding.

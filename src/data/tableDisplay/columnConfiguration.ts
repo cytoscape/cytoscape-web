@@ -112,15 +112,77 @@ export const restoreDeletedColumnEntry = (
   )
 }
 
-/** Redo side of a column delete: drop the column's configuration entry. */
+/**
+ * The params of a DELETE_COLUMNS undo entry (several columns deleted
+ * together), the same for undo and redo:
+ *
+ * - `[0]` network id, `[1]` 'node' | 'edge'
+ * - `[2]` the pre-delete table, restored wholesale by undo
+ * - `[3]` `{ ids }`: the columns redo deletes again
+ * - `[4]` the columns' stored configuration entries, each with its index in
+ *   the pre-delete list, which undo puts back
+ * - then, optional: the style mappings the delete removed, as in
+ *   `deleteColumnUndoParams`
+ */
+export const deleteColumnsUndoParams = (
+  networkId: IdType,
+  tableType: ColumnTableType,
+  table: Table,
+  columnNames: readonly string[],
+  deletedEntries: readonly DeletedColumnEntry[],
+  mappings?: ColumnMappingUndo,
+): any[] => {
+  const params: any[] = [
+    networkId,
+    tableType,
+    table,
+    { ids: [...columnNames] },
+    [...deletedEntries],
+  ]
+  if (mappings !== undefined) params.push(mappings)
+  return params
+}
+
+/**
+ * Undo side of a delete of several columns: put every entry back where it
+ * was, in one write. The indexes count in the pre-delete list, so the entries
+ * go back in ascending order: each one's place exists once those before it
+ * are in. Malformed entries are skipped, as in `restoreDeletedColumnEntry`.
+ */
+export const restoreDeletedColumnEntries = (
+  networkId: IdType,
+  tableType: ColumnTableType,
+  deletedEntries: unknown,
+): void => {
+  if (!Array.isArray(deletedEntries)) return
+  const entries = deletedEntries
+    .filter(isDeletedColumnEntry)
+    .sort((a, b) => a.index - b.index)
+  if (entries.length === 0) return
+  updateStoredColumnConfiguration(networkId, tableType, (cols) =>
+    entries.reduce<ColumnConfiguration[]>(insertColumnEntry, cols),
+  )
+}
+
+/** Redo side of a column delete: drop the columns' configuration entries. */
+export const dropColumnEntries = (
+  networkId: IdType,
+  tableType: ColumnTableType,
+  columnNames: readonly string[],
+): void => {
+  const names = new Set(columnNames)
+  updateStoredColumnConfiguration(networkId, tableType, (cols) =>
+    cols.filter((c) => !names.has(c.attributeName)),
+  )
+}
+
+/** `dropColumnEntries` for one column. */
 export const dropColumnEntry = (
   networkId: IdType,
   tableType: ColumnTableType,
   columnName: string,
 ): void => {
-  updateStoredColumnConfiguration(networkId, tableType, (cols) =>
-    cols.filter((c) => c.attributeName !== columnName),
-  )
+  dropColumnEntries(networkId, tableType, [columnName])
 }
 
 /**

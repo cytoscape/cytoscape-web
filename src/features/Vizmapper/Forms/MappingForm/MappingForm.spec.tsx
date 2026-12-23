@@ -119,3 +119,60 @@ describe('MappingForm on an existing mapping', () => {
     expect(option('degree').getAttribute('aria-disabled')).toBeNull()
   })
 })
+
+// Regression: a network can be current before its tables are in the store
+// (after a reload, switched to through the App API). The form read
+// `currentTable.columns` regardless, threw, and the app fell to /error.
+describe('MappingForm before the network table has loaded', () => {
+  const label = (): VisualProperty<VisualPropertyValueType> =>
+    ({
+      name: NodeVisualPropertyName.NodeLabel,
+      group: VisualPropertyGroup.Node,
+      type: VisualPropertyValueTypeName.String,
+      displayName: 'Label',
+      defaultValue: '',
+    }) as VisualProperty<VisualPropertyValueType>
+
+  beforeEach(() => {
+    act(() => {
+      useTableStore.setState({ tables: {} } as any)
+    })
+  })
+
+  it('shows a loading state instead of throwing', () => {
+    openForm(label())
+
+    expect(screen.getByTestId('mapping-form-table-loading')).toBeTruthy()
+    expect(screen.queryByTestId('mapping-form-column-select')).toBeNull()
+    // Still closable: the Close button is the popover's only exit
+    expect(screen.getByTestId('mapping-form-close-button')).toBeTruthy()
+  })
+
+  it('shows a loading state for an existing mapping too', () => {
+    openForm(fillColor('FillColor'))
+
+    expect(screen.getByTestId('mapping-form-table-loading')).toBeTruthy()
+  })
+
+  it('opens the form once the table lands', () => {
+    openForm(label())
+
+    act(() => {
+      useTableStore.setState({
+        tables: {
+          [NETWORK_ID]: {
+            nodeTable: {
+              id: NETWORK_ID,
+              columns: nodeColumns,
+              rows: new Map(),
+            },
+            edgeTable: { id: NETWORK_ID, columns: [], rows: new Map() },
+          },
+        },
+      } as any)
+    })
+
+    expect(screen.queryByTestId('mapping-form-table-loading')).toBeNull()
+    expect(screen.getByTestId('mapping-form-column-select')).toBeTruthy()
+  })
+})

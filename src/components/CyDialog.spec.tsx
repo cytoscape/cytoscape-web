@@ -56,3 +56,27 @@ describe('CyDialog (#628 — buttons are the only exit)', () => {
     expect(onCloseButton).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('CyDialog with onDismiss', () => {
+  const renderDialog = () => {
+    const onDismiss = vi.fn()
+    render(
+      <CyDialog open onDismiss={onDismiss}>
+        <button>Close</button>
+      </CyDialog>,
+    )
+    return onDismiss
+  }
+
+  it('dismisses on a backdrop click', () => {
+    const onDismiss = renderDialog()
+    clickBackdrop()
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it('dismisses on Escape', () => {
+    const onDismiss = renderDialog()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+  })
+})

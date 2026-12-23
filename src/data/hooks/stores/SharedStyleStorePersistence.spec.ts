@@ -28,30 +28,15 @@ import {
 import { createBuiltinStyles } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
+import * as profileDb from '../../db/profileDb'
 import {
   deleteProfileDb,
-  putProfileStyle,
-  readProfileStyle,
-  readProfileStyles,
+  readKeptStyles,
+  saveKeptStyles,
 } from '../../db/profileDb'
-import { announceProfileStyleChange } from '../../db/profileStyleChannel'
 import { sharedStyleToRow } from '../../db/serialization/sharedStyleRows'
 import { setHydrating } from './hydrationContext'
 import { useSharedStyleStore } from './SharedStyleStore'
-
-// Pass-through, so a test can make a profile read fail
-vi.mock(import('../../db/profileDb'), async (importOriginal) => {
-  const actual = await importOriginal()
-  return {
-    ...actual,
-    readProfileStyles: vi.fn(actual.readProfileStyles),
-    readProfileStyle: vi.fn(actual.readProfileStyle),
-  }
-})
-vi.mock(import('../../db/profileStyleChannel'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  announceProfileStyleChange: vi.fn(),
-}))
 
 const BG = VisualPropertyName.NodeBackgroundColor
 
@@ -83,7 +68,6 @@ describe('SharedStyleStore persistence', () => {
   beforeEach(async () => {
     await deleteDb()
     await deleteProfileDb()
-    vi.mocked(announceProfileStyleChange).mockClear()
     ;(window as any).debug = {}
     await initializeDb()
     resetStore()
@@ -130,11 +114,9 @@ describe('SharedStyleStore persistence', () => {
     }
   }, 5000)
 
-  // The profile database is separate from cyweb-db, so a held session still
-  // stores an edited built-in there; the legacy row keeps the network's look
-  // if that write fails.
-  it('writes an edited built-in to the profile and the legacy row in a session held at v14', async () => {
-    await deleteDb()
+  // Review on #1106: the legacy rows belong to the networks, so removing them
+  // all would take the edit of a preset along
+  it('keeps an edited preset of a session held at v14 for the next start', async () => {
     await closeDb()
     await Dexie.delete(DB_NAME)
     await keepAppTablesThisSession(true)
@@ -145,10 +127,92 @@ describe('SharedStyleStore persistence', () => {
         store().setDefault('net-1', BG, '#123456')
       })
       await eventually(async () => {
-        const stored = await readProfileStyle(FALLBACK_STYLE_ID)
-        expect(stored?.visualStyle[BG].defaultValue).toBe('#123456')
-        const { visualStyle } = await getNetworkStyleFromDb('net-1')
-        expect(visualStyle[BG].defaultValue).toBe('#123456')
+        expect(await readKeptStyles()).toHaveLength(1)
+      })
+      act(() => {
+        store().unbindAll()
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+
+    // The next start, which finishes the upgrade
+    await initializeDb()
+    resetStore()
+    await store().hydrate()
+
+    expect(store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue).toBe(
+      '#123456',
+    )
+    expect(await readKeptStyles()).toEqual([])
+  }, 5000)
+
+  it('shows the edited preset again when the next start is held at v14 too', async () => {
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      act(() => {
+        store().bindNetworkStyle('net-1')
+        store().setDefault('net-1', BG, '#123456')
+      })
+      await eventually(async () => {
+        expect(await readKeptStyles()).toHaveLength(1)
+      })
+
+      resetStore()
+      await store().hydrate()
+
+      expect(
+        store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
+      ).toBe('#123456')
+      // Still kept: this session has no table to put it in either
+      expect(await readKeptStyles()).toHaveLength(1)
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  }, 5000)
+
+  // The profile database failing is what holds a session at v14
+  it('starts a session held at v14 whose kept presets cannot be read', async () => {
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    const read = vi
+      .spyOn(profileDb, 'readKeptStyles')
+      .mockRejectedValue(new Error('no profile database'))
+    try {
+      await initializeDb()
+      await store().hydrate()
+      expect(store().initialized).toBe(true)
+    } finally {
+      read.mockRestore()
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  }, 5000)
+
+  it('drops the kept edit of a preset that is reset in a session held at v14', async () => {
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      act(() => {
+        store().bindNetworkStyle('net-1')
+        store().setDefault('net-1', BG, '#123456')
+      })
+      await eventually(async () => {
+        expect(await readKeptStyles()).toHaveLength(1)
+      })
+      act(() => {
+        store().resetBuiltinStyle(FALLBACK_STYLE_ID)
+      })
+      await eventually(async () => {
+        expect(await readKeptStyles()).toEqual([])
       })
     } finally {
       await closeDb()
@@ -190,94 +254,113 @@ describe('SharedStyleStore persistence', () => {
     expect(await getAllSharedStylesFromDb()).toHaveLength(1)
   })
 
-  // #1071: an edited built-in belongs to the browser, so it is stored in
-  // cyweb-profile-db, which Open Workspace from NDEx does not delete
-  it('stores a built-in in the profile database only while it is edited', async () => {
+  it('stores a built-in only while it is edited', async () => {
     act(() => {
       store().bindNetworkStyle('a')
       store().setDefault('a', BG, '#123456')
     })
     await eventually(async () => {
-      const stored = await readProfileStyle(FALLBACK_STYLE_ID)
-      expect(stored?.visualStyle[BG].defaultValue).toBe('#123456')
+      expect(await getSharedStyleFromDb(FALLBACK_STYLE_ID)).toBeDefined()
     })
-    expect(await getSharedStyleFromDb(FALLBACK_STYLE_ID)).toBeUndefined()
     act(() => {
       store().resetBuiltinStyle(FALLBACK_STYLE_ID)
     })
     await eventually(async () => {
-      expect(await readProfileStyle(FALLBACK_STYLE_ID)).toBeUndefined()
+      expect(await getSharedStyleFromDb(FALLBACK_STYLE_ID)).toBeUndefined()
     })
   })
 
-  it('tells the other tabs once the preset is written', async () => {
-    act(() => {
-      store().bindNetworkStyle('a')
-      store().setDefault('a', BG, '#123456')
-    })
-    await eventually(async () => {
-      expect(announceProfileStyleChange).toHaveBeenCalledWith(FALLBACK_STYLE_ID)
-    })
-    // Announced after the write: a peer reading the row must find it
-    expect(await readProfileStyle(FALLBACK_STYLE_ID)).toBeDefined()
-    act(() => {
-      store().resetBuiltinStyle(FALLBACK_STYLE_ID)
-    })
-    await eventually(async () => {
-      expect(announceProfileStyleChange).toHaveBeenCalledTimes(2)
-    })
-  })
+  // #1070: a flag on the row, so nothing moves between databases
+  describe('favorites', () => {
+    it('are stored in the style row, with later edits and renames', async () => {
+      let styleId = ''
+      act(() => {
+        styleId = store().createStyle('Mine', red())
+        store().setFavorite(styleId, true)
+        store().renameStyle(styleId, 'Renamed')
+      })
+      await eventually(async () => {
+        const stored = await getSharedStyleFromDb(styleId)
+        expect(stored?.favorite).toBe(true)
+        expect(stored?.name).toBe('Renamed')
+      })
 
-  it('does not tell the other tabs about a workspace style', async () => {
-    act(() => {
-      store().createStyle('Mine', red())
+      act(() => {
+        store().setFavorite(styleId, false)
+      })
+      await eventually(async () => {
+        const stored = await getSharedStyleFromDb(styleId)
+        expect(stored).toBeDefined()
+        expect(stored?.favorite).toBeUndefined()
+      })
     })
-    await eventually(async () => {
-      expect(await getAllSharedStylesFromDb()).toHaveLength(1)
-    })
-    expect(announceProfileStyleChange).not.toHaveBeenCalled()
-  })
 
-  // Open Workspace from NDEx deletes cyweb-db and reloads (#1071)
-  it('keeps an edited built-in when the workspace database is deleted', async () => {
-    act(() => {
-      store().bindNetworkStyle('a')
-      store().setDefault('a', BG, '#123456')
-    })
-    await eventually(async () => {
-      expect(await readProfileStyle(FALLBACK_STYLE_ID)).toBeDefined()
-    })
-    await deleteDb()
-    await initializeDb()
-    resetStore()
-    await act(async () => {
-      await store().hydrate()
-    })
-    expect(store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue).toBe(
-      '#123456',
-    )
-  })
+    // Another tab's change is in the database before this tab hears of it
+    // (review on #1106)
+    describe('changed while this tab is behind another', () => {
+      let styleId = ''
+      beforeEach(async () => {
+        act(() => {
+          styleId = store().createStyle('Mine', red())
+          store().bindNetworkStyle('a')
+          store().assignStyle('a', styleId)
+        })
+        await eventually(async () => {
+          expect(await getSharedStyleFromDb(styleId)).toBeDefined()
+        })
+      })
 
-  // deleteAll clears the workspace database only: the edited built-ins in the
-  // profile database are browser-level
-  it('deleteAll leaves the edited built-ins in the profile database', async () => {
-    act(() => {
-      store().bindNetworkStyle('a')
-      store().setDefault('a', BG, '#123456')
+      it('do not undo its edit of the style', async () => {
+        const db = await getDb()
+        await db.cyStyles.update(styleId, { name: 'Renamed there' })
+
+        act(() => {
+          store().setFavorite(styleId, true)
+        })
+
+        await eventually(async () => {
+          const stored = await getSharedStyleFromDb(styleId)
+          expect(stored?.favorite).toBe(true)
+          expect(stored?.name).toBe('Renamed there')
+        })
+      })
+
+      it('stay favorites when this tab edits the style', async () => {
+        const db = await getDb()
+        await db.cyStyles.update(styleId, { favorite: true })
+
+        act(() => {
+          store().setDefault('a', BG, '#123456')
+        })
+
+        await eventually(async () => {
+          const stored = await getSharedStyleFromDb(styleId)
+          expect(stored?.visualStyle[BG].defaultValue).toBe('#123456')
+          expect(stored?.favorite).toBe(true)
+        })
+      })
     })
-    await eventually(async () => {
-      expect(await readProfileStyle(FALLBACK_STYLE_ID)).toBeDefined()
-    })
-    act(() => {
-      store().deleteAll()
-    })
-    expect(
-      store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
-    ).not.toBe('#123456')
-    await eventually(async () => {
-      expect(await getAllStyleBindingsFromDb()).toEqual([])
-    })
-    expect(await readProfileStyle(FALLBACK_STYLE_ID)).toBeDefined()
+
+    // That session has no table for the flag, so it would be lost
+    it('cannot be changed in a session held at v14', async () => {
+      await closeDb()
+      await Dexie.delete(DB_NAME)
+      await keepAppTablesThisSession(true)
+      try {
+        await initializeDb()
+        let styleId = ''
+        let changed = true
+        act(() => {
+          styleId = store().createStyle('Mine', red())
+          changed = store().setFavorite(styleId, true)
+        })
+        expect(changed).toBe(false)
+        expect(store().styles[styleId].favorite).toBeUndefined()
+      } finally {
+        await closeDb()
+        await keepAppTablesThisSession(false)
+      }
+    }, 5000)
   })
 
   it('deletes rows with the style and rewrites the moved bindings', async () => {
@@ -422,8 +505,8 @@ describe('SharedStyleStore persistence', () => {
       )
     })
 
-    it('restores an edited built-in from the profile, keeping its name', async () => {
-      await putProfileStyle(
+    it('restores an edited built-in, keeping its name', async () => {
+      await putSharedStyleToDb(
         storedStyle({
           id: FALLBACK_STYLE_ID,
           kind: 'builtin',
@@ -436,44 +519,6 @@ describe('SharedStyleStore persistence', () => {
       const minimal = store().styles[FALLBACK_STYLE_ID]
       expect(minimal.name).toBe('Minimal')
       expect(minimal.visualStyle[BG].defaultValue).toBe('#FF0000')
-    })
-
-    // Only development deploys since #1060 have them (#1071): ignored, and
-    // deleted so they do not linger
-    it('ignores and deletes built-in rows left in cyStyles', async () => {
-      const db = await getDb()
-      await db.cyStyles.put(
-        sharedStyleToRow(
-          storedStyle({ id: FALLBACK_STYLE_ID, kind: 'builtin', name: 'x' }),
-        ),
-      )
-      await act(async () => {
-        await store().hydrate()
-      })
-      expect(
-        store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
-      ).not.toBe('#FF0000')
-      await eventually(async () => {
-        expect(await db.cyStyles.get(FALLBACK_STYLE_ID)).toBeUndefined()
-      })
-    })
-
-    it('keeps the original built-ins when the profile cannot be read', async () => {
-      await putProfileStyle(
-        storedStyle({ id: FALLBACK_STYLE_ID, kind: 'builtin', name: 'x' }),
-      )
-      await putSharedStyleToDb(storedStyle())
-      vi.mocked(readProfileStyles).mockRejectedValueOnce(
-        new Error('profile database unavailable'),
-      )
-      await act(async () => {
-        await store().hydrate()
-      })
-      expect(store().initialized).toBe(true)
-      expect(store().styles['stored-1']).toBeDefined()
-      expect(
-        store().styles[FALLBACK_STYLE_ID].visualStyle[BG].defaultValue,
-      ).not.toBe('#FF0000')
     })
 
     it('keeps what changed in memory during the read', async () => {
@@ -524,7 +569,7 @@ describe('SharedStyleStore persistence', () => {
     // be undone by the rows, which are older.
     describe('changes made during the read', () => {
       it('keep a built-in reset', async () => {
-        await putProfileStyle(
+        await putSharedStyleToDb(
           storedStyle({ id: FALLBACK_STYLE_ID, kind: 'builtin', name: 'x' }),
         )
         const original =
@@ -627,13 +672,37 @@ describe('SharedStyleStore persistence', () => {
       act(() => {
         store().bindNetworkStyle('a')
       })
-      await putProfileStyle(
-        storedStyle({ id: FALLBACK_STYLE_ID, kind: 'builtin', name: 'x' }),
+      const db = await getDb()
+      await db.cyStyles.put(
+        sharedStyleToRow(
+          storedStyle({ id: FALLBACK_STYLE_ID, kind: 'builtin', name: 'x' }),
+        ),
       )
       await act(async () => {
         await store().hydrate()
       })
       expect(store().visualStyles.a[BG].defaultValue).toBe('#FF0000')
+    })
+
+    // The tab closed after Open Workspace deleted the database
+    it('restores the styles an interrupted Open Workspace left behind', async () => {
+      const mine: SharedStyle = {
+        id: 'mine',
+        name: 'Mine',
+        kind: 'workspace',
+        visualStyle: red(),
+        createdAt: 1,
+        favorite: true,
+      }
+      await saveKeptStyles([mine])
+
+      await act(async () => {
+        await store().hydrate()
+      })
+
+      expect(store().styles.mine?.favorite).toBe(true)
+      expect((await getSharedStyleFromDb('mine'))?.name).toBe('Mine')
+      expect(await readKeptStyles()).toEqual([])
     })
 
     it('runs once', async () => {
@@ -650,55 +719,6 @@ describe('SharedStyleStore persistence', () => {
 
   // Review on #1062: the repair of an orphaned binding must not overwrite a
   // binding or style another tab wrote after the orphan was found.
-  // Review on #1077: getCyNetworkFromDb and loadCyNetwork read a network's
-  // style through this; an edited built-in is in the profile database now
-  describe('getNetworkStyleFromDb', () => {
-    const edited = (color: string): SharedStyle => ({
-      ...createBuiltinStyles().find((s) => s.id === FALLBACK_STYLE_ID)!,
-      visualStyle: VisualStyleImpl.setDefault(createVisualStyle(), BG, color),
-    })
-
-    it('reads an edited built-in from the profile database', async () => {
-      await putProfileStyle(edited('#FF0000'))
-      await putStyleBindingToDb({
-        networkId: 'net-1',
-        styleId: FALLBACK_STYLE_ID,
-        bypasses: {},
-      })
-
-      const { visualStyle, visualStyleSet } =
-        await getNetworkStyleFromDb('net-1')
-
-      expect(visualStyle[BG].defaultValue).toBe('#FF0000')
-      expect(visualStyleSet?.styles[FALLBACK_STYLE_ID].name).toBe('Minimal')
-    })
-
-    it('ignores a built-in row left in cyStyles', async () => {
-      const db = await getDb()
-      await db.cyStyles.put(sharedStyleToRow(edited('#00FF00')))
-      await putStyleBindingToDb({
-        networkId: 'net-1',
-        styleId: FALLBACK_STYLE_ID,
-        bypasses: {},
-      })
-
-      const { visualStyle } = await getNetworkStyleFromDb('net-1')
-
-      expect(visualStyle[BG].defaultValue).not.toBe('#00FF00')
-    })
-
-    it('uses the original built-in when the profile cannot be read', async () => {
-      await putProfileStyle(edited('#FF0000'))
-      vi.mocked(readProfileStyle).mockRejectedValueOnce(
-        new Error('profile database unavailable'),
-      )
-
-      const { visualStyle } = await getNetworkStyleFromDb('unbound')
-
-      expect(visualStyle[BG].defaultValue).not.toBe('#FF0000')
-    })
-  })
-
   describe('repairStyleBindingInDb', () => {
     it('repairs a binding that still names a style with no row', async () => {
       await putStyleBindingToDb({

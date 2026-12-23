@@ -402,17 +402,19 @@ warning.
   nothing.
 - Load Workspace deletes `cyweb-db`, so edited built-ins reset when another
   workspace is opened. Moving edited built-ins to `cyweb-profile-db` is the
-  later feature (#1071); the manual says so until then. (Done in #1071: see
-  SHARED_VISUAL_STYLES.md §3.1.)
+  later feature (#1071); the manual says so until then. (Solved differently in
+  #1070: edited built-ins stay in `cyStyles` and are carried across the delete.
+  See SHARED_VISUAL_STYLES.md §3.1.)
 
 ## 6. UI
 
 ### 6.1 Styles dialog (`StylePickerDialog`)
 
-- Two groups: the workspace styles (no header), then **Presets**. Remove "This
+- (Since #1094 there is one grid, with the presets last; see `Vizmapper.md`.)
+  Two groups: the workspace styles (no header), then **Presets**. Remove "This
   Network", "Other Networks", "Workspace Styles".
 - Each tile: thumbnail (then drawn on a sample of the current network; now a
-  fixed two-node graph built from the style, see `Vizmapper.md`), name,
+  fixed triangle graph built from the style, see `Vizmapper.md`), name,
   and usage ("3 networks" / "Not used"). The current network's style keeps the
   ring + check badge.
 - A click **assigns** (undoable `ASSIGN_STYLE`) and closes the dialog.
@@ -638,8 +640,10 @@ with the NDEx workspace (#1072).
 ## 11. Out of scope
 
 - **Save Style as Preset…** and **Remove from Presets** (user presets, saved to
-  the profile): #1070.
+  the profile): #1070. (Done in #1070 as **Favorites**, a flag on a workspace
+  style: see SHARED_VISUAL_STYLES.md §1.)
 - Moving edited built-ins and user presets to `cyweb-profile-db` (only those;
-  other styles stay with the workspace): #1071.
+  other styles stay with the workspace): #1071. (Replaced in #1070: they stay
+  in `cyweb-db` and Open Workspace keeps them.)
 - Writing styles into the NDEx workspace document: #1072.
 - Style-scoped undo: #1073, low priority.

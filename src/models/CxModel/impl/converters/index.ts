@@ -15,6 +15,7 @@ export {
   buildCyWebVisualStylesAspect,
   createVisualStyleSetFromCx,
   CY_WEB_VISUAL_STYLES_ASPECT_TAG,
+  nameForUnnamedStyle,
   parseCyWebVisualStylesAspect,
   styleSetNeedsCustomAspect,
 } from './visualStyleSetConverter'

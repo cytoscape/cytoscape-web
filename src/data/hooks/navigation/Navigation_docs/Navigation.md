@@ -12,6 +12,7 @@ Navigation is organized around a small set of modules:
 - `useUrlNavigation.ts`: Hook wrapper that exposes imperative navigation helpers
 - `NavigationFunctions.ts`: Typed function surface for common navigation actions
 - `NavigationConfig.ts`: Centralized route/param configuration
+- `networkLoadRequests.ts`: `requestNetworkLoad` lets code with no router (the App API) ask the editor to load a network; `WorkspaceEditor`'s `useUrlFollowsNetworkLoadRequest` answers by navigating to it, since the URL is the only network-load trigger. `noteLoadedNetworkSwitch` tells the editor an app moved on to a loaded network, so a load still running does not take over
 
 The flow:
 
@@ -43,10 +44,11 @@ the URL naming different networks until the URL's load settles.
 
 - `userInitiated: true`, for a direct click that names a network (the workspace
   row) or creates one (Data → New Network, `useAddLocalNetwork`): only the real-URL check applies. Remembered state cannot veto a click, and
-  Back and Forward do not update that state.
+  Back and Forward do not update that state. An app's `switchCurrentNetwork` to a
+  network that has to load passes it too (`useUrlFollowsNetworkLoadRequest`).
 - `force: true`, for a navigation whose loss leaves the URL naming a deleted
   network: no check applies.
-- Neither, for programmatic calls. Some flows navigate twice in a burst and rely on
+- Neither, for other programmatic calls. Some flows navigate twice in a burst and rely on
   the second call being dropped, so the throttle stays for them.
 
 ### React Integration

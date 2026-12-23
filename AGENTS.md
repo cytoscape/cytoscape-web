@@ -74,7 +74,7 @@ need when you get there — do not read it all up front.
 - Use the `@/` alias for imports rooted at `src/`; relative imports remain appropriate for nearby files in the same feature or model.
 
 **Dialogs:**
-Modals close through their own buttons only — backdrop click and Esc are inert everywhere. Never import `Dialog` from `@mui/material`; render through `CyDialog` (`src/components/CyDialog.tsx`), which lint enforces. **Every dialog must have a visible Cancel or Close button — it is the only exit.** Modal form popovers use `disableEscapeKeyDown={true}` + `hideBackdrop={true}` instead. See `docs/specifications/DIALOG_DISMISS_POLICY.md`, including why `stopPropagation()` on a `<Dialog>` does not block either path.
+Modals close through their own buttons only — backdrop click and Esc are inert, except in the few dialogs the policy lists (`onDismiss`). Never import `Dialog` from `@mui/material`; render through `CyDialog` (`src/components/CyDialog.tsx`), which lint enforces. **Every dialog must have a visible Cancel or Close button — it is the only exit.** Modal form popovers use `disableEscapeKeyDown={true}` + `hideBackdrop={true}` instead. See `docs/specifications/DIALOG_DISMISS_POLICY.md`, including why `stopPropagation()` on a `<Dialog>` does not block either path.
 
 **Logging:**
 Use the structured `debug` logger from `src/debug.ts`, not `console.log`. Production builds use Vite's Oxc minifier to strip direct `console.*()` calls.

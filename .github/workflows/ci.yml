@@ -145,7 +145,12 @@ jobs:
     # Unsharded browsers keep their old check name, e.g. "Integration Tests
     # (chromium)"; a shard adds its index: "Integration Tests (webkit 1/2)".
     name: Integration Tests (${{ matrix.shardTotal > 1 && format('{0} {1}/{2}', matrix.browser, matrix.shardIndex, matrix.shardTotal) || matrix.browser }})
-    runs-on: ubuntu-latest
+    # Not the Playwright Docker image: pulling it sometimes stalled for 10
+    # minutes or more and used up the job's time limit, and a `container:` pull
+    # cannot be given a time limit of its own. Pinned, not ubuntu-latest,
+    # because Playwright's browser builds and system libraries are specific to
+    # the Ubuntu release.
+    runs-on: ubuntu-24.04
     # WebKit runs about 14 minutes plus setup, past a 15-minute limit.
     timeout-minutes: 25
     strategy:
@@ -160,15 +165,20 @@ jobs:
           - { browser: firefox, shardIndex: 1, shardTotal: 1 }
           - { browser: webkit, shardIndex: 1, shardTotal: 2 }
           - { browser: webkit, shardIndex: 2, shardTotal: 2 }
-    container:
-      image: mcr.microsoft.com/playwright:v1.61.0-noble
-      options: --user 1001
+    env:
+      # Give up on a stalled cache download after 2 minutes instead of 10; the
+      # step then installs from the network.
+      SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
     steps:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/setup-node-dependencies
         with:
           cache-suffix: playwright-noble
+
+      - uses: ./.github/actions/setup-playwright-browser
+        with:
+          browser: ${{ matrix.browser }}
 
       - name: Run integration tests
         run: npm run test:e2e -- --project=${{ matrix.browser }} --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}

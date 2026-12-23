@@ -163,6 +163,16 @@ export const fitToPositions = (
 }
 
 /**
+ * True when every position is strictly inside the canvas. Nodes stacked on the
+ * canvas corner (no position given) are not, nor is anything on a hidden
+ * canvas.
+ */
+const areInFrame = (cy: Core, positions: readonly Point[]): boolean => {
+  const { x1, y1, x2, y2 } = cy.extent()
+  return positions.every(({ x, y }) => x > x1 && x < x2 && y > y1 && y < y2)
+}
+
+/**
  * The fit after the view model's node positions reach the canvas.
  * Returns true when it fitted.
  *
@@ -170,6 +180,9 @@ export const fitToPositions = (
  *   fits as the render did, `fitNetwork` with sizes and labels. A network
  *   large enough for a framed load fits its positions instead: measuring every
  *   element after a restyle cost about 6 s per edit at 18k nodes.
+ * - No saved viewport on a network opened empty: the camera is kept while every
+ *   node is in frame. Fitting the first node created would zoom it to fill the
+ *   canvas (#1102).
  * - A saved viewport is kept, unless new positions moved the whole graph out
  *   of frame. That recovery fits the positions, measuring nothing.
  *
@@ -180,9 +193,16 @@ export const fitToPositions = (
 export const fitAfterPositionSync = (
   cy: Core,
   positions: readonly Point[],
-  { hasSavedViewport, moved }: { hasSavedViewport: boolean; moved: boolean },
+  {
+    hasSavedViewport,
+    moved,
+    openedEmpty = false,
+  }: { hasSavedViewport: boolean; moved: boolean; openedEmpty?: boolean },
   annotations: AnnotationExtent = NO_ANNOTATIONS,
 ): boolean => {
+  if (!hasSavedViewport && openedEmpty && areInFrame(cy, positions)) {
+    return false
+  }
   if (!hasSavedViewport && cy.elements().length <= FRAMED_LOAD_MIN_ELEMENTS) {
     fitNetwork(cy, annotations)
     return true
