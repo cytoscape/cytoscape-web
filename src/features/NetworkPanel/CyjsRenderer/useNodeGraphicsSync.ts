@@ -16,13 +16,17 @@ import { useEffect, useRef } from 'react'
 import { logApp } from '../../../debug'
 import { useNodeGraphicsStore } from '../../../data/hooks/stores/NodeGraphicsStore'
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
+import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
+import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { isHydrating } from '../../../data/hooks/stores/hydrationContext'
 import type { IdType } from '../../../models/IdType'
 import type {
   NodeGraphicsRequest,
   RegisteredNodeGraphicsHook,
   ResolvedNodeGraphics,
+  ResolvedNodeGraphicsLayer,
+  ResolvedNodeGraphicsOverflow,
 } from '../../../models/StoreModel/NodeGraphicsStoreModel'
 import type {
   AttributeName,
@@ -31,7 +35,12 @@ import type {
 } from '../../../models/TableModel'
 import { detectRowDelta } from '../../../models/TableModel/impl/tableDiff'
 import { NodeVisualPropertyName } from '../../../models/VisualStyleModel/VisualPropertyName'
-import { resolveNodeGraphics } from './nodeGraphicsResolve'
+import { customGraphicsLayoutResolver } from '../../../models/VisualStyleModel/impl/computeViewUtil'
+import {
+  layersOf,
+  overflowOf,
+  resolveNodeGraphics,
+} from './nodeGraphicsResolve'
 
 /** Writes inside this window merge into one flush. */
 const COALESCE_MS = 50
@@ -59,14 +68,49 @@ const FAILURE_BUDGET = 20
 const isSameGraphics = (
   existing: ResolvedNodeGraphics | undefined,
   next: ResolvedNodeGraphics,
+): boolean => {
+  if (existing === undefined || existing.hookId !== next.hookId) return false
+  const a = layersOf(existing)
+  const b = layersOf(next)
+  return (
+    a.length === b.length && a.every((layer, i) => isSameLayer(layer, b[i]))
+  )
+}
+
+const isSameLayer = (
+  a: ResolvedNodeGraphicsLayer,
+  b: ResolvedNodeGraphicsLayer,
 ): boolean =>
-  existing !== undefined &&
-  existing.image === next.image &&
-  existing.fit === next.fit &&
-  existing.opacity === next.opacity &&
-  existing.crossOrigin === next.crossOrigin &&
-  existing.containment === next.containment &&
-  existing.hookId === next.hookId
+  a.image === b.image &&
+  a.fit === b.fit &&
+  a.opacity === b.opacity &&
+  a.crossOrigin === b.crossOrigin &&
+  a.containment === b.containment &&
+  (a.clip ?? 'node') === (b.clip ?? 'node') &&
+  sameOverflow(overflowOf(a), overflowOf(b))
+
+const sameOverflow = (
+  a: ResolvedNodeGraphicsOverflow,
+  b: ResolvedNodeGraphicsOverflow,
+): boolean =>
+  a.top === b.top &&
+  a.right === b.right &&
+  a.bottom === b.bottom &&
+  a.left === b.left
+
+/**
+ * The network's custom graphics layout resolver, or undefined while its style
+ * is not loaded. Built once per flush: it builds the style's mappers.
+ */
+const customGraphicsLayoutFor = (networkId: IdType) => {
+  const vs = useVisualStyleStore.getState().visualStyles[networkId]
+  if (vs === undefined) return undefined
+  return customGraphicsLayoutResolver(
+    vs,
+    useUiStateStore.getState().ui.visualStyleOptions[networkId]
+      ?.visualEditorProperties,
+  )
+}
 
 /**
  * Copy a table row for the hook, list values included.
@@ -196,6 +240,10 @@ export const useNodeGraphicsSync = (
 
     const generation = generationRef.current
     const viewModel = useViewModelStore.getState().getViewModel(networkId)
+    const layoutOf = customGraphicsLayoutFor(networkId)
+    const sizeLocked =
+      useUiStateStore.getState().ui.visualStyleOptions[networkId]
+        ?.visualEditorProperties?.nodeSizeLocked === true
 
     let index = 0
 
@@ -242,17 +290,26 @@ export const useNodeGraphicsSync = (
         if (row === undefined) continue
 
         const nodeView = viewModel?.nodeViews[nodeId]
+        const height = nodeView?.values.get(
+          NodeVisualPropertyName.NodeHeight,
+        ) as number | undefined
         const request: NodeGraphicsRequest = {
           networkId,
           nodeId,
           // A copy: an app must not be able to mutate host table state.
           attributes: copyRow(row),
-          width: nodeView?.values.get(NodeVisualPropertyName.NodeWidth) as
-            | number
-            | undefined,
-          height: nodeView?.values.get(NodeVisualPropertyName.NodeHeight) as
-            | number
-            | undefined,
+          // A size-locked node draws as a square of its height, as the
+          // renderer draws it.
+          width: sizeLocked
+            ? height
+            : (nodeView?.values.get(NodeVisualPropertyName.NodeWidth) as
+                | number
+                | undefined),
+          height,
+          borderWidth: nodeView?.values.get(
+            NodeVisualPropertyName.NodeBorderWidth,
+          ) as number | undefined,
+          customGraphics: layoutOf?.(nodeId, row),
         }
 
         const outcome = runHooks(activeHooks, request)

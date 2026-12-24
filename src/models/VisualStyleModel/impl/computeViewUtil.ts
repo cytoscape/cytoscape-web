@@ -516,6 +516,68 @@ export const nodeSizeResolver = (
   }
 }
 
+/** One custom graphics slot's Size and Position at one node. */
+export interface CustomGraphicsSlotLayout {
+  readonly size: number
+  readonly position: CustomGraphicsPositionType
+}
+
+/** How a node's custom graphics are sized and placed, as Desktop lays them out. */
+export interface CustomGraphicsLayout {
+  /**
+   * `nodeCustomGraphicsSizeSync`, Desktop's "Lock Size to Node": each graphic
+   * is the node's size. When false, each is its slot's `size` square.
+   */
+  readonly fitted: boolean
+  /** The nine slots, in slot order: `nodeImageChartSize<n>` and `nodeImageChartPosition<n>`. */
+  readonly slots: readonly CustomGraphicsSlotLayout[]
+}
+
+/**
+ * Returns a function giving a node's custom graphics layout: each slot's Size
+ * and Position resolved as `computeView` resolves them (bypass, then mapping,
+ * then default), with the network's size-sync setting. For the node graphics
+ * render hook, so an app can lay out its graphics the way the slots say.
+ */
+export const customGraphicsLayoutResolver = (
+  vs: VisualStyle,
+  visualEditorProperties: Partial<VisualEditorProperties> | undefined,
+): ((
+  nodeId: IdType,
+  row: Record<AttributeName, ValueType>,
+) => CustomGraphicsLayout) => {
+  const mappers = buildMappers(vs)
+  const fitted = customGraphicsSizeSync(visualEditorProperties)
+  const byName = new Map(
+    Object.values(vs).map((vp) => [
+      vp.name as string,
+      vp as VisualProperty<VisualPropertyValueType>,
+    ]),
+  )
+  const slotVps = Array.from({ length: 9 }, (_, i) => ({
+    size: byName.get(`nodeImageChartSize${i + 1}`),
+    position: byName.get(`nodeImageChartPosition${i + 1}`),
+  }))
+  return (nodeId, row) => ({
+    fitted,
+    slots: slotVps.map(({ size, position }) => ({
+      size: Number(
+        size === undefined
+          ? DEFAULT_CUSTOM_GRAPHICS_SIZE
+          : resolveValue(nodeId, size, mappers, row),
+      ),
+      position: (position === undefined
+        ? DEFAULT_CUSTOM_GRAPHICS_POSITION
+        : resolveValue(
+            nodeId,
+            position,
+            mappers,
+            row,
+          )) as CustomGraphicsPositionType,
+    })),
+  })
+}
+
 /**
  * Add the view model pairs that draw the node's nine custom graphics slots
  * (customGraphicsLayers.ts), without chart layers. A node with a chart layer
