@@ -217,19 +217,21 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // names the current network, there is nothing on screen to update in place.
   const renderedRef = useRef<RenderedNetwork | null>(null)
 
-  // Settles when renderNetwork draws this network, or another one takes its
-  // place. A `fit` of a new network waits for it (#1141).
-  const firstRenderRef = useRef({
-    promise: Promise.resolve(),
-    settle: () => {},
-  })
+  // Settles with true when renderNetwork draws the network, or with false when
+  // another one takes its place first. A `fit` of a new network waits for it
+  // (#1141).
+  const firstRenderRef = useRef<{
+    readonly networkId: IdType
+    readonly isDrawn: Promise<boolean>
+    readonly settle: (isDrawn: boolean) => void
+  } | null>(null)
   useEffect(() => {
-    let settle = (): void => {}
-    const promise = new Promise<void>((resolve) => {
+    let settle = (_isDrawn: boolean): void => {}
+    const isDrawn = new Promise<boolean>((resolve) => {
       settle = resolve
     })
-    firstRenderRef.current = { promise, settle }
-    return settle
+    firstRenderRef.current = { networkId: id, isDrawn, settle }
+    return () => settle(false)
   }, [id])
 
   // Whether the network on screen had no nodes when it was rendered. Such a
@@ -514,6 +516,11 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // nodes come: they are then not fitted (#1102).
   const isFirstSaveDone: boolean = useFirstSave(id)
   const mayDraw: boolean = isFirstSaveDone || elementCount === 0
+  // Until then the canvas shows the previous network, and takes no clicks or
+  // drags: they would change a network the user has left or, for an annotation,
+  // the new network (useAnnotationEditor).
+  const showsPreviousNetwork: boolean =
+    !mayDraw && renderedRef.current?.networkId !== id
 
   const wantsWebgl: boolean = usesWebgl(
     elementCount,
@@ -726,7 +733,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     }
 
     // Whoever waits goes on after this function has returned
-    firstRenderRef.current.settle()
+    firstRenderRef.current?.settle(true)
 
     // Nothing is on screen until this render completes.
     renderedRef.current = null
@@ -1868,16 +1875,18 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function registerCyJsRendererFunctions() {
-      const fitFunction = (): void | Promise<void> => {
+      const fitFunction = (): void | Promise<boolean> => {
         // A new network that waits for its first save is not on the canvas yet,
         // and the camera is still the previous network's. Its first render
         // fits it. Answer then: apps take a network for drawn once `fit`
-        // succeeds.
+        // succeeds. The answer is false when it is not drawn after all.
         if (
           useNetworkStore.getState().awaitingFirstSave.has(id) &&
           !(cy !== null && isShowing(renderedRef.current, cy, id))
         ) {
-          return firstRenderRef.current.promise
+          return firstRenderRef.current?.networkId === id
+            ? firstRenderRef.current.isDrawn
+            : Promise.resolve(false)
         }
 
         if (cy !== null) {
@@ -2192,6 +2201,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           zIndex: 0,
           // Cursor is applied directly to Cytoscape container via useEffect
           cursor: edgeCreationMode.active ? 'crosshair' : 'default',
+          pointerEvents: showsPreviousNetwork ? 'none' : undefined,
         }}
         id="cy-container"
         ref={cyContainer}

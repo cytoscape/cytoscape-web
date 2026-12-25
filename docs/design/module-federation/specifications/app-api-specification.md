@@ -725,7 +725,7 @@ const useViewportApi: () => ViewportApi // React hook — returns viewportApi fr
 
 **Implementation strategy (core functions — no React, uses `.getState()`):**
 
-- **`fit()`**: Retrieves and calls `RendererFunctionStore.getState().getFunction('cyjs', 'fit', networkId)`. Its public contract is `Promise<ApiResult>` and it returns `AppCodes.FUNCTION_NOT_AVAILABLE` (`APP5`) until the renderer function is registered.
+- **`fit()`**: Retrieves and calls `RendererFunctionStore.getState().getFunction('cyjs', 'fit', networkId)`. Its public contract is `Promise<ApiResult>` and it returns `AppCodes.FUNCTION_NOT_AVAILABLE` (`APP5`) until the renderer function is registered, and when another network is shown before a network just created is drawn (the function then answers `false`).
 - **`getNodePositions()`**: Reads positions from `ViewModelStore.getState().getViewModel(networkId)`. Returns `AppCodes.NETWORK_NOT_FOUND` (`APP1`) if the view model does not exist. Returns positions for only the requested node IDs.
 
 #### 1.5.8 Export API

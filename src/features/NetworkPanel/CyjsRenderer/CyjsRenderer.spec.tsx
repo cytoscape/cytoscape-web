@@ -3,6 +3,7 @@ import {
   cleanup,
   render,
   type RenderResult,
+  screen,
   waitFor,
 } from '@testing-library/react'
 import cytoscape, { type Core } from 'cytoscape'
@@ -1618,20 +1619,29 @@ describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
   }
 
   /**
-   * Fits the network `new` as the App API does. Returns what reads the nodes
-   * that were on the canvas when the call was answered: undefined until then.
+   * Fits the network `new` as the App API does. Returns what reads the outcome:
+   * undefined until the call is answered, then the nodes that were on the
+   * canvas at that moment, or 'not drawn' when that is the answer.
    */
-  const fitNewNetwork = (): (() => IdType[] | undefined) => {
+  const fitNewNetwork = (): (() => IdType[] | 'not drawn' | undefined) => {
     const fitFunction = useRendererFunctionStore
       .getState()
       .getFunction('cyjs', 'fit', 'new')
     expect(fitFunction).toBeDefined()
-    let nodes: IdType[] | undefined
-    void Promise.resolve(fitFunction?.()).then(() => {
-      nodes = nodesOnCanvas(created.instances.at(-1)!)
+    let outcome: IdType[] | 'not drawn' | undefined
+    void Promise.resolve(fitFunction?.()).then((answer) => {
+      outcome =
+        answer === false
+          ? 'not drawn'
+          : nodesOnCanvas(created.instances.at(-1)!)
     })
-    return () => nodes
+    return () => outcome
   }
+
+  /** Whether clicks and drags reach the canvas. */
+  const takesPointer = (): boolean =>
+    getComputedStyle(screen.getByTestId('cyjs-renderer')).pointerEvents !==
+    'none'
 
   /** Shows a loaded network `a - b`, then a new one `c - d` still being saved. */
   const showNewNetwork = async () => {
@@ -1650,6 +1660,18 @@ describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
     await finishWrite()
     await waitFor(() => {
       expect(nodesOnCanvas(cy)).toEqual(['c', 'd'])
+    })
+  })
+
+  // The canvas shows the previous network, but the workspace has moved on: a
+  // drag of an annotation there changed the new network.
+  it('takes no clicks or drags until it shows the new network', async () => {
+    const { finishWrite } = await showNewNetwork()
+    expect(takesPointer()).toBe(false)
+
+    await finishWrite()
+    await waitFor(() => {
+      expect(takesPointer()).toBe(true)
     })
   })
 
@@ -1780,7 +1802,9 @@ describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
     expect(nodesOnCanvas(cy)).toEqual(['c'])
     expect(cy.zoom()).toBe(1)
 
-    // On screen, so an app can fit it although it is not saved yet
+    // On screen, so the user can work on it and an app can fit it, although it
+    // is not saved yet
+    expect(takesPointer()).toBe(true)
     fitNewNetwork()
     await waitFor(() => {
       expect(cy.zoom()).toBeGreaterThan(1)
@@ -1814,16 +1838,19 @@ describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
         view.rerender(<CyjsRenderer network={seed('other', ['e', 'f'])} />),
     ],
     ['the view is closed', (view: RenderResult) => view.unmount()],
-  ])('answers fit for a new network when %s first', async (_, leave) => {
-    const { finishWrite, ...view } = await showNewNetwork()
-    const nodesWhenAnswered = fitNewNetwork()
+  ])(
+    'tells fit that a new network is not drawn when %s first',
+    async (_, leave) => {
+      const { finishWrite, ...view } = await showNewNetwork()
+      const outcome = fitNewNetwork()
 
-    leave(view)
-    const nodesWhenAnsweredLater = fitNewNetwork()
-    await settle()
+      leave(view)
+      const outcomeOfLaterCall = fitNewNetwork()
+      await settle()
 
-    expect(nodesWhenAnswered()).toBeDefined()
-    expect(nodesWhenAnsweredLater()).toBeDefined()
-    await finishWrite()
-  })
+      expect(outcome()).toBe('not drawn')
+      expect(outcomeOfLaterCall()).toBe('not drawn')
+      await finishWrite()
+    },
+  )
 })

@@ -13,7 +13,9 @@ export const MAX_FIRST_SAVE_WAIT_MS = 5000
 
 /**
  * Saves a network created in this tab at once, without the write delay, and
- * returns whether it may be drawn: false until its rows are written.
+ * returns whether it may be drawn: false until its writes have ended. A write
+ * that fails is logged by its store and ends the wait too: the network must be
+ * usable either way.
  *
  * Always true for a network that is not new: one read from IndexedDB or NDEx,
  * or one already saved (see `NetworkState.awaitingFirstSave`). Later changes

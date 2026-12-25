@@ -1345,6 +1345,8 @@ export const CirclePackingPanel = ({
         ref={svgRef}
         width={'100%'}
         height={'100%'}
+        // Until a new hierarchy is saved, this shows the previous one
+        style={{ pointerEvents: isFirstSaveDone ? undefined : 'none' }}
       />
       <Tooltip
         open={tooltipOpen}

@@ -1,4 +1,4 @@
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import * as d3Hierarchy from 'd3-hierarchy'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -318,8 +318,13 @@ describe('CirclePackingPanel name lookup source (#933)', () => {
     })
     expect(createTreeLayout).not.toHaveBeenCalled()
 
+    // It still shows the previous hierarchy, whose rings change the selection
+    const svg = screen.getByTestId('circle-packing-svg')
+    expect(getComputedStyle(svg).pointerEvents).toBe('none')
+
     await act(async () => finishWrite())
     expect(createTreeLayout).toHaveBeenCalledTimes(1)
+    expect(getComputedStyle(svg).pointerEvents).not.toBe('none')
   })
 
   // NetworkTabs reuses the panel when switching directly between hierarchies

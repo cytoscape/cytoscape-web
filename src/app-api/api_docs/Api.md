@@ -670,8 +670,10 @@ Fits the viewport to show all elements. Calls the renderer's registered `fit`
 function. This is async because it delegates to the renderer.
 
 A network that was just created is saved first and then drawn, a moment later.
-`fit` waits for that: once it succeeds, the network is on the canvas. Until the
-renderer has taken the network up, `fit` fails with `APP5`: try again shortly.
+`fit` waits for that: once it succeeds, the network is on the canvas. A large
+one may still be filling in. Until the renderer has taken the network up, `fit`
+fails with `APP5`: try again shortly. It fails with `APP5` as well when another
+network is shown before the new one is drawn.
 
 | Error Code | Condition                                     |
 | ---------- | --------------------------------------------- |
