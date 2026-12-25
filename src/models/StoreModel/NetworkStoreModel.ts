@@ -33,6 +33,24 @@ export interface NetworkState {
    * the Network object cannot be diffed against itself.
    */
   topologyVersions: Map<IdType, number>
+
+  /**
+   * Networks created in this tab and not drawn yet: they are saved first.
+   *
+   * Drawing a large network keeps the main thread busy for seconds, and
+   * nothing is written meanwhile: a tab reloaded or closed then loses a
+   * network that exists nowhere else (#1141). `useFirstSave` saves a network
+   * listed here when it is about to be drawn, and takes it off the list.
+   */
+  awaitingFirstSave: Set<IdType>
+}
+
+export interface AddNetworkOptions {
+  /**
+   * The network was read from IndexedDB or NDEx, so it can be read again and
+   * need not be saved before it is drawn. Any other network is new.
+   */
+  isStored?: boolean
 }
 
 /**
@@ -75,8 +93,11 @@ export interface NetworkUpdateActions {
  * Actions to add/delete networks from the store
  */
 export interface NetworkActions {
-  // Add a new network
-  add: (network: Network) => void
+  // Add a network. A new one is listed in `awaitingFirstSave`
+  add: (network: Network, options?: AddNetworkOptions) => void
+
+  // Take a network off `awaitingFirstSave`: it may be drawn
+  firstSaveDone: (networkId: IdType) => void
 
   // Delete a network
   delete: (networkId: IdType) => void

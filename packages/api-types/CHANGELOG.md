@@ -229,6 +229,14 @@ uses it. Bypasses stay per network.
 - **`export.exportToCx2` keeps every opaque aspect.** A network with more
   than one opaque aspect (for example `filterWidgets` and `cyAppData`)
   exported only the first. All of them are now written.
+- **`viewport.fit` on a network just created succeeds once it is drawn**
+  (#1141). It could succeed before anything was on the canvas. A new network
+  is now saved first and then drawn, so a reload while it is being drawn no
+  longer loses it, unless saving it failed or took longer than 5 s. As before,
+  `fit` fails with `APP5` until the renderer has taken the network up: try
+  again shortly.
+- **`viewport.fit` fails with `APP5` when the view shows another network**
+  (#1141). It succeeded, and fitted the network on screen instead.
 - **Three creators no longer throw on a missing argument.**
   `network.createNetworkFromEdgeList` and `network.createNetworkFromCx2`
   called with `undefined`, `null` or a non-object threw a `TypeError`; they

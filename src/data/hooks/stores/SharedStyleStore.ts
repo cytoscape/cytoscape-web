@@ -84,6 +84,7 @@ import {
   saveKeptStyles,
 } from '../../db/profileDb'
 import { isHydrating } from './hydrationContext'
+import { trackWrite } from './persistenceScheduler'
 import { useWorkspaceStore } from './WorkspaceStore'
 
 /**
@@ -182,7 +183,7 @@ const persist = (what: string, write: () => Promise<void>): void => {
   // A write can also throw before it returns its promise (no database yet):
   // that must not fail the store action, which has already updated memory.
   try {
-    void write().catch(fail)
+    void trackWrite(write()).catch(fail)
   } catch (e) {
     fail(e)
   }

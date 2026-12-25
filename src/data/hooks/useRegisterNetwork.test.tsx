@@ -12,11 +12,18 @@ import NetworkFn from '../../models/NetworkModel'
 import type { NetworkSummary } from '../../models/NetworkSummaryModel'
 import { createTable } from '../../models/TableModel/impl/inMemoryTable'
 import type { NetworkView } from '../../models/ViewModel'
-import type { VisualStyle } from '../../models/VisualStyleModel'
+import {
+  VisualPropertyName,
+  type VisualStyle,
+} from '../../models/VisualStyleModel'
+import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
+import { setDefault } from '../../models/VisualStyleModel/impl/visualStyleImpl'
+import * as db from '../db'
 import { useLayoutStore } from './stores/LayoutStore'
 import { useMessageStore } from './stores/MessageStore'
 import { useNetworkStore } from './stores/NetworkStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
+import { flushPendingWrites } from './stores/persistenceScheduler'
 import { runLayoutWhenIdle } from './stores/runLayoutWhenIdle'
 import { useTableStore } from './stores/TableStore'
 import { useUndoStore } from './stores/UndoStore'
@@ -107,6 +114,59 @@ describe('useRegisterNetwork', () => {
       undoStack: [],
       redoStack: [],
     })
+  })
+
+  // The renderer draws a new network once flushPendingWrites is done (#1141):
+  // a row it does not wait for can be lost while the network is drawn.
+  it.each([
+    'putNetworkToDb',
+    'putNetworkSummaryToDb',
+    'putTablesToDb',
+    'putNetworkViewsToDb',
+    'putSharedStyleToDb',
+    'putStyleBindingToDb',
+    'putOpaqueAspectsToDb',
+    'putUiStateToDb',
+    'putUndoRedoStackToDb',
+    'putWorkspaceToDb',
+  ] as const)('flushPendingWrites waits for %s', async (row) => {
+    await flushPendingWrites()
+    useWorkspaceStore.setState(({ workspace }) => ({
+      workspace: { ...workspace, id: 'workspace', networkIds: [] },
+    }))
+    const write = vi.mocked(db[row])
+    let finish = (): void => {}
+    write.mockClear().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(undefined as never)
+        }) as never,
+    )
+    const { result } = renderHook(() => useRegisterNetwork())
+
+    act(() => {
+      const cyNetwork: CyNetwork = {
+        ...makeCyNetwork(),
+        visualStyle: setDefault(
+          createVisualStyle(),
+          VisualPropertyName.NodeBackgroundColor,
+          '#12AB34',
+        ),
+        otherAspects: [{ appAspect: [{ value: 1 }] }],
+      }
+      result.current(NET_ID, cyNetwork, makeSummary())
+      useWorkspaceStore.getState().addNetworkIds(NET_ID)
+    })
+    const onSaved = vi.fn()
+    const saved = flushPendingWrites().then(onSaved)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+
+    expect(write).toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+
+    write.mockResolvedValue(undefined as never)
+    finish()
+    await saved
   })
 
   it('does not run a layout when the summary already has one', () => {

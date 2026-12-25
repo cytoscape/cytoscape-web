@@ -486,6 +486,22 @@ describe('SubNetworkPanel selection sync with the Cell View (#931)', () => {
       expect(useSubNetworkStore.getState().currentSubNetworkId).toBe(SUB_B)
     })
 
+    // It comes from NDEx: only a network created in this tab waits for its
+    // first save (#1141)
+    it('may be drawn at once', async () => {
+      const awaited: boolean[] = []
+      const unsubscribeFromStore = useNetworkStore.subscribe((state) => {
+        awaited.push(state.awaitingFirstSave.has(SUB_A))
+      })
+      followHierarchy()
+      render(<FollowsHierarchy />)
+      await shown(SUB_A)
+      unsubscribeFromStore()
+
+      expect(useNetworkStore.getState().networks.has(SUB_A)).toBe(true)
+      expect(awaited).not.toContain(true)
+    })
+
     // Review on #1063: the root is registered from the whole fetched network,
     // so one that carried no style binds to Minimal, not the converter's
     // default

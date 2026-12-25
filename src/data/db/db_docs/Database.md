@@ -359,6 +359,23 @@ above. Nothing here reads or writes `apps`, `serviceApps` or `appSettings`.
 - `deleteUndoRedoStackFromDb(id)`: Delete undo/redo stack
 - `clearUndoRedoStackFromDb()`: Clear all undo/redo stacks
 
+### When the Stores Write
+
+The rows of one network are written separately, by the store that holds each part:
+
+- **After a delay.** Tables, network views, edits of a network, undo stacks and UI state go
+  through `scheduleWrite` (`src/data/hooks/stores/persistenceScheduler.ts`), 300 ms after the
+  last change. Hiding or leaving the page writes what is pending, as far as the browser lets it.
+- **At once.** A new network's row, summaries, shared styles and their bindings, opaque aspects
+  and the workspace row. The store wraps the write in `trackWrite`, so that
+  `flushPendingWrites()` waits for it too.
+- **A new network, before it is drawn.** `useFirstSave` flushes both kinds, and the renderers
+  wait for it (#1141). A write that belongs to a new network and uses neither `scheduleWrite`
+  nor `trackWrite` can still be running when the drawing starts, and then waits for its end.
+
+Every write also touches `_changes` (`dexie-observable`), so writes run one after the other. Each
+needs the main thread between its steps: while the page is busy, nothing is written.
+
 ## Serialization
 
 The database uses custom serialization for complex objects:
