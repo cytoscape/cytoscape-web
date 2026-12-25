@@ -19,7 +19,13 @@ const storesWithoutNetwork = async (page: Page): Promise<string[]> =>
         open.onerror = () => reject(open.error)
         open.onsuccess = () => {
           const db = open.result
-          const own = ['cyNetworks', 'summaries', 'cyTables', 'cyNetworkViews']
+          const own = [
+            'cyNetworks',
+            'summaries',
+            'cyTables',
+            'cyNetworkViews',
+            'cyStyleBindings',
+          ]
           const tx = db.transaction([...own, 'workspace'], 'readonly')
           const missing: string[] = []
           for (const store of own) {
@@ -53,8 +59,8 @@ test.describe('Workspace Persistence', () => {
     expect(await getWorkspaceNetworkCount(page)).toBe(1)
 
     // Leaving the page cancels the writes that are still open. They run one
-    // after the other and the network's own row lands first, so wait for every
-    // row: the tables, the view and the workspace row that lists the network.
+    // after the other, so one row says nothing about the rest: wait for every
+    // row of the network, and for the workspace row that lists it.
     await expect
       .poll(async () => await storesWithoutNetwork(page), { timeout: 15000 })
       .toEqual([])
