@@ -23,6 +23,7 @@ import { useTableStore } from '../../../../data/hooks/stores/TableStore'
 // Internal store imports
 import { useViewModelStore } from '../../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../../data/hooks/stores/VisualStyleStore'
+import { useFirstSave } from '../../../../data/hooks/useFirstSave'
 import { logUi } from '../../../../debug'
 import { SearchState } from '../../../../models/FilterModel/SearchState'
 import { IdType } from '../../../../models/IdType'
@@ -213,6 +214,9 @@ export const CirclePackingPanel = ({
   const interactionNetworkHostUrl: string | undefined =
     interactionSource?.hostUrl
   const primaryViewLoaded: boolean = getViewModel(networkId) !== undefined
+  // A hierarchy created in this tab is saved before this view of it is built:
+  // both keep the main thread busy, and nothing is written meanwhile (#1141).
+  const isFirstSaveDone: boolean = useFirstSave(networkId)
 
   const circlePackingView: CirclePackingView | undefined = views.find(
     (view) => view.type === CirclePackingType,
@@ -1305,7 +1309,7 @@ export const CirclePackingPanel = ({
    */
   useEffect(
     function onInitialSizeChange() {
-      if (boxLaidOut) {
+      if (boxLaidOut && isFirstSaveDone) {
         buildCirclePackingViewModel()
       }
     },
@@ -1314,6 +1318,7 @@ export const CirclePackingPanel = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- build trigger only; rebuild writes the view model (loop)
     [
       boxLaidOut,
+      isFirstSaveDone,
       networkId,
       primaryViewLoaded,
       interactionSourceLoaded,

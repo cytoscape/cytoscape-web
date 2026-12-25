@@ -1,17 +1,26 @@
-import { act, render, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  render,
+  type RenderResult,
+  waitFor,
+} from '@testing-library/react'
 import cytoscape, { type Core } from 'cytoscape'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppConfigContext, defaultAppConfig } from '@/AppConfigContext'
+import { putNetworkToDb } from '@/data/db'
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
 import { useMessageStore } from '@/data/hooks/stores/MessageStore'
 import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
+import { flushPendingWrites } from '@/data/hooks/stores/persistenceScheduler'
 import { useRendererFunctionStore } from '@/data/hooks/stores/RendererFunctionStore'
 import { useRendererStore } from '@/data/hooks/stores/RendererStore'
 import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { MAX_FIRST_SAVE_WAIT_MS } from '@/data/hooks/useFirstSave'
 import { IdType } from '@/models/IdType'
 import NetworkFn, { Network } from '@/models/NetworkModel'
 import { Column } from '@/models/TableModel'
@@ -100,7 +109,7 @@ vi.mock('./cyjsWebgl', async (importOriginal) => ({
 
 // jsdom has no WebGL. The probe sees a WebGL 2 context unless a test removes
 // it; the instances themselves are headless and never ask for one.
-const webgl2Context = vi.hoisted(() => ({ supported: true }))
+const webgl2Context = vi.hoisted(() => ({ supported: true, requests: 0 }))
 const originalGetContext = HTMLCanvasElement.prototype.getContext
 HTMLCanvasElement.prototype.getContext = function (
   this: HTMLCanvasElement,
@@ -108,6 +117,7 @@ HTMLCanvasElement.prototype.getContext = function (
   ...rest: unknown[]
 ) {
   if (type === 'webgl2') {
+    webgl2Context.requests += 1
     return webgl2Context.supported ? { getExtension: () => null } : null
   }
   return (originalGetContext as any).call(this, type, ...rest)
@@ -161,16 +171,17 @@ const edgeColumns: Column[] = [{ name: 'interaction', type: 'string' }]
 
 /**
  * A network `n1 -e1-> n2` (by default) with its tables, style and view, added
- * to the stores the way a loaded network is.
+ * to the stores the way a loaded network is, or with `isStored: false` a new one.
  */
 const seed = (
   networkId: IdType = NETWORK_ID,
   nodeIds: IdType[] = ['n1', 'n2'],
+  { isStored }: { isStored: boolean } = { isStored: true },
 ): Network => {
   const network = NetworkFn.createNetworkFromLists(
     networkId,
     nodeIds.map((id) => ({ id })),
-    [{ id: 'e1', s: nodeIds[0], t: nodeIds[1] }],
+    nodeIds.length > 1 ? [{ id: 'e1', s: nodeIds[0], t: nodeIds[1] }] : [],
   )
   const vs = VisualStyleFn.createVisualStyle()
   vs.nodeLabel.mapping = {
@@ -198,7 +209,7 @@ const seed = (
     useVisualStyleStore
       .getState()
       .bindNetworkStyle(networkId, { visualStyle: vs, fromCx2: false })
-    useNetworkStore.getState().add(network)
+    useNetworkStore.getState().add(network, { isStored })
     useViewModelStore.getState().add(networkId, createViewModel(network))
   })
   return network
@@ -1222,6 +1233,7 @@ const resetStores = (): void => {
   released.alive.length = 0
   webglFails.current = false
   webgl2Context.supported = true
+  webgl2Context.requests = 0
   contextLoss.callbacks.length = 0
   resetWebglAvailabilityForTests()
   useNetworkStore.setState({
@@ -1550,5 +1562,268 @@ describe('CyjsRenderer hover', () => {
 
     e1.emit('mouseout')
     expect(e1.hasClass('hover')).toBe(false)
+  })
+})
+
+// Drawing a large network keeps the main thread busy for seconds, and IndexedDB
+// writes nothing meanwhile: a tab reloaded or closed then lost a network that
+// existed nowhere else. A new network is therefore saved before it is drawn.
+describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
+  const heldWrites: (() => void)[] = []
+
+  beforeEach(() => {
+    resetStores()
+    useRendererStore.setState({ viewports: {} } as any)
+    // Every test names its new network `new`
+    useRendererFunctionStore.setState({
+      rendererFunctionsByNetworkId: new Map(),
+    })
+  })
+
+  afterEach(async () => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    cleanup()
+    // The next test would wait for a write left running
+    heldWrites.splice(0).forEach((finish) => finish())
+    await flushPendingWrites()
+  })
+
+  /** Holds the next network row back. Returns what finishes writing it. */
+  const holdNetworkWrite = (): (() => Promise<void>) => {
+    let finish = (): void => {}
+    vi.mocked(putNetworkToDb).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(undefined as never)
+          heldWrites.push(finish)
+        }),
+    )
+    return async () => {
+      await act(async () => finish())
+    }
+  }
+
+  const nodesOnCanvas = (cy: Core): IdType[] =>
+    cy
+      .nodes()
+      .map((node) => node.id())
+      .sort()
+
+  /** Long enough for every write that is not held back. */
+  const settle = async (): Promise<void> => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+  }
+
+  /**
+   * Fits the network `new` as the App API does. Returns what reads the nodes
+   * that were on the canvas when the call was answered: undefined until then.
+   */
+  const fitNewNetwork = (): (() => IdType[] | undefined) => {
+    const fitFunction = useRendererFunctionStore
+      .getState()
+      .getFunction('cyjs', 'fit', 'new')
+    expect(fitFunction).toBeDefined()
+    let nodes: IdType[] | undefined
+    void Promise.resolve(fitFunction?.()).then(() => {
+      nodes = nodesOnCanvas(created.instances.at(-1)!)
+    })
+    return () => nodes
+  }
+
+  /** Shows a loaded network `a - b`, then a new one `c - d` still being saved. */
+  const showNewNetwork = async () => {
+    const view = await mount(seed('loaded', ['a', 'b']))
+    const finishWrite = holdNetworkWrite()
+    const network = seed('new', ['c', 'd'], { isStored: false })
+    view.rerender(<CyjsRenderer network={network} />)
+    return { ...view, finishWrite, network }
+  }
+
+  it('draws a new network once it is saved, and keeps the previous one until then', async () => {
+    const { cy, finishWrite } = await showNewNetwork()
+    await settle()
+    expect(nodesOnCanvas(cy)).toEqual(['a', 'b'])
+
+    await finishWrite()
+    await waitFor(() => {
+      expect(nodesOnCanvas(cy)).toEqual(['c', 'd'])
+    })
+  })
+
+  it('draws a network that IndexedDB or NDEx has at once', async () => {
+    const { cy, rerender } = await mount(seed('loaded', ['a', 'b']))
+    const finishWrite = holdNetworkWrite()
+
+    rerender(<CyjsRenderer network={seed('other', ['c', 'd'])} />)
+
+    expect(nodesOnCanvas(cy)).toEqual(['c', 'd'])
+    await finishWrite()
+  })
+
+  it('keeps a network on screen while a later write of it is running', async () => {
+    const { cy, finishWrite, network, rerender } = await showNewNetwork()
+    await finishWrite()
+    await waitFor(() => {
+      expect(nodesOnCanvas(cy)).toEqual(['c', 'd'])
+    })
+
+    // The URL load that follows a file import adds the network once more
+    const finishSecondWrite = holdNetworkWrite()
+    act(() => {
+      useNetworkStore.getState().add(network, { isStored: true })
+    })
+    setDefault(VisualPropertyName.NodeWidth, 40, 'new')
+    // Another network and back: still nothing to wait for
+    rerender(<CyjsRenderer network={seed('other', ['e', 'f'])} />)
+    rerender(<CyjsRenderer network={network} />)
+
+    expect(nodesOnCanvas(cy)).toEqual(['c', 'd'])
+    expect(cy.getElementById('c').style('width')).toBe('40px')
+    await finishSecondWrite()
+  })
+
+  it('draws a new network anyway when the database does not answer', async () => {
+    const view = await mount(seed('loaded', ['a', 'b']))
+    vi.useFakeTimers()
+    holdNetworkWrite()
+    const network = seed('new', ['c', 'd'], { isStored: false })
+    view.rerender(<CyjsRenderer network={network} />)
+
+    act(() => {
+      vi.advanceTimersByTime(MAX_FIRST_SAVE_WAIT_MS - 1)
+    })
+    expect(nodesOnCanvas(view.cy)).toEqual(['a', 'b'])
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(nodesOnCanvas(view.cy)).toEqual(['c', 'd'])
+  })
+
+  // Threshold 4: three nodes and an edge draw with WebGL
+  const config = { ...defaultAppConfig, webglMinElements: 4 }
+  const renderWith = (network: Network) => (
+    <AppConfigContext.Provider value={config}>
+      <CyjsRenderer network={network} />
+    </AppConfigContext.Provider>
+  )
+
+  // The probe, the context and the shaders keep the main thread waiting for the
+  // GPU: 1.5 to 4 s were measured on a busy one, before anything was drawn.
+  it('starts WebGL for a new large network only once it is saved', async () => {
+    const view = render(renderWith(seed('loaded', ['a', 'b'])))
+    await waitFor(() => {
+      expect(created.instances.at(-1)?.nodes().length).toBe(2)
+    })
+    const canvasCy = created.instances.at(-1)!
+    const finishWrite = holdNetworkWrite()
+
+    const network = seed('new', ['c', 'd', 'e'], { isStored: false })
+    view.rerender(renderWith(network))
+    const nodesWhenAnswered = fitNewNetwork()
+    await settle()
+    expect(webgl2Context.requests).toBe(0)
+    expect(created.instances.length).toBe(1)
+    expect(canvasCy.destroyed()).toBe(false)
+    expect(nodesOnCanvas(canvasCy)).toEqual(['a', 'b'])
+
+    await finishWrite()
+    await waitFor(() => {
+      expect(created.options.at(-1)?.webgl).toBe(true)
+      expect(nodesOnCanvas(created.instances.at(-1)!)).toEqual(['c', 'd', 'e'])
+    })
+    expect(canvasCy.destroyed()).toBe(true)
+    // Not already when it was saved: the WebGL instance was still to come
+    expect(nodesWhenAnswered()).toEqual(['c', 'd', 'e'])
+  })
+
+  it('keeps the WebGL instance of the previous network meanwhile', async () => {
+    const view = render(renderWith(seed('loaded', ['a', 'b', 'c'])))
+    await waitFor(() => {
+      expect(created.instances.at(-1)?.nodes().length).toBe(3)
+    })
+    const cy = created.instances.at(-1)!
+    const finishWrite = holdNetworkWrite()
+
+    const network = seed('new', ['d', 'e', 'f'], { isStored: false })
+    view.rerender(renderWith(network))
+    await settle()
+    expect(cy.destroyed()).toBe(false)
+    expect(nodesOnCanvas(cy)).toEqual(['a', 'b', 'c'])
+
+    await finishWrite()
+    await waitFor(() => {
+      expect(nodesOnCanvas(cy)).toEqual(['d', 'e', 'f'])
+    })
+    expect(created.options.map((options) => options.webgl)).toEqual([true])
+  })
+
+  // Nothing to draw, so nothing to wait for. Nodes created next join a network
+  // on screen: they are not its first ones, which would be fitted (#1102).
+  it('draws an empty new network at once', async () => {
+    const { cy, rerender } = await mount(seed('loaded', ['a', 'b']))
+    vi.spyOn(cy, 'width').mockReturnValue(800)
+    vi.spyOn(cy, 'height').mockReturnValue(600)
+    const finishWrite = holdNetworkWrite()
+
+    rerender(<CyjsRenderer network={seed('new', [], { isStored: false })} />)
+    expect(nodesOnCanvas(cy)).toEqual([])
+
+    act(() => {
+      useNetworkStore.getState().addNode('new', 'c')
+      useViewModelStore
+        .getState()
+        .addNodeView('new', { id: 'c', x: 60, y: 60, values: new Map() })
+    })
+    expect(nodesOnCanvas(cy)).toEqual(['c'])
+    expect(cy.zoom()).toBe(1)
+
+    // On screen, so an app can fit it although it is not saved yet
+    fitNewNetwork()
+    await waitFor(() => {
+      expect(cy.zoom()).toBeGreaterThan(1)
+    })
+    await finishWrite()
+  })
+
+  // An app takes a network it has just created for drawn once `fit` succeeds
+  it('answers fit for a new network once it is drawn', async () => {
+    const { cy, finishWrite } = await showNewNetwork()
+    const fit = vi.spyOn(cy, 'fit')
+    const nodesWhenAnswered = fitNewNetwork()
+
+    // Neither an answer yet, nor a camera move of the previous network
+    await settle()
+    expect(nodesWhenAnswered()).toBeUndefined()
+    expect(fit).not.toHaveBeenCalled()
+
+    await finishWrite()
+    await waitFor(() => {
+      expect(nodesWhenAnswered()).toEqual(['c', 'd'])
+    })
+    // Drawing it has fitted it
+    expect(fit).toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'another network is shown',
+      (view: RenderResult) =>
+        view.rerender(<CyjsRenderer network={seed('other', ['e', 'f'])} />),
+    ],
+    ['the view is closed', (view: RenderResult) => view.unmount()],
+  ])('answers fit for a new network when %s first', async (_, leave) => {
+    const { finishWrite, ...view } = await showNewNetwork()
+    const nodesWhenAnswered = fitNewNetwork()
+
+    leave(view)
+    const nodesWhenAnsweredLater = fitNewNetwork()
+    await settle()
+
+    expect(nodesWhenAnswered()).toBeDefined()
+    expect(nodesWhenAnsweredLater()).toBeDefined()
+    await finishWrite()
   })
 })

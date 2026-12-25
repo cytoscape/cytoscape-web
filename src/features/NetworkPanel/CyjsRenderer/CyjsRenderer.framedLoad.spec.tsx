@@ -166,7 +166,7 @@ const seedPath = (networkId: IdType, n = 'n', e = 'e'): Network => {
       visualStyle: vs,
       fromCx2: false,
     })
-    useNetworkStore.getState().add(network)
+    useNetworkStore.getState().add(network, { isStored: true })
     useViewModelStore.getState().add(networkId, createViewModel(network))
   })
   return network

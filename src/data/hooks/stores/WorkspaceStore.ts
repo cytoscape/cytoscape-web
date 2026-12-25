@@ -17,6 +17,7 @@ import * as WorkspaceImpl from '../../../models/WorkspaceModel/impl/workspaceImp
 import { putWorkspaceToDb } from '../../db'
 import { toPlainObject } from '../../db/serialization'
 import { isHydrating } from './hydrationContext'
+import { trackWrite } from './persistenceScheduler'
 import { useUiStateStore } from './UiStateStore'
 
 const EMPTY_WORKSPACE: Workspace = {
@@ -88,7 +89,7 @@ const persist =
               toPlainObject(withoutTabNetworkId(lastWorkspace)),
             )
           ) {
-            void putWorkspaceToDb(plainWorkspace).catch((e) => {
+            void trackWrite(putWorkspaceToDb(plainWorkspace)).catch((e) => {
               logStore.error(
                 `[${useWorkspaceStore.name}]: Failed to persist workspace`,
                 e,

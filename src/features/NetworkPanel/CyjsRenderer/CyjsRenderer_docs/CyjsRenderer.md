@@ -109,6 +109,9 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
      instance was last rendered with this network, at its current topology version. The check is
      constant-time. Element counts are not used: they miss a replacement of as many elements as
      were removed.
+   - Skip while the network's tables or visual style are missing, or while a new network waits
+     for its first save (see "A new network is saved before it is drawn").
+     `onNetworkDataCompleted` renders it once nothing is missing.
 
 2. **Reset Cytoscape instance**
    - Clear event listeners
@@ -223,6 +226,26 @@ The core **`renderNetwork(forceFit = true)`** function is responsible for:
       changes are applied in place by `onStyleModelUpdate`.
     - A framed load sets them when its last edge is in.
 
+#### A new network is saved before it is drawn
+
+Drawing a large network keeps the main thread busy for seconds, and IndexedDB writes nothing
+meanwhile. A network created in this tab exists nowhere else, so a tab reloaded or closed while
+it was drawing lost the network (#1141).
+
+- `NetworkStore.add` lists a network in `awaitingFirstSave`, unless the caller read it from
+  IndexedDB or NDEx (`{ isStored: true }`) or another tab saved it.
+- `useFirstSave(networkId)` writes a listed network at once instead of after the 300 ms write
+  delay. It takes the network off the list when every row is written, or after
+  `MAX_FIRST_SAVE_WAIT_MS` (5 s). Saving takes 50 to 80 ms up to 1,000 edges and 120 to 170 ms
+  for 22,500 elements; 100,500 elements took 3 s on a CPU slowed down 6 times.
+- Until then `renderNetwork` returns early, the renderer type stays as it is (see "Renderer
+  choice"), and the canvas keeps the previous network. The new network's `fit` leaves that
+  camera alone. It answers at the first render (`firstRenderRef`), which fits the network: apps
+  take a network for drawn once `viewport.fit` succeeds.
+- A network without elements does not wait. Nothing about it takes long, and it must be on
+  screen before its first nodes are created, or they would be fitted (#1102).
+- The Cell View of a hierarchy waits in the same way (`CirclePackingPanel`).
+
 #### Framed load
 
 One `cy.add` of every element of a large network, then `cy.fit()`, blocks the main thread until
@@ -264,8 +287,8 @@ Cytoscape.js has styled, measured and drawn all of them. On the mouse network (1
   fit made on a canvas not laid out waits to be redone (`hasPendingFit`).
 - A new `renderNetwork` for another network or instance, or unmount, cancels the load. This
   includes a `renderNetwork` that returns early because the next network's table or visual
-  style is not loaded yet. A `renderNetwork` for the network being loaded returns early
-  instead of restarting it.
+  style is not loaded yet, or the next network is not saved yet. A `renderNetwork` for the
+  network being loaded returns early instead of restarting it.
 
 Until the last edge is in, `renderedRef` does not name the network, so `onStyleModelUpdate`,
 `onTopologyChange` and `onAnnotationSourcesChange` skip it, and `onNodePositionAndNodeDeletion`
@@ -274,7 +297,8 @@ returns early. `catchUpAfterLoad` then runs `updateTopology`, `applyStyleInputs`
 nothing changed. It runs only when `renderedRef` names the network it was built for.
 `onNodePositionAndNodeDeletion` and `onEdgeDeletion` act only on the network `renderedRef`
 names; `onElementSelection` also acts on the network being loaded. None of them touches
-another network's elements left on the canvas while the next one waits for its table or style. A node drag during the load does not hold back the next layout, undo or app
+another network's elements left on the canvas while the next one waits for its table, style or
+first save. A node drag during the load does not hold back the next layout, undo or app
 position change after it (`draggedNodeViewsRef`).
 
 #### When a full render runs
@@ -284,6 +308,7 @@ position change after it (`draggedNodeViewsRef`).
 | New Cytoscape instance | `onCyJsRendererChange`   | always (the instance is empty)                        |
 | `network` prop changes | `onLoadNewNetwork`       | another network is handed in                          |
 | Table or style changes | `onNetworkDataCompleted` | the network is not on screen yet (late-arriving rows) |
+| First save ends        | `onNetworkDataCompleted` | the network is not on screen yet                      |
 
 #### Topology changes
 
@@ -499,9 +524,13 @@ A network with at least `webglMinElements` nodes and edges draws with Cytoscape.
 renderer; a smaller one keeps the canvas renderer.
 
 - `config.json` sets `webglMinElements` to 10,000. Unset or 0 keeps every network on the canvas.
-- `usesWebgl(elementCount, minElements, override, wasLarge, available)` decides. The element
-  count re-reads on every topology version. `available` (`useWebglAvailable`) false puts every
-  network on the canvas, whatever the size or debug override.
+- `usesWebgl(elementCount, minElements, override, wasLarge)` says whether a network should. The
+  element count re-reads on every topology version. `useWebglAvailable` then asks the browser,
+  once a network needs WebGL. False puts every network on the canvas, whatever the size or debug
+  override.
+- A new network that waits for its first save does not change the renderer. The probe, the
+  context and the shaders make the main thread wait for the GPU: 1.5 to 4 s were measured on a
+  busy one, before the network was saved (#1141).
 - The choice has hysteresis (`isLargeNetwork`). A network switches to WebGL at
   `webglMinElements` and back to the canvas only below 90% of it (`WEBGL_EXIT_RATIO`). At
   10,000, a WebGL network stays on WebGL down to 9,000 elements. One add and its undo at the
@@ -528,7 +557,7 @@ canvas:
 
 | Path                | Detection                                                                                           | Notice                 |
 | ------------------- | --------------------------------------------------------------------------------------------------- | ---------------------- |
-| No WebGL 2          | `isWebgl2Supported` probes one detached canvas, once per page                                       | none; `logUi.warn`     |
+| No WebGL 2          | `isWebgl2Supported` probes one detached canvas, once per page, when a network needs WebGL           | none; `logUi.warn`     |
 | Construction throws | `createCytoscape` catches it, removes the failed canvases and `_cyreg`, retries with `webgl: false` | none; `logUi.warn`     |
 | Context lost        | `watchWebglContextLoss` listens for `webglcontextlost` on the WebGL canvas                          | snackbar warning, once |
 
@@ -557,12 +586,13 @@ Tests:
   `window.__cywebBenchLimits` (`src/boot/benchLimits.ts`) and checks load, hover, select and PNG
   export. It also covers a lost context, a browser with no WebGL 2 (a stubbed `getContext`
   opening a 10,001-element network, then a small one), and a WebGL instance that fails to start.
-- `cyjsWebgl.test.ts` covers the renderer choice, the WebGL 2 probe and its cache,
+- `cyjsWebgl.test.ts` covers the renderer choice, the WebGL 2 probe, its cache and when it runs,
   `disableWebgl` and the `CANVAS_TYPES` reset, the `createCytoscape` fallback, and
   `watchWebglContextLoss`.
 - `CyjsRenderer.spec.tsx` covers the canvas renderer for a large network without WebGL 2, the
-  fallback when the WebGL instance throws, WebGL staying off for later networks, and the
-  rebuild and notice after a lost context. jsdom has no WebGL, so these tests stub the context.
+  fallback when the WebGL instance throws, WebGL staying off for later networks, WebGL starting
+  only after the first save, and the rebuild and notice after a lost context. jsdom has no WebGL,
+  so these tests stub the context.
 
 ### Performance
 

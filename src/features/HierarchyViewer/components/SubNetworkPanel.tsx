@@ -553,7 +553,7 @@ export const SubNetworkPanel = ({
 
     // No yields between the steps: each is a few ms on the MuSIC root, and
     // every yield cost a task and a render of the loading state.
-    addNewNetwork(network)
+    addNewNetwork(network, { isStored: true })
     addTable(newNetworkId, nodeTable, edgeTable)
     setVisualStyleOptions(newNetworkId, visualStyleOptions)
     addStack(newNetworkId, {

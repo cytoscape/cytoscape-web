@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useFilterStore } from '../../../../data/hooks/stores/FilterStore'
 import { useNetworkStore } from '../../../../data/hooks/stores/NetworkStore'
 import { useNetworkSummaryStore } from '../../../../data/hooks/stores/NetworkSummaryStore'
+import { trackWrite } from '../../../../data/hooks/stores/persistenceScheduler'
 import { useRendererFunctionStore } from '../../../../data/hooks/stores/RendererFunctionStore'
 import { useTableStore } from '../../../../data/hooks/stores/TableStore'
 import { useViewModelStore } from '../../../../data/hooks/stores/ViewModelStore'
@@ -184,6 +185,7 @@ const seedStores = (): void => {
       [NETWORK_ID, network],
       [OTHER_NETWORK_ID, otherNetwork],
     ]),
+    awaitingFirstSave: new Set(),
   } as any)
 }
 
@@ -293,6 +295,30 @@ describe('CirclePackingPanel name lookup source (#933)', () => {
       } as any)
     })
 
+    expect(createTreeLayout).toHaveBeenCalledTimes(1)
+  })
+
+  // Building and drawing a large hierarchy keeps the main thread busy, and an
+  // imported one was lost when the tab was reloaded meanwhile (#1141)
+  it('builds a new hierarchy only once it is saved', async () => {
+    useNetworkSummaryStore.setState({
+      summaries: { [NETWORK_ID]: hcxSummary() },
+    } as any)
+    useNetworkStore.setState({ awaitingFirstSave: new Set([NETWORK_ID]) })
+    let finishWrite = (): void => {}
+    void trackWrite(
+      new Promise<void>((resolve) => {
+        finishWrite = resolve
+      }),
+    )
+
+    renderPanel()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(createTreeLayout).not.toHaveBeenCalled()
+
+    await act(async () => finishWrite())
     expect(createTreeLayout).toHaveBeenCalledTimes(1)
   })
 

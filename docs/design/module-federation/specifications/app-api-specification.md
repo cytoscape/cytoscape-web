@@ -1952,7 +1952,7 @@ entry with pre-layout and post-layout position maps:
 
 | App API Method                              | Internal Target                                                                        | Input Transformation                                                   | Output Transformation                                          | Error → ApiErrorCode                             |
 | ------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------ |
-| `fit(networkId)`                            | `RendererFunctionStore.getFunction('cyjs', 'fit', networkId)` → call returned function | None                                                                   | Promise resolves to `ok()`                                     | Function not registered → `FunctionNotAvailable` |
+| `fit(networkId)`                            | `RendererFunctionStore.getFunction('cyjs', 'fit', networkId)` → call it and await it   | None                                                                   | Promise resolves to `ok()`                                     | Function not registered → `FunctionNotAvailable` |
 | `getNodePositions(networkId, nodeIds)`      | `ViewModelStore.getViewModel(networkId)` → extract positions from `nodeViews`          | Filter to requested `nodeIds`                                          | Build `PositionRecord` (Record, not Map) → `ok({ positions })` | View model missing → `NetworkNotFound`           |
 | `updateNodePositions(networkId, positions)` | `ViewModelStore.updateNodePositions(networkId, positions)`                             | Convert app API `PositionRecord` → store `Map<IdType, ...>` internally | Void → `ok()`                                                  | View model missing → `NetworkNotFound`           |
 
@@ -1960,7 +1960,7 @@ entry with pre-layout and post-layout position maps:
 
 **`RendererFunctionStore` lookup pattern:** Functions are registered at runtime by the CyjsRenderer component via `setFunction('cyjs', 'fit', fn, networkId)`. The store checks per-network functions first (`rendererFunctionsByNetworkId`), then global functions. If neither exists, `getFunction()` returns `undefined`.
 
-**`fit()` returns `Promise<ApiResult>`** because `cy.fit()` may involve animation in future implementations. Currently synchronous but wrapped in Promise for API stability.
+**`fit()` returns `Promise<ApiResult>`** because the renderer may answer later: a network that was just created is saved before it is drawn, and `fit()` waits for that (#1141).
 
 **Undo behavior:** `updateNodePositions` records no undo entry by default. With
 `{ recordUndo: true }` it records one `MOVE_NODES` entry holding the nodes that

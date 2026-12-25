@@ -26,17 +26,15 @@ import type { RendererOverride } from './rendererOverride'
  * `override` (the debug badge's Renderer menu, debug mode only) forces one
  * renderer for every network; `auto` applies the threshold.
  *
- * `available` is `isWebglAvailable()`. When false, every network uses the
- * canvas renderer, whatever the size or override.
+ * Whether the browser can do it is asked separately, once a network needs it
+ * (`useWebglAvailable`).
  */
 export const usesWebgl = (
   elementCount: number,
   minElements: number | undefined,
   override: RendererOverride = 'auto',
   wasLarge: boolean = false,
-  available: boolean = true,
 ): boolean => {
-  if (!available) return false
   if (override === 'webgl') return true
   if (override === 'canvas') return false
   return isLargeNetwork(elementCount, minElements, wasLarge)
@@ -169,9 +167,17 @@ const subscribeAvailability = (listener: () => void): (() => void) => {
   }
 }
 
-/** `isWebglAvailable()`, re-rendering when WebGL is turned off. */
-export const useWebglAvailable = (): boolean =>
-  useSyncExternalStore(subscribeAvailability, isWebglAvailable, () => false)
+/**
+ * `isWebglAvailable()`, re-rendering when WebGL is turned off. While not
+ * `needed` it is false without the probe, which keeps the main thread waiting
+ * for the GPU.
+ */
+export const useWebglAvailable = (needed: boolean): boolean =>
+  useSyncExternalStore(
+    subscribeAvailability,
+    () => needed && isWebglAvailable(),
+    () => false,
+  )
 
 /** Test hook: forget the probe result and any failure. */
 export const resetWebglAvailabilityForTests = (): void => {

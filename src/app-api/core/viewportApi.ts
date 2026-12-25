@@ -73,7 +73,8 @@ export const viewportApi: ViewportApi = {
       if (fn === undefined) {
         return fail(AppCodes.FUNCTION_NOT_AVAILABLE, 'fit')
       }
-      fn()
+      // Answers later for a new network: once it is saved and drawn (#1141)
+      await fn()
       return ok()
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))

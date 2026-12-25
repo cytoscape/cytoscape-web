@@ -13,6 +13,7 @@ import { IdType } from '../../../models/IdType'
 import NetworkFn, { Edge, Network } from '../../../models/NetworkModel'
 import * as NetworkStoreImpl from '../../../models/StoreModel/impl/networkStoreImpl'
 import {
+  AddNetworkOptions,
   NetworkStore,
   UpdateEventType,
 } from '../../../models/StoreModel/NetworkStoreModel'
@@ -21,7 +22,7 @@ import {
   deleteNetworkFromDb,
   putNetworkToDb,
 } from '../../db'
-import { cancelWrite, scheduleWrite } from './persistenceScheduler'
+import { cancelWrite, scheduleWrite, trackWrite } from './persistenceScheduler'
 import { isHydrating } from './hydrationContext'
 
 /**
@@ -53,6 +54,7 @@ export const useNetworkStore = create(
       networks: new Map<IdType, Network>(),
       lastUpdated: undefined,
       topologyVersions: new Map<IdType, number>(),
+      awaitingFirstSave: new Set<IdType>(),
 
       setNetwork: (networkId: IdType, network: Network) => {
         set((state) => {
@@ -281,14 +283,17 @@ export const useNetworkStore = create(
        * Add a new network to the store
        *
        * @param network new network to be added
+       * @param options `isStored` for a network read from IndexedDB or NDEx
        * @returns
        */
-      add: (network: Network) =>
+      add: (network: Network, options?: AddNetworkOptions) =>
         set((state) => {
           if (state.networks.has(network.id)) {
             logStore.warn(
               `[${useNetworkStore.name}]: Network already exists in store: ${network.id}`,
             )
+          } else if (options?.isStored !== true && !isHydrating()) {
+            state.awaitingFirstSave.add(network.id)
           }
 
           const newState = NetworkStoreImpl.add(state, network)
@@ -300,7 +305,7 @@ export const useNetworkStore = create(
             network.id,
           )
           if (!isHydrating()) {
-            void putNetworkToDb(network)
+            void trackWrite(putNetworkToDb(network))
               .then(() => {
                 logStore.info(`New network has been added to DB: ${network.id}`)
               })
@@ -310,11 +315,17 @@ export const useNetworkStore = create(
           }
           return state
         }),
+      firstSaveDone: (networkId: IdType) =>
+        set((state) => {
+          state.awaitingFirstSave.delete(networkId)
+          return state
+        }),
       delete: (networkId: IdType) =>
         set((state) => {
           const newState = NetworkStoreImpl.deleteNetwork(state, networkId)
           state.networks = newState.networks
           state.topologyVersions.delete(networkId)
+          state.awaitingFirstSave.delete(networkId)
           // A stale pending put must never resurrect the deleted row
           cancelWrite(`NetworkStore:${networkId}`)
           if (!isHydrating()) {
@@ -347,6 +358,7 @@ export const useNetworkStore = create(
           }
           state.networks = newState.networks
           state.topologyVersions = new Map<IdType, number>()
+          state.awaitingFirstSave = new Set<IdType>()
           return state
         }),
     })),

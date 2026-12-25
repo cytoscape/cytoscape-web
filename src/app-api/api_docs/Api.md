@@ -669,6 +669,10 @@ interface UpdateNodePositionsOptions {
 Fits the viewport to show all elements. Calls the renderer's registered `fit`
 function. This is async because it delegates to the renderer.
 
+A network that was just created is saved first and then drawn, a moment later.
+`fit` waits for that: once it succeeds, the network is on the canvas. Until the
+renderer has taken the network up, `fit` fails with `APP5`: try again shortly.
+
 | Error Code | Condition                                     |
 | ---------- | --------------------------------------------- |
 | `APP1`     | `networkId` does not exist                    |

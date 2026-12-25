@@ -189,8 +189,9 @@ export const useExampleStore = create(
     add: (item: ExampleItem) => {
       set((state) => {
         ExampleStoreImpl.add(state, item) // writes into the draft
-        // Async DB persistence (fire-and-forget)
-        void putItemToDb(item)
+        // Async DB persistence (fire-and-forget). trackWrite, from
+        // persistenceScheduler: flushPendingWrites waits for this write too
+        void trackWrite(putItemToDb(item))
           .then(() => {
             logStore.info(`Item added to DB: ${item.id}`)
           })
@@ -313,6 +314,8 @@ describe('ExampleStore', () => {
 - [ ] Correct middleware tier selected
 - [ ] Actions delegate to pure impl functions
 - [ ] DB persistence uses fire-and-forget with error logging
+- [ ] Writes that belong to a network go through `scheduleWrite` or `trackWrite`, so a new
+      network is saved before it is drawn (`src/data/db/db_docs/Database.md`, "When the Stores Write")
 - [ ] Cross-store access uses `.getState()`, not hooks
 - [ ] Logging uses `logStore` from `debug`
 - [ ] Tests use `renderHook` + `act` + `waitFor` pattern

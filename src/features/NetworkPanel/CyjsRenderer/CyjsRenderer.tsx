@@ -42,6 +42,7 @@ import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { useCreateEdge } from '../../../data/hooks/useCreateEdge'
 import { useCreateNode } from '../../../data/hooks/useCreateNode'
+import { useFirstSave } from '../../../data/hooks/useFirstSave'
 import { useUndoStack } from '../../../data/hooks/useUndoStack'
 import { logUi, registerDebugTool } from '../../../debug'
 import { useAnnotationsReadOnly, useReadOnly } from '../../../ReadOnlyContext'
@@ -215,6 +216,21 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // The network the instance shows, set when renderNetwork completes. Until it
   // names the current network, there is nothing on screen to update in place.
   const renderedRef = useRef<RenderedNetwork | null>(null)
+
+  // Settles when renderNetwork draws this network, or another one takes its
+  // place. A `fit` of a new network waits for it (#1141).
+  const firstRenderRef = useRef({
+    promise: Promise.resolve(),
+    settle: () => {},
+  })
+  useEffect(() => {
+    let settle = (): void => {}
+    const promise = new Promise<void>((resolve) => {
+      settle = resolve
+    })
+    firstRenderRef.current = { promise, settle }
+    return settle
+  }, [id])
 
   // Whether the network on screen had no nodes when it was rendered. Such a
   // render fits nothing, so it leaves no saved viewport (#1102).
@@ -431,9 +447,6 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const { webglMinElements, framedLoadStreamedEdges, framedLoadEdgeReleases } =
     useContext(AppConfigContext)
   const rendererOverride = useRendererOverride()
-  // False once WebGL 2 is found missing, fails to start or loses its context;
-  // every network then draws on the canvas renderer until reload.
-  const webglAvailable: boolean = useWebglAvailable()
   const elementCount: number = useMemo(
     () =>
       network === undefined ? 0 : network.nodes.length + network.edges.length,
@@ -495,13 +508,31 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     lastLargeRef.current = { id, large }
   }, [id, large])
 
-  const webgl: boolean = usesWebgl(
+  // A network created in this tab is saved before it is drawn: drawing a large
+  // one keeps the main thread busy, and nothing is written meanwhile (#1141).
+  // An empty one takes no time to draw, and must be on screen before its first
+  // nodes come: they are then not fitted (#1102).
+  const isFirstSaveDone: boolean = useFirstSave(id)
+  const mayDraw: boolean = isFirstSaveDone || elementCount === 0
+
+  const wantsWebgl: boolean = usesWebgl(
     elementCount,
     webglMinElements,
     rendererOverride,
     wasLarge,
-    webglAvailable,
   )
+  // False once WebGL 2 is found missing, fails to start or loses its context;
+  // every network then draws on the canvas renderer until reload.
+  const webglAvailable: boolean = useWebglAvailable(mayDraw && wantsWebgl)
+  // A network that waits for its save leaves the renderer as it is: starting
+  // WebGL blocks the main thread too, for seconds when the GPU is busy.
+  const lastWebglRef = useRef<boolean>(false)
+  const webgl: boolean = mayDraw
+    ? wantsWebgl && webglAvailable
+    : lastWebglRef.current
+  useEffect(() => {
+    lastWebglRef.current = webgl
+  }, [webgl])
 
   // Painted behind the annotations. Derived rather than held in state, which
   // lagged one render behind the style and painted the previous color.
@@ -675,9 +706,14 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     // renderer is still mounted. NetworkPanel already waits for the tables before
     // mounting; this is the backstop for the other mount paths (NetworkTabs) and
     // for data disappearing mid-session.
-    if (table === undefined || vs === undefined) {
+    //
+    // A new network waits here for its first save (useFirstSave). The canvas
+    // keeps the previous network until then: a few frames, as a rule.
+    //
+    // onNetworkDataCompleted renders the network once nothing is missing.
+    if (table === undefined || vs === undefined || !mayDraw) {
       logUi.info(
-        `[${CyjsRenderer.name}]: Skipping render of ${id} — table or visual style not loaded yet`,
+        `[${CyjsRenderer.name}]: Skipping render of ${id} — ${mayDraw ? 'table or visual style not loaded' : 'not saved'} yet`,
       )
       // The outgoing network's load stops: its catch-up would apply this
       // network's annotations, positions and selection to its elements.
@@ -688,6 +724,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       }
       return
     }
+
+    // Whoever waits goes on after this function has returned
+    firstRenderRef.current.settle()
 
     // Nothing is on screen until this render completes.
     renderedRef.current = null
@@ -1764,12 +1803,14 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   /**
-   * Effect: render once the table and visual style arrive.
+   * Effect: render once the table and visual style arrive, and a new network is
+   * saved.
    *
    * `renderNetwork` bails when either is missing (they are separate IndexedDB
-   * rows, so cross-tab hydration can deliver them after the network). Without
-   * this, nothing would re-trigger the render and the canvas would stay blank —
-   * none of the other render triggers watch these two.
+   * rows, so cross-tab hydration can deliver them after the network), and while
+   * the first save of a new network runs (#1141). Without this, nothing would
+   * re-trigger the render and the canvas would stay blank — none of the other
+   * render triggers watch these three.
    *
    * Once the network is on screen, a later style or table change makes this a
    * no-op: renderNetwork returns early unless the topology changed since it
@@ -1782,13 +1823,14 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         cy === null ||
         cy.destroyed() ||
         table === undefined ||
-        vs === undefined
+        vs === undefined ||
+        !mayDraw
       ) {
         return
       }
       renderNetworkRef.current()
     },
-    [cy, table, vs],
+    [cy, table, vs, mayDraw],
   )
 
   /**
@@ -1826,7 +1868,18 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function registerCyJsRendererFunctions() {
-      const fitFunction = (): void => {
+      const fitFunction = (): void | Promise<void> => {
+        // A new network that waits for its first save is not on the canvas yet,
+        // and the camera is still the previous network's. Its first render
+        // fits it. Answer then: apps take a network for drawn once `fit`
+        // succeeds.
+        if (
+          useNetworkStore.getState().awaitingFirstSave.has(id) &&
+          !(cy !== null && isShowing(renderedRef.current, cy, id))
+        ) {
+          return firstRenderRef.current.promise
+        }
+
         if (cy !== null) {
           // Use double requestAnimationFrame pattern to ensure DOM updates are complete.
           // This is a common pattern to ensure that the fit happens after the layout
