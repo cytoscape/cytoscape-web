@@ -40,6 +40,7 @@ import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useCreateEdge } from '../../../data/hooks/useCreateEdge'
 import { useCreateNode } from '../../../data/hooks/useCreateNode'
 import { useFirstSave } from '../../../data/hooks/useFirstSave'
@@ -218,10 +219,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const renderedRef = useRef<RenderedNetwork | null>(null)
 
   // Settles with true when renderNetwork draws the network, or with false when
-  // another one takes its place first. A `fit` of a new network waits for it
-  // (#1141).
+  // another one takes its place first. A `fit` or an image export of a new
+  // network waits for it (#1141).
   const firstRenderRef = useRef<{
-    readonly networkId: IdType
     readonly isDrawn: Promise<boolean>
     readonly settle: (isDrawn: boolean) => void
   } | null>(null)
@@ -230,7 +230,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     const isDrawn = new Promise<boolean>((resolve) => {
       settle = resolve
     })
-    firstRenderRef.current = { networkId: id, isDrawn, settle }
+    firstRenderRef.current = { isDrawn, settle }
     return () => settle(false)
   }, [id])
 
@@ -1875,18 +1875,35 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function registerCyJsRendererFunctions() {
+      const firstRender = firstRenderRef.current
+
+      /**
+       * Whether a new network that waits for its first save gets drawn. Until
+       * then the canvas shows the previous network. Undefined for a network
+       * that does not wait.
+       */
+      const pendingRender = (): Promise<boolean> | undefined =>
+        useNetworkStore.getState().awaitingFirstSave.has(id) &&
+        !(cy !== null && isShowing(renderedRef.current, cy, id))
+          ? firstRender?.isDrawn
+          : undefined
+
       const fitFunction = (): void | Promise<boolean> => {
-        // A new network that waits for its first save is not on the canvas yet,
-        // and the camera is still the previous network's. Its first render
-        // fits it. Answer then: apps take a network for drawn once `fit`
-        // succeeds. The answer is false when it is not drawn after all.
+        // The view is closed or shows another network, whose camera this would
+        // move. A network that is current again is about to be drawn.
         if (
-          useNetworkStore.getState().awaitingFirstSave.has(id) &&
-          !(cy !== null && isShowing(renderedRef.current, cy, id))
+          cy?.destroyed() === true ||
+          (networkIdRef.current !== id &&
+            useWorkspaceStore.getState().workspace.currentNetworkId !== id)
         ) {
-          return firstRenderRef.current?.networkId === id
-            ? firstRenderRef.current.isDrawn
-            : Promise.resolve(false)
+          return Promise.resolve(false)
+        }
+
+        // The first render fits a new network. Answer then: apps take a
+        // network for drawn once `fit` succeeds.
+        const pending = pendingRender()
+        if (pending !== undefined) {
+          return pending
         }
 
         if (cy !== null) {
@@ -1917,12 +1934,20 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         addMessage(replacedImagesMessage(count))
       }
 
-      const exportPngFunction = (
+      // An image is taken from the canvas
+      const untilDrawn = async (): Promise<void> => {
+        if ((await pendingRender()) === false) {
+          throw new Error(`Network ${id} is not on the canvas`)
+        }
+      }
+
+      const exportPngFunction = async (
         fullBg: boolean,
         customWidth: number,
         customHeight: number,
         transparentBg: boolean,
-      ): string => {
+      ): Promise<string> => {
+        await untilDrawn()
         if (cy !== null) {
           const opt: any = {
             full: fullBg,
@@ -1954,6 +1979,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         customWidth?: number,
         customHeight?: number,
       ): Promise<Blob> => {
+        await untilDrawn()
         if (cy !== null) {
           // Dynamically import and register export extensions only when needed
           const { registerExportExtensions } = await import(
@@ -1982,6 +2008,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       }
 
       const exportSvgFunction = async (fullBg: boolean): Promise<Blob> => {
+        await untilDrawn()
         if (cy !== null) {
           // Dynamically import and register export extensions only when needed
           const { registerExportExtensions } = await import(
@@ -2198,6 +2225,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           height: '100%',
           backgroundColor: 'rgba(0,0,0,0)',
           overflow: 'hidden',
+          // Cytoscape.js sets this through a class of its own, which React
+          // drops whenever this style changes. Without it, z-index does
+          // nothing, and the canvas covers the side panel's open button.
+          position: 'relative',
           zIndex: 0,
           // Cursor is applied directly to Cytoscape container via useEffect
           cursor: edgeCreationMode.active ? 'crosshair' : 'default',

@@ -42,6 +42,8 @@ All notable changes to Cytoscape Web are documented here.
 - A network you create, import or merge, or that an app creates, is saved before it is
   drawn. Drawing a large network used to hold back saving it for several seconds, and
   reloading or closing the tab meanwhile lost the network (#1141)
+- The button that opens the right panel works again after **Create Edge from this Node**.
+  The network covered it (#1142)
 - Opening an edge Bypass form in the Style panel no longer sends the app to the error
   page when the network has no edge attributes. The form names the edges by their ID.
   With nothing selected, it also lists bypassed nodes and edges that have no

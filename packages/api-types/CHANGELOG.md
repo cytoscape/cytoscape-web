@@ -232,9 +232,11 @@ uses it. Bypasses stay per network.
 - **`viewport.fit` on a network just created succeeds once it is drawn**
   (#1141). It could succeed before anything was on the canvas. A new network
   is now saved first and then drawn, so a reload while it is being drawn no
-  longer loses it. As before, `fit` fails with `APP5` until the renderer has
-  taken the network up: try again shortly. It fails with `APP5` as well when
-  another network is shown before the new one is drawn.
+  longer loses it, unless saving it failed or took longer than 5 s. As before,
+  `fit` fails with `APP5` until the renderer has taken the network up: try
+  again shortly.
+- **`viewport.fit` fails with `APP5` when the view shows another network**
+  (#1141). It succeeded, and fitted the network on screen instead.
 - **Three creators no longer throw on a missing argument.**
   `network.createNetworkFromEdgeList` and `network.createNetworkFromCx2`
   called with `undefined`, `null` or a non-object threw a `TypeError`; they

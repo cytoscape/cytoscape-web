@@ -117,7 +117,7 @@ describe('fit', () => {
     expect(await result).toEqual({ success: true, data: undefined })
   })
 
-  it('returns FunctionNotAvailable when another network was shown before this one was drawn', async () => {
+  it('returns FunctionNotAvailable when the view shows another network', async () => {
     mockGetFunction.mockReturnValue(() => Promise.resolve(false))
 
     const result = await viewportApi.fit('net1')

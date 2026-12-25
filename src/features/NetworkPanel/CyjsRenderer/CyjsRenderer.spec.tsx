@@ -9,6 +9,8 @@ import {
 import cytoscape, { type Core } from 'cytoscape'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { viewportApi } from '@/app-api/core/viewportApi'
+import { AppCodes } from '@/app-api/types/ApiResult'
 import { AppConfigContext, defaultAppConfig } from '@/AppConfigContext'
 import { putNetworkToDb } from '@/data/db'
 import { useAnnotationStore } from '@/data/hooks/stores/AnnotationStore'
@@ -21,6 +23,7 @@ import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { MAX_FIRST_SAVE_WAIT_MS } from '@/data/hooks/useFirstSave'
 import { IdType } from '@/models/IdType'
 import NetworkFn, { Network } from '@/models/NetworkModel'
@@ -1095,11 +1098,11 @@ describe('CyjsRenderer PNG export background', () => {
     created.instances.length = 0
   })
 
-  const exportPngOptions = (
+  const exportPngOptions = async (
     cy: Core,
     networkId: IdType,
     transparentBg: boolean,
-  ): Record<string, unknown> => {
+  ): Promise<Record<string, unknown>> => {
     const png = vi
       .spyOn(cy, 'png')
       .mockReturnValue('data:image/png;base64,' as never)
@@ -1107,7 +1110,7 @@ describe('CyjsRenderer PNG export background', () => {
       .getState()
       .getFunction('cyjs', 'exportPng', networkId)
     expect(exportPng).toBeDefined()
-    exportPng!(false, 100, 100, transparentBg)
+    await exportPng!(false, 100, 100, transparentBg)
     return png.mock.calls.at(-1)?.[0] as Record<string, unknown>
   }
 
@@ -1124,15 +1127,19 @@ describe('CyjsRenderer PNG export background', () => {
     })
     const { cy } = await mount(network)
 
-    await waitFor(() => {
-      expect(exportPngOptions(cy, 'png-bg-net', false).bg).toBe('#123456')
+    await waitFor(async () => {
+      expect((await exportPngOptions(cy, 'png-bg-net', false)).bg).toBe(
+        '#123456',
+      )
     })
   })
 
   it('leaves a transparent export without a background', async () => {
     const { cy } = await mount(seed('png-clear-net'))
 
-    expect(exportPngOptions(cy, 'png-clear-net', true).bg).toBeUndefined()
+    expect(
+      (await exportPngOptions(cy, 'png-clear-net', true)).bg,
+    ).toBeUndefined()
   })
 })
 
@@ -1619,21 +1626,20 @@ describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
   }
 
   /**
-   * Fits the network `new` as the App API does. Returns what reads the outcome:
+   * Fits the network `new` through the App API. Returns what reads the outcome:
    * undefined until the call is answered, then the nodes that were on the
-   * canvas at that moment, or 'not drawn' when that is the answer.
+   * canvas at that moment, or the code of the error.
    */
-  const fitNewNetwork = (): (() => IdType[] | 'not drawn' | undefined) => {
-    const fitFunction = useRendererFunctionStore
-      .getState()
-      .getFunction('cyjs', 'fit', 'new')
-    expect(fitFunction).toBeDefined()
-    let outcome: IdType[] | 'not drawn' | undefined
-    void Promise.resolve(fitFunction?.()).then((answer) => {
-      outcome =
-        answer === false
-          ? 'not drawn'
-          : nodesOnCanvas(created.instances.at(-1)!)
+  const fitNewNetwork = (): (() => IdType[] | string | undefined) => {
+    // Without it, every call would fail with the same code
+    expect(
+      useRendererFunctionStore.getState().getFunction('cyjs', 'fit', 'new'),
+    ).toBeDefined()
+    let outcome: IdType[] | string | undefined
+    void viewportApi.fit('new').then((result) => {
+      outcome = result.success
+        ? nodesOnCanvas(created.instances.at(-1)!)
+        : result.error.code
     })
     return () => outcome
   }
@@ -1673,6 +1679,21 @@ describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
     await waitFor(() => {
       expect(takesPointer()).toBe(true)
     })
+  })
+
+  // Cytoscape.js positions its container with a class of its own, which React
+  // drops when the style of the container changes. The canvas then covered the
+  // button that opens the side panel.
+  it('keeps the canvas below the controls on top of it', async () => {
+    const { finishWrite } = await showNewNetwork()
+    await finishWrite()
+    await waitFor(() => {
+      expect(takesPointer()).toBe(true)
+    })
+
+    expect(getComputedStyle(screen.getByTestId('cyjs-renderer')).position).toBe(
+      'relative',
+    )
   })
 
   it('draws a network that IndexedDB or NDEx has at once', async () => {
@@ -1838,19 +1859,100 @@ describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
         view.rerender(<CyjsRenderer network={seed('other', ['e', 'f'])} />),
     ],
     ['the view is closed', (view: RenderResult) => view.unmount()],
-  ])(
-    'tells fit that a new network is not drawn when %s first',
-    async (_, leave) => {
-      const { finishWrite, ...view } = await showNewNetwork()
-      const outcome = fitNewNetwork()
+  ])('fails fit for a new network when %s first', async (_, leave) => {
+    const { finishWrite, ...view } = await showNewNetwork()
+    const outcome = fitNewNetwork()
 
-      leave(view)
-      const outcomeOfLaterCall = fitNewNetwork()
+    leave(view)
+    const outcomeOfLaterCall = fitNewNetwork()
+    await settle()
+
+    expect(outcome()).toBe(AppCodes.FUNCTION_NOT_AVAILABLE.code)
+    expect(outcomeOfLaterCall()).toBe(AppCodes.FUNCTION_NOT_AVAILABLE.code)
+    await finishWrite()
+    const outcomeAfterTheSave = fitNewNetwork()
+    await settle()
+    expect(outcomeAfterTheSave()).toBe(AppCodes.FUNCTION_NOT_AVAILABLE.code)
+  })
+
+  // The image is taken from the canvas, which still shows the previous network
+  it.each(['Png', 'Svg', 'Pdf'])(
+    'exports a new network with export%s once it is drawn',
+    async (type) => {
+      const { cy, finishWrite } = await showNewNetwork()
+      const exported: IdType[][] = []
+      ;(cy as any)[type.toLowerCase()] = () => {
+        exported.push(nodesOnCanvas(cy))
+        return ''
+      }
+      const image = useRendererFunctionStore
+        .getState()
+        .getFunction('cyjs', `export${type}`, 'new')?.(true)
       await settle()
+      expect(exported).toEqual([])
 
-      expect(outcome()).toBe('not drawn')
-      expect(outcomeOfLaterCall()).toBe('not drawn')
       await finishWrite()
+      await image
+      expect(exported).toEqual([['c', 'd']])
     },
   )
+
+  it('exports nothing when another network is shown first', async () => {
+    const { cy, finishWrite, rerender } = await showNewNetwork()
+    const png = vi.spyOn(cy, 'png')
+    const image = useRendererFunctionStore
+      .getState()
+      .getFunction('cyjs', 'exportPng', 'new')?.(true)
+
+    rerender(<CyjsRenderer network={seed('other', ['e', 'f'])} />)
+
+    await expect(image).rejects.toThrow('not on the canvas')
+    expect(png).not.toHaveBeenCalled()
+    await finishWrite()
+  })
+})
+
+describe('CyjsRenderer fit of a network that is not on the canvas', () => {
+  beforeEach(() => {
+    resetStores()
+    useRendererStore.setState({ viewports: {} } as any)
+  })
+  afterEach(cleanup)
+
+  /** Shows `first`, then `second`. Returns what fits `first`. */
+  const showSecondNetwork = async (currentNetworkId: IdType) => {
+    const { cy, rerender } = await mount(seed('first', ['a', 'b']))
+    rerender(<CyjsRenderer network={seed('second', ['c', 'd'])} />)
+    act(() => {
+      useWorkspaceStore.setState((state) => ({
+        workspace: { ...state.workspace, currentNetworkId },
+      }))
+    })
+    const fit = vi.spyOn(cy, 'fit')
+    const fitFirst = useRendererFunctionStore
+      .getState()
+      .getFunction('cyjs', 'fit', 'first')
+    expect(fitFirst).toBeDefined()
+    return { fit, fitFirst: fitFirst! }
+  }
+
+  // It fitted the network on screen instead, and answered success
+  it('leaves the network on screen alone', async () => {
+    const { fit, fitFirst } = await showSecondNetwork('second')
+
+    expect(await fitFirst()).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(fit).not.toHaveBeenCalled()
+  })
+
+  // An app switches to a network and fits it at once. The view has not taken
+  // the network up yet, but has when the fit comes.
+  it('fits one that has just become the current network again', async () => {
+    const { fit, fitFirst } = await showSecondNetwork('first')
+
+    expect(await fitFirst()).not.toBe(false)
+    await waitFor(() => {
+      expect(fit).toHaveBeenCalled()
+    })
+  })
 })

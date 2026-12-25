@@ -242,10 +242,16 @@ it was drawing lost the network (#1141).
   choice"), and the canvas keeps the previous network. It takes no clicks or drags meanwhile:
   the annotation editor already works on the new network, so a drag of an annotation on screen
   changed the wrong one.
+- The container sets `position: relative` itself. Cytoscape.js does so through a class of its
+  own, which React drops when a value in `sx` changes (the pointer, the edge creation cursor).
+  The canvas then covered the side panel's open button.
 - The new network's `fit` leaves the previous network's camera alone. It answers at the first
   render (`firstRenderRef`), which fits the network: apps take a network for drawn once
-  `viewport.fit` succeeds. A framed load is still adding elements then. When another network is
-  shown first, the answer is false, and `viewport.fit` fails with `APP5`.
+  `viewport.fit` succeeds. A framed load is still adding elements then. The image exports wait
+  for the first render too: they paint what is on the canvas.
+- `fit` of a network that the view no longer shows answers false, and `viewport.fit` fails with
+  `APP5`. It used to fit the network on screen instead. A network that has just become the
+  current one again is fitted: the view takes it up before the fit comes.
 - A network without elements does not wait. Nothing about it takes long, and it must be on
   screen before its first nodes are created, or they would be fitted (#1102).
 - The Cell View of a hierarchy waits in the same way (`CirclePackingPanel`).
