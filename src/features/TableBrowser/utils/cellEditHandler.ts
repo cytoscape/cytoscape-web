@@ -51,6 +51,18 @@ export const handleCellEdit = ({
 
   if (rowData == null || cxId == null || column == null || data == null) return
 
+  // A number column stores numbers. Numeric text is converted, and other
+  // text is ignored.
+  if (
+    (column.type === ValueTypeName.Double ||
+      column.type === ValueTypeName.Integer ||
+      column.type === ValueTypeName.Long) &&
+    typeof data === 'string'
+  ) {
+    if (!serializedStringIsValid(column.type, data)) return
+    data = +data
+  }
+
   const prevCellValue = (rowData as any)?.[columnKey]
   const elementType = currentTable === nodeTable ? 'node' : 'edge'
 
