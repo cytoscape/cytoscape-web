@@ -7,7 +7,15 @@ import {
   waitFor,
 } from '@testing-library/react'
 import cytoscape, { type Core } from 'cytoscape'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest'
 
 import { viewportApi } from '@/app-api/core/viewportApi'
 import { AppCodes } from '@/app-api/types/ApiResult'
@@ -226,6 +234,44 @@ const mount = async (network: Network) => {
     expect(created.instances.at(-1)?.nodes().length).toBe(2)
   })
   return { ...view, cy: created.instances.at(-1)! }
+}
+
+const nodesOnCanvas = (cy: Core): IdType[] =>
+  cy
+    .nodes()
+    .map((node) => node.id())
+    .sort()
+
+/** Long enough for everything that is not held back. */
+const settle = async (): Promise<void> => {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  })
+}
+
+/** Exports the image of a network, as the export dialog does. */
+const exportImage = (type: string, networkId: IdType): Promise<unknown> =>
+  useRendererFunctionStore
+    .getState()
+    .getFunction('cyjs', `export${type}`, networkId)?.(true)
+
+/**
+ * Stands in for the image export of every instance: jsdom has no canvas.
+ * Returns the nodes on the canvas at each export.
+ */
+const recordImages = (type: string): (IdType[] | string)[] => {
+  const core = Object.getPrototypeOf(created.instances.at(-1)!)
+  const method = type.toLowerCase()
+  const original = core[method]
+  const images: (IdType[] | string)[] = []
+  core[method] = function (this: Core) {
+    images.push(this.destroyed() ? 'destroyed instance' : nodesOnCanvas(this))
+    return ''
+  }
+  onTestFinished(() => {
+    core[method] = original
+  })
+  return images
 }
 
 const storedNodeValue = (
@@ -1612,19 +1658,6 @@ describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
     }
   }
 
-  const nodesOnCanvas = (cy: Core): IdType[] =>
-    cy
-      .nodes()
-      .map((node) => node.id())
-      .sort()
-
-  /** Long enough for every write that is not held back. */
-  const settle = async (): Promise<void> => {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    })
-  }
-
   /**
    * Fits the network `new` through the App API. Returns what reads the outcome:
    * undefined until the call is answered, then the nodes that were on the
@@ -1879,80 +1912,176 @@ describe('CyjsRenderer and a network not saved yet (regression: #1141)', () => {
   it.each(['Png', 'Svg', 'Pdf'])(
     'exports a new network with export%s once it is drawn',
     async (type) => {
-      const { cy, finishWrite } = await showNewNetwork()
-      const exported: IdType[][] = []
-      ;(cy as any)[type.toLowerCase()] = () => {
-        exported.push(nodesOnCanvas(cy))
-        return ''
-      }
-      const image = useRendererFunctionStore
-        .getState()
-        .getFunction('cyjs', `export${type}`, 'new')?.(true)
+      const { finishWrite } = await showNewNetwork()
+      const images = recordImages(type)
+      const exporting = exportImage(type, 'new')
       await settle()
-      expect(exported).toEqual([])
+      expect(images).toEqual([])
 
       await finishWrite()
-      await image
-      expect(exported).toEqual([['c', 'd']])
+      await exporting
+      expect(images).toEqual([['c', 'd']])
+    },
+  )
+
+  // Starting WebGL destroys the instance that was there when the export began
+  it.each(['Png', 'Svg', 'Pdf'])(
+    'exports a new large network with export%s from its WebGL instance',
+    async (type) => {
+      const view = render(renderWith(seed('loaded', ['a', 'b'])))
+      await waitFor(() => {
+        expect(created.instances.at(-1)?.nodes().length).toBe(2)
+      })
+      const images = recordImages(type)
+      const finishWrite = holdNetworkWrite()
+      const network = seed('new', ['c', 'd', 'e'], { isStored: false })
+      view.rerender(renderWith(network))
+      const exporting = exportImage(type, 'new')
+      await settle()
+      expect(images).toEqual([])
+
+      await finishWrite()
+      await exporting
+      expect(images).toEqual([['c', 'd', 'e']])
     },
   )
 
   it('exports nothing when another network is shown first', async () => {
-    const { cy, finishWrite, rerender } = await showNewNetwork()
-    const png = vi.spyOn(cy, 'png')
-    const image = useRendererFunctionStore
-      .getState()
-      .getFunction('cyjs', 'exportPng', 'new')?.(true)
+    const { finishWrite, rerender } = await showNewNetwork()
+    const images = recordImages('Png')
+    const exporting = exportImage('Png', 'new')
 
     rerender(<CyjsRenderer network={seed('other', ['e', 'f'])} />)
 
-    await expect(image).rejects.toThrow('not on the canvas')
-    expect(png).not.toHaveBeenCalled()
+    await expect(exporting).rejects.toThrow('not on the canvas')
+    expect(images).toEqual([])
     await finishWrite()
   })
 })
 
-describe('CyjsRenderer fit of a network that is not on the canvas', () => {
+describe('CyjsRenderer and a network that is not on the canvas', () => {
   beforeEach(() => {
     resetStores()
     useRendererStore.setState({ viewports: {} } as any)
   })
   afterEach(cleanup)
 
-  /** Shows `first`, then `second`. Returns what fits `first`. */
-  const showSecondNetwork = async (currentNetworkId: IdType) => {
-    const { cy, rerender } = await mount(seed('first', ['a', 'b']))
+  /** Shows `first` (a - b), then `second` (c - d). */
+  const showSecondNetwork = async () => {
+    const first = seed('first', ['a', 'b'])
+    const { cy, rerender } = await mount(first)
     rerender(<CyjsRenderer network={seed('second', ['c', 'd'])} />)
+    return { cy, showFirst: () => rerender(<CyjsRenderer network={first} />) }
+  }
+
+  const setCurrentNetwork = (currentNetworkId: IdType): void => {
     act(() => {
       useWorkspaceStore.setState((state) => ({
         workspace: { ...state.workspace, currentNetworkId },
       }))
     })
-    const fit = vi.spyOn(cy, 'fit')
-    const fitFirst = useRendererFunctionStore
+  }
+
+  /** Fits `first`. Returns the answer, and the nodes on the canvas at each fit. */
+  const fitFirst = (cy: Core) => {
+    const fitted: IdType[][] = []
+    vi.spyOn(cy, 'fit').mockImplementation(() => {
+      fitted.push(nodesOnCanvas(cy))
+      return cy
+    })
+    const fit = useRendererFunctionStore
       .getState()
       .getFunction('cyjs', 'fit', 'first')
-    expect(fitFirst).toBeDefined()
-    return { fit, fitFirst: fitFirst! }
+    expect(fit).toBeDefined()
+    return { answer: fit!(), fitted }
   }
 
   // It fitted the network on screen instead, and answered success
   it('leaves the network on screen alone', async () => {
-    const { fit, fitFirst } = await showSecondNetwork('second')
+    const { cy } = await showSecondNetwork()
+    setCurrentNetwork('second')
 
-    expect(await fitFirst()).toBe(false)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(fit).not.toHaveBeenCalled()
+    const { answer, fitted } = fitFirst(cy)
+
+    expect(await answer).toBe(false)
+    await settle()
+    expect(fitted).toEqual([])
   })
 
   // An app switches to a network and fits it at once. The view has not taken
   // the network up yet, but has when the fit comes.
   it('fits one that has just become the current network again', async () => {
-    const { fit, fitFirst } = await showSecondNetwork('first')
+    const { cy, showFirst } = await showSecondNetwork()
+    setCurrentNetwork('first')
 
-    expect(await fitFirst()).not.toBe(false)
+    const { answer, fitted } = fitFirst(cy)
+    showFirst()
+
+    expect(await answer).not.toBe(false)
     await waitFor(() => {
-      expect(fit).toHaveBeenCalled()
+      expect(fitted).toEqual([['a', 'b']])
     })
+  })
+
+  // It exported the network on screen instead
+  it.each(['Png', 'Svg', 'Pdf'])(
+    'does not export it with export%s',
+    async (type) => {
+      await showSecondNetwork()
+      const images = recordImages(type)
+
+      await expect(exportImage(type, 'first')).rejects.toThrow(
+        'not on the canvas',
+      )
+      expect(images).toEqual([])
+    },
+  )
+
+  it('does not export it when the view is closed', async () => {
+    const { unmount } = await mount(seed('first', ['a', 'b']))
+    const images = recordImages('Png')
+    unmount()
+
+    await expect(exportImage('Png', 'first')).rejects.toThrow(
+      'not on the canvas',
+    )
+    expect(images).toEqual([])
+  })
+
+  // These two load the code of the export first
+  it.each(['Svg', 'Pdf'])(
+    'does not export it when it is replaced while export%s loads',
+    async (type) => {
+      const { rerender } = await mount(seed('first', ['a', 'b']))
+      const images = recordImages(type)
+      const exporting = exportImage(type, 'first')
+
+      rerender(<CyjsRenderer network={seed('second', ['c', 'd'])} />)
+
+      await expect(exporting).rejects.toThrow('not on the canvas')
+      expect(images).toEqual([])
+    },
+  )
+
+  // Its table is a row of its own in IndexedDB and can come after the network
+  it('exports it once it is drawn when its table comes later', async () => {
+    const { rerender } = await mount(seed('first', ['a', 'b']))
+    const second = seed('second', ['c', 'd'])
+    const table = useTableStore.getState().tables.second
+    act(() => {
+      useTableStore.getState().delete('second')
+    })
+    rerender(<CyjsRenderer network={second} />)
+    const images = recordImages('Png')
+    const exporting = exportImage('Png', 'second')
+    await settle()
+    expect(images).toEqual([])
+
+    act(() => {
+      useTableStore.getState().add('second', table.nodeTable, table.edgeTable)
+    })
+
+    await exporting
+    expect(images).toEqual([['c', 'd']])
   })
 })

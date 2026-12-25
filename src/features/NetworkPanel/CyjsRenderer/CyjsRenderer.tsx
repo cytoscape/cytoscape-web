@@ -219,8 +219,8 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const renderedRef = useRef<RenderedNetwork | null>(null)
 
   // Settles with true when renderNetwork draws the network, or with false when
-  // another one takes its place first. A `fit` or an image export of a new
-  // network waits for it (#1141).
+  // another one takes its place first. A `fit` of a new network waits for it
+  // (#1141), and so does an image export.
   const firstRenderRef = useRef<{
     readonly isDrawn: Promise<boolean>
     readonly settle: (isDrawn: boolean) => void
@@ -1934,11 +1934,37 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         addMessage(replacedImagesMessage(count))
       }
 
-      // An image is taken from the canvas
-      const untilDrawn = async (): Promise<void> => {
-        if ((await pendingRender()) === false) {
+      /** The instance that has this network on it, if one does. */
+      const findInstance = (): Core | undefined => {
+        const shown = renderedRef.current ?? loadRef.current
+        return shown?.networkId === id && !shown.cy.destroyed()
+          ? shown.cy
+          : undefined
+      }
+
+      /**
+       * The instance to take an image from, once this network is on it. Not
+       * `cy`: a new network that starts WebGL is drawn on another instance.
+       * Untyped, because the SVG and PDF extensions are.
+       */
+      const instanceToExport = async (): Promise<any> => {
+        if (findInstance() === undefined) {
+          await firstRender?.isDrawn
+        }
+        const instance = findInstance()
+        if (instance === undefined) {
           throw new Error(`Network ${id} is not on the canvas`)
         }
+        return instance
+      }
+
+      // Dynamically import and register export extensions only when needed.
+      // Before the instance is chosen: the view can change while they load.
+      const loadExportExtensions = async (): Promise<void> => {
+        const { registerExportExtensions } = await import(
+          '../../ToolBar/DataMenu/ExportNetworkToImage/registerCyImageExportExtensions'
+        )
+        registerExportExtensions()
       }
 
       const exportPngFunction = async (
@@ -1947,28 +1973,24 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         customHeight: number,
         transparentBg: boolean,
       ): Promise<string> => {
-        await untilDrawn()
-        if (cy !== null) {
-          const opt: any = {
-            full: fullBg,
-            maxWidth: customWidth,
-            maxHeight: customHeight,
-          }
-
-          // An opaque export paints the canvas color, as the screen does
-          if (!transparentBg) {
-            opt.bg = bgColor
-          }
-
-          return exportWithAnnotations(
-            cy,
-            annotationLayersRef.current,
-            () => cy.png(opt),
-            warnReplacedImages,
-          )
-        } else {
-          return ''
+        const instance = await instanceToExport()
+        const opt: any = {
+          full: fullBg,
+          maxWidth: customWidth,
+          maxHeight: customHeight,
         }
+
+        // An opaque export paints the canvas color, as the screen does
+        if (!transparentBg) {
+          opt.bg = bgColor
+        }
+
+        return exportWithAnnotations(
+          instance,
+          annotationLayersRef.current,
+          () => instance.png(opt),
+          warnReplacedImages,
+        )
       }
 
       const exportPdfFunction = async (
@@ -1979,63 +2001,45 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         customWidth?: number,
         customHeight?: number,
       ): Promise<Blob> => {
-        await untilDrawn()
-        if (cy !== null) {
-          // Dynamically import and register export extensions only when needed
-          const { registerExportExtensions } = await import(
-            '../../ToolBar/DataMenu/ExportNetworkToImage/registerCyImageExportExtensions'
-          )
-          registerExportExtensions()
+        await loadExportExtensions()
+        const instance = await instanceToExport()
 
-          return exportWithAnnotations(
-            cy,
-            annotationLayersRef.current,
-            () =>
-              cy.pdf({
-                paperSize,
-                orientation,
-                full: fullBg,
-                margin,
-                width: customWidth,
-                height: customHeight,
-                debug: false,
-              }),
-            warnReplacedImages,
-          )
-        } else {
-          return Promise.resolve(new Blob())
-        }
+        return exportWithAnnotations(
+          instance,
+          annotationLayersRef.current,
+          () =>
+            instance.pdf({
+              paperSize,
+              orientation,
+              full: fullBg,
+              margin,
+              width: customWidth,
+              height: customHeight,
+              debug: false,
+            }),
+          warnReplacedImages,
+        )
       }
 
       const exportSvgFunction = async (fullBg: boolean): Promise<Blob> => {
-        await untilDrawn()
-        if (cy !== null) {
-          // Dynamically import and register export extensions only when needed
-          const { registerExportExtensions } = await import(
-            '../../ToolBar/DataMenu/ExportNetworkToImage/registerCyImageExportExtensions'
-          )
-          registerExportExtensions()
+        await loadExportExtensions()
+        const instance = await instanceToExport()
 
-          const result = exportWithAnnotations(
-            cy,
-            annotationLayersRef.current,
-            () =>
-              cy.svg({
-                scale: 1,
-                full: fullBg,
-                // Paint the canvas color, as the screen and PNG export do.
-                // cytoscape-svg reads bg; it ignores background.
-                bg: bgColor,
-              }),
-            warnReplacedImages,
-          )
+        const result = exportWithAnnotations(
+          instance,
+          annotationLayersRef.current,
+          () =>
+            instance.svg({
+              scale: 1,
+              full: fullBg,
+              // Paint the canvas color, as the screen and PNG export do.
+              // cytoscape-svg reads bg; it ignores background.
+              bg: bgColor,
+            }),
+          warnReplacedImages,
+        )
 
-          const svgBlob = new Blob([result], { type: 'image/svg+xml' })
-
-          return svgBlob
-        } else {
-          return new Blob()
-        }
+        return new Blob([result], { type: 'image/svg+xml' })
       }
 
       const widthFunction = (): number => {

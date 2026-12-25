@@ -9,6 +9,7 @@ import type { Core } from 'cytoscape'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useNetworkStore } from '@/data/hooks/stores/NetworkStore'
+import { useRendererFunctionStore } from '@/data/hooks/stores/RendererFunctionStore'
 import { useTableStore } from '@/data/hooks/stores/TableStore'
 import { useUiStateStore } from '@/data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '@/data/hooks/stores/ViewModelStore'
@@ -324,6 +325,18 @@ describe('CyjsRenderer framed load', () => {
     expect(card()).toContain('Preparing edges 2 / 3')
     expect(card()).toContain('1 drawn')
     expect(card()).not.toContain('Drawing edges')
+  })
+
+  it('does not refuse an image export during the load', async () => {
+    const { cy } = await mount(seedPath('image-net'))
+    const png = vi.spyOn(cy, 'png').mockReturnValue('' as never)
+
+    await useRendererFunctionStore
+      .getState()
+      .getFunction('cyjs', 'exportPng', 'image-net')?.(true)
+
+    expect(png).toHaveBeenCalledTimes(1)
+    expect(frames.queue.length).toBeGreaterThan(0)
   })
 
   it('fits before any edge is drawn, never on the whole graph', async () => {

@@ -247,8 +247,11 @@ it was drawing lost the network (#1141).
   The canvas then covered the side panel's open button.
 - The new network's `fit` leaves the previous network's camera alone. It answers at the first
   render (`firstRenderRef`), which fits the network: apps take a network for drawn once
-  `viewport.fit` succeeds. A framed load is still adding elements then. The image exports wait
-  for the first render too: they paint what is on the canvas.
+  `viewport.fit` succeeds. A framed load is still adding elements then.
+- The image exports wait for the first render too: they paint what is on the canvas. They
+  choose the instance only then, and after their code has loaded (`instanceToExport`). A new
+  network that starts WebGL is drawn on another instance than the one there before. They fail
+  when the view shows another network by then.
 - `fit` of a network that the view no longer shows answers false, and `viewport.fit` fails with
   `APP5`. It used to fit the network on screen instead. A network that has just become the
   current one again is fitted: the view takes it up before the fit comes.
