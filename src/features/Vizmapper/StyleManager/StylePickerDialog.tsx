@@ -16,16 +16,16 @@ import {
 import { useEffect, useState } from 'react'
 
 import { CyDialog } from '@/components/CyDialog'
-import {
-  getStyleUsage,
-  isBuiltinEdited,
-} from '@/data/hooks/stores/SharedStyleStore'
+import { getStyleUsage } from '@/data/hooks/stores/SharedStyleStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { IdType } from '@/models/IdType'
 import { SharedStyle } from '@/models/VisualStyleModel'
 import { PRESET_VISUAL_STYLES } from '@/models/VisualStyleModel/impl/presetVisualStyles'
-import { isFavoriteStyle } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import {
+  isBuiltinEdited,
+  isFavoriteStyle,
+} from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { FavoriteIcon } from './FavoriteIcon'
 import { StyleTile, StyleTileAction } from './StyleTile'
 

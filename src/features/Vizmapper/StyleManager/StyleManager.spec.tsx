@@ -396,9 +396,9 @@ describe('StyleManager', () => {
       render(<StyleManager networkId={NETWORK_ID} />)
       fireEvent.click(screen.getByTestId('style-manager-menu-button'))
       fireEvent.click(screen.getByTestId('style-manager-reset-menu-item'))
-      expect(
-        screen.getByTestId('style-manager-reset-dialog').textContent,
-      ).toContain('This cannot be undone.')
+      const dialog = screen.getByTestId('style-manager-reset-dialog')
+      expect(dialog.textContent).toContain('Reset Built-in Style')
+      expect(dialog.textContent).toContain('This cannot be undone.')
       fireEvent.click(screen.getByTestId('style-manager-reset-confirm-button'))
 
       expect(

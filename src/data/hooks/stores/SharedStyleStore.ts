@@ -52,8 +52,10 @@ import {
   getBuiltinOriginal,
   isFavoriteStyle,
   isReusableStyleId,
+  isBuiltinUnchanged,
   isSameVisualStyle,
   isUsableRecordKey,
+  mergeBypasses,
   pickMergeCandidate,
   projectEffectiveStyle,
   splitBypasses,
@@ -147,27 +149,6 @@ const nextCreatedAt = (): number => {
 const builtinRecord = (): Record<IdType, SharedStyle> =>
   Object.fromEntries(createBuiltinStyles().map((style) => [style.id, style]))
 
-/** Original content of each built-in, copied once, for "is it edited?". */
-const builtinOriginals = new Map<IdType, VisualStyle>()
-const isBuiltinUnchanged = (style: SharedStyle): boolean => {
-  let original = builtinOriginals.get(style.id)
-  if (original === undefined) {
-    original = getBuiltinOriginal(style.id)
-    if (original === undefined) {
-      return false
-    }
-    builtinOriginals.set(style.id, original)
-  }
-  return isSameVisualStyle(style.visualStyle, original)
-}
-
-/**
- * Whether a built-in's content differs from what it ships with, so Reset to
- * Original has something to do. False for any other style.
- */
-export const isBuiltinEdited = (style: SharedStyle): boolean =>
-  style.kind === 'builtin' && !isBuiltinUnchanged(style)
-
 /**
  * Run one IndexedDB write, unless the change being made came from another tab:
  * that tab already wrote it, and writing it again would echo it back.
@@ -199,7 +180,14 @@ const writeLegacyStyles = async (
   for (const networkId of networkIds) {
     const binding = own(bindings, networkId)
     const visualStyle = own(visualStyles, networkId)
-    if (binding === undefined || visualStyle === undefined) {
+    // A legacy row cannot say that the bypasses are not known (pending): the
+    // upgrade would make it a binding without them. With no row, the network
+    // takes its CX2 whole when it is opened (#1072).
+    if (
+      binding === undefined ||
+      visualStyle === undefined ||
+      binding.pending === true
+    ) {
       continue
     }
     const style = own(styles, binding.styleId) ?? styles[FALLBACK_STYLE_ID]
@@ -567,14 +555,24 @@ export const useSharedStyleStore = create(
     /**
      * Bind a network to an existing style with the given bypasses. Returns the
      * binding written, for the caller to persist once the update is done.
+     * `origin` is what is known of the network's copy on NDEx (#1072): a caller
+     * that moves a network to another style passes its current binding.
      */
     const writeBinding = (
       state: SharedStyleState,
       networkId: IdType,
       style: SharedStyle,
       bypasses: NetworkBypasses,
+      origin: Pick<NetworkStyleBinding, 'pending' | 'networkModified'> = {},
     ): NetworkStyleBinding => {
-      const binding = { networkId, styleId: style.id, bypasses }
+      const { pending, networkModified } = origin
+      const binding: NetworkStyleBinding = {
+        networkId,
+        styleId: style.id,
+        bypasses,
+        ...(pending === true && { pending }),
+        ...(networkModified !== undefined && { networkModified }),
+      }
       state.bindings[networkId] = binding
       state.visualStyles[networkId] = projectEffectiveStyle(
         style.visualStyle,
@@ -784,6 +782,7 @@ export const useSharedStyleStore = create(
               networkId,
               fallback,
               bindings[networkId].bypasses,
+              bindings[networkId],
             )
           }
           delete state.styles[styleId]
@@ -850,6 +849,71 @@ export const useSharedStyleStore = create(
             (created ? ' (new)' : ' (merged)'),
         )
         return style.id
+      },
+
+      bindPending: (networkId, styleId, networkModified) => {
+        const style = own(get().styles, styleId)
+        if (!isUsableRecordKey(networkId) || style === undefined) {
+          logStore.warn(
+            `[${STORE_LABEL}]: Cannot bind network ${describeValue(networkId)} to style ${describeValue(styleId)}`,
+          )
+          return false
+        }
+        let binding: NetworkStyleBinding | undefined
+        set((state) => {
+          binding = writeBinding(
+            state,
+            networkId,
+            style,
+            {},
+            { pending: true, networkModified },
+          )
+        })
+        persistBinding(binding!)
+        return true
+      },
+
+      noteNetworkSaved: (networkId, networkModified) => {
+        const binding = own(get().bindings, networkId)
+        if (
+          binding === undefined ||
+          (networkModified !== undefined &&
+            binding.pending !== true &&
+            binding.networkModified === undefined)
+        ) {
+          return
+        }
+        const next: NetworkStyleBinding = {
+          ...binding,
+          networkModified: networkModified ?? null,
+        }
+        set((state) => {
+          state.bindings[networkId] = next
+        })
+        persistBinding(next)
+      },
+
+      resolvePendingBinding: (networkId, bypasses) => {
+        const { bindings, styles } = get()
+        const binding = own(bindings, networkId)
+        if (binding?.pending !== true) {
+          return false
+        }
+        // Any bypass set before the CX2 was read is newer than the CX2's
+        const merged = mergeBypasses(bypasses, binding.bypasses)
+        // Keeps its style id even while that style has not arrived from
+        // another tab yet, and is drawn with the fallback until then
+        const { pending: _was, ...known } = binding
+        const next: NetworkStyleBinding = { ...known, bypasses: merged }
+        set((state) => {
+          state.bindings[networkId] = next
+          state.visualStyles[networkId] = projectEffectiveStyle(
+            styleForBinding(styles, binding).visualStyle,
+            merged,
+          )
+        })
+        persistBinding(next)
+        return true
       },
 
       registerStyle: (incoming) => {
@@ -976,7 +1040,13 @@ export const useSharedStyleStore = create(
         }
         let next: NetworkStyleBinding | undefined
         set((state) => {
-          next = writeBinding(state, networkId, style, binding.bypasses)
+          next = writeBinding(
+            state,
+            networkId,
+            style,
+            binding.bypasses,
+            binding,
+          )
         })
         persistBinding(next!)
         return true
@@ -1067,6 +1137,7 @@ export const useSharedStyleStore = create(
                 networkId,
                 fallback,
                 bindings[networkId].bypasses,
+                bindings[networkId],
               ),
             )
           }
@@ -1120,7 +1191,9 @@ export const useSharedStyleStore = create(
         }
         // Not undoable, and nothing is marked modified: the flag is not part
         // of any network's CX2.
-        const { favorite: _was, ...plain } = style
+        // An ordinary style belongs to this workspace, wherever it was a
+        // favorite before (#1072)
+        const { favorite: _was, carriedOver: _from, ...plain } = style
         const next: SharedStyle = favorite
           ? { ...plain, favorite: true }
           : plain

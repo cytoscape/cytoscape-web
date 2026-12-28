@@ -46,6 +46,15 @@ const boundStyleId = (networkId: IdType): IdType | undefined => {
     : undefined
 }
 
+/** Whether a network's bypasses are still to be read from its CX2 (#1072). */
+const isPending = (networkId: IdType): boolean => {
+  const { bindings } = useSharedStyleStore.getState()
+  return (
+    Object.prototype.hasOwnProperty.call(bindings, networkId) &&
+    bindings[networkId].pending === true
+  )
+}
+
 /**
  * Call before binding a network: when it already uses another style (a
  * service app replaced the network), its undo history goes
@@ -174,6 +183,26 @@ export const bindStyleLike = (
 }
 
 /**
+ * Give a copy just saved to NDEx under a new id the style its source uses, so
+ * the two, and any other network on that style, keep sharing it (#1072). The
+ * copy's bypasses are read from its CX2 when it is opened. A source with no
+ * style leaves the copy to be bound then, as any network from NDEx.
+ * `networkModified` is when NDEx says the copy was made (ms).
+ */
+export const bindSavedCopy = (
+  networkId: IdType,
+  sourceNetworkId: IdType,
+  networkModified?: number,
+): void => {
+  const styleId = boundStyleId(sourceNetworkId)
+  if (styleId !== undefined) {
+    useSharedStyleStore
+      .getState()
+      .bindPending(networkId, styleId, networkModified)
+  }
+}
+
+/**
  * Bind a network to the style `sourceNetworkId` uses, by identity, with the
  * bypasses `visualStyle` carries (a Hierarchy Viewer subnetwork and its
  * fetched style). Comparing content would stop sharing once the source's
@@ -211,9 +240,34 @@ export const waitForStoredStyles = async (): Promise<boolean> => {
 }
 
 /**
+ * Read the bypasses of a network whose style is known but whose CX2 was not
+ * read yet (a pending binding, #1072) from that CX2. It keeps its style, edited
+ * or not since. Does nothing for any other network.
+ *
+ * Only for a network being opened, whose data is kept here from then on. One
+ * that is just read (to save or merge it) can still change on NDEx, bypasses
+ * included, before it is opened.
+ */
+export const resolvePendingStyle = (
+  networkId: IdType,
+  cyNetwork: Pick<CyNetwork, 'visualStyle'>,
+): void => {
+  if (isPending(networkId)) {
+    useSharedStyleStore
+      .getState()
+      .resolvePendingBinding(
+        networkId,
+        splitBypasses(cyNetwork.visualStyle).bypasses,
+      )
+  }
+}
+
+/**
  * Give a network that is being loaded (made current) its style, after
  * {@link waitForStoredStyles}. A network the registry already binds keeps that
- * binding: it is newer than any copy of the network (IndexedDB, NDEx).
+ * binding: it is newer than any copy of the network (IndexedDB, NDEx). One whose
+ * binding is pending keeps its style and gets the bypasses of its CX2
+ * ({@link resolvePendingStyle}).
  * Otherwise the network is bound to the style its `CyNetwork` carries, merged
  * into an identical registry style: the CX2 style of a network fetched from
  * NDEx, or Minimal for a stored network with no binding.
@@ -225,8 +279,8 @@ export const bindLoadedNetworkStyle = (
   networkId: IdType,
   cyNetwork: NetworkStyleSource,
 ): void => {
-  const { bindings } = useSharedStyleStore.getState()
-  if (Object.prototype.hasOwnProperty.call(bindings, networkId)) {
+  if (boundStyleId(networkId) !== undefined) {
+    resolvePendingStyle(networkId, cyNetwork)
     return
   }
   bindStylesOfCyNetwork(networkId, cyNetwork, { fromCx2: true })

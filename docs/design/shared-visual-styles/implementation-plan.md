@@ -403,8 +403,9 @@ warning.
 - Load Workspace deletes `cyweb-db`, so edited built-ins reset when another
   workspace is opened. Moving edited built-ins to `cyweb-profile-db` is the
   later feature (#1071); the manual says so until then. (Solved differently in
-  #1070: edited built-ins stay in `cyStyles` and are carried across the delete.
-  See SHARED_VISUAL_STYLES.md §3.1.)
+  #1070: edited built-ins stayed in `cyStyles` and were carried across the
+  delete. Since #1072 they reset again, and their changes are saved with the
+  workspace. See SHARED_VISUAL_STYLES.md §4.2.)
 
 ## 6. UI
 
@@ -635,7 +636,27 @@ join the edited style.
 No CX2-based rule can guarantee the intended sharing anyway. CX2 carries one
 network's look, not which style it shares with which network. That is
 guaranteed only once the shared styles, and each network's binding, are saved
-with the NDEx workspace (#1072).
+with the NDEx workspace (#1072, since done).
+
+### Decided for the NDEx workspace document (2026-12-28, #1072)
+
+- **The star never changes what is saved.** A workspace saves all its own styles.
+  Only a favorite carried over from another workspace has to be used to be saved.
+  Rejected: saving favorites only when used, which made marking a style a
+  favorite remove it from the workspace.
+- **Opening a workspace resets every preset**, then applies the changes saved in
+  the workspace, as opening a session does in Desktop. Rejected: adding a changed
+  preset as "Minimal 2", and keeping local changes to presets the workspace does
+  not use, which let one workspace's changes leak into the next.
+- **An edited preset is saved even when no network uses it**, since opening a
+  workspace would otherwise lose the changes. Desktop's session files do the same.
+- **Later, maybe:** a command like Desktop's **Make Current Styles Default**, which
+  keeps the changes to presets for every workspace.
+- **Presets are recognized by id, favorites by id and content.**
+- **A network modified on NDEx since the workspace last had it keeps the style of
+  its CX2**; otherwise the style of the workspace wins.
+
+Rules and format: SHARED_VISUAL_STYLES.md §4.2.
 
 ## 11. Out of scope
 
@@ -644,6 +665,7 @@ with the NDEx workspace (#1072).
   style: see SHARED_VISUAL_STYLES.md §1.)
 - Moving edited built-ins and user presets to `cyweb-profile-db` (only those;
   other styles stay with the workspace): #1071. (Replaced in #1070: they stay
-  in `cyweb-db` and Open Workspace keeps them.)
-- Writing styles into the NDEx workspace document: #1072.
+  in `cyweb-db`. Since #1072 Open Workspace keeps favorites only.)
+- Writing styles into the NDEx workspace document: #1072. (Done, see
+  SHARED_VISUAL_STYLES.md §4.2.)
 - Style-scoped undo: #1073, low priority.

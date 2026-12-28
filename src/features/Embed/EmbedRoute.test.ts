@@ -4,10 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppConfigContext } from '../../AppConfigContext'
-import {
-  DEEP_LINK_TIMEOUT_MS,
-  withTimeout,
-} from '../../boot/steps/resolveDeepLink'
+import { DEEP_LINK_TIMEOUT_MS } from '../../boot/steps/resolveDeepLink'
+import { withTimeout } from '../../utils/withTimeout'
 import * as runEmbedBootModule from '../../boot/steps/runEmbedBoot'
 import * as useLoadNetworkIntoStoresModule from '../Workspace/useLoadNetworkIntoStores'
 import EmbedRoute, {

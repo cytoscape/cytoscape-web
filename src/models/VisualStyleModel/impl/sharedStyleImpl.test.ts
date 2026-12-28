@@ -11,6 +11,7 @@ import {
   isBuiltinStyleId,
   isReusableStyleId,
   isSameVisualStyle,
+  isStyleSavedWithWorkspace,
   isUsableRecordKey,
   isStyleNameTaken,
   MAX_STYLE_NAME_LENGTH,
@@ -34,6 +35,34 @@ const style = (
   visualStyle: createVisualStyle(),
   createdAt: 1,
   ...overrides,
+})
+
+// #1072: the star must not decide what a workspace saves
+describe('isStyleSavedWithWorkspace', () => {
+  const plain = style('a', 'A')
+  const own = style('b', 'B', { favorite: true })
+  const carried = style('c', 'C', { favorite: true, carriedOver: true })
+  const preset = createBuiltinStyles()[0]
+  const editedPreset = {
+    ...preset,
+    visualStyle: VisualStyleImpl.setDefault(
+      preset.visualStyle,
+      VisualPropertyName.NodeBackgroundColor,
+      '#123456',
+    ),
+  }
+
+  it.each([
+    ['a workspace style', plain, true, true],
+    ['a favorite of this workspace', own, true, true],
+    ['a favorite carried over from another', carried, true, false],
+    ['an unchanged preset', preset, true, false],
+    // Opening a workspace resets the presets: unsaved, the edits would be lost
+    ['an edited preset', editedPreset, true, true],
+  ])('%s', (_label, value, whenUsed, whenUnused) => {
+    expect(isStyleSavedWithWorkspace(value, true)).toBe(whenUsed)
+    expect(isStyleSavedWithWorkspace(value, false)).toBe(whenUnused)
+  })
 })
 
 describe('built-in styles', () => {

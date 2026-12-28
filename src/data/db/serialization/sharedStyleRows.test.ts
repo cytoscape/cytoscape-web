@@ -20,6 +20,7 @@ import {
   rowToBinding,
   rowToSharedStyle,
   sharedStyleToRow,
+  withMissingPropertiesFilled,
 } from './sharedStyleRows'
 
 const BG = VisualPropertyName.NodeBackgroundColor
@@ -83,6 +84,63 @@ describe('shared style rows', () => {
       const read = rowToSharedStyle(row({ favorite: value }))
       expect(read.ok).toBe(true)
       expect(read.ok && read.value.favorite).toBeFalsy()
+    }
+  })
+
+  // #1072: brought by Open Workspace from another workspace
+  it('round-trip a carried-over favorite', () => {
+    const style = workspaceStyle({ favorite: true, carriedOver: true })
+    expect(rowToSharedStyle(sharedStyleToRow(style))).toEqual({
+      ok: true,
+      value: style,
+    })
+  })
+
+  it('read the carried-over marker only as true, and only on a favorite', () => {
+    for (const fields of [
+      { carriedOver: true },
+      { favorite: true, carriedOver: 'true' },
+      { favorite: true, carriedOver: 1 },
+    ]) {
+      const read = rowToSharedStyle(row(fields))
+      expect(read.ok && 'carriedOver' in read.value).toBe(false)
+    }
+    expect(
+      'carriedOver' in sharedStyleToRow(workspaceStyle({ carriedOver: true })),
+    ).toBe(false)
+  })
+
+  it('round-trip a binding whose network was saved at an unknown time', () => {
+    const binding = {
+      networkId: 'net-1',
+      styleId: 'style-1',
+      bypasses: {},
+      networkModified: null,
+    }
+    expect(rowToBinding(bindingToRow(binding))).toEqual({
+      ok: true,
+      value: binding,
+    })
+  })
+
+  it('round-trip a binding whose bypasses were not read yet', () => {
+    const binding: NetworkStyleBinding = {
+      networkId: 'net-1',
+      styleId: 'style-1',
+      bypasses: {},
+      pending: true,
+      networkModified: 1000,
+    }
+    expect(rowToBinding(bindingToRow(binding))).toEqual({
+      ok: true,
+      value: binding,
+    })
+    const read = rowToBinding({ ...bindingToRow(binding), pending: 'yes' })
+    expect(read.ok && 'pending' in read.value).toBe(false)
+    for (const networkModified of ['1000', NaN, Infinity, undefined]) {
+      const row = { ...bindingToRow(binding), networkModified }
+      const other = rowToBinding(row)
+      expect(other.ok && 'networkModified' in other.value).toBe(false)
     }
   })
 
@@ -225,6 +283,33 @@ describe('rows with incomplete mappings', () => {
       withMapping({ type: 'passthrough', attribute: 'name' }),
     )
     expect(result.ok).toBe(true)
+  })
+})
+
+describe('withMissingPropertiesFilled', () => {
+  it('adds each absent property with its default value', () => {
+    const filled = withMissingPropertiesFilled({})
+    const defaults = createVisualStyle()
+    for (const vpName of Object.values(VisualPropertyName)) {
+      expect(filled[vpName]).toEqual(defaults[vpName])
+    }
+  })
+
+  it('keeps every property that is present, even a malformed one', () => {
+    const filled = withMissingPropertiesFilled({ nodeShape: 'not a property' })
+    expect(filled.nodeShape).toBe('not a property')
+  })
+
+  it('returns the same object when nothing is missing', () => {
+    const style = createVisualStyle() as unknown as Record<string, unknown>
+    expect(withMissingPropertiesFilled(style)).toBe(style)
+  })
+
+  it('ignores inherited keys and never writes to the prototype', () => {
+    const style = Object.create({ nodeShape: 'inherited' })
+    const filled = withMissingPropertiesFilled(style)
+    expect(Object.prototype.hasOwnProperty.call(filled, 'nodeShape')).toBe(true)
+    expect(({} as Record<string, unknown>).nodeShape).toBeUndefined()
   })
 })
 

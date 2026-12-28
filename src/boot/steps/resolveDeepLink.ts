@@ -2,6 +2,7 @@ import { fetchNdexSummaries } from '@/data/external-api/ndex'
 import { ACCESS_KEY_QUERY_KEY } from '@/data/external-api/ndex/accessKeys'
 import { useCredentialStore } from '@/data/hooks/stores/CredentialStore'
 import { logStartup } from '@/debug'
+import { withTimeout } from '@/utils/withTimeout'
 import type { AppShellBootContext, WorkspaceDraft } from './appShellBootContext'
 import { trackEvent } from '@/data/analytics/trackEvent'
 
@@ -13,35 +14,6 @@ import { trackEvent } from '@/data/analytics/trackEvent'
  * pending forever — and boot with it, on a blank screen.
  */
 export const DEEP_LINK_TIMEOUT_MS = 30000
-
-/**
- * Reject after `ms` if `promise` has not settled.
- *
- * Bounds the WAIT, not the request: the underlying fetch keeps running because
- * the client exposes no way to cancel it. The rejection lands in the catch
- * below, which records the failure and lets boot continue.
- */
-export const withTimeout = async <T>(
-  promise: Promise<T>,
-  ms: number,
-  message: string,
-): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          const err = new Error(message)
-          err.name = 'TimeoutError'
-          reject(err)
-        }, ms)
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-}
 
 /**
  * Resolves a `:networkId` in the URL that the workspace does not already have,

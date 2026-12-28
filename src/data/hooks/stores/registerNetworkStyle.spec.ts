@@ -25,11 +25,14 @@ import {
   bindStylesOfCyNetwork,
   bindLoadedNetworkStyle,
   bindMergedNetworkStyle,
+  bindSavedCopy,
   bindToStyleOf,
+  resolvePendingStyle,
   waitForStoredStyles,
   withBoundStyle,
 } from './registerNetworkStyle'
-import { useSharedStyleStore } from './SharedStyleStore'
+import { getStyleUsage, useSharedStyleStore } from './SharedStyleStore'
+import { resolveEffectiveStyle } from './VisualStyleStore'
 import { useUndoStore } from './UndoStore'
 
 const BG = VisualPropertyName.NodeBackgroundColor
@@ -332,6 +335,143 @@ describe('registerNetworkStyle', () => {
   })
 
   // Review on #1063: callers get the style the network was bound to
+  // #1072: Open Workspace restores which style a network uses, but its bypasses
+  // are in its CX2 until the network is opened
+  describe('a pending binding', () => {
+    const cx2 = {
+      visualStyle: VisualStyleImpl.setBypass(
+        colored('#111111'),
+        BG,
+        ['n1'],
+        '#00FF00',
+      ),
+    }
+    let shared = ''
+
+    beforeEach(() => {
+      act(() => {
+        shared = store().createStyle('Shared', colored('#111111'))
+        store().bindNetworkStyle('a')
+        store().assignStyle('a', shared)
+        store().bindPending('b', shared)
+      })
+    })
+
+    it('keeps the style, edited since, and takes the bypasses of the CX2', () => {
+      act(() => {
+        store().setDefault('a', BG, '#222222')
+        bindLoadedNetworkStyle('b', cx2)
+      })
+      expect(store().bindings.b.styleId).toBe(shared)
+      expect('pending' in store().bindings.b).toBe(false)
+      expect(store().visualStyles.b[BG].defaultValue).toBe('#222222')
+      expect(store().visualStyles.b[BG].bypassMap.get('n1')).toBe('#00FF00')
+      expect(
+        Object.values(store().styles).filter((s) => s.kind === 'workspace'),
+      ).toHaveLength(1)
+    })
+
+    it('is not exported before its bypasses are known', () => {
+      expect(resolveEffectiveStyle('b')).toBeUndefined()
+      act(() => resolvePendingStyle('b', cx2))
+      const exported = resolveEffectiveStyle('b')!.visualStyle
+      expect(exported[BG].bypassMap.get('n1')).toBe('#00FF00')
+    })
+
+    it('counts as a use of the style', () => {
+      expect(getStyleUsage(store(), ['a', 'b'])[shared]).toBe(2)
+    })
+
+    it('stays pending when its style is deleted or replaced', () => {
+      act(() => {
+        store().deleteStyle(shared)
+      })
+      expect(store().bindings.b).toEqual({
+        networkId: 'b',
+        styleId: FALLBACK_STYLE_ID,
+        bypasses: {},
+        pending: true,
+      })
+      act(() => {
+        bindLoadedNetworkStyle('b', cx2)
+      })
+      expect(store().bindings.b.styleId).toBe(FALLBACK_STYLE_ID)
+      expect(store().visualStyles.b[BG].bypassMap.get('n1')).toBe('#00FF00')
+    })
+
+    it('is stored, and stored again once resolved', async () => {
+      await vi.waitFor(async () => {
+        expect((await getStyleBindingFromDb('b'))?.pending).toBe(true)
+      })
+      act(() => {
+        bindLoadedNetworkStyle('b', cx2)
+      })
+      await vi.waitFor(async () => {
+        const stored = await getStyleBindingFromDb('b')
+        expect(stored?.pending).toBeUndefined()
+        expect(stored?.bypasses[BG]?.get('n1')).toBe('#00FF00')
+      })
+    })
+
+    // The merge does not open it, and it can change on NDEx until it is
+    it('gives its style to a merge, and stays pending', () => {
+      act(() => {
+        bindMergedNetworkStyle('merged', 'b', cx2, colored('#333333'))
+      })
+      expect(store().bindings.merged).toEqual({
+        networkId: 'merged',
+        styleId: shared,
+        bypasses: {},
+      })
+      expect(store().bindings.b.pending).toBe(true)
+    })
+
+    it('keeps the version it goes with, opened or moved to another style', () => {
+      act(() => {
+        store().bindPending('b', shared, 1000)
+        bindLoadedNetworkStyle('b', cx2)
+        store().assignStyle('b', FALLBACK_STYLE_ID)
+      })
+      expect(store().bindings.b.networkModified).toBe(1000)
+      act(() => {
+        store().noteNetworkSaved('b', 3000)
+        // Never opened from a workspace: its summary has the version
+        store().noteNetworkSaved('a', 3000)
+      })
+      expect(store().bindings.b.networkModified).toBe(3000)
+      expect('networkModified' in store().bindings.a).toBe(false)
+    })
+
+    // Saving a local network gives it a new id on NDEx
+    it('gives a copy saved to NDEx the style of its source', () => {
+      act(() => {
+        bindSavedCopy('copy', 'a')
+        bindSavedCopy('orphan', 'unknown')
+      })
+      expect(store().bindings.copy).toMatchObject({
+        styleId: shared,
+        pending: true,
+      })
+      expect(store().bindings.orphan).toBeUndefined()
+    })
+
+    it('leaves other networks alone', () => {
+      act(() => {
+        resolvePendingStyle('a', cx2)
+        resolvePendingStyle('unknown', cx2)
+      })
+      expect(store().visualStyles.a[BG].bypassMap.size).toBe(0)
+      expect(store().bindings.unknown).toBeUndefined()
+      let bound = true
+      act(() => {
+        bound =
+          store().bindPending('__proto__', shared) ||
+          store().bindPending('c', 'no-such-style')
+      })
+      expect(bound).toBe(false)
+    })
+  })
+
   describe('withBoundStyle', () => {
     it('returns Minimal for a CX2 that carried no style', () => {
       const read = {

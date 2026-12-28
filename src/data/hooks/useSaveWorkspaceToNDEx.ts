@@ -12,16 +12,26 @@ import {
   updateNdexWorkspace,
 } from '../external-api/ndex'
 import { useMessageStore } from './stores/MessageStore'
-import { resolveEffectiveStyle } from './stores/VisualStyleStore'
+import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
+import { waitForStoredStyles } from './stores/registerNetworkStyle'
+import {
+  resolveEffectiveStyle,
+  useVisualStyleStore,
+} from './stores/VisualStyleStore'
 import { useWorkspaceStore } from './stores/WorkspaceStore'
 import { useLoadCyNetwork } from './useLoadCyNetwork'
 import { useSaveCyNetworkCopyToNDEx } from './useSaveCyNetworkCopyToNDEx'
 import { useSaveCyNetworkToNDEx } from './useSaveCyNetworkToNDEx'
+import {
+  buildWorkspaceStyles,
+  toTime,
+} from '../workspaceStyles/workspaceStylesDocument'
 
 /**
  * Hook that returns a function to save a workspace to NDEx.
  *
- * Saves all networks in the workspace and the workspace itself to NDEx.
+ * Saves all networks in the workspace and the workspace itself to NDEx, with its
+ * styles and which network uses which (#1072).
  * A failed network save is reported and skipped. A failed workspace save
  * rejects without a message, so the caller must report it.
  *
@@ -55,6 +65,14 @@ export const useSaveWorkspace = () => {
     currentWorkspaceId: string,
     workspaceToBeOverwritten?: string,
   ): Promise<void> => {
+    // The styles are sent with the workspace: without the stored ones, this
+    // save would overwrite those on NDEx with an incomplete list (#1072)
+    if (!(await waitForStoredStyles())) {
+      throw new Error(
+        'the styles stored in this browser could not be read. Reload Cytoscape Web and try again.',
+      )
+    }
+
     // Save all networks to NDEx
     for (const networkId of allNetworkId) {
       let network = networks.get(networkId) as Network
@@ -82,9 +100,12 @@ export const useSaveWorkspace = () => {
           } = res)
           // The read returns the stored copy of the style, which can predate
           // an edit of its shared style made through another network: a bound
-          // network is saved with its effective style (#1060)
+          // network is saved with its effective style (#1060). The bypasses of
+          // one never opened here are only in the copy just read, and stay
+          // there: it can change on NDEx before it is opened (#1072).
           visualStyle =
-            resolveEffectiveStyle(networkId)?.visualStyle ?? visualStyle
+            resolveEffectiveStyle(networkId, visualStyle)?.visualStyle ??
+            visualStyle
 
           if (res.otherAspects) {
             opaqueAspect = res.otherAspects.reduce(
@@ -165,6 +186,16 @@ export const useSaveWorkspace = () => {
         name: workspaceName,
         options: {
           currentNetwork: workspace.currentNetworkId,
+          visualStyles: buildWorkspaceStyles(
+            useVisualStyleStore.getState(),
+            workspace.networkIds,
+            // Read now: each network just saved has a new time
+            (networkId) =>
+              toTime(
+                useNetworkSummaryStore.getState().summaries[networkId]
+                  ?.modificationTime,
+              ),
+          ),
         },
         networkIDs: workspace.networkIds,
       }

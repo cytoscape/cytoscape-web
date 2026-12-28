@@ -38,8 +38,26 @@
   edited and deleted like any workspace style. Built-ins are never favorites.
   The picker lists favorites by name among the workspace styles, with a filled
   star (#1094); the style bar shows one before a favorite's name.
-- **Kept styles.** Favorites and edited built-ins belong to the user, not to
-  the workspace, so replacing the workspace keeps them (`isKeptStyle`, §3.1).
+- **Kept styles.** Favorites belong to the user, not to the workspace, so
+  Open Workspace from NDEx keeps them (§3.1). Changes to built-ins belong to the
+  workspace: they are saved with it, and opening another one starts from the
+  originals (§4.2), like a session of Cytoscape Desktop. A replace snapshot import
+  keeps both (`isKeptStyle`).
+- **Carried-over favorites** (#1072). A favorite kept when the workspace was
+  replaced carries `carriedOver: true`: it came from another workspace, so this
+  one saves it to NDEx only when a network here uses it (§4.2). Removing the
+  favorite clears the marker: the style is then an ordinary one of this
+  workspace.
+- **Pending binding** (#1072). `pending: true` on a binding means the style is
+  known but the network has not been opened here, so its bypasses are only in
+  its CX2. It counts as a use, follows edits, and moves to Minimal with a deleted
+  style like any binding. Opening the network takes the bypasses from the CX2
+  and clears the flag (`resolvePendingStyle`). Reading it only to save or merge
+  it does not: it is not kept here, and can change on NDEx before it is opened.
+  A save uses the bypasses of the copy it read (`resolveEffectiveStyle`'s
+  `read`). The App API reports such a network as not opened (`APP1`).
+  Until then `getVisualStyleSetSnapshot` and `resolveEffectiveStyle` return
+  nothing for it, so no export can write the network without its bypasses.
 - **Fallback style** — `FALLBACK_STYLE_ID` = the built-in **Minimal**. A network
   imported from a source with no style (SIF, a table, an edge list, a CX2
   without `visualProperties`) is bound to it, and so is every network whose
@@ -200,10 +218,13 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   bypass edit writes one binding row. A **built-in** has a row only while its
   content differs from the original (`isSameVisualStyle`); editing it back, or
   Reset, deletes the row.
-- **Open Workspace from NDEx keeps favorites and edited built-ins** (#705,
-  #1070, #1071). It deletes `cyweb-db` whole, so `deleteDbKeepingStyles()`
+  Two optional fields need no new version: `carriedOver` on a style row and
+  `pending` on a binding row (§1), each read only as a literal `true`. A binding
+  row can also have `networkModified` (§4.2), a finite number or `null`.
+- **Open Workspace from NDEx keeps favorites** (#705, #1070). It deletes `cyweb-db` whole, so `deleteDbKeepingStyles()`
   (`src/data/db/keptStyles.ts`) carries them across:
-  1. copy them to the profile database's `styles` store;
+  1. copy them to the profile database's `styles` store, marked `carriedOver`,
+     as is any favorite that is only there because an earlier step 3 failed;
   2. delete `cyweb-db`;
   3. write them back, then remove the copy.
 
@@ -213,23 +234,33 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   announcement: if it finds the copy, it waits for step 3 (a Web Lock, which
   the browser releases if the first tab dies) before it uses or removes it.
   Without Web Locks (a page not served over HTTPS) it does not wait. If step 1
-  fails, nothing is deleted and the
+  fails, which includes a copy that cannot be read, nothing is deleted and the
   workspace is not opened. If this tab stops between 2 and 3, or step 3 fails,
   the copy is still there and the next start's `hydrate()` finishes the job
   (`restoreKeptStyles`); a style already stored wins over its copy. If the
   delete fails outright, the copy is removed: left behind, it would bring back
   a style the user deletes later. A blocked delete keeps it, since the
   database may still go. The copy exists only during this; it is never synced,
-  edited or shown.
+  edited or shown. The styles of the opened workspace join the kept ones after
+  step 3 (§4.2).
+
+  Edited built-ins are not carried across (#1072), so they go back to the
+  originals. The ones a session held at v14 keeps in the copy's store (below) are
+  removed from it before the database is deleted, and returned if it is not. If
+  they cannot be removed, nothing is deleted and the workspace is not opened: the
+  next start would put them into it.
 
   Presets edited with a `development` build between #1071 and #1070 are in that
   same store, so the next start moves them to `cyStyles` too.
 
-- **A replace snapshot import keeps them too** (`clearReplaceableStylesFromDb`):
+- **A replace snapshot import keeps favorites and edited built-ins**
+  (`clearReplaceableStylesFromDb`):
   the snapshot adds and updates styles, and removes only plain workspace ones.
   A style that is a favorite here stays one, even when the snapshot is older
   than the choice. As with a merge import, a favorite kept from before can have
-  the same name as an imported style; both stay, told apart by id.
+  the same name as an imported style; both stay, told apart by id. The favorites
+  it keeps are marked `carriedOver`; one that the snapshot also has takes the
+  snapshot's marker.
 - **A session held at v14** has no `cyStyles` table and refuses `setFavorite`.
   It writes an edited built-in to the copy's store as well as to the networks'
   legacy rows, which go when the networks do. `hydrate()` reads it from there
@@ -381,8 +412,9 @@ the binding, and bypasses of inactive entries are dropped. A network saved with
 several named styles by an earlier version is written back with only its
 applied style.
 
-The NDEx workspace document carries no styles. A network's style enters the
-registry when the network is first opened (lazy, as today).
+The NDEx workspace document carries the shared styles and which network uses
+which (§4.2). The style of a network the document does not cover enters the
+registry when the network is first opened.
 
 ### 4.1 The `cyWebVisualStyles` aspect
 
@@ -428,6 +460,95 @@ the converters, the registry and service apps; the registry stores none.
   revert their edits.
 - `visualEditorProperties` (`nodeSizeLocked` etc.) stay per network (§5).
 
+### 4.2 Styles in the NDEx workspace document (#1072)
+
+Save Workspace writes them in the workspace's `options`, JSON that NDEx stores
+without reading. Reader, writer and merge rules are pure functions in
+`src/data/workspaceStyles/workspaceStylesDocument.ts`.
+
+```json
+{ "currentNetwork": "<network id>",
+  "visualStyles": {
+    "version": 1,
+    "styles": [{ "id": "…", "name": "…", "kind": "workspace",
+                 "createdAt": 0, "visualStyle": {…} }],
+    "bindings": [{ "networkId": "…", "styleId": "…", "networkModified": 0 }]
+}}
+```
+
+`visualStyle` has the form of a `cyStyles` row. `networkModified` is the NDEx
+modification time (ms) of the version of the network this workspace had. The
+favorite flag, the carried-over marker and bypasses are never written: the first
+two belong to the browser, and bypasses are in each network's CX2.
+
+**What is saved** (`isStyleSavedWithWorkspace`), always with full content:
+
+| Style                                        | Saved                          |
+| -------------------------------------------- | ------------------------------ |
+| Workspace style, favorite or not             | Always                         |
+| Favorite carried over from another workspace | Only if a network here uses it |
+| Preset, edited                               | Always                         |
+| Preset, unchanged                            | Only if a network here uses it |
+
+So adding or removing a favorite does not change what a workspace saves of its
+own styles, and opening workspaces one after another does not collect every
+favorite in each of them. An edited preset is saved even when unused, because
+opening a workspace resets the presets: its changes would be lost.
+
+**Saving.** Save Workspace refuses when the stored styles cannot be read
+(`waitForStoredStyles`): an incomplete list would overwrite the one on NDEx. A
+local network gets a new id on NDEx; the copy gets a pending binding to the
+style of its source (`bindSavedCopy`), so networks sharing a style still do.
+
+**Opening** (`useLoadWorkspace`, `planWorkspaceStyles`). The document is parsed,
+and the network times read from NDEx, before anything is deleted. Then, against
+the favorites this browser kept:
+
+- **Every preset goes back to the original**, whatever the workspace holds, and
+  then gets the changes saved in the workspace, if any. The workspace opens as
+  saved, there is no "Minimal 2", and changes made in one workspace do not reach
+  another. Reset to Original still works. This is only for Open Workspace: a style
+  arriving in CX2 never changes a preset (§2.3). A preset is recognized by id, not
+  by name, so a user's own style named like a preset added in a later release
+  stays the user's.
+- **A style with the id and the content (`styleFingerprint`) of a local favorite
+  is that favorite**, which belongs to this workspace too from then on (no
+  `carriedOver`).
+- **Any other style is added**, numbered when its name is taken ("F 2") and with
+  a new id when a favorite has its id. A favorite is never changed.
+- **Bindings** are written as pending (§1).
+
+Styles, bindings and the workspace row are written in one transaction
+(`putOpenedWorkspaceToDb`).
+
+**Which copy wins.** A network's CX2 can be newer than the workspace: edited in
+Cytoscape Desktop, or saved from another workspace. A network whose modification
+time on NDEx is later than its `networkModified` (or than the workspace's own time,
+when none was recorded) gets no binding, and takes the style of its CX2 when it
+is opened. Otherwise the style of the workspace wins, which also keeps style
+edits on networks the user cannot write to. It is decided once, on opening. When
+the times cannot be read, or NDEx takes longer than 15 seconds
+(`NETWORK_TIMES_TIMEOUT_MS`), the style of the workspace wins.
+
+A change missed that way is found on a later opening. Each binding keeps the
+version it was made for (`NetworkStyleBinding.networkModified`: the recorded one,
+or the workspace's time), and Save Workspace writes that one back, not the
+network's current time, until the network itself is saved (`noteNetworkSaved`). If NDEx
+does not tell when that was, the binding says so (`null`) and the document records
+no version, so the workspace's time is used. The clock of this browser is never
+used: it can be behind that of NDEx.
+
+**Validation.** The document is untrusted. The envelope is checked with zod, and
+each style like a database row (`rowToSharedStyle`: safe ids, known kind, complete
+visual style); an unreadable, duplicate or dangling entry is logged and skipped,
+and so is a binding of a network that is not one of the workspace's: it would
+choose the style of that network if it were added later.
+Visual properties the document lacks, added in a later release than the one that
+saved it, get their defaults. A preset this release does not ship becomes a
+workspace style. `favorite` and `carriedOver` in a document are ignored. With no
+`visualStyles`, or an unknown `version`, each network brings the style of its CX2;
+the presets are reset all the same.
+
 ## 5. Known limits and follow-ups
 
 `nodeSizeLocked`, `arrowColorMatchesEdge` and `nodeCustomGraphicsSizeSync`
@@ -435,9 +556,21 @@ the converters, the registry and service apps; the registry stores none.
 them as style dependencies) but are still stored per network; moving them is a
 follow-up. Two networks on one style can therefore draw its charts at
 different sizes, and the style fingerprint ignores these flags when a CX2
-import merges styles. Also left for later: saving styles, favorites
-included, with the NDEx workspace (#1072), and exposing favorites in the App
-API.
+import merges styles. Also left for later: exposing favorites in the App API.
+
+**Styles in the NDEx workspace** (§4.2).
+
+- Changes to a preset that were not saved with a workspace are lost when another
+  one is opened. The confirmation says so when a preset was changed. To keep them, duplicate the preset and
+  add the copy to Favorites. Making the current presets the default for this
+  browser, like Desktop's **Make Current Styles Default**, could be added later.
+- The list of My Workspaces downloads the `options` of every workspace, so it
+  grows with each saved style (about 13 kB).
+- An older Cytoscape Web that overwrites the workspace drops its styles.
+- A session held at v14 (§3.1) has no style tables: it opens a workspace without
+  its styles, and saving that workspace from it drops the unused ones. It writes
+  no legacy row for a pending binding, which such a row cannot express, so a
+  local network saved from it takes the style of its CX2 after a reload.
 
 **Networks opened after their shared style was edited.** Styles enter the
 registry when a network is first opened, and a CX2 import merges only into a
@@ -446,5 +579,6 @@ therefore share one only if both are opened before it is edited. Otherwise the
 later one gets a style of its own, as its CX2 says. This is accepted: matching
 a registry style by the content it arrived with as well (an "origin
 fingerprint") was considered and rejected, see the implementation plan's §10.
-CX2 cannot carry which networks share a style; only saving the shared styles
-with the NDEx workspace (#1072) can guarantee it.
+CX2 cannot carry which networks share a style. The NDEx workspace document does
+(§4.2), so networks of a workspace saved with its styles share them whatever the
+order they are opened in.

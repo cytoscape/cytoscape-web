@@ -22,9 +22,11 @@ import {
   getNdexClient,
   getNetworkValidationStatus,
 } from '../external-api/ndex'
+import { toTime } from '../workspaceStyles/workspaceStylesDocument'
 import { useUrlNavigation } from './navigation/useUrlNavigation'
 import { useMessageStore } from './stores/MessageStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
+import { bindSavedCopy } from './stores/registerNetworkStyle'
 import { resolveEffectiveStyle } from './stores/VisualStyleStore'
 import { useWorkspaceStore } from './stores/WorkspaceStore'
 import { useDeleteCyNetwork } from './useDeleteCyNetwork'
@@ -66,7 +68,7 @@ export const useSaveCyNetworkCopyToNDEx = () => {
     // A bound network's effective style wins over the one passed in: the
     // caller may have read the network from IndexedDB or NDEx, whose copy
     // can predate an edit of its shared style (#1060)
-    const effectiveStyle = resolveEffectiveStyle(network.id)
+    const effectiveStyle = resolveEffectiveStyle(network.id, visualStyle)
     const cyNetwork: CyNetwork = {
       network,
       nodeTable,
@@ -113,6 +115,12 @@ export const useSaveCyNetworkCopyToNDEx = () => {
     await putNetworkSummaryToDb(newSummary[0])
     addSummary(uuid, newSummary[0])
 
+    // Before the workspace has it: opening it binds it to a style
+    bindSavedCopy(
+      uuid as IdType,
+      network.id,
+      toTime(newSummary[0].modificationTime),
+    )
     addNetworkToWorkspace(uuid as IdType) // add the new network to the workspace
     if (setCurrentNetworkId) {
       setCurrentNetworkId(uuid as string)

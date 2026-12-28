@@ -1,14 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { VisualPropertyName } from '@/models/VisualStyleModel'
 import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
 import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
 import {
   migrateLegacyStyleRows,
   readLegacyStyleRow,
   clearHistoryWithStyleSwitches,
-  withMissingPropertiesFilled,
 } from './legacyStyleRows'
 import { serializeVisualStyle } from './serialization/mapSerialization'
 
@@ -26,33 +24,6 @@ const styleWithoutCharts = (): Record<string, unknown> => {
   }
   return serialized
 }
-
-describe('withMissingPropertiesFilled', () => {
-  it('adds each absent property with its default value', () => {
-    const filled = withMissingPropertiesFilled({})
-    const defaults = createVisualStyle()
-    for (const vpName of Object.values(VisualPropertyName)) {
-      expect(filled[vpName]).toEqual(defaults[vpName])
-    }
-  })
-
-  it('keeps every property that is present, even a malformed one', () => {
-    const filled = withMissingPropertiesFilled({ nodeShape: 'not a property' })
-    expect(filled.nodeShape).toBe('not a property')
-  })
-
-  it('returns the same object when nothing is missing', () => {
-    const style = createVisualStyle() as unknown as Record<string, unknown>
-    expect(withMissingPropertiesFilled(style)).toBe(style)
-  })
-
-  it('ignores inherited keys and never writes to the prototype', () => {
-    const style = Object.create({ nodeShape: 'inherited' })
-    const filled = withMissingPropertiesFilled(style)
-    expect(Object.prototype.hasOwnProperty.call(filled, 'nodeShape')).toBe(true)
-    expect(({} as Record<string, unknown>).nodeShape).toBeUndefined()
-  })
-})
 
 // Review on #1063: an inherited active id used to pass the set check and
 // make the migration throw, losing every other network's style

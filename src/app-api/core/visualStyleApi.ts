@@ -421,6 +421,21 @@ const DEFAULT_IMPORTED_STYLE_NAME = 'Imported style'
 // ── Core implementation ──────────────────────────────────────────────────────
 
 /**
+ * The effective style of a network, or undefined when it has none here, which
+ * every method reports as `APP1`. That includes a workspace network never
+ * opened, even when Open Workspace restored which style it uses: its bypasses
+ * are only in its CX2 (`pending`, #1072), so a read would leave them out.
+ */
+function openedStyleOf(networkId: IdType): VisualStyle | undefined {
+  const { bindings, visualStyles } = useVisualStyleStore.getState()
+  // Own properties only: an id like "toString" names no network
+  return bindings?.[networkId]?.pending === true ||
+    !Object.prototype.hasOwnProperty.call(visualStyles, networkId)
+    ? undefined
+    : visualStyles[networkId]
+}
+
+/**
  * Look up one visual property, returning a typed failure when the
  * network's style or the property itself is missing — shared by every
  * read method so they report the same codes as their write siblings.
@@ -431,7 +446,7 @@ function resolveVisualProperty(
 ):
   | { property: VisualProperty<VisualPropertyValueType> }
   | { failure: ApiFailure } {
-  const style = useVisualStyleStore.getState().visualStyles[networkId]
+  const style = openedStyleOf(networkId)
   if (style === undefined) {
     return { failure: fail(AppCodes.NETWORK_NOT_FOUND, networkId) }
   }
@@ -452,7 +467,7 @@ export const visualStyleApi: VisualStyleApi = {
     networkId,
   ): ApiResult<{ properties: VisualPropertyInfo[] }> {
     try {
-      const style = useVisualStyleStore.getState().visualStyles[networkId]
+      const style = openedStyleOf(networkId)
       if (style === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
@@ -541,7 +556,7 @@ export const visualStyleApi: VisualStyleApi = {
 
   getVisualStyle(networkId): ApiResult<{ visualStyle: VisualStyle }> {
     try {
-      const style = useVisualStyleStore.getState().visualStyles[networkId]
+      const style = openedStyleOf(networkId)
       if (style === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
@@ -557,7 +572,7 @@ export const visualStyleApi: VisualStyleApi = {
   getAssignedStyle(networkId): ApiResult<AssignedStyleInfo> {
     try {
       const { bindings, styles } = useVisualStyleStore.getState()
-      if (!Object.prototype.hasOwnProperty.call(bindings, networkId)) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       const styleId = bindings[networkId].styleId
@@ -575,7 +590,7 @@ export const visualStyleApi: VisualStyleApi = {
   setDefault(networkId, vpName, vpValue): ApiResult {
     try {
       const visualStyles = useVisualStyleStore.getState().visualStyles
-      if (visualStyles[networkId] === undefined) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       const visualProperty = visualStyles[networkId][vpName]
@@ -604,7 +619,7 @@ export const visualStyleApi: VisualStyleApi = {
 
   setDefaults(networkId, defaults): ApiResult {
     try {
-      const style = useVisualStyleStore.getState().visualStyles[networkId]
+      const style = openedStyleOf(networkId)
       if (style === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
@@ -646,7 +661,7 @@ export const visualStyleApi: VisualStyleApi = {
   setBypass(networkId, vpName, elementIds, vpValue): ApiResult {
     try {
       const visualStyles = useVisualStyleStore.getState().visualStyles
-      if (visualStyles[networkId] === undefined) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       if (elementIds.length === 0) {
@@ -690,7 +705,7 @@ export const visualStyleApi: VisualStyleApi = {
 
   setBypasses(networkId, elementIds, bypasses): ApiResult {
     try {
-      const style = useVisualStyleStore.getState().visualStyles[networkId]
+      const style = openedStyleOf(networkId)
       if (style === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
@@ -756,7 +771,7 @@ export const visualStyleApi: VisualStyleApi = {
   deleteBypass(networkId, vpName, elementIds): ApiResult {
     try {
       const visualStyles = useVisualStyleStore.getState().visualStyles
-      if (visualStyles[networkId] === undefined) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       // Read before the delete: `visualStyleImpl.deleteBypass` drops the ids
@@ -789,7 +804,7 @@ export const visualStyleApi: VisualStyleApi = {
     try {
       const store = useVisualStyleStore.getState()
       const visualStyles = store.visualStyles
-      if (visualStyles[networkId] === undefined) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       const invalid = checkMappingPreconditions(
@@ -847,7 +862,7 @@ export const visualStyleApi: VisualStyleApi = {
         gtMaxVpValue,
       } = options
       const store = useVisualStyleStore.getState()
-      if (store.visualStyles[networkId] === undefined) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       const invalid = checkMappingPreconditions(
@@ -923,8 +938,7 @@ export const visualStyleApi: VisualStyleApi = {
     attributeType,
   ): ApiResult {
     try {
-      const visualStyles = useVisualStyleStore.getState().visualStyles
-      if (visualStyles[networkId] === undefined) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       const invalid = checkMappingPreconditions(
@@ -957,8 +971,7 @@ export const visualStyleApi: VisualStyleApi = {
 
   deleteMapping(networkId, vpName): ApiResult {
     try {
-      const visualStyles = useVisualStyleStore.getState().visualStyles
-      if (visualStyles[networkId] === undefined) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       // Removing an absent mapping changes nothing, so it must not mark.
@@ -981,7 +994,7 @@ export const visualStyleApi: VisualStyleApi = {
   ): ApiResult<{ styleId: IdType }> {
     try {
       const store = useVisualStyleStore.getState()
-      if (store.visualStyles[networkId] === undefined) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       // The one place an arbitrary object from an app becomes what the
@@ -1048,7 +1061,7 @@ export const visualStyleApi: VisualStyleApi = {
   assignStyle(networkId, styleId): ApiResult {
     try {
       const { bindings, styles } = useVisualStyleStore.getState()
-      if (!Object.prototype.hasOwnProperty.call(bindings, networkId)) {
+      if (openedStyleOf(networkId) === undefined) {
         return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
       }
       if (!Object.prototype.hasOwnProperty.call(styles, styleId)) {

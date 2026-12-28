@@ -848,6 +848,11 @@ export const importDatabaseSnapshot = async (
               // the snapshot says: it may be older than the choice (#1070)
               if (isFavoriteStyle(current.value)) {
                 record.favorite = true
+                // One of this workspace's own is not carried over because
+                // the snapshot's workspace had it from another (#1072)
+                if (current.value.carriedOver !== true) {
+                  delete record.carriedOver
+                }
               }
               return true
             })

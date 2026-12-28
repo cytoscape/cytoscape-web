@@ -20,7 +20,11 @@ import {
   keepAppTablesThisSession,
   putSharedStyleToDb,
 } from './index'
-import { deleteDbKeepingStyles, restoreKeptStyles } from './keptStyles'
+import {
+  deleteDbKeepingStyles,
+  getKeptStyles,
+  restoreKeptStyles,
+} from './keptStyles'
 import * as profileDb from './profileDb'
 import { deleteProfileDb, readKeptStyles, saveKeptStyles } from './profileDb'
 
@@ -65,24 +69,41 @@ afterEach(async () => {
 })
 
 describe('deleteDbKeepingStyles', () => {
-  it('keeps favorites and edited presets and deletes every other style', async () => {
+  // #1072: the changes to presets belong to the workspace, like a session of
+  // Cytoscape Desktop
+  it('keeps the favorites and deletes every other style, edited presets included', async () => {
     await putSharedStyleToDb(editedPreset())
     await putSharedStyleToDb(favorite('fav', { name: 'My favorite' }))
     await putSharedStyleToDb(workspaceStyle('plain'))
 
     expect(await deleteDbKeepingStyles()).toBe('deleted')
 
-    expect(await storedIds()).toEqual(['fav', FALLBACK_STYLE_ID])
     const stored = await getAllSharedStylesFromDb()
-    const kept = stored.find((style) => style.id === 'fav')
-    expect(kept?.name).toBe('My favorite')
-    expect(kept?.favorite).toBe(true)
-    expect(
-      stored.find((style) => style.id === FALLBACK_STYLE_ID)?.visualStyle[BG]
-        .defaultValue,
-    ).toBe('#123456')
+    expect(ids(stored)).toEqual(['fav'])
+    expect(stored[0].name).toBe('My favorite')
+    expect(stored[0].favorite).toBe(true)
     // The safety copy has done its job
     expect(await copyIds()).toEqual([])
+  })
+
+  // #1072: such a favorite is saved with the new workspace only once used
+  it('marks the favorites as carried over from another workspace', async () => {
+    await putSharedStyleToDb(favorite('fav'))
+
+    await deleteDbKeepingStyles()
+
+    const [stored] = await getAllSharedStylesFromDb()
+    expect(stored.carriedOver).toBe(true)
+  })
+
+  it('leaves favorites unmarked when nothing was deleted', async () => {
+    await putSharedStyleToDb(favorite('fav'))
+    vi.spyOn(dbModule, 'deleteDb').mockResolvedValue('delete-failed')
+
+    await deleteDbKeepingStyles()
+
+    const [stored] = await getAllSharedStylesFromDb()
+    expect('carriedOver' in stored).toBe(false)
   })
 
   it('deletes everything else in the database', async () => {
@@ -107,7 +128,7 @@ describe('deleteDbKeepingStyles', () => {
 
   // Such a session keeps its edited presets in the copy all along (persistStyle
   // in SharedStyleStore), since it has no table for them (review on #1106)
-  it('leaves the presets a session held at v14 edited for the next start', async () => {
+  it('drops the presets a session held at v14 edited', async () => {
     await saveKeptStyles([editedPreset()])
     await closeDb()
     await Dexie.delete(DB_NAME)
@@ -117,13 +138,76 @@ describe('deleteDbKeepingStyles', () => {
 
       expect(await deleteDbKeepingStyles()).toBe('deleted')
 
-      expect(await copyIds()).toEqual([FALLBACK_STYLE_ID])
+      expect(await copyIds()).toEqual([])
     } finally {
       await keepAppTablesThisSession(false)
     }
     await restoreKeptStyles()
-    expect(await storedIds()).toEqual([FALLBACK_STYLE_ID])
+    expect(await storedIds()).toEqual([])
   }, 5000)
+
+  it('leaves those presets alone when nothing was deleted', async () => {
+    await saveKeptStyles([editedPreset()])
+    vi.spyOn(dbModule, 'deleteDb').mockResolvedValue('delete-failed')
+
+    await deleteDbKeepingStyles()
+
+    expect(await copyIds()).toEqual([FALLBACK_STYLE_ID])
+  })
+
+  // Review on #1144: with the database gone, the next start would put the old
+  // changes into the workspace just opened
+  it('deletes nothing when their copy cannot be removed', async () => {
+    vi.spyOn(logDb, 'error').mockImplementation(() => {})
+    await putSharedStyleToDb(favorite('fav'))
+    await putSharedStyleToDb(workspaceStyle('plain'))
+    await saveKeptStyles([editedPreset()])
+    const remove = vi
+      .spyOn(profileDb, 'deleteKeptStyles')
+      .mockRejectedValue(new Error('no'))
+
+    await expect(deleteDbKeepingStyles()).rejects.toThrow(/built-in styles/)
+
+    expect(await storedIds()).toEqual(['fav', 'plain'])
+    expect(await copyIds()).toEqual([FALLBACK_STYLE_ID])
+    remove.mockRestore()
+
+    // The next start finds the workspace, and the changes made in it
+    await restoreKeptStyles()
+    expect(await storedIds()).toEqual(
+      ['fav', FALLBACK_STYLE_ID, 'plain'].sort(),
+    )
+  })
+
+  it('has no old changes to put back, even if the tab stops after the delete', async () => {
+    await saveKeptStyles([editedPreset()])
+    const realDeleteDb = deleteDb
+    let copyAfterDelete: string[] = []
+    vi.spyOn(dbModule, 'deleteDb').mockImplementation(async () => {
+      const outcome = await realDeleteDb()
+      copyAfterDelete = await copyIds()
+      return outcome
+    })
+
+    await deleteDbKeepingStyles()
+
+    expect(copyAfterDelete).toEqual([])
+    await restoreKeptStyles()
+    expect(await storedIds()).toEqual([])
+  })
+
+  it('leaves those presets alone when the favorites cannot be copied', async () => {
+    vi.spyOn(logDb, 'error').mockImplementation(() => {})
+    await saveKeptStyles([editedPreset()])
+    await putSharedStyleToDb(favorite('fav'))
+    vi.spyOn(profileDb, 'saveKeptStyles').mockRejectedValueOnce(
+      new Error('full'),
+    )
+
+    await expect(deleteDbKeepingStyles()).rejects.toThrow(/favorite styles/)
+
+    expect(await copyIds()).toEqual([FALLBACK_STYLE_ID])
+  })
 
   it('deletes nothing when the copy cannot be saved', async () => {
     await putSharedStyleToDb(favorite('fav'))
@@ -182,6 +266,60 @@ describe('deleteDbKeepingStyles', () => {
     await restoreKeptStyles()
     expect(await storedIds()).toEqual(['fav'])
     expect(await copyIds()).toEqual([])
+  })
+})
+
+// Review on #1144: an earlier start could not put the copy back, so it holds
+// the only content of a favorite
+describe('a favorite that is only in the copy', () => {
+  beforeEach(async () => {
+    await saveKeptStyles([favorite('waiting')])
+  })
+
+  it('is carried over like the stored ones', async () => {
+    await putSharedStyleToDb(favorite('fav'))
+
+    expect(await deleteDbKeepingStyles()).toBe('deleted')
+
+    const stored = await getAllSharedStylesFromDb()
+    expect(ids(stored)).toEqual(['fav', 'waiting'])
+    expect(stored.map((style) => style.carriedOver)).toEqual([true, true])
+    expect(await copyIds()).toEqual([])
+  })
+
+  it('stays there as it was when nothing was deleted', async () => {
+    await putSharedStyleToDb(favorite('fav'))
+    vi.spyOn(dbModule, 'deleteDb').mockResolvedValue('delete-failed')
+
+    await deleteDbKeepingStyles()
+
+    expect(await readKeptStyles()).toEqual([favorite('waiting')])
+  })
+
+  it('loses to the stored version', async () => {
+    await putSharedStyleToDb(favorite('waiting', { name: 'Renamed' }))
+
+    await deleteDbKeepingStyles()
+
+    const names = (await getAllSharedStylesFromDb()).map((s) => s.name)
+    expect(names).toEqual(['Renamed'])
+  })
+
+  it('stops the delete when the copy cannot be read', async () => {
+    vi.spyOn(logDb, 'error').mockImplementation(() => {})
+    await putSharedStyleToDb(workspaceStyle('plain'))
+    vi.spyOn(profileDb, 'readKeptStyles').mockRejectedValue(new Error('no'))
+
+    await expect(deleteDbKeepingStyles()).rejects.toThrow(/favorite styles/)
+
+    expect(await storedIds()).toEqual(['plain'])
+  })
+
+  // An incoming style could take its id, and the next start would drop the copy
+  it('is not reported as missing when the copy cannot be read', async () => {
+    vi.spyOn(profileDb, 'readKeptStyles').mockRejectedValue(new Error('no'))
+
+    await expect(getKeptStyles()).rejects.toThrow('no')
   })
 })
 

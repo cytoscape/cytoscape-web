@@ -1074,7 +1074,8 @@ and duplicated, not renamed or deleted) and the workspace styles.
 
 Style ids are unique in the workspace. Only a network whose style is in memory
 (opened, or created, in this workspace) can be read or written — a workspace
-network that has never been opened reports `APP1`.
+network that has never been opened reports `APP1`, even if the workspace came
+from NDEx with its styles (`listStyles` does list it under the style it uses).
 
 See `docs/specifications/SHARED_VISUAL_STYLES.md` for the model.
 
@@ -1416,8 +1417,8 @@ touched.
 
 `APP9` covers the structural check on `visualStyle`. It must be a **complete**
 style: every `VisualPropertyName` present, each one an object carrying a valid
-`group` (`'node'`/`'edge'`/`'network'`), a `type`, a `defaultValue`, and — when
-present — a `mapping` with a known `type`
+`group` (`'node'`/`'edge'`/`'network'`), a `type`, a `defaultValue`, a `name`, a
+`displayName`, and — when present — a `mapping` with a known `type`
 (`'passthrough'`/`'discrete'`/`'continuous'`), an `attribute`, and what its type
 needs: a discrete mapping a `vpValueMap` that is a `Map`, a continuous one `min`
 and `max` points with a numeric `value` (their `vpValue` may be missing, as in

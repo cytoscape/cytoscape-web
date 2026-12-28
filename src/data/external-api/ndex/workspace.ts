@@ -1,5 +1,13 @@
 import { Workspace } from '../../../models'
+import type { WorkspaceStylesDocument } from '../../workspaceStyles/workspaceStylesDocument'
 import { getNdexClient } from './client'
+
+/** What NDEx stores with a workspace, as JSON it does not read. */
+export interface WorkspaceOptions {
+  currentNetwork: string
+  /** The shared styles and which network uses which (#1072). */
+  visualStyles?: WorkspaceStylesDocument
+}
 
 /**
  * Fetches the user's workspaces from NDEx.
@@ -99,9 +107,7 @@ export const deleteNdexWorkspace = async (
 export const createNdexWorkspace = async (
   workspaceData: {
     name: string
-    options: {
-      currentNetwork: string
-    }
+    options: WorkspaceOptions
     networkIDs: string[]
   },
   accessToken: string,
@@ -133,9 +139,7 @@ export const updateNdexWorkspace = async (
   workspaceId: string,
   workspaceData: {
     name: string
-    options: {
-      currentNetwork: string
-    }
+    options: WorkspaceOptions
     networkIDs: string[]
   },
   accessToken: string,

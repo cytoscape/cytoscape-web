@@ -5,6 +5,7 @@ import {
   Table,
   VisualStyle,
 } from '../../models'
+import { logApi } from '../../debug'
 import { exportCyNetworkToCx2 } from '../../models/CxModel/impl'
 import {
   hasImageCustomGraphics,
@@ -12,6 +13,7 @@ import {
   IMAGE_CUSTOM_GRAPHICS_WARNING_DURATION,
 } from '../../models/CxModel/impl/customGraphicsCompat'
 import { CyNetwork } from '../../models/CyNetworkModel'
+import { IdType } from '../../models/IdType'
 import { MessageSeverity } from '../../models/MessageModel'
 import { OpaqueAspects } from '../../models/OpaqueAspectModel'
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
@@ -20,9 +22,31 @@ import {
   getNetworkValidationStatus,
   updateNdexNetwork,
 } from '../external-api/ndex'
+import { toTime } from '../workspaceStyles/workspaceStylesDocument'
 import { useMessageStore } from './stores/MessageStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
-import { resolveEffectiveStyle } from './stores/VisualStyleStore'
+import {
+  resolveEffectiveStyle,
+  useVisualStyleStore,
+} from './stores/VisualStyleStore'
+
+/** When NDEx says a network was modified, or undefined when it does not. */
+const fetchModificationTime = async (
+  networkId: IdType,
+  accessToken: string,
+): Promise<Date | undefined> => {
+  try {
+    const [summary] = await fetchNdexSummaries(networkId, accessToken)
+    const time = summary?.modificationTime
+    return toTime(time) === undefined ? undefined : time
+  } catch (e) {
+    logApi.warn(
+      `[${fetchModificationTime.name}]:[${networkId}]: Could not read the modification time`,
+      e,
+    )
+    return undefined
+  }
+}
 
 /**
  * Hook that returns a function to save a CyNetwork to NDEx.
@@ -51,8 +75,9 @@ export const useSaveCyNetworkToNDEx = () => {
     }
     // A bound network's effective style wins over the one passed in: the
     // caller may have read the network from IndexedDB or NDEx, whose copy
-    // can predate an edit of its shared style (#1060)
-    const effectiveStyle = resolveEffectiveStyle(networkId)
+    // can predate an edit of its shared style (#1060). The bypasses of one
+    // never opened here are only in that copy (#1072).
+    const effectiveStyle = resolveEffectiveStyle(networkId, visualStyle)
     const cyNetwork: CyNetwork = {
       network,
       nodeTable,
@@ -90,13 +115,16 @@ export const useSaveCyNetworkToNDEx = () => {
       throw new Error('The network is rejected by NDEx')
     }
 
-    // Fetch the updated summary to get the modification time
-    const updatedSummary = await fetchNdexSummaries(networkId, accessToken)
-    if (updatedSummary.length > 0) {
-      updateSummary(networkId, {
-        modificationTime: updatedSummary[0].modificationTime,
-      })
+    // The network is saved: not knowing the time of that is not a failure
+    const modificationTime =
+      (await fetchModificationTime(networkId, accessToken)) ??
+      (await fetchModificationTime(networkId, accessToken))
+    if (modificationTime !== undefined) {
+      updateSummary(networkId, { modificationTime })
     }
+    useVisualStyleStore
+      .getState()
+      .noteNetworkSaved(networkId, toTime(modificationTime))
   }
   return saveNetworkToNDEx
 }

@@ -1309,6 +1309,40 @@ describe('Database Snapshot Import/Export', () => {
       expect(await storedIds()).toEqual(['fav', FALLBACK_STYLE_ID])
     })
 
+    // #1072: the snapshot's workspace is another workspace
+    it('are marked carried over by a replace import without them', async () => {
+      const json = await exportDatabaseSnapshot()
+      await putSharedStyleToDb(style('fav', { favorite: true }))
+
+      await importDatabaseSnapshot(json, { clearExisting: true })
+
+      expect((await getSharedStyleFromDb('fav'))?.carriedOver).toBe(true)
+    })
+
+    it('of this workspace stay its own after a merge import', async () => {
+      await putSharedStyleToDb(
+        style('fav', { favorite: true, carriedOver: true }),
+      )
+      const json = await exportDatabaseSnapshot()
+      await clearSharedStylesFromDb()
+      await putSharedStyleToDb(style('fav', { favorite: true }))
+
+      await importDatabaseSnapshot(json, { merge: true })
+
+      expect((await getSharedStyleFromDb('fav'))?.carriedOver).toBeUndefined()
+    })
+
+    it('belong to the workspace of a snapshot that has them', async () => {
+      await putSharedStyleToDb(style('fav', { favorite: true }))
+      const json = await exportDatabaseSnapshot()
+
+      await importDatabaseSnapshot(json, { clearExisting: true })
+
+      const stored = await getSharedStyleFromDb('fav')
+      expect(stored?.favorite).toBe(true)
+      expect(stored?.carriedOver).toBeUndefined()
+    })
+
     it('stay favorites when the snapshot has them from before they were', async () => {
       await putSharedStyleToDb(style('fav', { name: 'Old name' }))
       const json = await exportDatabaseSnapshot()
@@ -1339,7 +1373,7 @@ describe('Database Snapshot Import/Export', () => {
 
       expect(await storedIds()).toEqual(['fav', FALLBACK_STYLE_ID])
       expect(await getSharedStyleFromDb('fav')).toEqual(
-        style('fav', { favorite: true }),
+        style('fav', { favorite: true, carriedOver: true }),
       )
       // Not an import error: the dialog reloads the page only after a success,
       // and the rest of the snapshot is imported

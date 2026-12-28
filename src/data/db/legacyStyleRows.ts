@@ -12,7 +12,6 @@ import { IdType } from '@/models/IdType'
 import {
   NamedVisualStyle,
   StyleTemplate,
-  VisualPropertyName,
   VisualStyle,
   VisualStyleSet,
 } from '@/models/VisualStyleModel'
@@ -26,13 +25,13 @@ import {
   isValidStyleSet,
   visualStyleProblem,
 } from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
-import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
 import { deserializeVisualStyle } from './serialization/mapSerialization'
 import {
   bindingToRow,
   SharedStyleRow,
   sharedStyleToRow,
   StyleBindingRow,
+  withMissingPropertiesFilled,
 } from './serialization/sharedStyleRows'
 import {
   ExistingSharedStyles,
@@ -44,29 +43,6 @@ const LABEL = 'legacyStyleRows'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/**
- * A style written by an older app version, with each visual property it
- * predates (the node charts, for example) set to that property's default, as
- * the app before v17 effectively drew it. Only absent properties are filled;
- * one that is present but malformed is left for validation to reject.
- */
-export const withMissingPropertiesFilled = (
-  style: Record<string, unknown>,
-): Record<string, unknown> => {
-  const missing = Object.values(VisualPropertyName).filter(
-    (vpName) => !Object.prototype.hasOwnProperty.call(style, vpName),
-  )
-  if (missing.length === 0) {
-    return style
-  }
-  const defaults: VisualStyle = createVisualStyle()
-  const filled: Record<string, unknown> = { ...style }
-  for (const vpName of missing) {
-    filled[vpName] = defaults[vpName]
-  }
-  return filled
-}
 
 /** A serialized style, deserialized and checked, or undefined. */
 const readStyle = (value: unknown, where: string) => {

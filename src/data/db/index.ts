@@ -1186,17 +1186,23 @@ export const getSharedStyleFromDb = async (
 }
 
 /**
- * Write a style. A stored row keeps its own favorite flag, which only
- * {@link setStyleFavoriteInDb} changes: this tab may not have heard yet that
- * another one made the style a favorite.
+ * Write a style. A stored row keeps its own favorite flag and carried-over
+ * marker, which only {@link setStyleFavoriteInDb} changes: this tab may not
+ * have heard yet that another one made the style a favorite.
  */
 export const putSharedStyleToDb = async (style: SharedStyle): Promise<void> => {
   if (usesLegacyStyleTable()) return
   await db.transaction('rw', db.cyStyles, async () => {
     const stored = await db.cyStyles.get(style.id)
-    const { favorite, ...row } = sharedStyleToRow(style)
-    const isFavorite = (stored ?? { favorite }).favorite === true
-    await db.cyStyles.put(isFavorite ? { ...row, favorite: true } : row)
+    const { favorite, carriedOver, ...row } = sharedStyleToRow(style)
+    const flags = stored ?? { favorite, carriedOver }
+    await db.cyStyles.put({
+      ...row,
+      ...(flags.favorite === true && {
+        favorite: true as const,
+        ...(flags.carriedOver === true && { carriedOver: true as const }),
+      }),
+    })
   })
 }
 
@@ -1210,8 +1216,14 @@ export const setStyleFavoriteInDb = async (
 ): Promise<void> => {
   if (usesLegacyStyleTable()) return
   await db.transaction('rw', db.cyStyles, () =>
-    // Undefined removes the key: only a favorite's row has one
-    db.cyStyles.update(id, { favorite: favorite ? true : undefined }),
+    // Undefined removes the key: only a favorite's row has them. A style that
+    // stops being a favorite is an ordinary one of this workspace (#1072).
+    db.cyStyles.update(
+      id,
+      favorite
+        ? { favorite: true }
+        : { favorite: undefined, carriedOver: undefined },
+    ),
   )
 }
 
@@ -1232,7 +1244,8 @@ export const addMissingSharedStylesToDb = async (
 
 /**
  * Delete every `cyStyles` row except favorites and edited built-ins
- * (`isKeptStyle`); an unreadable row goes too.
+ * (`isKeptStyle`); an unreadable row goes too. The workspace that comes next is
+ * another one, so the favorites are marked as carried over (#1072).
  */
 export const clearReplaceableStylesFromDb = async (): Promise<void> => {
   await db.transaction('rw', db.cyStyles, async () => {
@@ -1245,7 +1258,42 @@ export const clearReplaceableStylesFromDb = async (): Promise<void> => {
     await db.cyStyles.bulkDelete(
       rows.map((row) => row.id).filter((id) => !keptIds.has(id)),
     )
+    await db.cyStyles
+      .filter((row) => row.favorite === true)
+      .modify({ carriedOver: true })
   })
+}
+
+/**
+ * Write a workspace opened from NDEx, with its styles and which network uses
+ * which (`planWorkspaceStyles`), all or nothing (#1072). A session held at v14
+ * has no tables for the styles: its networks use the styles of their CX2.
+ */
+export const putOpenedWorkspaceToDb = async (
+  workspace: Workspace,
+  {
+    styles,
+    bindings,
+  }: {
+    readonly styles: readonly SharedStyle[]
+    readonly bindings: readonly NetworkStyleBinding[]
+  },
+): Promise<void> => {
+  if (usesLegacyStyleTable()) {
+    await putWorkspaceToDb(workspace)
+    return
+  }
+  await db.transaction(
+    'rw',
+    db.workspace,
+    db.cyStyles,
+    db.cyStyleBindings,
+    async () => {
+      await db.cyStyles.bulkPut(styles.map(sharedStyleToRow))
+      await db.cyStyleBindings.bulkPut(bindings.map(bindingToRow))
+      await putWorkspaceToDb(workspace)
+    },
+  )
 }
 
 export const deleteSharedStyleFromDb = async (id: IdType): Promise<void> => {
