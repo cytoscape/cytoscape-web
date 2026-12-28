@@ -38,6 +38,7 @@ Dialog component that displays a list of user's workspaces from NDEx and allows 
 **Behavior:**
 
 - Fetches user's workspaces from NDEx when opened
+- Shows a spinner until the first list arrives; says there are no workspaces only when NDEx returned none, and that they could not be loaded when the request failed (#1145)
 - Displays workspaces in a table with name, modification date, and network count
 - Allows selecting a workspace by clicking a row
 - Shows confirmation dialog before loading (warns about replacing existing networks, and about resetting built-in styles if one was changed)
