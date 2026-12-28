@@ -39,7 +39,11 @@ import { logUi } from '../../../debug'
 import { MessageSeverity } from '../../../models/MessageModel'
 import { isBuiltinEdited } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { dateFormatter } from '../../../utils/dateFormat'
+import { withTimeout } from '../../../utils/withTimeout'
 import { ConfirmationDialog } from '../../ConfirmationDialog'
+
+/** How long opening a workspace waits for a token, which it can do without. */
+export const TOKEN_TIMEOUT_MS = 5000
 
 export const LoadWorkspaceDialog: React.FC<{
   open: boolean
@@ -136,7 +140,11 @@ export const LoadWorkspaceDialog: React.FC<{
   // its private networks, which it can be opened without.
   const getTokenIfAny = async (): Promise<string | undefined> => {
     try {
-      return await getToken()
+      return await withTimeout(
+        getToken(),
+        TOKEN_TIMEOUT_MS,
+        `No token within ${TOKEN_TIMEOUT_MS} ms`,
+      )
     } catch (e) {
       logUi.warn('[LoadWorkspaceDialog]: Could not get a token', e)
       return undefined

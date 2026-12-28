@@ -428,7 +428,9 @@ const DEFAULT_IMPORTED_STYLE_NAME = 'Imported style'
  */
 function openedStyleOf(networkId: IdType): VisualStyle | undefined {
   const { bindings, visualStyles } = useVisualStyleStore.getState()
-  return bindings?.[networkId]?.pending === true
+  // Own properties only: an id like "toString" names no network
+  return bindings?.[networkId]?.pending === true ||
+    !Object.prototype.hasOwnProperty.call(visualStyles, networkId)
     ? undefined
     : visualStyles[networkId]
 }

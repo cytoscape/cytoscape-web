@@ -223,6 +223,28 @@ describe('a workspace network that was never opened', () => {
   })
 })
 
+// Review on #1144: the registries inherit from Object.prototype
+describe.each(['constructor', 'toString', '__proto__'])(
+  'a network id that is a name of Object.prototype: %s',
+  (networkId) => {
+    it('has no style, for reads and writes alike', () => {
+      registerNetwork('net1')
+      const notFound = {
+        success: false,
+        error: { code: AppCodes.NETWORK_NOT_FOUND.code },
+      }
+
+      expect(visualStyleApi.getVisualStyle(networkId)).toMatchObject(notFound)
+      expect(visualStyleApi.getAssignedStyle(networkId)).toMatchObject(notFound)
+      expect(
+        visualStyleApi.assignStyle(networkId, assignedOf('net1')),
+      ).toMatchObject(notFound)
+      expect(mockSetNetworkModified).not.toHaveBeenCalled()
+      expect(mockSetUndoStack).not.toHaveBeenCalled()
+    })
+  },
+)
+
 describe('getVisualStyle', () => {
   it('fails with APP1 for a network with no style in memory', () => {
     const result = visualStyleApi.getVisualStyle('nope')

@@ -5,7 +5,7 @@ import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { FALLBACK_STYLE_ID } from '../../../models/VisualStyleModel'
 import { setDefault } from '../../../models/VisualStyleModel/impl/visualStyleImpl'
-import { LoadWorkspaceDialog } from './LoadWorkspaceDialog'
+import { LoadWorkspaceDialog, TOKEN_TIMEOUT_MS } from './LoadWorkspaceDialog'
 
 const { mockLoad, workspace } = vi.hoisted(() => ({
   mockLoad: vi.fn(),
@@ -98,6 +98,27 @@ describe('LoadWorkspaceDialog', () => {
     await waitFor(() =>
       expect(mockLoad).toHaveBeenCalledWith(workspace, undefined),
     )
+  })
+
+  // Review on #1144: with every button disabled, there is no way out meanwhile
+  it('opens the workspace without a token that never comes', async () => {
+    const getToken = vi.fn(async () => 'token')
+    useCredentialStore.setState({ getToken })
+    render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+    fireEvent.click(await screen.findByText('Mine'))
+    getToken.mockReturnValue(new Promise(() => {}))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Workspace' }))
+    const confirm = await screen.findByRole('button', { name: /Load/ })
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(confirm)
+      await vi.advanceTimersByTimeAsync(TOKEN_TIMEOUT_MS - 1)
+      expect(mockLoad).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(mockLoad).toHaveBeenCalledWith(workspace, undefined)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // It reads from NDEx before it replaces the database: until then another

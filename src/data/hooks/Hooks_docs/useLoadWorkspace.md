@@ -26,7 +26,7 @@ If boot could not copy the installed apps out of an older `cyweb-db` (see `moveA
 
 ### Database Clearing
 
-The hook calls `deleteDbKeepingStyles()` (`src/data/db/keptStyles.ts`), which copies the favorite styles to `cyweb-profile-db`, deletes the whole `cyweb-db` database with `deleteDb()`, and writes them back (#1070). Edited presets are not copied: they go back to the originals, whatever the workspace holds (#1072). If they cannot be copied first, it throws and nothing is deleted. If the tab stops halfway, the next start puts them back. This ensures a clean slate for the imported workspace and prevents data conflicts or inconsistencies.
+The hook calls `deleteDbKeepingStyles()` (`src/data/db/keptStyles.ts`), which copies the favorite styles to `cyweb-profile-db`, deletes the whole `cyweb-db` database with `deleteDb()`, and writes them back (#1070). Edited presets are not copied: they go back to the originals, whatever the workspace holds (#1072). If the favorites cannot be copied first, or old preset changes cannot be removed from the copy, it throws and nothing is deleted. If the tab stops halfway, the next start puts them back. This ensures a clean slate for the imported workspace and prevents data conflicts or inconsistencies.
 
 If `deleteDb()` reports anything other than `'deleted'`, the import throws instead of continuing: the database was not cleared, so the workspace would either be written into a database whose delete is still queued (and about to be destroyed underneath it) or fail row by row against a connection that never reopened.
 
@@ -77,7 +77,7 @@ window.location.reload()
 ### loadWorkspace Function
 
 - `selectedWorkspace: RemoteWorkspace` - The remote workspace to load from NDEx
-- `accessToken?: string` - Used to read when its networks were last modified; without it, private networks cannot be read and the styles of the workspace are used
+- `accessToken?: string` - Used to read when its networks were last modified; without it, private networks cannot be read and the styles of the workspace are used. `LoadWorkspaceDialog` waits at most 5 seconds for one, then opens the workspace without it
 
 ## Design Decisions
 

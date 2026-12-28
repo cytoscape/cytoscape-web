@@ -246,7 +246,9 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
 
   Edited built-ins are not carried across (#1072), so they go back to the
   originals. The ones a session held at v14 keeps in the copy's store (below) are
-  removed from it once the database is deleted.
+  removed from it before the database is deleted, and returned if it is not. If
+  they cannot be removed, nothing is deleted and the workspace is not opened: the
+  next start would put them into it.
 
   Presets edited with a `development` build between #1071 and #1070 are in that
   same store, so the next start moves them to `cyStyles` too.

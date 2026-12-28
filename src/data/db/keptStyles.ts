@@ -56,19 +56,32 @@ const discardCopy = async (styles: readonly SharedStyle[]): Promise<void> => {
 
 /**
  * Drop the presets a session held at v14 edited: having no table for them, it
- * keeps them where the copy is, and the next start would put them back. Never
- * throws.
+ * keeps them where the copy is, and the next start would put them back into the
+ * workspace being opened. Rejects when they cannot be removed.
  */
-const discardPresetCopies = async (): Promise<void> => {
+const removePresetCopies = async (
+  presets: readonly SharedStyle[],
+): Promise<void> => {
+  if (presets.length === 0) return
   try {
-    const presets = (await readKeptStyles()).filter(
-      (style) => style.kind === 'builtin',
-    )
-    if (presets.length > 0) {
-      await deleteKeptStyles(presets.map((style) => style.id))
-    }
+    await deleteKeptStyles(presets.map((style) => style.id))
   } catch (e) {
-    logDb.warn('[keptStyles] Could not remove the edited presets', e)
+    logDb.error('[keptStyles] Could not remove the edited presets', e)
+    throw new Error(
+      'your changes to the built-in styles could not be removed from this browser, and would show up in the workspace. Reload Cytoscape Web and try again.',
+    )
+  }
+}
+
+/** Undo {@link removePresetCopies}: the workspace was not opened. Never throws. */
+const returnPresetCopies = async (
+  presets: readonly SharedStyle[],
+): Promise<void> => {
+  if (presets.length === 0) return
+  try {
+    await saveKeptStyles(presets)
+  } catch (e) {
+    logDb.error('[keptStyles] Could not return the edited presets', e)
   }
 }
 
@@ -91,23 +104,43 @@ const putBack = async (styles: readonly SharedStyle[]): Promise<void> => {
  * originals. The caller has already asked the other tabs to let go of the
  * database.
  *
- * Rejects, with nothing deleted, when they cannot be read or copied first.
+ * Rejects, with nothing deleted, when they cannot be read or copied first, or
+ * when old changes to presets cannot be removed from the copy.
  */
 export const deleteDbKeepingStyles = (): Promise<DeleteDbOutcome> =>
   withCopyLock(carryStylesAcrossDelete)
+
+const couldNotKeep = (cause: unknown): Error => {
+  logDb.error('[keptStyles] Could not copy the styles to keep', cause)
+  return new Error(
+    'your favorite styles could not be saved in this browser, and opening a workspace would delete them. Reload Cytoscape Web and try again.',
+  )
+}
 
 const carryStylesAcrossDelete = async (): Promise<DeleteDbOutcome> => {
   let stored: SharedStyle[]
   // Favorites an earlier start could not put back: the copy has their only
   // content
   let waiting: SharedStyle[]
-  let kept: SharedStyle[]
+  let presets: SharedStyle[]
   try {
     stored = await getAllSharedStylesFromDb()
     const storedIds = new Set(stored.map((style) => style.id))
-    waiting = (await readKeptStyles()).filter(
+    const copied = await readKeptStyles()
+    waiting = copied.filter(
       (style) => isFavoriteStyle(style) && !storedIds.has(style.id),
     )
+    presets = copied.filter((style) => style.kind === 'builtin')
+  } catch (e) {
+    throw couldNotKeep(e)
+  }
+
+  // Before the delete: after it, a failure could no longer stop anything, and
+  // neither could a tab that closes (review on #1144)
+  await removePresetCopies(presets)
+
+  let kept: SharedStyle[]
+  try {
     // The workspace being opened is another one: a favorite is saved with it
     // only once one of its networks uses it (#1072). Marked on the copy, so an
     // interrupted open puts it back marked, and a failed one marks nothing.
@@ -119,15 +152,13 @@ const carryStylesAcrossDelete = async (): Promise<DeleteDbOutcome> => {
       await saveKeptStyles(kept)
     }
   } catch (e) {
-    logDb.error('[keptStyles] Could not copy the styles to keep', e)
-    throw new Error(
-      'your favorite styles could not be saved in this browser, and opening a workspace would delete them. Reload Cytoscape Web and try again.',
-    )
+    await returnPresetCopies(presets)
+    throw couldNotKeep(e)
   }
 
   const outcome = await deleteDb()
-  if (outcome === 'deleted') {
-    await discardPresetCopies()
+  if (outcome !== 'deleted') {
+    await returnPresetCopies(presets)
   }
   if (kept.length === 0) {
     return outcome
