@@ -14,6 +14,7 @@
 import { IdType } from '@/models/IdType'
 import { VisualStyle, VisualStyleSet } from '@/models/VisualStyleModel'
 import {
+  mergeBypasses,
   projectEffectiveStyle,
   splitBypasses,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
@@ -59,7 +60,10 @@ export const getVisualStyleSetSnapshot = (
   }
   const visualStyle =
     isPending && read !== undefined
-      ? projectEffectiveStyle(effective, splitBypasses(read).bypasses)
+      ? projectEffectiveStyle(
+          effective,
+          mergeBypasses(splitBypasses(read).bypasses, binding.bypasses),
+        )
       : effective
   // A binding whose style has not arrived from another tab yet is drawn with
   // the fallback; it is exported under its own id, with a generic name.

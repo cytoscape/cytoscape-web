@@ -55,6 +55,7 @@ import {
   isBuiltinUnchanged,
   isSameVisualStyle,
   isUsableRecordKey,
+  mergeBypasses,
   pickMergeCandidate,
   projectEffectiveStyle,
   splitBypasses,
@@ -876,11 +877,16 @@ export const useSharedStyleStore = create(
         const binding = own(get().bindings, networkId)
         if (
           binding === undefined ||
-          (binding.pending !== true && binding.networkModified === undefined)
+          (networkModified !== undefined &&
+            binding.pending !== true &&
+            binding.networkModified === undefined)
         ) {
           return
         }
-        const next: NetworkStyleBinding = { ...binding, networkModified }
+        const next: NetworkStyleBinding = {
+          ...binding,
+          networkModified: networkModified ?? Date.now(),
+        }
         set((state) => {
           state.bindings[networkId] = next
         })
@@ -894,11 +900,7 @@ export const useSharedStyleStore = create(
           return false
         }
         // Any bypass set before the CX2 was read is newer than the CX2's
-        const merged: NetworkBypasses = { ...bypasses }
-        for (const [vpName, map] of Object.entries(binding.bypasses)) {
-          const name = vpName as VisualPropertyName
-          merged[name] = new Map([...(merged[name] ?? []), ...(map ?? [])])
-        }
+        const merged = mergeBypasses(bypasses, binding.bypasses)
         // Keeps its style id even while that style has not arrived from
         // another tab yet, and is drawn with the fallback until then
         const { pending: _was, ...known } = binding

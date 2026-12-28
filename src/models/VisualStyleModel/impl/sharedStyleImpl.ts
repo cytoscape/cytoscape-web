@@ -226,6 +226,22 @@ export const splitBypasses = (
 }
 
 /**
+ * Two sets of bypasses of one network as one. For an element that has a bypass
+ * of the same property in both, `newer` wins.
+ */
+export const mergeBypasses = (
+  older: NetworkBypasses,
+  newer: NetworkBypasses,
+): NetworkBypasses => {
+  const merged: NetworkBypasses = { ...older }
+  for (const [vpName, map] of Object.entries(newer)) {
+    const name = vpName as VisualPropertyName
+    merged[name] = new Map([...(merged[name] ?? []), ...(map ?? [])])
+  }
+  return merged
+}
+
+/**
  * The style a network renders: its shared style with its own bypasses laid
  * over it.
  *

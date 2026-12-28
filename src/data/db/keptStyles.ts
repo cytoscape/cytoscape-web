@@ -97,14 +97,24 @@ export const deleteDbKeepingStyles = (): Promise<DeleteDbOutcome> =>
   withCopyLock(carryStylesAcrossDelete)
 
 const carryStylesAcrossDelete = async (): Promise<DeleteDbOutcome> => {
+  let stored: SharedStyle[]
+  // Favorites an earlier start could not put back: the copy has their only
+  // content
+  let waiting: SharedStyle[]
   let kept: SharedStyle[]
   try {
+    stored = await getAllSharedStylesFromDb()
+    const storedIds = new Set(stored.map((style) => style.id))
+    waiting = (await readKeptStyles()).filter(
+      (style) => isFavoriteStyle(style) && !storedIds.has(style.id),
+    )
     // The workspace being opened is another one: a favorite is saved with it
     // only once one of its networks uses it (#1072). Marked on the copy, so an
     // interrupted open puts it back marked, and a failed one marks nothing.
-    kept = (await getAllSharedStylesFromDb())
-      .filter(isFavoriteStyle)
-      .map((style) => ({ ...style, carriedOver: true }))
+    kept = [...stored.filter(isFavoriteStyle), ...waiting].map((style) => ({
+      ...style,
+      carriedOver: true,
+    }))
     if (kept.length > 0) {
       await saveKeptStyles(kept)
     }
@@ -127,7 +137,12 @@ const carryStylesAcrossDelete = async (): Promise<DeleteDbOutcome> => {
   } else if (outcome === 'delete-failed') {
     // The database is intact and in use. A copy left behind would bring back
     // a style the user deletes before the next start.
-    await discardCopy(kept)
+    const waitingIds = new Set(waiting.map((style) => style.id))
+    await discardCopy(kept.filter((style) => !waitingIds.has(style.id)))
+    await saveKeptStyles(waiting).catch((e: unknown) => {
+      // Still in the copy, only marked as carried over
+      logDb.warn('[keptStyles] Could not undo the marks on the copy', e)
+    })
   }
   // 'delete-blocked' and 'reopen-failed': the database is gone, or may still
   // go at any moment, so the copy stays for the next start.
@@ -138,15 +153,14 @@ const carryStylesAcrossDelete = async (): Promise<DeleteDbOutcome> => {
  * The favorites kept across the delete, for the styles of the workspace being
  * opened to join (#1072): the ones put back, and any still only in the copy
  * because putting them back failed. The next start puts those back, so their
- * ids and names are taken too.
+ * ids and names are taken too. Rejects when the copy cannot be read: a style of
+ * the workspace could then take the id of a favorite, whose copy the next start
+ * would drop.
  */
 export const getKeptStyles = async (): Promise<SharedStyle[]> => {
   const stored = await getAllSharedStylesFromDb()
   const storedIds = new Set(stored.map((style) => style.id))
-  const waiting = await readKeptStyles().catch((e: unknown) => {
-    logDb.warn('[keptStyles] Could not read the copy of the styles', e)
-    return []
-  })
+  const waiting = await readKeptStyles()
   return [...stored, ...waiting.filter((style) => !storedIds.has(style.id))]
 }
 

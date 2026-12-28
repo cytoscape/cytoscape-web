@@ -15,6 +15,7 @@ import {
   putSharedStyleToDb,
   putWorkspaceToDb,
 } from '../db'
+import * as dbModule from '../db'
 import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
 import {
   deleteProfileDb,
@@ -436,12 +437,19 @@ describe('useLoadWorkspace', () => {
     // start adds what is missing
     it('do not take the place of a favorite still to be put back', async () => {
       await profileDb.saveKeptStyles([style('fav', { favorite: true })])
+      const putBack = vi
+        .spyOn(dbModule, 'addMissingSharedStylesToDb')
+        .mockRejectedValue(new Error('full'))
 
-      await useLoadWorkspace()(
-        saved([style('fav', { visualStyle: colored('#CCCCCC') })], {
-          'network-1': 'fav',
-        }),
-      )
+      try {
+        await useLoadWorkspace()(
+          saved([style('fav', { visualStyle: colored('#CCCCCC') })], {
+            'network-1': 'fav',
+          }),
+        )
+      } finally {
+        putBack.mockRestore()
+      }
 
       expect(await getSharedStyleFromDb('fav')).toBeUndefined()
       expect((await profileDb.readKeptStyles()).map((s) => s.id)).toEqual([

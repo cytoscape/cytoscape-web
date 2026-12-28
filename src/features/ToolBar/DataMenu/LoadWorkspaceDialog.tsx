@@ -132,6 +132,17 @@ export const LoadWorkspaceDialog: React.FC<{
     }
   }
 
+  // The workspace is already here. A token is only for the modification times of
+  // its private networks, which it can be opened without.
+  const getTokenIfAny = async (): Promise<string | undefined> => {
+    try {
+      return await getToken()
+    } catch (e) {
+      logUi.warn('[LoadWorkspaceDialog]: Could not get a token', e)
+      return undefined
+    }
+  }
+
   const handleConfirmLoadWorkspace = async (): Promise<void> => {
     if (isOpeningRef.current) return
     const selectedWorkspace = myWorkspaces.find(
@@ -141,7 +152,7 @@ export const LoadWorkspaceDialog: React.FC<{
       isOpeningRef.current = true
       setIsOpening(true)
       try {
-        await loadWorkspace(selectedWorkspace, await getToken())
+        await loadWorkspace(selectedWorkspace, await getTokenIfAny())
         handleClose()
         // Reload the page to apply changes
         window.location.reload()
@@ -324,6 +335,7 @@ export const LoadWorkspaceDialog: React.FC<{
             {isOpening && (
               <Box
                 role="status"
+                data-testid="load-workspace-opening-status"
                 sx={{ display: 'flex', alignItems: 'center', mr: 2 }}
               >
                 <CircularProgress size={20} sx={{ mr: 1 }} />

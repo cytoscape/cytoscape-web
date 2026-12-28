@@ -1417,8 +1417,8 @@ touched.
 
 `APP9` covers the structural check on `visualStyle`. It must be a **complete**
 style: every `VisualPropertyName` present, each one an object carrying a valid
-`group` (`'node'`/`'edge'`/`'network'`), a `type`, a `defaultValue`, and — when
-present — a `mapping` with a known `type`
+`group` (`'node'`/`'edge'`/`'network'`), a `type`, a `defaultValue`, a `name`, a
+`displayName`, and — when present — a `mapping` with a known `type`
 (`'passthrough'`/`'discrete'`/`'continuous'`), an `attribute`, and what its type
 needs: a discrete mapping a `vpValueMap` that is a `Map`, a continuous one `min`
 and `max` points with a numeric `value` (their `vpValue` may be missing, as in

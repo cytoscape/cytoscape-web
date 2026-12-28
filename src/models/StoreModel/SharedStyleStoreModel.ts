@@ -99,8 +99,12 @@ export interface SharedStyleAction {
    * Note that a network was saved to NDEx with the style it has now, as the
    * version modified at `networkModified`. Changes only a binding that has a
    * version to update (`NetworkStyleBinding.networkModified`) or is pending.
+   *
+   * Without `networkModified`, NDEx did not tell the time: the time here is
+   * recorded, for any binding, as the network's summary still has the time
+   * before the upload. Open Workspace would take the upload for a later change.
    */
-  noteNetworkSaved: (networkId: IdType, networkModified: number) => void
+  noteNetworkSaved: (networkId: IdType, networkModified?: number) => void
 
   /**
    * Give a pending binding the bypasses read from the network's CX2. The

@@ -183,8 +183,9 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
  *   `createVisualStyle`, the presets, and `createVisualStyleFromCx` (which
  *   starts from the default style) all carry the full set.
  * - Every such entry is an object with a valid `group`, a `type`, a
- *   `defaultValue`, and — when present — a `mapping` with a known `type` and
- *   an `attribute`.
+ *   `defaultValue`, a `name`, a `displayName` (the property lists are sorted by
+ *   it), and — when present — a `mapping` with a known `type` and an
+ *   `attribute`.
  * - A mapping carries what its type needs to be drawn and exported: a discrete
  *   mapping a `vpValueMap` Map; a continuous one `min` and `max` points with a
  *   numeric `value` (their `vpValue` may be missing: the CX2 importer leaves it
@@ -232,6 +233,12 @@ export const visualStyleProblem = (value: unknown): string | undefined => {
     }
     if (vp.defaultValue === undefined) {
       return `${vpName} has no defaultValue`
+    }
+    if (typeof vp.name !== 'string') {
+      return `${vpName} has no name`
+    }
+    if (typeof vp.displayName !== 'string') {
+      return `${vpName} has no displayName`
     }
     if (vp.mapping === undefined) {
       continue

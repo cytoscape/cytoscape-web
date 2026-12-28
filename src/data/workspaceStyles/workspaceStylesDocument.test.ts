@@ -242,6 +242,16 @@ describe('parseWorkspaceStyles', () => {
     },
   )
 
+  // Review on #1144: the lists of properties are sorted by their display name
+  it('skips a style with a property that has no display name, and its bindings', () => {
+    const document = valid()
+    delete document.styles[0].visualStyle.nodeShape.displayName
+    const id = document.styles[0].id
+    const parsed = parse(document)!
+    expect(parsed.styles.map((s) => s.id)).not.toContain(id)
+    expect(parsed.bindings.map((b) => b.styleId)).not.toContain(id)
+  })
+
   it('ignores local flags in the document', () => {
     const document = valid()
     Object.assign(document.styles[0], { favorite: true, carriedOver: true })

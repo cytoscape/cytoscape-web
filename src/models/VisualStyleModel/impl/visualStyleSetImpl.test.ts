@@ -369,9 +369,20 @@ describe('visualStyleProblem', () => {
     })
   })
 
+  it.each(['name', 'displayName'])(
+    'should reject a property with no %s',
+    (field) => {
+      const style: any = createVisualStyle()
+      for (const value of [undefined, 42]) {
+        style.edgeWidth = { ...style.edgeWidth, [field]: value }
+        expect(visualStyleProblem(style)).toBe(`edgeWidth has no ${field}`)
+      }
+    },
+  )
+
   it('should name the offending property', () => {
     const style: any = createVisualStyle()
-    style.edgeWidth = { group: 'edge', type: 'number' }
+    delete style.edgeWidth.defaultValue
     expect(visualStyleProblem(style)).toBe('edgeWidth has no defaultValue')
   })
 

@@ -20,7 +20,11 @@ import {
   keepAppTablesThisSession,
   putSharedStyleToDb,
 } from './index'
-import { deleteDbKeepingStyles, restoreKeptStyles } from './keptStyles'
+import {
+  deleteDbKeepingStyles,
+  getKeptStyles,
+  restoreKeptStyles,
+} from './keptStyles'
 import * as profileDb from './profileDb'
 import { deleteProfileDb, readKeptStyles, saveKeptStyles } from './profileDb'
 
@@ -216,6 +220,60 @@ describe('deleteDbKeepingStyles', () => {
     await restoreKeptStyles()
     expect(await storedIds()).toEqual(['fav'])
     expect(await copyIds()).toEqual([])
+  })
+})
+
+// Review on #1144: an earlier start could not put the copy back, so it holds
+// the only content of a favorite
+describe('a favorite that is only in the copy', () => {
+  beforeEach(async () => {
+    await saveKeptStyles([favorite('waiting')])
+  })
+
+  it('is carried over like the stored ones', async () => {
+    await putSharedStyleToDb(favorite('fav'))
+
+    expect(await deleteDbKeepingStyles()).toBe('deleted')
+
+    const stored = await getAllSharedStylesFromDb()
+    expect(ids(stored)).toEqual(['fav', 'waiting'])
+    expect(stored.map((style) => style.carriedOver)).toEqual([true, true])
+    expect(await copyIds()).toEqual([])
+  })
+
+  it('stays there as it was when nothing was deleted', async () => {
+    await putSharedStyleToDb(favorite('fav'))
+    vi.spyOn(dbModule, 'deleteDb').mockResolvedValue('delete-failed')
+
+    await deleteDbKeepingStyles()
+
+    expect(await readKeptStyles()).toEqual([favorite('waiting')])
+  })
+
+  it('loses to the stored version', async () => {
+    await putSharedStyleToDb(favorite('waiting', { name: 'Renamed' }))
+
+    await deleteDbKeepingStyles()
+
+    const names = (await getAllSharedStylesFromDb()).map((s) => s.name)
+    expect(names).toEqual(['Renamed'])
+  })
+
+  it('stops the delete when the copy cannot be read', async () => {
+    vi.spyOn(logDb, 'error').mockImplementation(() => {})
+    await putSharedStyleToDb(workspaceStyle('plain'))
+    vi.spyOn(profileDb, 'readKeptStyles').mockRejectedValue(new Error('no'))
+
+    await expect(deleteDbKeepingStyles()).rejects.toThrow(/favorite styles/)
+
+    expect(await storedIds()).toEqual(['plain'])
+  })
+
+  // An incoming style could take its id, and the next start would drop the copy
+  it('is not reported as missing when the copy cannot be read', async () => {
+    vi.spyOn(profileDb, 'readKeptStyles').mockRejectedValue(new Error('no'))
+
+    await expect(getKeptStyles()).rejects.toThrow('no')
   })
 })
 

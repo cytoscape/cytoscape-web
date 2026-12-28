@@ -17,7 +17,10 @@ import {
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
-import { useVisualStyleStore } from './stores/VisualStyleStore'
+import {
+  resolveEffectiveStyle,
+  useVisualStyleStore,
+} from './stores/VisualStyleStore'
 import { useSaveCyNetworkToNDEx } from './useSaveCyNetworkToNDEx'
 
 // Store persistence must not hit IndexedDB
@@ -202,6 +205,67 @@ describe('useSaveCyNetworkToNDEx', () => {
       expect(
         useVisualStyleStore.getState().bindings[NET_ID].networkModified,
       ).toBe(3000)
+    })
+
+    it('keeps the bypasses set here over those in the copy read', async () => {
+      const { setBypass } = useVisualStyleStore.getState()
+      act(() => setBypass(NET_ID, 'nodeBackgroundColor', ['n1', 'n2'], '#F00'))
+      const read = VisualStyleImpl.setBypass(
+        createVisualStyle(),
+        'nodeBackgroundColor',
+        ['n1', 'n3'],
+        '#0F0',
+      )
+
+      const exported = resolveEffectiveStyle(NET_ID, read)!.visualStyle
+
+      expect([...exported.nodeBackgroundColor.bypassMap]).toEqual([
+        ['n1', '#F00'],
+        ['n3', '#0F0'],
+        ['n2', '#F00'],
+      ])
+    })
+
+    // Review on #1144: with the old version kept, the next Open Workspace would
+    // take this upload for a change made elsewhere
+    describe('when NDEx does not tell the time of the upload', () => {
+      const version = () =>
+        useVisualStyleStore.getState().bindings[NET_ID].networkModified
+
+      it('asks again', async () => {
+        vi.mocked(fetchNdexSummaries).mockResolvedValueOnce([])
+        await save(viewModel)
+        expect(version()).toBe(3000)
+      })
+
+      it.each([
+        ['no summary', async () => []],
+        [
+          'an unreadable time',
+          async () => [{ modificationTime: new Date(NaN) } as NetworkSummary],
+        ],
+        [
+          'an error',
+          async () => {
+            throw new Error('offline')
+          },
+        ],
+      ])('uses the time here, after %s', async (_label, answer) => {
+        vi.mocked(fetchNdexSummaries).mockImplementation(answer)
+        const before = Date.now()
+        await save(viewModel)
+        expect(version()).toBeGreaterThanOrEqual(before)
+      })
+
+      it('does so for a network with no version yet, whose summary is old', async () => {
+        vi.mocked(fetchNdexSummaries).mockResolvedValue([])
+        act(() => {
+          useVisualStyleStore.getState().deleteAll()
+          useVisualStyleStore.getState().bindNetworkStyle(NET_ID)
+        })
+        await save(viewModel)
+        expect(version()).toBeGreaterThan(3000)
+      })
     })
   })
 

@@ -5,6 +5,7 @@ import {
   Table,
   VisualStyle,
 } from '../../models'
+import { logApi } from '../../debug'
 import { exportCyNetworkToCx2 } from '../../models/CxModel/impl'
 import {
   hasImageCustomGraphics,
@@ -12,6 +13,7 @@ import {
   IMAGE_CUSTOM_GRAPHICS_WARNING_DURATION,
 } from '../../models/CxModel/impl/customGraphicsCompat'
 import { CyNetwork } from '../../models/CyNetworkModel'
+import { IdType } from '../../models/IdType'
 import { MessageSeverity } from '../../models/MessageModel'
 import { OpaqueAspects } from '../../models/OpaqueAspectModel'
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
@@ -27,6 +29,24 @@ import {
   resolveEffectiveStyle,
   useVisualStyleStore,
 } from './stores/VisualStyleStore'
+
+/** When NDEx says a network was modified, or undefined when it does not. */
+const fetchModificationTime = async (
+  networkId: IdType,
+  accessToken: string,
+): Promise<Date | undefined> => {
+  try {
+    const [summary] = await fetchNdexSummaries(networkId, accessToken)
+    const time = summary?.modificationTime
+    return toTime(time) === undefined ? undefined : time
+  } catch (e) {
+    logApi.warn(
+      `[${fetchModificationTime.name}]:[${networkId}]: Could not read the modification time`,
+      e,
+    )
+    return undefined
+  }
+}
 
 /**
  * Hook that returns a function to save a CyNetwork to NDEx.
@@ -95,17 +115,16 @@ export const useSaveCyNetworkToNDEx = () => {
       throw new Error('The network is rejected by NDEx')
     }
 
-    // Fetch the updated summary to get the modification time
-    const updatedSummary = await fetchNdexSummaries(networkId, accessToken)
-    if (updatedSummary.length > 0) {
-      updateSummary(networkId, {
-        modificationTime: updatedSummary[0].modificationTime,
-      })
-      const modified = toTime(updatedSummary[0].modificationTime)
-      if (modified !== undefined) {
-        useVisualStyleStore.getState().noteNetworkSaved(networkId, modified)
-      }
+    // The network is saved: not knowing the time of that is not a failure
+    const modificationTime =
+      (await fetchModificationTime(networkId, accessToken)) ??
+      (await fetchModificationTime(networkId, accessToken))
+    if (modificationTime !== undefined) {
+      updateSummary(networkId, { modificationTime })
     }
+    useVisualStyleStore
+      .getState()
+      .noteNetworkSaved(networkId, toTime(modificationTime))
   }
   return saveNetworkToNDEx
 }

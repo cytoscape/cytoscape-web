@@ -223,7 +223,8 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   row can also have `networkModified` (§4.2), a finite number.
 - **Open Workspace from NDEx keeps favorites** (#705, #1070). It deletes `cyweb-db` whole, so `deleteDbKeepingStyles()`
   (`src/data/db/keptStyles.ts`) carries them across:
-  1. copy them to the profile database's `styles` store, marked `carriedOver`;
+  1. copy them to the profile database's `styles` store, marked `carriedOver`,
+     as is any favorite that is only there because an earlier step 3 failed;
   2. delete `cyweb-db`;
   3. write them back, then remove the copy.
 
@@ -233,7 +234,7 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   announcement: if it finds the copy, it waits for step 3 (a Web Lock, which
   the browser releases if the first tab dies) before it uses or removes it.
   Without Web Locks (a page not served over HTTPS) it does not wait. If step 1
-  fails, nothing is deleted and the
+  fails, which includes a copy that cannot be read, nothing is deleted and the
   workspace is not opened. If this tab stops between 2 and 3, or step 3 fails,
   the copy is still there and the next start's `hydrate()` finishes the job
   (`restoreKeptStyles`); a style already stored wins over its copy. If the
@@ -530,7 +531,8 @@ the times cannot be read, or NDEx takes longer than 15 seconds
 A change missed that way is found on a later opening. Each binding keeps the
 version it was made for (`NetworkStyleBinding.networkModified`: the recorded one,
 or the workspace's time), and Save Workspace writes that one back, not the
-network's current time, until the network itself is saved (`noteNetworkSaved`).
+network's current time, until the network itself is saved (`noteNetworkSaved`). If NDEx
+does not tell when that was, the time in this browser is recorded.
 
 **Validation.** The document is untrusted. The envelope is checked with zod, and
 each style like a database row (`rowToSharedStyle`: safe ids, known kind, complete

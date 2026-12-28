@@ -85,6 +85,21 @@ describe('LoadWorkspaceDialog', () => {
     )
   })
 
+  // Only the times of the networks need it, and those are optional
+  it('opens the workspace without a token that cannot be refreshed', async () => {
+    const getToken = vi.fn(async () => 'token')
+    useCredentialStore.setState({ getToken })
+    render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+    fireEvent.click(await screen.findByText('Mine'))
+    getToken.mockRejectedValue(new Error('expired'))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Workspace' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Load/ }))
+
+    await waitFor(() =>
+      expect(mockLoad).toHaveBeenCalledWith(workspace, undefined),
+    )
+  })
+
   // It reads from NDEx before it replaces the database: until then another
   // workspace could be opened, or the user could leave and go on editing
   it('can only wait while a workspace is opening, and again be used if it fails', async () => {
@@ -104,6 +119,9 @@ describe('LoadWorkspaceDialog', () => {
     fireEvent.click(confirm)
 
     expect(await screen.findByRole('progressbar')).toBeTruthy()
+    expect(
+      screen.getByTestId('load-workspace-opening-status').textContent,
+    ).toBe('Opening workspace...')
     const buttons = ['open', 'cancel', 'delete'].map(
       (name) =>
         screen.getByTestId(
