@@ -220,7 +220,7 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   Reset, deletes the row.
   Two optional fields need no new version: `carriedOver` on a style row and
   `pending` on a binding row (§1), each read only as a literal `true`. A binding
-  row can also have `networkModified` (§4.2), a finite number.
+  row can also have `networkModified` (§4.2), a finite number or `null`.
 - **Open Workspace from NDEx keeps favorites** (#705, #1070). It deletes `cyweb-db` whole, so `deleteDbKeepingStyles()`
   (`src/data/db/keptStyles.ts`) carries them across:
   1. copy them to the profile database's `styles` store, marked `carriedOver`,
@@ -532,7 +532,9 @@ A change missed that way is found on a later opening. Each binding keeps the
 version it was made for (`NetworkStyleBinding.networkModified`: the recorded one,
 or the workspace's time), and Save Workspace writes that one back, not the
 network's current time, until the network itself is saved (`noteNetworkSaved`). If NDEx
-does not tell when that was, the time in this browser is recorded.
+does not tell when that was, the binding says so (`null`) and the document records
+no version, so the workspace's time is used. The clock of this browser is never
+used: it can be behind that of NDEx.
 
 **Validation.** The document is untrusted. The envelope is checked with zod, and
 each style like a database row (`rowToSharedStyle`: safe ids, known kind, complete

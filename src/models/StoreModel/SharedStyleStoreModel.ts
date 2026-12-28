@@ -100,9 +100,10 @@ export interface SharedStyleAction {
    * version modified at `networkModified`. Changes only a binding that has a
    * version to update (`NetworkStyleBinding.networkModified`) or is pending.
    *
-   * Without `networkModified`, NDEx did not tell the time: the time here is
-   * recorded, for any binding, as the network's summary still has the time
-   * before the upload. Open Workspace would take the upload for a later change.
+   * Without `networkModified`, NDEx did not tell the time: any binding then
+   * says that its version is unknown (null), as the network's summary still has
+   * the time before the upload. Open Workspace would take the upload for a
+   * later change.
    */
   noteNetworkSaved: (networkId: IdType, networkModified?: number) => void
 

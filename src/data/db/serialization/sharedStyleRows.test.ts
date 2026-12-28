@@ -110,6 +110,19 @@ describe('shared style rows', () => {
     ).toBe(false)
   })
 
+  it('round-trip a binding whose network was saved at an unknown time', () => {
+    const binding = {
+      networkId: 'net-1',
+      styleId: 'style-1',
+      bypasses: {},
+      networkModified: null,
+    }
+    expect(rowToBinding(bindingToRow(binding))).toEqual({
+      ok: true,
+      value: binding,
+    })
+  })
+
   it('round-trip a binding whose bypasses were not read yet', () => {
     const binding: NetworkStyleBinding = {
       networkId: 'net-1',
@@ -124,7 +137,7 @@ describe('shared style rows', () => {
     })
     const read = rowToBinding({ ...bindingToRow(binding), pending: 'yes' })
     expect(read.ok && 'pending' in read.value).toBe(false)
-    for (const networkModified of ['1000', NaN, Infinity, null]) {
+    for (const networkModified of ['1000', NaN, Infinity, undefined]) {
       const row = { ...bindingToRow(binding), networkModified }
       const other = rowToBinding(row)
       expect(other.ok && 'networkModified' in other.value).toBe(false)

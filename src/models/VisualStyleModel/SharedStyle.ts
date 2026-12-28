@@ -80,9 +80,10 @@ export interface NetworkStyleBinding {
    * (ms), as the workspace opened from NDEx recorded it (#1072). The network can
    * have changed since without the opening noticing, so Save Workspace records
    * this time, not the network's current one, until the network is saved. Absent
-   * on a network that did not come with a workspace's styles.
+   * on a network that did not come with a workspace's styles. Null when the
+   * network was saved but NDEx did not tell when.
    */
-  readonly networkModified?: number
+  readonly networkModified?: number | null
 }
 
 /**

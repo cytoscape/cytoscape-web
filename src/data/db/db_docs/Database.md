@@ -284,7 +284,7 @@ so an unreadable row is logged and skipped, never repaired.
 - `cyStyleBindings` row: `{ id: networkId, styleId, bypasses }`, bypasses as
   `[visualPropertyName, [[elementId, value], …]]`; plus `pending: true` while
   the network has not been opened and its bypasses are only in its CX2, and
-  `networkModified` (ms), the version of the network its style goes with (#1072).
+  `networkModified` (ms), the version of the network its style goes with, or null if NDEx did not tell (#1072).
 - `getAllSharedStylesFromDb()` / `getSharedStyleFromDb(id)`
 - `putSharedStyleToDb(style)` / `deleteSharedStyleFromDb(id)`
 - `addMissingSharedStylesToDb(styles)`: adds only those with no row

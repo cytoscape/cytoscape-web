@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   Network,
@@ -16,6 +16,7 @@ import {
 } from '../external-api/ndex'
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
+import { buildWorkspaceStyles } from '../workspaceStyles/workspaceStylesDocument'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import {
   resolveEffectiveStyle,
@@ -238,33 +239,67 @@ describe('useSaveCyNetworkToNDEx', () => {
         expect(version()).toBe(3000)
       })
 
-      it.each([
-        ['no summary', async () => []],
-        [
-          'an unreadable time',
-          async () => [{ modificationTime: new Date(NaN) } as NetworkSummary],
-        ],
-        [
-          'an error',
-          async () => {
-            throw new Error('offline')
-          },
-        ],
-      ])('uses the time here, after %s', async (_label, answer) => {
-        vi.mocked(fetchNdexSummaries).mockImplementation(answer)
-        const before = Date.now()
-        await save(viewModel)
-        expect(version()).toBeGreaterThanOrEqual(before)
+      // What the next Open Workspace makes of it. NDEx made the upload at 3000
+      // and saved the workspace at 4000.
+      const stillShared = () => {
+        const document = buildWorkspaceStyles(
+          useVisualStyleStore.getState(),
+          [NET_ID],
+          // The summary has the time before the upload
+          () => 1000,
+        )
+        const recorded = document.bindings[0].networkModified ?? 4000
+        return 3000 <= recorded
+      }
+
+      // Hours behind NDEx, and hours ahead
+      describe.each([0, 1e13])('with the clock here at %d', (now) => {
+        beforeEach(() => {
+          vi.spyOn(Date, 'now').mockReturnValue(now)
+        })
+        afterEach(() => {
+          vi.restoreAllMocks()
+        })
+
+        it.each([
+          ['no summary', async () => []],
+          [
+            'an unreadable time',
+            async () => [{ modificationTime: new Date(NaN) } as NetworkSummary],
+          ],
+          [
+            'an error',
+            async () => {
+              throw new Error('offline')
+            },
+          ],
+        ])('has no known version after %s', async (_label, answer) => {
+          vi.mocked(fetchNdexSummaries).mockImplementation(answer)
+          await save(viewModel)
+          expect(version()).toBeNull()
+          expect(stillShared()).toBe(true)
+        })
       })
 
-      it('does so for a network with no version yet, whose summary is old', async () => {
+      it('says so for a network with no version yet, whose summary is old', async () => {
         vi.mocked(fetchNdexSummaries).mockResolvedValue([])
         act(() => {
           useVisualStyleStore.getState().deleteAll()
           useVisualStyleStore.getState().bindNetworkStyle(NET_ID)
         })
         await save(viewModel)
-        expect(version()).toBeGreaterThan(3000)
+        expect(version()).toBeNull()
+        expect(stillShared()).toBe(true)
+      })
+
+      it('has a version again once a later save is told', async () => {
+        vi.mocked(fetchNdexSummaries)
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([])
+        await save(viewModel)
+        expect(version()).toBeNull()
+        await save(viewModel)
+        expect(version()).toBe(3000)
       })
     })
   })

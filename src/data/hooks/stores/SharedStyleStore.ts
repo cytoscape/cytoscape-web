@@ -885,7 +885,7 @@ export const useSharedStyleStore = create(
         }
         const next: NetworkStyleBinding = {
           ...binding,
-          networkModified: networkModified ?? Date.now(),
+          networkModified: networkModified ?? null,
         }
         set((state) => {
           state.bindings[networkId] = next

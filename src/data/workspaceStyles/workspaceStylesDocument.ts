@@ -123,7 +123,10 @@ export const buildWorkspaceStyles = (
         return { id, name, kind, createdAt, visualStyle }
       }),
     bindings: saved.map(({ networkId, styleId, networkModified: known }) => {
-      const modified = known ?? networkModified(networkId)
+      // Null: saved at an unknown time. With none recorded, Open Workspace uses
+      // the time of the workspace, which NDEx saves after its networks.
+      const modified =
+        known === null ? undefined : (known ?? networkModified(networkId))
       return {
         networkId,
         styleId,

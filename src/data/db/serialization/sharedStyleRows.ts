@@ -56,8 +56,11 @@ export interface StyleBindingRow {
   bypasses: Array<[string, Array<[IdType, VisualPropertyValueType]>]>
   /** Only while the network's bypasses are not known (#1072). */
   pending?: true
-  /** The version of the network the style goes with (ms), if known (#1072). */
-  networkModified?: number
+  /**
+   * The version of the network the style goes with (ms), null when it was saved
+   * at an unknown time (#1072).
+   */
+  networkModified?: number | null
 }
 
 /** A row that was read and checked, or the reason it was skipped. */
@@ -280,8 +283,9 @@ export const rowToBinding = (row: unknown): RowResult<NetworkStyleBinding> => {
       styleId,
       bypasses: result,
       ...(pending === true && { pending: true }),
-      ...(typeof networkModified === 'number' &&
-        Number.isFinite(networkModified) && { networkModified }),
+      ...((networkModified === null ||
+        (typeof networkModified === 'number' &&
+          Number.isFinite(networkModified))) && { networkModified }),
     },
   }
 }
