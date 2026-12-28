@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
@@ -7,8 +7,10 @@ import { FALLBACK_STYLE_ID } from '../../../models/VisualStyleModel'
 import { setDefault } from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { LoadWorkspaceDialog, TOKEN_TIMEOUT_MS } from './LoadWorkspaceDialog'
 
-const { mockLoad, workspace } = vi.hoisted(() => ({
+const { mockLoad, mockFetch, mockDelete, workspace } = vi.hoisted(() => ({
   mockLoad: vi.fn(),
+  mockFetch: vi.fn(),
+  mockDelete: vi.fn(),
   workspace: {
     workspaceId: 'ws-1',
     name: 'Mine',
@@ -22,13 +24,16 @@ vi.mock('../../../data/hooks/useLoadWorkspace', () => ({
 }))
 vi.mock('../../../data/external-api/ndex', async (importOriginal) => ({
   ...((await importOriginal()) as object),
-  fetchMyNdexWorkspaces: async () => [workspace],
+  fetchMyNdexWorkspaces: mockFetch,
+  deleteNdexWorkspace: mockDelete,
 }))
 
 describe('LoadWorkspaceDialog', () => {
   beforeEach(() => {
     // Rejects, so that the dialog does not go on to reload the page
     mockLoad.mockReset().mockRejectedValue(new Error('stop here'))
+    mockFetch.mockReset().mockResolvedValue([workspace])
+    mockDelete.mockReset().mockResolvedValue(undefined)
     useCredentialStore.setState({ getToken: async () => 'token' })
     useVisualStyleStore.getState().deleteAll()
     useVisualStyleStore.getState().resetBuiltinStyle(FALLBACK_STYLE_ID)
@@ -168,5 +173,96 @@ describe('LoadWorkspaceDialog', () => {
     )
     expect(screen.queryByRole('progressbar')).toBeNull()
     expect(handleClose).not.toHaveBeenCalled()
+  })
+
+  // Review on #1146: the page reloads next, so there is no list to wait for
+  it('finishes a deletion without waiting for a new list', async () => {
+    render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+    fireEvent.click(await screen.findByText('Mine'))
+    mockFetch.mockReturnValue(new Promise(() => {}))
+    const deleteButton = screen.getByTestId(
+      'load-workspace-delete-button',
+    ) as HTMLButtonElement
+    fireEvent.click(deleteButton)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledTimes(1))
+    // The selection is cleared once the deletion is complete
+    await waitFor(() => expect(deleteButton.disabled).toBe(true))
+  })
+
+  // #1145: an empty list means "no workspaces" only once NDEx has said so
+  describe('while the list is not known', () => {
+    const EMPTY = /No workspaces available/
+    const FAILED = /could not be loaded/
+
+    it('shows a spinner until the workspaces arrive', async () => {
+      let resolve: (workspaces: unknown[]) => void = () => {}
+      mockFetch.mockReturnValue(new Promise((r) => (resolve = r)))
+      render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+
+      expect(screen.getByRole('progressbar')).toBeTruthy()
+      expect(screen.queryByText(EMPTY)).toBeNull()
+
+      await waitFor(() => expect(mockFetch).toHaveBeenCalled())
+      resolve([workspace])
+
+      expect(await screen.findByText('Mine')).toBeTruthy()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+    })
+
+    it('says there are no workspaces once NDEx returns none', async () => {
+      mockFetch.mockResolvedValue([])
+      render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+
+      expect(screen.queryByText(EMPTY)).toBeNull()
+      expect(await screen.findByText(EMPTY)).toBeTruthy()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+    })
+
+    it.each([
+      ['the request fails', () => mockFetch.mockRejectedValue(new Error('x'))],
+      [
+        'there is no token',
+        () =>
+          useCredentialStore.setState({
+            getToken: async () => {
+              throw new Error('expired')
+            },
+          }),
+      ],
+    ])('does not say there are none when %s', async (_label, arrange) => {
+      arrange()
+      render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+
+      expect(await screen.findByText(FAILED)).toBeTruthy()
+      expect(screen.queryByText(EMPTY)).toBeNull()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+    })
+
+    // The dialog stays mounted between openings
+    it('loads again when reopened, ignoring an earlier request', async () => {
+      let failFirst: (e: Error) => void = () => {}
+      mockFetch.mockReturnValueOnce(
+        new Promise((_resolve, reject) => (failFirst = reject)),
+      )
+      let resolveSecond: (workspaces: unknown[]) => void = () => {}
+      mockFetch.mockReturnValueOnce(new Promise((r) => (resolveSecond = r)))
+      const handleClose = vi.fn()
+      const { rerender } = render(
+        <LoadWorkspaceDialog open handleClose={handleClose} />,
+      )
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1))
+      rerender(<LoadWorkspaceDialog open={false} handleClose={handleClose} />)
+      rerender(<LoadWorkspaceDialog open handleClose={handleClose} />)
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+
+      await act(async () => failFirst(new Error('x')))
+      expect(screen.getByRole('progressbar')).toBeTruthy()
+      expect(screen.queryByText(FAILED)).toBeNull()
+
+      resolveSecond([workspace])
+      expect(await screen.findByText('Mine')).toBeTruthy()
+    })
   })
 })

@@ -50,6 +50,12 @@ export const LoadWorkspaceDialog: React.FC<{
   handleClose: () => void
 }> = ({ open, handleClose }): ReactElement => {
   const [myWorkspaces, setMyWorkspaces] = useState<any[]>([])
+  // An empty list means "no workspaces" only once NDEx has answered (#1145)
+  const [listStatus, setListStatus] = useState<'loading' | 'loaded' | 'failed'>(
+    'loading',
+  )
+  // The dialog stays mounted, so a request can outlive the opening it was for
+  const lastFetchRef = useRef(0)
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(
     null,
   )
@@ -85,27 +91,32 @@ export const LoadWorkspaceDialog: React.FC<{
   }
 
   const fetchWorkspaces = useCallback(async (): Promise<void> => {
-    const token = await getToken()
-    fetchMyNdexWorkspaces(token)
-      .then(setMyWorkspaces)
-      .catch((error) => {
-        const errorMessage =
-          error instanceof Error
-            ? error.message
-            : typeof error === 'string'
-              ? error
-              : 'Unknown error occurred'
-        logUi.error(
-          `[${LoadWorkspaceDialog.name}]:[fetchWorkspaces] Error fetching workspaces from NDEx`,
-          error,
-        )
-
-        addMessage({
-          message: `Failed to fetch workspaces from NDEx: ${errorMessage}`,
-          duration: 4000,
-          severity: MessageSeverity.ERROR,
-        })
+    const fetchId = ++lastFetchRef.current
+    setListStatus('loading')
+    try {
+      const workspaces = await fetchMyNdexWorkspaces(await getToken())
+      if (fetchId !== lastFetchRef.current) return
+      setMyWorkspaces(workspaces)
+      setListStatus('loaded')
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : typeof error === 'string'
+            ? error
+            : 'Unknown error occurred'
+      logUi.error(
+        `[${LoadWorkspaceDialog.name}]:[fetchWorkspaces] Error fetching workspaces from NDEx`,
+        error,
+      )
+      if (fetchId !== lastFetchRef.current) return
+      setListStatus('failed')
+      addMessage({
+        message: `Failed to fetch workspaces from NDEx: ${errorMessage}`,
+        duration: 4000,
+        severity: MessageSeverity.ERROR,
       })
+    }
   }, [getToken, addMessage])
 
   useEffect(() => {
@@ -210,7 +221,6 @@ export const LoadWorkspaceDialog: React.FC<{
           if (currentWorkspaceId === selectedWorkspace.workspaceId) {
             setWorkspaceIsRemote(false) //If user wants to delete the current workspace, then mark it as 'local'
           }
-          await fetchWorkspaces()
           setSelectedWorkspaceId(null)
           addMessage({
             message: 'Workspace deleted successfully',
@@ -262,6 +272,31 @@ export const LoadWorkspaceDialog: React.FC<{
     `${resetsBuiltinStyles ? ' and reset your changes to built-in styles' : ''}. ` +
     'This action cannot be undone.'
 
+  const renderNoWorkspaces = (): ReactElement => {
+    if (listStatus === 'loading') {
+      return (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress
+            aria-label="Loading workspaces"
+            data-testid="load-workspace-list-loading"
+          />
+        </Box>
+      )
+    }
+    return (
+      <Typography
+        variant="subtitle1"
+        align="center"
+        sx={{ mt: 2 }}
+        data-testid="load-workspace-list-status"
+      >
+        {listStatus === 'failed'
+          ? 'Your workspaces could not be loaded from NDEx.'
+          : 'No workspaces available. Please create a new workspace.'}
+      </Typography>
+    )
+  }
+
   return (
     <CyDialog
       data-testid="load-workspace-dialog"
@@ -272,9 +307,7 @@ export const LoadWorkspaceDialog: React.FC<{
       <DialogTitle>My Workspaces</DialogTitle>
       <DialogContent>
         {myWorkspaces.length === 0 ? (
-          <Typography variant="subtitle1" align="center" sx={{ mt: 2 }}>
-            No workspaces available. Please create a new workspace.
-          </Typography>
+          renderNoWorkspaces()
         ) : (
           <Table>
             <TableHead>
