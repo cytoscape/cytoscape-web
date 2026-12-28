@@ -7,9 +7,10 @@ import { FALLBACK_STYLE_ID } from '../../../models/VisualStyleModel'
 import { setDefault } from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { LoadWorkspaceDialog, TOKEN_TIMEOUT_MS } from './LoadWorkspaceDialog'
 
-const { mockLoad, mockFetch, workspace } = vi.hoisted(() => ({
+const { mockLoad, mockFetch, mockDelete, workspace } = vi.hoisted(() => ({
   mockLoad: vi.fn(),
   mockFetch: vi.fn(),
+  mockDelete: vi.fn(),
   workspace: {
     workspaceId: 'ws-1',
     name: 'Mine',
@@ -24,6 +25,7 @@ vi.mock('../../../data/hooks/useLoadWorkspace', () => ({
 vi.mock('../../../data/external-api/ndex', async (importOriginal) => ({
   ...((await importOriginal()) as object),
   fetchMyNdexWorkspaces: mockFetch,
+  deleteNdexWorkspace: mockDelete,
 }))
 
 describe('LoadWorkspaceDialog', () => {
@@ -31,6 +33,7 @@ describe('LoadWorkspaceDialog', () => {
     // Rejects, so that the dialog does not go on to reload the page
     mockLoad.mockReset().mockRejectedValue(new Error('stop here'))
     mockFetch.mockReset().mockResolvedValue([workspace])
+    mockDelete.mockReset().mockResolvedValue(undefined)
     useCredentialStore.setState({ getToken: async () => 'token' })
     useVisualStyleStore.getState().deleteAll()
     useVisualStyleStore.getState().resetBuiltinStyle(FALLBACK_STYLE_ID)
@@ -170,6 +173,22 @@ describe('LoadWorkspaceDialog', () => {
     )
     expect(screen.queryByRole('progressbar')).toBeNull()
     expect(handleClose).not.toHaveBeenCalled()
+  })
+
+  // Review on #1146: the page reloads next, so there is no list to wait for
+  it('finishes a deletion without waiting for a new list', async () => {
+    render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+    fireEvent.click(await screen.findByText('Mine'))
+    mockFetch.mockReturnValue(new Promise(() => {}))
+    const deleteButton = screen.getByTestId(
+      'load-workspace-delete-button',
+    ) as HTMLButtonElement
+    fireEvent.click(deleteButton)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledTimes(1))
+    // The selection is cleared once the deletion is complete
+    await waitFor(() => expect(deleteButton.disabled).toBe(true))
   })
 
   // #1145: an empty list means "no workspaces" only once NDEx has said so

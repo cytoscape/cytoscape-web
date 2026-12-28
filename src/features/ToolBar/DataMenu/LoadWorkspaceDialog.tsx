@@ -221,7 +221,6 @@ export const LoadWorkspaceDialog: React.FC<{
           if (currentWorkspaceId === selectedWorkspace.workspaceId) {
             setWorkspaceIsRemote(false) //If user wants to delete the current workspace, then mark it as 'local'
           }
-          await fetchWorkspaces()
           setSelectedWorkspaceId(null)
           addMessage({
             message: 'Workspace deleted successfully',
@@ -277,12 +276,20 @@ export const LoadWorkspaceDialog: React.FC<{
     if (listStatus === 'loading') {
       return (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-          <CircularProgress aria-label="Loading workspaces" />
+          <CircularProgress
+            aria-label="Loading workspaces"
+            data-testid="load-workspace-list-loading"
+          />
         </Box>
       )
     }
     return (
-      <Typography variant="subtitle1" align="center" sx={{ mt: 2 }}>
+      <Typography
+        variant="subtitle1"
+        align="center"
+        sx={{ mt: 2 }}
+        data-testid="load-workspace-list-status"
+      >
         {listStatus === 'failed'
           ? 'Your workspaces could not be loaded from NDEx.'
           : 'No workspaces available. Please create a new workspace.'}
