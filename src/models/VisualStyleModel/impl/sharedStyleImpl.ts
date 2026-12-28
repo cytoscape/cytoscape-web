@@ -78,9 +78,9 @@ export const isFavoriteStyle = (style: SharedStyle): boolean =>
   style.kind === 'workspace' && style.favorite === true
 
 /**
- * Whether a STORED style belongs to the user rather than to the workspace, so
- * replacing the workspace keeps it: a favorite (#1070), or a built-in, which
- * is stored only while it is edited (#1071).
+ * Whether a replace snapshot import keeps a STORED style the snapshot does not
+ * have: a favorite (#1070), or a built-in, which is stored only while it is
+ * edited (#1071). Open Workspace from NDEx keeps favorites only (#1072).
  */
 export const isKeptStyle = (style: SharedStyle): boolean =>
   style.kind === 'builtin' || isFavoriteStyle(style)
@@ -147,6 +147,44 @@ export const isSameValue = (a: unknown, b: unknown): boolean =>
  */
 export const isSameVisualStyle = (a: VisualStyle, b: VisualStyle): boolean =>
   isSameValue(a, b)
+
+/** Original content of each built-in, copied once, for "is it edited?". */
+const builtinOriginals = new Map<IdType, VisualStyle>()
+export const isBuiltinUnchanged = (style: SharedStyle): boolean => {
+  let original = builtinOriginals.get(style.id)
+  if (original === undefined) {
+    original = getBuiltinOriginal(style.id)
+    if (original === undefined) {
+      return false
+    }
+    builtinOriginals.set(style.id, original)
+  }
+  return isSameVisualStyle(style.visualStyle, original)
+}
+
+/**
+ * Whether a built-in's content differs from what it ships with, so Reset to
+ * Original has something to do. False for any other style.
+ */
+export const isBuiltinEdited = (style: SharedStyle): boolean =>
+  style.kind === 'builtin' && !isBuiltinUnchanged(style)
+
+/**
+ * Whether Save Workspace to NDEx includes a style (#1072). A workspace saves
+ * its own styles, used or not, and being a favorite never changes that: the
+ * star only also keeps the style in this browser. An edited built-in is saved
+ * the same way, since opening a workspace resets the built-ins and the edits
+ * would be lost. A favorite carried over from another workspace, and an
+ * unchanged built-in, are saved only when a network of the workspace uses them.
+ */
+export const isStyleSavedWithWorkspace = (
+  style: SharedStyle,
+  isUsed: boolean,
+): boolean =>
+  isUsed ||
+  (style.kind === 'builtin'
+    ? isBuiltinEdited(style)
+    : !(isFavoriteStyle(style) && style.carriedOver === true))
 
 /**
  * Separate a style from the bypass values it carries.

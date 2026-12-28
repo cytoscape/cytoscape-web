@@ -2,6 +2,7 @@ import DeleteForeverIcon from '@mui/icons-material/DeleteForever'
 import {
   Box,
   Button,
+  CircularProgress,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -19,6 +20,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react'
 
@@ -30,10 +32,12 @@ import {
 } from '../../../data/external-api/ndex'
 import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
 import { useMessageStore } from '../../../data/hooks/stores/MessageStore'
+import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useLoadWorkspace } from '../../../data/hooks/useLoadWorkspace'
 import { logUi } from '../../../debug'
 import { MessageSeverity } from '../../../models/MessageModel'
+import { isBuiltinEdited } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { dateFormatter } from '../../../utils/dateFormat'
 import { ConfirmationDialog } from '../../ConfirmationDialog'
 
@@ -52,8 +56,21 @@ export const LoadWorkspaceDialog: React.FC<{
   const addMessage = useMessageStore((state) => state.addMessage)
   const loadWorkspace = useLoadWorkspace()
 
+  // Opening a workspace resets the built-in styles (#1072). Worth saying only if
+  // one was changed, or if that is not known: the stored styles were not read.
+  const resetsBuiltinStyles = useVisualStyleStore(
+    (state) =>
+      !state.initialized || Object.values(state.styles).some(isBuiltinEdited),
+  )
+
   const [openDialog, setOpenDialog] = useState(false)
   const [showLoadConfirmDialog, setShowLoadConfirmDialog] = useState(false)
+  // From the confirmation until the page reloads, or the opening fails. The
+  // database is replaced only after NDEx has answered, so the dialog must stay
+  // and offer nothing else meanwhile. The ref stops a second click that comes
+  // before the state is drawn.
+  const [isOpening, setIsOpening] = useState(false)
+  const isOpeningRef = useRef(false)
 
   const handleDeleteWorkspaceClick = (): void => {
     setOpenDialog(true)
@@ -94,6 +111,7 @@ export const LoadWorkspaceDialog: React.FC<{
   }, [open, fetchWorkspaces])
 
   const handleRowSelect = (workspaceId: string): void => {
+    if (isOpening) return
     setSelectedWorkspaceId((prevId) =>
       prevId === workspaceId ? null : workspaceId,
     )
@@ -115,12 +133,15 @@ export const LoadWorkspaceDialog: React.FC<{
   }
 
   const handleConfirmLoadWorkspace = async (): Promise<void> => {
+    if (isOpeningRef.current) return
     const selectedWorkspace = myWorkspaces.find(
       (workspace) => workspace.workspaceId === selectedWorkspaceId,
     )
     if (selectedWorkspace) {
+      isOpeningRef.current = true
+      setIsOpening(true)
       try {
-        await loadWorkspace(selectedWorkspace)
+        await loadWorkspace(selectedWorkspace, await getToken())
         handleClose()
         // Reload the page to apply changes
         window.location.reload()
@@ -141,6 +162,8 @@ export const LoadWorkspaceDialog: React.FC<{
           severity: MessageSeverity.ERROR,
         })
         setShowLoadConfirmDialog(false)
+        isOpeningRef.current = false
+        setIsOpening(false)
       }
     } else {
       addMessage({
@@ -210,6 +233,16 @@ export const LoadWorkspaceDialog: React.FC<{
     setOpenDialog(false)
   }
 
+  const selectedName = myWorkspaces.find(
+    (w) => w.workspaceId === selectedWorkspaceId,
+  )?.name
+  const confirmationMessage =
+    `Are you sure you want to load ${
+      selectedWorkspaceId ? `the workspace "${selectedName}"` : 'this workspace'
+    }? This will replace all existing networks in your workspace` +
+    `${resetsBuiltinStyles ? ' and reset your changes to built-in styles' : ''}. ` +
+    'This action cannot be undone.'
+
   return (
     <CyDialog
       data-testid="load-workspace-dialog"
@@ -245,6 +278,7 @@ export const LoadWorkspaceDialog: React.FC<{
                     <Radio
                       data-testid={`load-workspace-radio-${workspace.workspaceId}`}
                       checked={selectedWorkspaceId === workspace.workspaceId}
+                      disabled={isOpening}
                       onChange={() => handleRowSelect(workspace.workspaceId)}
                       onClick={(e) => e.stopPropagation()}
                     />
@@ -282,16 +316,26 @@ export const LoadWorkspaceDialog: React.FC<{
             color="error"
             startIcon={<DeleteForeverIcon />}
             onClick={handleDeleteWorkspaceClick}
-            disabled={selectedWorkspaceId == null}
+            disabled={selectedWorkspaceId == null || isOpening}
           >
             Delete Workspace
           </Button>
-          <Box sx={{ display: 'flex' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {isOpening && (
+              <Box
+                role="status"
+                sx={{ display: 'flex', alignItems: 'center', mr: 2 }}
+              >
+                <CircularProgress size={20} sx={{ mr: 1 }} />
+                <Typography variant="body2">Opening workspace...</Typography>
+              </Box>
+            )}
             <Button
               data-testid="load-workspace-cancel-button"
               variant="outlined"
               color="primary"
               onClick={handleClose}
+              disabled={isOpening}
               sx={{ mr: 2 }}
             >
               Cancel
@@ -300,7 +344,7 @@ export const LoadWorkspaceDialog: React.FC<{
               data-testid="load-workspace-open-button"
               variant="contained"
               onClick={handleOpenWorkspace}
-              disabled={selectedWorkspaceId == null}
+              disabled={selectedWorkspaceId == null || isOpening}
             >
               Open Workspace
             </Button>
@@ -331,11 +375,7 @@ export const LoadWorkspaceDialog: React.FC<{
       </DialogActions>
       <ConfirmationDialog
         title="Load Workspace"
-        message={
-          selectedWorkspaceId
-            ? `Are you sure you want to load the workspace "${myWorkspaces.find((w) => w.workspaceId === selectedWorkspaceId)?.name}"? This will replace all existing networks in your workspace. This action cannot be undone.`
-            : 'Are you sure you want to load this workspace? This will replace all existing networks in your workspace. This action cannot be undone.'
-        }
+        message={confirmationMessage}
         onConfirm={handleConfirmLoadWorkspace}
         onCancel={() => setShowLoadConfirmDialog(false)}
         open={showLoadConfirmDialog}

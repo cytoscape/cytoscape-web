@@ -42,7 +42,7 @@ const PROFILE_STORE_LABELS: Record<ProfileStoreNames, string> = {
     'LLM Query provider, endpoint and model; App Manager catalog source',
   installedApps: 'Installed apps (client and service) and their on/off state',
   styles:
-    'A copy of your favorite styles and the presets you changed, only while a workspace is being opened',
+    'A copy of your favorite styles, only while a workspace is being opened',
 }
 
 /**

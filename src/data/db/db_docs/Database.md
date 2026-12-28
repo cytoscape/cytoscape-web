@@ -24,7 +24,7 @@ The database uses Dexie (IndexedDB wrapper) with the following object stores
 - **`appData`**: Data apps save through the app API (from v12)
 - **`workspaceFilters`**: The FILTER tab's filters (from v13)
 - **`appliedWorkspaceFilters`**: The workspace filter last applied to each network (from v14)
-- **`cyStyles`**: Shared visual styles, one row per style (from v16, #1060). Favorites (#1070) and edited built-ins are kept when Open Workspace deletes the database (`keptStyles.ts`).
+- **`cyStyles`**: Shared visual styles, one row per style (from v16, #1060). Favorites (#1070) are kept when Open Workspace deletes the database (`keptStyles.ts`); edited built-ins go back to the originals (#1072).
 - **`cyStyleBindings`**: Which shared style each network uses, with its bypasses (from v16, #1060)
 
 v17 migrated and dropped the per-network `cyVisualStyles` rows and the
@@ -83,9 +83,9 @@ rather than to a workspace (#705, #849, #1026):
 - **Schema.** Version 3. `settings` is a key/value store (`{ key, value }`): a
   new setting is a new key and needs no version bump. `installedApps` (added in
   version 2, #1026) holds installed apps, keyed by `[type+id]`. `styles`
-  (added in version 3, #1071) holds a copy of the favorite styles and edited
-  built-ins while Open Workspace replaces `cyweb-db`, and the built-ins edited
-  in a session held at v14, until the next start. It is empty at any other time
+  (added in version 3, #1071) holds a copy of the favorite styles while Open
+  Workspace replaces `cyweb-db`, and the built-ins edited in a session held at
+  v14, until the next start. It is empty at any other time
   (`keptStyles.ts`; `saveKeptStyles`, `readKeptStyles`,
   `deleteKeptStyles`). Rows have the `cyStyles` shape and are read with
   `rowToSharedStyle`. A new store needs a new version number: version 1 is on
@@ -278,15 +278,20 @@ these tables. Rows are converted and checked in
 so an unreadable row is logged and skipped, never repaired.
 
 - `cyStyles` row: `{ id, name, kind, createdAt, visualStyle }` (Maps as entry
-  lists), plus `favorite: true` on a favorite (#1070). A built-in has a row
-  only while its content differs from the original.
+  lists), plus `favorite: true` on a favorite (#1070) and `carriedOver: true` on
+  a favorite that came from another workspace (#1072). A built-in has a row only
+  while its content differs from the original.
 - `cyStyleBindings` row: `{ id: networkId, styleId, bypasses }`, bypasses as
-  `[visualPropertyName, [[elementId, value], …]]`.
+  `[visualPropertyName, [[elementId, value], …]]`; plus `pending: true` while
+  the network has not been opened and its bypasses are only in its CX2, and
+  `networkModified` (ms), the version of the network its style goes with (#1072).
 - `getAllSharedStylesFromDb()` / `getSharedStyleFromDb(id)`
 - `putSharedStyleToDb(style)` / `deleteSharedStyleFromDb(id)`
 - `addMissingSharedStylesToDb(styles)`: adds only those with no row
-- `clearReplaceableStylesFromDb()`: deletes every style except favorites and
-  edited built-ins
+- `clearReplaceableStylesFromDb()`: deletes every style except favorites, which
+  it marks `carriedOver`, and edited built-ins
+- `putOpenedWorkspaceToDb(workspace, plan)`: writes a workspace opened from NDEx
+  with its styles and bindings, in one transaction (#1072)
 - `getAllStyleBindingsFromDb()` / `getStyleBindingFromDb(networkId)`
 - `putStyleBindingToDb(binding)` / `deleteStyleBindingFromDb(networkId)`
 - `clearSharedStylesFromDb()`: empty both tables in one transaction

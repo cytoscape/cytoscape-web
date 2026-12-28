@@ -141,6 +141,70 @@ describe('useSaveCyNetworkToNDEx', () => {
     }
   })
 
+  // #1072
+  describe('a network of an opened workspace', () => {
+    beforeEach(() => {
+      vi.mocked(fetchNdexSummaries).mockResolvedValue([
+        { modificationTime: new Date(3000) } as NetworkSummary,
+      ])
+      act(() => {
+        const { deleteAll, createStyle, bindPending } =
+          useVisualStyleStore.getState()
+        deleteAll()
+        const shared = createStyle('Shared', createVisualStyle())
+        bindPending(NET_ID, shared, 1000)
+      })
+    })
+
+    // Its bypasses are only in the copy the caller read
+    it('is exported with its style and the bypasses passed in, if never opened', async () => {
+      const read = VisualStyleImpl.setBypass(
+        createVisualStyle(),
+        'nodeBackgroundColor',
+        ['n1'],
+        '#00FF00',
+      )
+      const saveFn = renderHook(() => useSaveCyNetworkToNDEx()).result.current
+      await act(() =>
+        saveFn(
+          TOKEN,
+          NET_ID,
+          network,
+          read,
+          summary,
+          nodeTable,
+          edgeTable,
+          viewModel,
+        ),
+      )
+
+      const exported = vi.mocked(exportCyNetworkToCx2).mock.calls[0][0]
+      const set = exported.visualStyleSet!
+      const active = set.styles[set.activeStyleId]
+      expect(active.name).toBe('Shared')
+      expect(active.visualStyle!.nodeBackgroundColor.bypassMap.get('n1')).toBe(
+        '#00FF00',
+      )
+    })
+
+    it.each([
+      ['unopened', false],
+      ['opened', true],
+    ])('goes with the version just uploaded, %s', async (_label, opened) => {
+      if (opened) {
+        act(() => {
+          useVisualStyleStore.getState().resolvePendingBinding(NET_ID, {})
+        })
+      }
+
+      await save(viewModel)
+
+      expect(
+        useVisualStyleStore.getState().bindings[NET_ID].networkModified,
+      ).toBe(3000)
+    })
+  })
+
   it('rejects when NDEx marks the uploaded network invalid', async () => {
     vi.mocked(getNetworkValidationStatus).mockResolvedValue(false)
 

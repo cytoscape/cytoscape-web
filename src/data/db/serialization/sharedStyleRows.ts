@@ -15,6 +15,7 @@ import {
   StyleKind,
   VisualPropertyName,
   VisualPropertyValueType,
+  VisualStyle,
 } from '@/models/VisualStyleModel'
 import {
   describeError,
@@ -26,6 +27,7 @@ import {
   normalizeStyleName,
   splitBypasses,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
 import { visualStyleProblem } from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   deserializeVisualStyle,
@@ -42,6 +44,8 @@ export interface SharedStyleRow {
   visualStyle: VisualStyleWithRecords
   /** Only on a favorite workspace style (#1070); absent otherwise. */
   favorite?: true
+  /** Only on a favorite brought from another workspace (#1072). */
+  carriedOver?: true
 }
 
 /** A `cyStyleBindings` row, keyed by network id. */
@@ -50,6 +54,10 @@ export interface StyleBindingRow {
   styleId: IdType
   /** Per visual property, the bypass entries `[elementId, value]`. */
   bypasses: Array<[string, Array<[IdType, VisualPropertyValueType]>]>
+  /** Only while the network's bypasses are not known (#1072). */
+  pending?: true
+  /** The version of the network the style goes with (ms), if known (#1072). */
+  networkModified?: number
 }
 
 /** A row that was read and checked, or the reason it was skipped. */
@@ -86,20 +94,64 @@ const serializedMappingProblem = (
   return undefined
 }
 
+/**
+ * A style written by an older app version, with each visual property it
+ * predates (the node charts, for example) set to that property's default, as
+ * the app before v17 effectively drew it. Used for the styles DB v17 migrates and
+ * for those of a workspace from NDEx (#1072). Only absent properties are filled;
+ * one that is present but malformed is left for validation to reject.
+ */
+export const withMissingPropertiesFilled = (
+  style: Record<string, unknown>,
+): Record<string, unknown> => {
+  const missing = Object.values(VisualPropertyName).filter(
+    (vpName) => !Object.prototype.hasOwnProperty.call(style, vpName),
+  )
+  if (missing.length === 0) {
+    return style
+  }
+  const defaults: VisualStyle = createVisualStyle()
+  const filled: Record<string, unknown> = { ...style }
+  for (const vpName of missing) {
+    filled[vpName] = defaults[vpName]
+  }
+  return filled
+}
+
 export const sharedStyleToRow = (style: SharedStyle): SharedStyleRow => ({
   id: style.id,
   name: style.name,
   kind: style.kind,
   createdAt: style.createdAt,
   visualStyle: serializeVisualStyle(style.visualStyle),
-  ...(isFavoriteStyle(style) && { favorite: true as const }),
+  ...(isFavoriteStyle(style) && {
+    favorite: true as const,
+    ...(style.carriedOver === true && { carriedOver: true as const }),
+  }),
 })
 
-export const rowToSharedStyle = (row: unknown): RowResult<SharedStyle> => {
+/** The entries of a style that are visual properties this version knows. */
+const knownPropertiesOf = (
+  visualStyle: Record<string, unknown>,
+): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(visualStyle).filter(([vpName]) => VP_NAMES.has(vpName)),
+  )
+
+/**
+ * A row as a style, checked. `fromOtherVersion` is for a style another app
+ * version may have written (a workspace from NDEx, #1072): properties it does
+ * not have get their default, and ones this version does not know are dropped.
+ * A stored row has every property, so there a missing one rejects it.
+ */
+export const rowToSharedStyle = (
+  row: unknown,
+  { fromOtherVersion = false }: { fromOtherVersion?: boolean } = {},
+): RowResult<SharedStyle> => {
   if (!isRecord(row)) {
     return { ok: false, reason: 'not an object' }
   }
-  const { id, name, kind, createdAt, visualStyle, favorite } = row
+  const { id, name, kind, createdAt, visualStyle, favorite, carriedOver } = row
   if (!isReusableStyleId(id)) {
     return { ok: false, reason: 'invalid id' }
   }
@@ -129,7 +181,13 @@ export const rowToSharedStyle = (row: unknown): RowResult<SharedStyle> => {
   }
   let deserialized
   try {
-    deserialized = deserializeVisualStyle(visualStyle as any)
+    deserialized = fromOtherVersion
+      ? (withMissingPropertiesFilled(
+          deserializeVisualStyle(
+            knownPropertiesOf(visualStyle) as any,
+          ) as unknown as Record<string, unknown>,
+        ) as unknown as VisualStyle)
+      : deserializeVisualStyle(visualStyle as any)
   } catch (e) {
     return { ok: false, reason: `unreadable visual style: ${describeError(e)}` }
   }
@@ -147,7 +205,11 @@ export const rowToSharedStyle = (row: unknown): RowResult<SharedStyle> => {
       // A shared style never carries bypasses; drop any a row smuggles in.
       visualStyle: splitBypasses(deserialized).visualStyle,
       // Only a true boolean, and only on a workspace style (#1070)
-      ...(favorite === true && kind === 'workspace' && { favorite: true }),
+      ...(favorite === true &&
+        kind === 'workspace' && {
+          favorite: true,
+          ...(carriedOver === true && { carriedOver: true }),
+        }),
     },
   }
 }
@@ -160,13 +222,17 @@ export const bindingToRow = (
   bypasses: Object.entries(binding.bypasses)
     .filter(([, map]) => map !== undefined && map.size > 0)
     .map(([vpName, map]) => [vpName, Array.from(map!.entries())]),
+  ...(binding.pending === true && { pending: true as const }),
+  ...(binding.networkModified !== undefined && {
+    networkModified: binding.networkModified,
+  }),
 })
 
 export const rowToBinding = (row: unknown): RowResult<NetworkStyleBinding> => {
   if (!isRecord(row)) {
     return { ok: false, reason: 'not an object' }
   }
-  const { id, styleId, bypasses } = row
+  const { id, styleId, bypasses, pending, networkModified } = row
   if (!isUsableRecordKey(id)) {
     return { ok: false, reason: 'invalid network id' }
   }
@@ -207,5 +273,15 @@ export const rowToBinding = (row: unknown): RowResult<NetworkStyleBinding> => {
       result[vpName as VisualPropertyName] = map
     }
   }
-  return { ok: true, value: { networkId: id, styleId, bypasses: result } }
+  return {
+    ok: true,
+    value: {
+      networkId: id,
+      styleId,
+      bypasses: result,
+      ...(pending === true && { pending: true }),
+      ...(typeof networkModified === 'number' &&
+        Number.isFinite(networkModified) && { networkModified }),
+    },
+  }
 }

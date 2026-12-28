@@ -1,10 +1,11 @@
 /**
- * Favorite styles and edited presets across Open Workspace from NDEx (#705,
- * #1070, #1071).
+ * Favorite styles across Open Workspace from NDEx (#705, #1070).
  *
  * Every style is a `cyStyles` row in `cyweb-db`, which Open Workspace deletes
- * whole. The ones that belong to the user and not to the workspace
- * (`isKeptStyle`) are carried across the delete:
+ * whole. The favorites belong to the user and not to the workspace, so they are
+ * carried across the delete. Edited presets are not (#1072): their changes are
+ * saved with the workspace, and another one starts from the originals, like a
+ * session of Cytoscape Desktop.
  *
  * 1. copied to the profile database, which the delete does not touch
  * 2. `cyweb-db` is deleted
@@ -21,7 +22,7 @@
  */
 import { logDb } from '../../debug'
 import { SharedStyle } from '../../models/VisualStyleModel'
-import { isKeptStyle } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
+import { isFavoriteStyle } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
 import {
   addMissingSharedStylesToDb,
   DB_NAME,
@@ -53,6 +54,24 @@ const discardCopy = async (styles: readonly SharedStyle[]): Promise<void> => {
   }
 }
 
+/**
+ * Drop the presets a session held at v14 edited: having no table for them, it
+ * keeps them where the copy is, and the next start would put them back. Never
+ * throws.
+ */
+const discardPresetCopies = async (): Promise<void> => {
+  try {
+    const presets = (await readKeptStyles()).filter(
+      (style) => style.kind === 'builtin',
+    )
+    if (presets.length > 0) {
+      await deleteKeptStyles(presets.map((style) => style.id))
+    }
+  } catch (e) {
+    logDb.warn('[keptStyles] Could not remove the edited presets', e)
+  }
+}
+
 /** Put styles back where they are missing, then drop their copy. Never throws. */
 const putBack = async (styles: readonly SharedStyle[]): Promise<void> => {
   try {
@@ -68,8 +87,9 @@ const putBack = async (styles: readonly SharedStyle[]): Promise<void> => {
 }
 
 /**
- * `deleteDb()` that keeps the favorite styles and the edited presets. The
- * caller has already asked the other tabs to let go of the database.
+ * `deleteDb()` that keeps the favorite styles. Edited presets go back to the
+ * originals. The caller has already asked the other tabs to let go of the
+ * database.
  *
  * Rejects, with nothing deleted, when they cannot be read or copied first.
  */
@@ -79,18 +99,26 @@ export const deleteDbKeepingStyles = (): Promise<DeleteDbOutcome> =>
 const carryStylesAcrossDelete = async (): Promise<DeleteDbOutcome> => {
   let kept: SharedStyle[]
   try {
-    kept = (await getAllSharedStylesFromDb()).filter(isKeptStyle)
+    // The workspace being opened is another one: a favorite is saved with it
+    // only once one of its networks uses it (#1072). Marked on the copy, so an
+    // interrupted open puts it back marked, and a failed one marks nothing.
+    kept = (await getAllSharedStylesFromDb())
+      .filter(isFavoriteStyle)
+      .map((style) => ({ ...style, carriedOver: true }))
     if (kept.length > 0) {
       await saveKeptStyles(kept)
     }
   } catch (e) {
     logDb.error('[keptStyles] Could not copy the styles to keep', e)
     throw new Error(
-      'your favorite styles and edited presets could not be saved in this browser, and opening a workspace would delete them. Reload Cytoscape Web and try again.',
+      'your favorite styles could not be saved in this browser, and opening a workspace would delete them. Reload Cytoscape Web and try again.',
     )
   }
 
   const outcome = await deleteDb()
+  if (outcome === 'deleted') {
+    await discardPresetCopies()
+  }
   if (kept.length === 0) {
     return outcome
   }
@@ -104,6 +132,22 @@ const carryStylesAcrossDelete = async (): Promise<DeleteDbOutcome> => {
   // 'delete-blocked' and 'reopen-failed': the database is gone, or may still
   // go at any moment, so the copy stays for the next start.
   return outcome
+}
+
+/**
+ * The favorites kept across the delete, for the styles of the workspace being
+ * opened to join (#1072): the ones put back, and any still only in the copy
+ * because putting them back failed. The next start puts those back, so their
+ * ids and names are taken too.
+ */
+export const getKeptStyles = async (): Promise<SharedStyle[]> => {
+  const stored = await getAllSharedStylesFromDb()
+  const storedIds = new Set(stored.map((style) => style.id))
+  const waiting = await readKeptStyles().catch((e: unknown) => {
+    logDb.warn('[keptStyles] Could not read the copy of the styles', e)
+    return []
+  })
+  return [...stored, ...waiting.filter((style) => !storedIds.has(style.id))]
 }
 
 /**

@@ -2,10 +2,8 @@ import { ReactElement, useContext, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { AppConfigContext } from '../../AppConfigContext'
-import {
-  DEEP_LINK_TIMEOUT_MS,
-  withTimeout,
-} from '../../boot/steps/resolveDeepLink'
+import { DEEP_LINK_TIMEOUT_MS } from '../../boot/steps/resolveDeepLink'
+import { withTimeout } from '../../utils/withTimeout'
 import {
   EmbedStatus,
   runEmbedBoot,

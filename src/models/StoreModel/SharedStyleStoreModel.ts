@@ -83,6 +83,36 @@ export interface SharedStyleAction {
   ) => IdType | undefined
 
   /**
+   * Bind a network that was not opened yet to a style, its own bypasses still
+   * unknown (`NetworkStyleBinding.pending`, #1072): a copy just saved to NDEx
+   * under a new id. `networkModified` is that version's modification time on
+   * NDEx, if known. Returns false, changing nothing, for an unknown style or a
+   * network id that cannot key a record.
+   */
+  bindPending: (
+    networkId: IdType,
+    styleId: IdType,
+    networkModified?: number,
+  ) => boolean
+
+  /**
+   * Note that a network was saved to NDEx with the style it has now, as the
+   * version modified at `networkModified`. Changes only a binding that has a
+   * version to update (`NetworkStyleBinding.networkModified`) or is pending.
+   */
+  noteNetworkSaved: (networkId: IdType, networkModified: number) => void
+
+  /**
+   * Give a pending binding the bypasses read from the network's CX2. The
+   * network keeps its style. Returns false, changing nothing, when the network
+   * has no pending binding.
+   */
+  resolvePendingBinding: (
+    networkId: IdType,
+    bypasses: NetworkBypasses,
+  ) => boolean
+
+  /**
    * Add a style to the registry without binding a network to it (the
    * inactive entries of a legacy `cyWebVisualStyles` aspect). Same merge
    * rules as {@link bindNetworkStyle}; bypasses are dropped. Returns the id of
@@ -167,7 +197,8 @@ export interface SharedStyleAction {
   /**
    * Make a workspace style a favorite, or a plain workspace style again
    * (#1070). Nothing is copied or moved, and its networks keep it. Open
-   * Workspace from NDEx keeps favorites.
+   * Workspace from NDEx keeps favorites. A style that stops being one also
+   * stops being carried over from another workspace (#1072).
    * Not undoable; marks no network modified (the flag is not in CX2).
    * Returns false for an unknown id or a built-in, and in a session held at
    * v14, which cannot store the flag; true otherwise, also when the style

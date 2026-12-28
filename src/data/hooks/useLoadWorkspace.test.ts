@@ -8,6 +8,8 @@ import {
 import {
   deleteDb,
   getAllSharedStylesFromDb,
+  getAllStyleBindingsFromDb,
+  getSharedStyleFromDb,
   getWorkspaceFromDb,
   initializeDb,
   putSharedStyleToDb,
@@ -40,6 +42,13 @@ vi.mock('../db/moveAppsToProfileDb', () => ({
   moveAppsBeforeUpgrade: mockMoveApps,
 }))
 
+const { mockFetchSummaries } = vi.hoisted(() => ({
+  mockFetchSummaries: vi.fn(),
+}))
+vi.mock('../external-api/ndex', () => ({
+  fetchNdexSummaries: mockFetchSummaries,
+}))
+
 import {
   FALLBACK_STYLE_ID,
   SharedStyle,
@@ -48,7 +57,12 @@ import {
 import { getBuiltinStyle } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import * as profileDb from '../db/profileDb'
-import { RemoteWorkspace, useLoadWorkspace } from './useLoadWorkspace'
+import { buildWorkspaceStyles } from '../workspaceStyles/workspaceStylesDocument'
+import {
+  NETWORK_TIMES_TIMEOUT_MS,
+  RemoteWorkspace,
+  useLoadWorkspace,
+} from './useLoadWorkspace'
 
 const setupFreshDb = async () => {
   await deleteDb()
@@ -153,8 +167,9 @@ describe('useLoadWorkspace', () => {
     expect(savedWorkspace.currentNetworkId).toBe('')
   })
 
-  // #705, #1070, #1071: styles of the user, not of the workspace
-  describe('favorite styles and edited presets', () => {
+  // #705, #1070: favorites belong to the user, not to the workspace. Changes to
+  // presets do not (#1072).
+  describe('styles of the current workspace', () => {
     const minimal = getBuiltinStyle(FALLBACK_STYLE_ID)!
     const visualStyle = VisualStyleImpl.setDefault(
       minimal.visualStyle,
@@ -176,15 +191,16 @@ describe('useLoadWorkspace', () => {
       await putSharedStyleToDb({ ...plain, id: 'fav', favorite: true })
     })
 
-    it('keeps them and drops the other styles', async () => {
+    // A workspace saved before #1072 has no styles, and resets the presets too
+    it('keeps the favorites, drops the others and resets the presets', async () => {
       await useLoadWorkspace()(remoteWorkspace('workspace-1'))
 
       const ids = (await getAllSharedStylesFromDb()).map((s) => s.id).sort()
-      expect(ids).toEqual(['fav', FALLBACK_STYLE_ID])
+      expect(ids).toEqual(['fav'])
       expect((await getWorkspaceFromDb('workspace-1')).id).toBe('workspace-1')
     })
 
-    it('loads nothing, deleting nothing, when they cannot be saved first', async () => {
+    it('loads nothing, deleting nothing, when the favorites cannot be saved first', async () => {
       const save = vi
         .spyOn(profileDb, 'saveKeptStyles')
         .mockRejectedValue(new Error('full'))
@@ -196,6 +212,251 @@ describe('useLoadWorkspace', () => {
       save.mockRestore()
       expect(await getAllSharedStylesFromDb()).toHaveLength(3)
       expect((await getWorkspaceFromDb('current-ws')).id).toBe('current-ws')
+    })
+  })
+
+  // #1072
+  describe('styles saved in the workspace', () => {
+    const BG = VisualPropertyName.NodeBackgroundColor
+    const minimal = getBuiltinStyle(FALLBACK_STYLE_ID)!
+    const colored = (color: string) =>
+      VisualStyleImpl.setDefault(minimal.visualStyle, BG, color)
+    const style = (
+      id: string,
+      extra: Partial<SharedStyle> = {},
+    ): SharedStyle => ({
+      id,
+      name: id,
+      kind: 'workspace',
+      visualStyle: colored('#111111'),
+      createdAt: 1,
+      ...extra,
+    })
+    const saved = (
+      styles: SharedStyle[],
+      styleIds: Record<string, string>,
+      networkModified?: number,
+    ): RemoteWorkspace => ({
+      ...remoteWorkspace('workspace-1', {
+        currentNetwork: 'network-1',
+        visualStyles: JSON.parse(
+          JSON.stringify(
+            buildWorkspaceStyles(
+              {
+                styles: Object.fromEntries(styles.map((s) => [s.id, s])),
+                bindings: Object.fromEntries(
+                  Object.entries(styleIds).map(([networkId, styleId]) => [
+                    networkId,
+                    { networkId, styleId, bypasses: {} },
+                  ]),
+                ),
+              },
+              ['network-1', 'network-2'],
+              () => networkModified,
+            ),
+          ),
+        ),
+      }),
+      // As NDEx sends it, whatever the type says
+      modificationTime: 2000 as unknown as Date,
+    })
+    const summary = (externalId: string, time: number) => ({
+      externalId,
+      modificationTime: new Date(time),
+    })
+    const bindings = async () =>
+      Object.fromEntries(
+        (await getAllStyleBindingsFromDb()).map((b) => [
+          b.networkId,
+          [b.styleId, b.pending],
+        ]),
+      )
+
+    beforeEach(() => {
+      mockFetchSummaries.mockReset()
+      mockFetchSummaries.mockResolvedValue([])
+    })
+
+    it('are written with the workspace', async () => {
+      await useLoadWorkspace()(
+        saved([style('s'), style('unused')], {
+          'network-1': 's',
+          'network-2': 's',
+        }),
+        'token',
+      )
+
+      const ids = (await getAllSharedStylesFromDb()).map((s) => s.id).sort()
+      expect(ids).toEqual(['s', 'unused'])
+      expect(await bindings()).toEqual({
+        'network-1': ['s', true],
+        'network-2': ['s', true],
+      })
+      expect(mockFetchSummaries).toHaveBeenCalledWith(
+        ['network-1', 'network-2'],
+        'token',
+      )
+    })
+
+    it('leave a network modified after the workspace to its own style', async () => {
+      mockFetchSummaries.mockResolvedValue([
+        summary('network-1', 2001),
+        summary('network-2', 2000),
+      ])
+
+      await useLoadWorkspace()(
+        saved([style('s')], { 'network-1': 's', 'network-2': 's' }),
+      )
+
+      expect(Object.keys(await bindings())).toEqual(['network-2'])
+    })
+
+    // Changed in Desktop while this workspace was open, then the workspace saved:
+    // the workspace is the newer of the two, but never saw that change
+    it('leave a network modified since the workspace last saw it to its own style', async () => {
+      mockFetchSummaries.mockResolvedValue([
+        summary('network-1', 1500),
+        summary('network-2', 1000),
+      ])
+
+      await useLoadWorkspace()(
+        saved([style('s')], { 'network-1': 's', 'network-2': 's' }, 1000),
+      )
+
+      expect(Object.keys(await bindings())).toEqual(['network-2'])
+    })
+
+    it('are used when the network times cannot be read', async () => {
+      mockFetchSummaries.mockRejectedValue(new Error('offline'))
+
+      await useLoadWorkspace()(saved([style('s')], { 'network-1': 's' }))
+
+      expect(await bindings()).toEqual({ 'network-1': ['s', true] })
+    })
+
+    // The next save then still says which version the style goes with, and a
+    // later opening can find the change this one could not see
+    it.each([
+      ['recorded', 1000, 1000],
+      ['not recorded, the time of the workspace', undefined, 2000],
+    ])(
+      'keep the version of the network they go with: %s',
+      async (_label, recorded, expected) => {
+        mockFetchSummaries.mockRejectedValue(new Error('offline'))
+
+        await useLoadWorkspace()(
+          saved([style('s')], { 'network-1': 's' }, recorded),
+        )
+
+        const [binding] = await getAllStyleBindingsFromDb()
+        expect(binding.networkModified).toBe(expected)
+      },
+    )
+
+    it('are used when NDEx does not answer in time', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        mockFetchSummaries.mockReturnValue(new Promise(() => {}))
+        const opened = useLoadWorkspace()(
+          saved([style('s')], { 'network-1': 's' }),
+        )
+        await vi.waitFor(() => expect(mockFetchSummaries).toHaveBeenCalled())
+        await vi.advanceTimersByTimeAsync(NETWORK_TIMES_TIMEOUT_MS)
+        vi.useRealTimers()
+        await opened
+      } finally {
+        vi.useRealTimers()
+      }
+
+      expect(await bindings()).toEqual({ 'network-1': ['s', true] })
+    })
+
+    // A crafted document could choose the style of a network added later
+    it('do not reach a network that is not in the workspace', async () => {
+      const workspace = saved([style('s')], { 'network-1': 's' })
+      const { bindings: list } = workspace.options!.visualStyles as {
+        bindings: unknown[]
+      }
+      list.push({ networkId: 'elsewhere', styleId: 's' })
+
+      await useLoadWorkspace()(workspace)
+
+      expect(await bindings()).toEqual({ 'network-1': ['s', true] })
+      expect(mockFetchSummaries).toHaveBeenCalledWith(['network-1'], undefined)
+    })
+
+    it('replace a changed preset, but no favorite', async () => {
+      await putSharedStyleToDb({ ...minimal, visualStyle: colored('#BBBBBB') })
+      const favorite = style('fav', { favorite: true })
+      await putSharedStyleToDb(favorite)
+
+      await useLoadWorkspace()(
+        saved(
+          [
+            { ...minimal, visualStyle: colored('#AAAAAA') },
+            style('fav', { visualStyle: colored('#CCCCCC') }),
+          ],
+          { 'network-1': FALLBACK_STYLE_ID, 'network-2': 'fav' },
+        ),
+      )
+
+      const preset = await getSharedStyleFromDb(FALLBACK_STYLE_ID)
+      expect(preset?.visualStyle[BG].defaultValue).toBe('#AAAAAA')
+      expect(await getSharedStyleFromDb('fav')).toEqual({
+        ...favorite,
+        carriedOver: true,
+      })
+      const all = await getAllSharedStylesFromDb()
+      expect(all.map((s) => s.name).sort()).toEqual(['Minimal', 'fav', 'fav 2'])
+    })
+
+    it('drop local changes to a preset saved unchanged', async () => {
+      await putSharedStyleToDb({ ...minimal, visualStyle: colored('#BBBBBB') })
+
+      await useLoadWorkspace()(
+        saved([minimal], { 'network-1': FALLBACK_STYLE_ID }),
+      )
+
+      expect(await getSharedStyleFromDb(FALLBACK_STYLE_ID)).toBeUndefined()
+      // Nor does the next start bring them back
+      expect(await profileDb.readKeptStyles()).toEqual([])
+    })
+
+    it('bring the changes to a preset no network uses', async () => {
+      await useLoadWorkspace()(
+        saved([{ ...minimal, visualStyle: colored('#AAAAAA') }], {}),
+      )
+
+      const preset = await getSharedStyleFromDb(FALLBACK_STYLE_ID)
+      expect(preset?.visualStyle[BG].defaultValue).toBe('#AAAAAA')
+      expect(mockFetchSummaries).not.toHaveBeenCalled()
+    })
+
+    // The copy stays when the favorites could not be put back, and the next
+    // start adds what is missing
+    it('do not take the place of a favorite still to be put back', async () => {
+      await profileDb.saveKeptStyles([style('fav', { favorite: true })])
+
+      await useLoadWorkspace()(
+        saved([style('fav', { visualStyle: colored('#CCCCCC') })], {
+          'network-1': 'fav',
+        }),
+      )
+
+      expect(await getSharedStyleFromDb('fav')).toBeUndefined()
+      expect((await profileDb.readKeptStyles()).map((s) => s.id)).toEqual([
+        'fav',
+      ])
+    })
+
+    it('are ignored when they cannot be read, and the workspace opens', async () => {
+      await useLoadWorkspace()(
+        remoteWorkspace('workspace-1', { visualStyles: { version: 99 } }),
+      )
+
+      expect(await getAllSharedStylesFromDb()).toEqual([])
+      expect((await getWorkspaceFromDb('workspace-1')).id).toBe('workspace-1')
+      expect(mockFetchSummaries).not.toHaveBeenCalled()
     })
   })
 

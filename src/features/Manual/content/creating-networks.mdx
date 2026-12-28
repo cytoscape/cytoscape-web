@@ -100,14 +100,21 @@ To open a saved workspace, choose **Data → Open Workspace from NDEx...**:
 - Check the workspace you want and click **Open Workspace**.
 - A confirmation asks you to proceed. Opening a workspace replaces all the
   networks in your current workspace and cannot be undone. Save anything you
-  want to keep first.
-- Your styles are replaced too. A workspace on NDEx does not store styles of
-  its own: each network brings back the style it was saved with. Styles no
-  saved network uses are lost; to keep one, make a network use it and save
-  that network first, or add it to your **Favorites**. Favorites and presets
-  you changed are kept: they belong to this browser, not to the workspace. A
-  network saved with another version of such a style gets a style of its own,
-  such as "Minimal 2", so it keeps the look it was saved with.
+  want to keep first. Once you confirm, the window shows **Opening workspace...**
+  and its buttons are off until the page reloads.
+- Your styles are replaced too, by the ones saved in the workspace, and networks
+  that shared a style still share it. Your **Favorites** are kept: they belong to
+  this browser, not to the workspace. If the workspace has another version of a
+  favorite, that version gets a name of its own, such as "My Style 2".
+- Built-in styles (presets) go back to the way they come with Cytoscape Web, and
+  then get the changes saved in the workspace, if any. Changes you made to presets
+  are lost unless you saved them with **Save Workspace**; the confirmation warns
+  you if you changed any. To keep a changed preset for other
+  workspaces, duplicate it and add the copy to your **Favorites** first.
+- A network that was changed on NDEx after the workspace was saved, for example
+  from Cytoscape Desktop, opens with its newer style.
+- A workspace saved by an earlier version of Cytoscape Web has no styles of its
+  own: each network brings back the style it was saved with.
 - Cytoscape Web clears its local database, loads the workspace and reloads
   the page. Your installed apps and Service Apps, and which apps are on, stay
   as they were: opening a workspace never installs the apps it lists.
@@ -342,11 +349,12 @@ NDEx networks without changes are not saved again. The workspace record then
 stores its name, the list of networks and the current network. It does not
 include your apps or Service Apps: they stay in this browser.
 
-<Note severity="warning">
-A workspace saved to NDEx does not include styles that no network uses. They
-stay in this browser. Each network's style is saved with the network; see
+The workspace also stores your styles and the presets you changed, including the
+ones no network uses, and which network uses which. Two kinds of style are stored
+only when a network in the workspace uses them: presets you did not change, and
+favorites that came from another workspace. Your
+**Favorites** list itself stays in this browser. See
 [Styles and Networks](styles#styles-and-networks).
-</Note>
 
 The **WORKSPACE** panel also has a ⋮ menu on each network row. A dot on that
 button means the network has unsaved changes. The menu's first item,

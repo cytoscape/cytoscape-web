@@ -114,6 +114,43 @@ describe('SharedStyleStore persistence', () => {
     }
   }, 5000)
 
+  // #1072: a legacy row cannot say that the bypasses are not known, so the
+  // upgrade would make it a binding without them. With no row, the network
+  // takes its CX2 whole when it is opened.
+  it('writes no legacy row for a network whose bypasses are not known', async () => {
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      const rows = async () =>
+        (await getDb()).table('cyVisualStyles').toCollection().primaryKeys()
+      act(() => {
+        const styleId = store().createStyle('Shared', red())
+        store().bindPending('copy', styleId)
+        store().bindNetworkStyle('net-1')
+        store().assignStyle('net-1', styleId)
+        // Written for every network on the style
+        store().setDefault('net-1', BG, '#123456')
+      })
+      await eventually(async () => {
+        const { visualStyle } = await getNetworkStyleFromDb('net-1')
+        expect(visualStyle[BG].defaultValue).toBe('#123456')
+      })
+      expect(await rows()).toEqual(['net-1'])
+
+      act(() => {
+        store().resolvePendingBinding('copy', {})
+      })
+      await eventually(async () => {
+        expect(await rows()).toEqual(['copy', 'net-1'])
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  }, 5000)
+
   // Review on #1106: the legacy rows belong to the networks, so removing them
   // all would take the edit of a preset along
   it('keeps an edited preset of a session held at v14 for the next start', async () => {
@@ -293,6 +330,40 @@ describe('SharedStyleStore persistence', () => {
         expect(stored).toBeDefined()
         expect(stored?.favorite).toBeUndefined()
       })
+    })
+
+    it('keep their carried-over marker through edits, until unmarked', async () => {
+      let styleId = ''
+      act(() => {
+        styleId = store().createStyle('Mine', red())
+      })
+      await eventually(async () => {
+        expect(await getSharedStyleFromDb(styleId)).toBeDefined()
+      })
+      const db = await getDb()
+      await db.cyStyles.update(styleId, { favorite: true, carriedOver: true })
+
+      act(() => {
+        store().renameStyle(styleId, 'Renamed')
+      })
+      await eventually(async () => {
+        const stored = await getSharedStyleFromDb(styleId)
+        expect(stored?.name).toBe('Renamed')
+        expect(stored?.carriedOver).toBe(true)
+      })
+
+      act(() => {
+        store().applyStoredStyle(styleId, {
+          ...store().styles[styleId],
+          favorite: true,
+          carriedOver: true,
+        })
+        store().setFavorite(styleId, false)
+      })
+      await eventually(async () => {
+        expect((await getSharedStyleFromDb(styleId))?.favorite).toBeUndefined()
+      })
+      expect('carriedOver' in (await db.cyStyles.get(styleId))!).toBe(false)
     })
 
     // Another tab's change is in the database before this tab hears of it

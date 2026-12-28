@@ -1074,7 +1074,8 @@ and duplicated, not renamed or deleted) and the workspace styles.
 
 Style ids are unique in the workspace. Only a network whose style is in memory
 (opened, or created, in this workspace) can be read or written — a workspace
-network that has never been opened reports `APP1`.
+network that has never been opened reports `APP1`, even if the workspace came
+from NDEx with its styles (`listStyles` does list it under the style it uses).
 
 See `docs/specifications/SHARED_VISUAL_STYLES.md` for the model.
 

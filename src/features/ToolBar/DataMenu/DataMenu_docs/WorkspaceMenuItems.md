@@ -40,8 +40,9 @@ Dialog component that displays a list of user's workspaces from NDEx and allows 
 - Fetches user's workspaces from NDEx when opened
 - Displays workspaces in a table with name, modification date, and network count
 - Allows selecting a workspace by clicking a row
-- Shows confirmation dialog before loading (warns about replacing existing networks)
+- Shows confirmation dialog before loading (warns about replacing existing networks, and about resetting built-in styles if one was changed)
 - Calls `useLoadWorkspace` hook to load the selected workspace
+- Shows progress and disables every control until the page reloads or the opening fails: NDEx is asked about the networks before the database is replaced (#1072)
 - Reloads the page after successful workspace load
 - Allows deleting workspaces (with confirmation)
 - Shows error messages for failed operations

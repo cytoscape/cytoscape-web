@@ -128,7 +128,9 @@ too: a replace import keeps the ones the snapshot does not have, updates the
 ones it has, and never turns a favorite into a plain style. A snapshot row that
 cannot be read never replaces one of them: the current style stays, the skipped
 row is logged, and the rest of the import is not affected. Every style migrated from a legacy snapshot gets a new
-id, so it never takes the id of one that is kept.
+id, so it never takes the id of one that is kept. A favorite that is kept is
+marked `carriedOver` (#1072): it came from the workspace the import replaced. One
+the snapshot also has takes the snapshot's marker.
 
 **Returns**: `Promise<ImportResult>`
 

@@ -10,7 +10,8 @@ import {
   type NetworkSizeLimits,
 } from '@/models/NetworkSummaryModel/impl/networkSizeLimit'
 import { createWorkspace } from '@/models/WorkspaceModel/impl/workspaceImpl'
-import { DEEP_LINK_TIMEOUT_MS, withTimeout } from './resolveDeepLink'
+import { withTimeout } from '@/utils/withTimeout'
+import { DEEP_LINK_TIMEOUT_MS } from './resolveDeepLink'
 
 // The embed's half of the boot (EMBED_MODE_SPECIFICATION.md). It replaces
 // runAppShellBoot, which reads the visitor's saved workspace, runs URL imports

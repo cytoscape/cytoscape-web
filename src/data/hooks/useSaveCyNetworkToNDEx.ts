@@ -20,9 +20,13 @@ import {
   getNetworkValidationStatus,
   updateNdexNetwork,
 } from '../external-api/ndex'
+import { toTime } from '../workspaceStyles/workspaceStylesDocument'
 import { useMessageStore } from './stores/MessageStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
-import { resolveEffectiveStyle } from './stores/VisualStyleStore'
+import {
+  resolveEffectiveStyle,
+  useVisualStyleStore,
+} from './stores/VisualStyleStore'
 
 /**
  * Hook that returns a function to save a CyNetwork to NDEx.
@@ -51,8 +55,9 @@ export const useSaveCyNetworkToNDEx = () => {
     }
     // A bound network's effective style wins over the one passed in: the
     // caller may have read the network from IndexedDB or NDEx, whose copy
-    // can predate an edit of its shared style (#1060)
-    const effectiveStyle = resolveEffectiveStyle(networkId)
+    // can predate an edit of its shared style (#1060). The bypasses of one
+    // never opened here are only in that copy (#1072).
+    const effectiveStyle = resolveEffectiveStyle(networkId, visualStyle)
     const cyNetwork: CyNetwork = {
       network,
       nodeTable,
@@ -96,6 +101,10 @@ export const useSaveCyNetworkToNDEx = () => {
       updateSummary(networkId, {
         modificationTime: updatedSummary[0].modificationTime,
       })
+      const modified = toTime(updatedSummary[0].modificationTime)
+      if (modified !== undefined) {
+        useVisualStyleStore.getState().noteNetworkSaved(networkId, modified)
+      }
     }
   }
   return saveNetworkToNDEx

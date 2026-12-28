@@ -45,6 +45,14 @@ export interface SharedStyle {
    * built-in.
    */
   readonly favorite?: boolean
+  /**
+   * A favorite this browser brought from another workspace (Open Workspace
+   * from NDEx, a replace snapshot import), rather than one of this workspace's
+   * own styles (#1072). Save Workspace includes it only while a network uses
+   * it (`isStyleSavedWithWorkspace`). Only on a favorite, and never sent to
+   * NDEx.
+   */
+  readonly carriedOver?: boolean
 }
 
 /** A network's bypass values, per visual property. Only non-empty maps. */
@@ -60,6 +68,21 @@ export interface NetworkStyleBinding {
   readonly networkId: IdType
   readonly styleId: IdType
   readonly bypasses: NetworkBypasses
+  /**
+   * True while the network's own bypasses are not known: Open Workspace from
+   * NDEx restored which style the network uses, but its bypasses are in its
+   * CX2, which is read when the network is first opened (#1072). Until then
+   * the network's style must not be exported: it would lose them.
+   */
+  readonly pending?: boolean
+  /**
+   * When the version of the network this style goes with was modified on NDEx
+   * (ms), as the workspace opened from NDEx recorded it (#1072). The network can
+   * have changed since without the opening noticing, so Save Workspace records
+   * this time, not the network's current one, until the network is saved. Absent
+   * on a network that did not come with a workspace's styles.
+   */
+  readonly networkModified?: number
 }
 
 /**

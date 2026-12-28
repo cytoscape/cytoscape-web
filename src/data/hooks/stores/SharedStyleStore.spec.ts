@@ -9,6 +9,7 @@ import {
   VisualStyle,
 } from '../../../models/VisualStyleModel'
 import { PRESET_VISUAL_STYLES } from '../../../models/VisualStyleModel/impl/presetVisualStyles'
+import { isBuiltinEdited } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
 import { createVisualStyle } from '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { MappingFunctionType } from '../../../models/VisualStyleModel/VisualMappingFunction'
@@ -17,7 +18,6 @@ import {
   getNetworksUsingStyle,
   getStylesOnlyUsedBy,
   getStyleUsage,
-  isBuiltinEdited,
   useSharedStyleStore,
 } from './SharedStyleStore'
 import { useWorkspaceStore } from './WorkspaceStore'
@@ -718,6 +718,23 @@ describe('SharedStyleStore', () => {
         state().setFavorite(styleId, false)
       })
       expect(state().styles[styleId].favorite).toBeFalsy()
+    })
+
+    // #1072: an ordinary style belongs to the workspace it is in
+    it('forgets that a favorite was carried over once it is not one', () => {
+      let styleId = ''
+      act(() => {
+        styleId = state().createStyle('Mine', red())
+        state().applyStoredStyle(styleId, {
+          ...state().styles[styleId],
+          favorite: true,
+          carriedOver: true,
+        })
+        state().setFavorite(styleId, false)
+        state().setFavorite(styleId, true)
+      })
+      expect(state().styles[styleId].favorite).toBe(true)
+      expect('carriedOver' in state().styles[styleId]).toBe(false)
     })
 
     it('changes nothing when the style already is, or is not, a favorite', () => {

@@ -28,10 +28,7 @@ import { useState } from 'react'
 
 import { CyDialog } from '@/components/CyDialog'
 import { deleteSharedStyle } from '@/data/hooks/stores/deleteSharedStyle'
-import {
-  getStyleUsage,
-  isBuiltinEdited,
-} from '@/data/hooks/stores/SharedStyleStore'
+import { getStyleUsage } from '@/data/hooks/stores/SharedStyleStore'
 import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useUndoStack } from '@/data/hooks/useUndoStack'
@@ -39,7 +36,10 @@ import { logUi } from '@/debug'
 import { IdType } from '@/models/IdType'
 import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
 import { FALLBACK_STYLE_ID, SharedStyle } from '@/models/VisualStyleModel'
-import { isFavoriteStyle } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import {
+  isBuiltinEdited,
+  isFavoriteStyle,
+} from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { FavoriteIcon } from './FavoriteIcon'
 import { StyleNameDialog } from './StyleNameDialog'
 import { StylePickerDialog } from './StylePickerDialog'
@@ -483,7 +483,7 @@ export const StyleManager = (props: {
         open={dialog === 'reset'}
         data-testid="style-manager-reset-dialog"
       >
-        <DialogTitle>Reset Style</DialogTitle>
+        <DialogTitle>Reset Built-in Style</DialogTitle>
         <DialogContent>
           <DialogContentText>
             {targetEntry === undefined ? (

@@ -14,9 +14,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { IdType } from '../../models/IdType'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
-import { VisualPropertyName, VisualStyle } from '../../models/VisualStyleModel'
+import {
+  FALLBACK_STYLE_ID,
+  VisualPropertyName,
+  VisualStyle,
+} from '../../models/VisualStyleModel'
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
-import { AppCodes } from '../types/ApiResult'
+import { ApiResult, AppCodes } from '../types/ApiResult'
 
 vi.mock('../../data/db', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../data/db')>()
@@ -127,6 +131,96 @@ beforeEach(() => {
   Object.keys(mockNetworkModified).forEach((k) => delete mockNetworkModified[k])
   mockWorkspaceNetworkIds.splice(0, mockWorkspaceNetworkIds.length)
   useVisualStyleStore.getState().deleteAll()
+})
+
+// #1072: Open Workspace gives a network its style before it is ever opened,
+// and its bypasses are only in its CX2 until then
+describe('a workspace network that was never opened', () => {
+  const calls: Array<[string, () => ApiResult<unknown>]> = [
+    ['getVisualProperties', () => visualStyleApi.getVisualProperties('net1')],
+    [
+      'getDefault',
+      () => visualStyleApi.getDefault('net1', VPN.NodeBackgroundColor),
+    ],
+    [
+      'getBypass',
+      () => visualStyleApi.getBypass('net1', VPN.NodeBackgroundColor, 'n1'),
+    ],
+    [
+      'getBypasses',
+      () => visualStyleApi.getBypasses('net1', VPN.NodeBackgroundColor),
+    ],
+    [
+      'getMapping',
+      () => visualStyleApi.getMapping('net1', VPN.NodeBackgroundColor),
+    ],
+    ['getVisualStyle', () => visualStyleApi.getVisualStyle('net1')],
+    ['getAssignedStyle', () => visualStyleApi.getAssignedStyle('net1')],
+    [
+      'setDefault',
+      () =>
+        visualStyleApi.setDefault('net1', VPN.NodeBackgroundColor, '#111111'),
+    ],
+    [
+      'setDefaults',
+      () =>
+        visualStyleApi.setDefaults('net1', {
+          [VPN.NodeBackgroundColor]: '#111111',
+        }),
+    ],
+    [
+      'deleteBypass',
+      () =>
+        visualStyleApi.deleteBypass('net1', VPN.NodeBackgroundColor, ['n1']),
+    ],
+    [
+      'deleteMapping',
+      () => visualStyleApi.deleteMapping('net1', VPN.NodeBackgroundColor),
+    ],
+    [
+      'applyVisualStyle',
+      () => visualStyleApi.applyVisualStyle('net1', createVisualStyle()),
+    ],
+    [
+      'assignStyle',
+      () => visualStyleApi.assignStyle('net1', FALLBACK_STYLE_ID),
+    ],
+  ]
+
+  it.each(calls)('%s fails with APP1 until it is opened', (_name, call) => {
+    const store = useVisualStyleStore.getState()
+    const styleId = store.createStyle('Shared', createVisualStyle())
+    store.bindPending('net1', styleId)
+    const before = useVisualStyleStore.getState()
+
+    const result = call()
+
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.code).toBe(AppCodes.NETWORK_NOT_FOUND.code)
+    }
+    expect(useVisualStyleStore.getState()).toBe(before)
+
+    store.resolvePendingBinding('net1', {})
+    const opened = call()
+    expect(
+      opened.success || opened.error.code !== AppCodes.NETWORK_NOT_FOUND.code,
+    ).toBe(true)
+  })
+
+  it('is listed with the style it uses', () => {
+    mockWorkspaceNetworkIds.push('net1')
+    const store = useVisualStyleStore.getState()
+    const styleId = store.createStyle('Shared', createVisualStyle())
+    store.bindPending('net1', styleId)
+
+    const listed = visualStyleApi.listStyles()
+
+    expect(
+      listed.success &&
+        listed.data.styles.find((s) => s.id === styleId)?.networkIds,
+    ).toEqual(['net1'])
+  })
 })
 
 describe('getVisualStyle', () => {

@@ -70,9 +70,8 @@ export const ProfileStoreNames = {
   // Client and service apps installed in this browser, one record type keyed
   // by `[type+id]` (`InstalledApp`).
   InstalledApps: 'installedApps',
-  // Favorite styles and edited presets, one `SharedStyleRow` per style id,
-  // only while Open Workspace from NDEx replaces `cyweb-db` (keptStyles.ts),
-  // or presets edited in a session held at v14. Empty at any other time.
+  // Favorite styles, one `SharedStyleRow` per style id, only while Open
+  // Workspace from NDEx replaces `cyweb-db` (keptStyles.ts), or presets edited in a session held at v14. Empty at any other time.
   Styles: 'styles',
 } as const
 
