@@ -21,6 +21,7 @@ export type { Node } from '../../models/NetworkModel/Node'
 export type { NetworkSummary } from '../../models/NetworkSummaryModel/NetworkSummary'
 
 // ── Visual style types ──────────────────────────────────────────
+export type { StyleDependencies } from '../../models/VisualStyleModel/StyleDependencies'
 export { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
 export type { VisualPropertyValueType } from '../../models/VisualStyleModel/VisualPropertyValue/VisualPropertyValueType'
 export type { VisualStyle } from '../../models/VisualStyleModel/VisualStyle'

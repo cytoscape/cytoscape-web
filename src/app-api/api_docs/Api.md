@@ -539,11 +539,11 @@ survive export, Save to NDEx and Open in Cytoscape Desktop. An undeclared
 attribute is typed `string`; an undeclared `__Annotations` list is typed
 `list_of_string`.
 The `visualEditorProperties` aspect is applied as on file import: its three
-options (`nodeSizeLocked`, `arrowColorMatchesEdge`,
-`nodeCustomGraphicsSizeSync`) go to the network's style, and its table column
+options become the dependencies of the network's style
+([`getDependencies`](#visualstyleapi-cywebvisualstyleapi)), and its table column
 configuration stays with the network. A CX2 without it gets the file-import
 defaults. A CX2 with no `visualProperties` has no style of its own: the network
-uses Minimal, with Minimal's options.
+uses Minimal, with Minimal's dependencies.
 
 If `addToWorkspace: true`, adds to WorkspaceStore (fires `network:created`).
 If `navigate: true`, sets as current network (fires `network:switched`).
@@ -1071,7 +1071,9 @@ and duplicated, not renamed or deleted) and the workspace styles.
   assigns it; `createStyle`, `renameStyle`, `duplicateStyle` and
   `deleteStyle` manage the registry without a network. These registry
   methods take no `networkId`, so `forNetwork()` does not bind them.
-- **The per-property setters (`setDefault`, the mappings) edit the network's
+- `getDependencies` and `setDependencies` read and set the options of a style
+  that are not visual properties, as "Lock node width and height".
+- **The per-property setters (`setDefault`, `setDependencies`, the mappings) edit the network's
   style, which is shared.** To change one network only, `duplicateStyle` its
   style and `assignStyle` the copy first.
 
@@ -1093,9 +1095,25 @@ interface VisualPropertyInfo {
   hasMapping: boolean // true when the property has a mapping
 }
 
+/**
+ * The options of a style that change how it draws but are not visual
+ * properties: Cytoscape Desktop's visual property dependencies.
+ */
+interface StyleDependencies {
+  readonly nodeSizeLocked: boolean // Lock node width and height
+  readonly arrowColorMatchesEdge: boolean // Edge color to arrows
+  readonly nodeCustomGraphicsSizeSync: boolean // Lock Size to Node
+}
+
 /** Options bundle for applyVisualStyle. */
 interface ApplyVisualStyleOptions {
   name?: string // name of the new workspace style; default "Imported style"
+  dependencies?: Partial<StyleDependencies> // left out: those the network uses now
+}
+
+/** Options bundle for createStyle. */
+interface CreateStyleOptions {
+  dependencies?: Partial<StyleDependencies> // left out: false, false, true
 }
 
 /** One style of the workspace, from listStyles(). */
@@ -1155,8 +1173,9 @@ property has no mapping.
 #### `getVisualStyle(networkId): ApiResult<{ visualStyle: VisualStyle }>`
 
 Reads the network's active visual style as one object — every default, mapping
-and bypass, in the shape `applyVisualStyle` accepts. Pair the two to copy a
-style from one network to another.
+and bypass, in the shape `applyVisualStyle` accepts. It does not have the
+style's dependencies: to copy a style from one network to another, read them
+too, and pass both.
 
 The returned style is a **detached deep copy**: mutating it changes nothing in
 the network, and later edits to the network do not reach it. Bypass entries
@@ -1168,12 +1187,19 @@ bypasses through `getBypasses`, which returns a plain `Record`.
 
 ```typescript
 const read = visualStyleApi.getVisualStyle(sourceNetworkId)
-if (read.success) {
+const options = visualStyleApi.getDependencies(sourceNetworkId)
+if (read.success && options.success) {
   visualStyleApi.applyVisualStyle(targetNetworkId, read.data.visualStyle, {
     name: 'Copied from source',
+    dependencies: options.data.dependencies,
   })
 }
 ```
+
+#### `getDependencies(networkId): ApiResult<{ dependencies: StyleDependencies }>`
+
+Reads the dependencies of the network's style (#1155), as a copy. All three
+are always present.
 
 #### `getAssignedStyle(networkId): ApiResult<AssignedStyleInfo>`
 
@@ -1205,6 +1231,7 @@ if (listed.success) {
 ### Write Methods
 
 > **The property setters edit a shared style.** `setDefault`, `setDefaults`,
+> `setDependencies`,
 > the mapping creators and `deleteMapping` change the network's style, so every
 > network using that style changes too. Bypass setters change one network.
 
@@ -1265,6 +1292,26 @@ Sets several visual-property defaults in one call, where `defaults` is a
 (property existence and value type); if any is invalid, **nothing** is applied,
 so a bad value can't leave a half-updated style. Same error codes as
 `setDefault`.
+
+#### `setDependencies(networkId, dependencies): ApiResult`
+
+Turns dependencies of the network's style on or off, where `dependencies` is a
+`Partial<StyleDependencies>`; those left out keep their value. Like
+`setDefaults`, it applies everything or **nothing**, edits the shared style (so
+every network using it changes and is marked modified), and records no undo
+entry. Values the style already has change nothing.
+
+```typescript
+visualStyleApi.setDependencies(networkId, { nodeSizeLocked: true })
+```
+
+Fires `style:updated` once per changed dependency, and `style:changed` for each
+network using the style, with the dependency's name as `property`.
+
+| Error Code | Condition                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------- |
+| `APP1`     | `networkId` has no visual style in memory                                                           |
+| `APP9`     | `dependencies` is not a plain object, has a name that is not a dependency, or a value not a boolean |
 
 #### `setBypass(networkId, vpName, elementIds, vpValue): ApiResult`
 
@@ -1375,9 +1422,9 @@ What the call does, in order:
 1. Validates the network and the shape of `visualStyle`.
 2. Creates the workspace style under `options.name` (default
    `"Imported style"`; names are unique in the workspace, so a second "Blue"
-   is stored as "Blue 2"). **Bypasses are dropped**: they are keyed by the
+   is stored as "Blue 2"), with `options.dependencies`. Those left out are the
+   ones the network uses now. **Bypasses are dropped**: they are keyed by the
    source network's node and edge ids, which name nothing in the target.
-   It keeps the lock and arrow color options of the style the network used.
 3. Assigns it to the network, which re-renders with it.
 4. Records the assignment as one undo entry and marks the network modified.
 
@@ -1386,14 +1433,16 @@ the workspace. The style's content is deliberately not carried on the undo
 stack, which is persisted to IndexedDB.
 
 Fires `style:created`, `style:assigned`, then one `style:changed` per property
-that differs from the style the network used.
+or dependency that differs from the style the network used.
 
 ```typescript
 const read = visualStyleApi.getVisualStyle(sourceNetworkId)
-if (read.success) {
+const options = visualStyleApi.getDependencies(sourceNetworkId)
+if (read.success && options.success) {
   const applied = visualStyleApi.applyVisualStyle(
     subnetworkId,
     read.data.visualStyle,
+    { dependencies: options.data.dependencies },
   )
   if (applied.success) {
     console.log(applied.data.styleId) // the new workspace style
@@ -1411,10 +1460,10 @@ if (source.success) {
 }
 ```
 
-| Error Code | Condition                                              |
-| ---------- | ------------------------------------------------------ |
-| `APP1`     | `networkId` has no visual style in memory              |
-| `APP9`     | `visualStyle` is not a visual style object (see below) |
+| Error Code | Condition                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ |
+| `APP1`     | `networkId` has no visual style in memory                                                                          |
+| `APP9`     | `visualStyle` is not a visual style object (see below), or `options.dependencies` is not valid (`setDependencies`) |
 
 Nothing is applied when the call fails; every check runs before the store is
 touched.
@@ -1459,8 +1508,10 @@ network **already uses** succeeds and does nothing: no undo entry, and the
 network is not marked modified, so an app that re-asserts a style on every
 event cannot dirty a clean network.
 
-Fires `style:assigned`, then one `style:changed` per property that differs
-between the two styles.
+The network also gets the dependencies of the style assigned.
+
+Fires `style:assigned`, then one `style:changed` per property or dependency
+that differs between the two styles.
 
 | Error Code | Condition                                    |
 | ---------- | -------------------------------------------- |
@@ -1472,11 +1523,13 @@ between the two styles.
 These take no `networkId`, so `forNetwork()` does not bind them; call them on
 the top-level `visualStyle`.
 
-#### `createStyle(name, visualStyle): ApiResult<{ styleId }>`
+#### `createStyle(name, visualStyle, options?): ApiResult<{ styleId }>`
 
 Adds a workspace style no network uses yet. `visualStyle` is validated like
 `applyVisualStyle`'s; bypasses are dropped, and it is never merged with an
-identical style. A name already taken gets a suffix. Fires `style:created`.
+identical style. A name already taken gets a suffix. `options.dependencies`
+sets its dependencies; those left out have their default (only
+`nodeCustomGraphicsSizeSync` is on). Fires `style:created`.
 
 #### `renameStyle(styleId, name): ApiResult<{ name }>`
 
@@ -1657,9 +1710,9 @@ Assembles the network from NetworkStore, TableStore, VisualStyleStore, ViewModel
 OpaqueAspectStore, NetworkSummaryStore, and UiStateStore, then serializes to CX2 format.
 
 The `visualEditorProperties` aspect is the same as in a downloaded file: the
-options of the network's style (`nodeSizeLocked`, `arrowColorMatchesEdge`,
-`nodeCustomGraphicsSizeSync`) and the network's table column configuration,
-empty when it has none.
+dependencies of the network's style (`nodeSizeLocked`, `arrowColorMatchesEdge`,
+`nodeCustomGraphicsSizeSync`; see `getDependencies`) and the network's table
+column configuration, empty when it has none.
 
 `__Annotations` is declared `list_of_string` when its value is a list, also
 for a network created from a CX2 that carried the list without a declaration.
@@ -3453,8 +3506,10 @@ Source: `layoutApi.applyLayout` (dispatched directly, not via store subscription
 Fired when what a network draws with changes: an edit of its style (styles are
 shared, so every network using the style gets one), a bypass, or another style
 assigned. `property` is a `VisualPropertyName` string (e.g.,
-`'nodeBackgroundColor'`). One event is fired per changed property per network
-per store update.
+`'nodeBackgroundColor'`) or the name of a style dependency (`'nodeSizeLocked'`,
+`'arrowColorMatchesEdge'`, `'nodeCustomGraphicsSizeSync'`). `getDefault` and the
+other `vpName` methods do not take a dependency: read it with `getDependencies`.
+One event is fired per changed property per network per store update.
 
 ```typescript
 detail: {
@@ -3487,8 +3542,8 @@ update, so a listener can tell one assignment from N separate property edits.
 
 #### `style:updated`
 
-Fired once per changed visual property when a style's content changes,
-whichever network the edit came through (or another tab, or a reset of a
+Fired once per changed visual property or dependency when a style's content
+changes (`property` as in `style:changed`), whichever network the edit came through (or another tab, or a reset of a
 built-in). Each network using the style also gets `style:changed`. A rename is
 not reported: this event carries property changes.
 
@@ -3580,7 +3635,7 @@ Source: AnnotationStore subscription (`annotations`, compared per network).
 | `workspaceApi.switchCurrentNetwork`                                                                                        | `network:switched`                                                                                 |
 | `selectionApi.exclusiveSelect` / `additiveSelect` / `additiveDeselect` / `toggleSelected` / `clearSelection`               | `selection:changed`                                                                                |
 | `layoutApi.applyLayout`                                                                                                    | `layout:started`, `layout:completed`                                                               |
-| `visualStyleApi.setDefault` / `create*Mapping` / `deleteMapping`                                                           | `style:updated` (×per property), then `style:changed` (×per property, per network using the style) |
+| `visualStyleApi.setDefault` / `setDependencies` / `create*Mapping` / `deleteMapping`                                       | `style:updated` (×per property), then `style:changed` (×per property, per network using the style) |
 | `visualStyleApi.setBypass` / `deleteBypass`                                                                                | `style:changed` (×per property)                                                                    |
 | `visualStyleApi.assignStyle`                                                                                               | `style:assigned`, then `style:changed` (×per property differing between the two styles)            |
 | `visualStyleApi.applyVisualStyle`                                                                                          | `style:created`, `style:assigned`, then `style:changed` (×per differing property)                  |

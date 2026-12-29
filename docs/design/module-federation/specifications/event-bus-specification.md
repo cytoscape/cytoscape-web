@@ -122,7 +122,11 @@ export interface CyWebEvents {
    */
   'style:changed': { networkId: IdType; property: string }
   // Shared visual styles (#1060)
-  'style:assigned': { networkId: IdType; styleId: IdType; previousStyleId: IdType }
+  'style:assigned': {
+    networkId: IdType
+    styleId: IdType
+    previousStyleId: IdType
+  }
   'style:updated': { styleId: IdType; property: string }
   'style:created': { styleId: IdType }
   'style:deleted': { styleId: IdType; reassignedNetworkIds: IdType[] }
@@ -295,16 +299,19 @@ should apply its own debounce. See [§ 2.3](#23-performance-considerations) for 
 Styles are shared since #1060: an edit of a style fires `style:changed` for every network using
 it.
 
+Since #1155 `property` can also be the name of a style dependency (`'nodeSizeLocked'`,
+`'arrowColorMatchesEdge'`, `'nodeCustomGraphicsSizeSync'`), here and in `style:updated`.
+
 #### 1.4.8a Shared-style registry events (#1060)
 
 From the same `VisualStyleStore` subscription, diffing `styles` and `bindings`:
 
-| Event            | Trigger                                                         | Detail                                          |
-| ---------------- | --------------------------------------------------------------- | ----------------------------------------------- |
-| `style:assigned` | a network's binding names another style (replaces `style:switched`) | `{ networkId, styleId, previousStyleId }`   |
-| `style:updated`  | a style's content changes, once per property (compared by value) | `{ styleId, property }`                        |
-| `style:created`  | a style id appears in the registry                              | `{ styleId }`                                   |
-| `style:deleted`  | a style id leaves the registry                                  | `{ styleId, reassignedNetworkIds }` (workspace networks moved off it) |
+| Event            | Trigger                                                             | Detail                                                                |
+| ---------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `style:assigned` | a network's binding names another style (replaces `style:switched`) | `{ networkId, styleId, previousStyleId }`                             |
+| `style:updated`  | a style's content changes, once per property (compared by value)    | `{ styleId, property }`                                               |
+| `style:created`  | a style id appears in the registry                                  | `{ styleId }`                                                         |
+| `style:deleted`  | a style id leaves the registry                                      | `{ styleId, reassignedNetworkIds }` (workspace networks moved off it) |
 
 Within one store update: created, updated, assigned, changed, deleted. A rename changes no
 property and fires none of them.
@@ -694,20 +701,20 @@ window.addEventListener('selection:changed', (e) => {
 
 ### 2.1 Store Subscription Mapping
 
-| Event               | Store            | Selector / source                                       | Equality check              |
-| ------------------- | ---------------- | ------------------------------------------------------- | --------------------------- |
-| `network:created`   | WorkspaceStore   | `state.workspace.networkIds`                            | Reference                   |
-| `network:deleted`   | WorkspaceStore   | `state.workspace.networkIds`                            | Reference                   |
-| `network:changed`   | NetworkStore     | `state.topologyVersions`                                | Version bump + ID diff vs. kept snapshot |
-| `network:switched`  | WorkspaceStore   | `state.workspace.currentNetworkId`                      | `===`                       |
-| `selection:changed` | ViewModelStore   | primary view for the current network                    | Value comparison            |
-| `layout:started`    | —                | dispatched from `core/layoutApi.ts`                     | —                           |
-| `layout:completed`  | —                | dispatched from `core/layoutApi.ts`                     | —                           |
-| `style:changed`     | VisualStyleStore | basic `(curr, prev)` subscription; diffs `visualStyles` | Reference                   |
-| `style:assigned`    | VisualStyleStore | same subscription; diffs `bindings`                     | `styleId` comparison        |
-| `style:updated`     | VisualStyleStore | same subscription; diffs `styles`                       | Reference, then value       |
-| `style:created` / `style:deleted` | VisualStyleStore | same subscription; diffs `styles` keys    | Key presence                |
-| `data:changed`      | TableStore       | `state.tables`                                          | Reference + row/schema diff |
+| Event                             | Store            | Selector / source                                       | Equality check                           |
+| --------------------------------- | ---------------- | ------------------------------------------------------- | ---------------------------------------- |
+| `network:created`                 | WorkspaceStore   | `state.workspace.networkIds`                            | Reference                                |
+| `network:deleted`                 | WorkspaceStore   | `state.workspace.networkIds`                            | Reference                                |
+| `network:changed`                 | NetworkStore     | `state.topologyVersions`                                | Version bump + ID diff vs. kept snapshot |
+| `network:switched`                | WorkspaceStore   | `state.workspace.currentNetworkId`                      | `===`                                    |
+| `selection:changed`               | ViewModelStore   | primary view for the current network                    | Value comparison                         |
+| `layout:started`                  | —                | dispatched from `core/layoutApi.ts`                     | —                                        |
+| `layout:completed`                | —                | dispatched from `core/layoutApi.ts`                     | —                                        |
+| `style:changed`                   | VisualStyleStore | basic `(curr, prev)` subscription; diffs `visualStyles` | Reference                                |
+| `style:assigned`                  | VisualStyleStore | same subscription; diffs `bindings`                     | `styleId` comparison                     |
+| `style:updated`                   | VisualStyleStore | same subscription; diffs `styles`                       | Reference, then value                    |
+| `style:created` / `style:deleted` | VisualStyleStore | same subscription; diffs `styles` keys                  | Key presence                             |
+| `data:changed`                    | TableStore       | `state.tables`                                          | Reference + row/schema diff              |
 
 Workspace, network, view-model, and table subscriptions use
 `subscribeWithSelector`. `VisualStyleStore` uses Zustand's basic full-state

@@ -68,6 +68,7 @@ export type {
 export type {
   ApplyVisualStyleOptions,
   CreateContinuousMappingOptions,
+  CreateStyleOptions,
   AssignedStyleInfo,
   StyleInfo,
   VisualPropertyInfo,

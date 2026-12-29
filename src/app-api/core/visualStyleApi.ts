@@ -15,6 +15,7 @@ import {
   ContinuousFunctionControlPoint,
   ContinuousMappingFunction,
   MappingFunctionType,
+  StyleDependencies,
   VisualMappingFunction,
   VisualProperty,
   VisualPropertyGroup,
@@ -24,6 +25,11 @@ import {
   VisualStyle,
 } from '@/models/VisualStyleModel'
 import { normalizeStyleName } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import {
+  isSameStyleDependencies,
+  isStyleDependencyName,
+  readStyleDependencies,
+} from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 import * as VisualStyleImpl from '@/models/VisualStyleModel/impl/visualStyleImpl'
 import {
   cloneVisualStyle,
@@ -79,6 +85,20 @@ export interface ApplyVisualStyleOptions {
    * @default "Imported style"
    */
   name?: string
+  /**
+   * The new style's dependencies. Those left out (one, or all) are the ones
+   * the network uses now.
+   */
+  dependencies?: Partial<StyleDependencies>
+}
+
+/** Options for createStyle. */
+export interface CreateStyleOptions {
+  /**
+   * The new style's dependencies. Those left out have the default: only
+   * `nodeCustomGraphicsSizeSync` is on.
+   */
+  dependencies?: Partial<StyleDependencies>
 }
 
 /**
@@ -181,6 +201,15 @@ export interface VisualStyleApi {
   getVisualStyle(networkId: IdType): ApiResult<{ visualStyle: VisualStyle }>
 
   /**
+   * The dependencies of the network's style: the options that change how it
+   * draws but are not visual properties, so `getVisualStyle` does not have
+   * them. A copy. To copy a style, pass both to `applyVisualStyle`.
+   */
+  getDependencies(
+    networkId: IdType,
+  ): ApiResult<{ dependencies: StyleDependencies }>
+
+  /**
    * The style the network uses. Only a network that has been opened (or
    * created) in this workspace has one: otherwise `APP1 NETWORK_NOT_FOUND`.
    * While the style has not arrived from another tab yet, reports
@@ -190,8 +219,8 @@ export interface VisualStyleApi {
 
   // --- Write ---
   //
-  // **The property setters below (setDefault, setDefaults, the mapping
-  // creators, deleteMapping) edit the network's style, which is shared:
+  // **The property setters below (setDefault, setDefaults, setDependencies,
+  // the mapping creators, deleteMapping) edit the network's style, which is shared:
   // every network using it changes too, and is marked modified.** To change
   // one network only, give it a style of its own first (duplicateStyle, then
   // assignStyle). Bypass setters stay per network.
@@ -211,6 +240,20 @@ export interface VisualStyleApi {
   setDefaults(
     networkId: IdType,
     defaults: Partial<Record<VisualPropertyName, VisualPropertyValueType>>,
+  ): ApiResult
+
+  /**
+   * Turn dependencies of the network's style on or off; those left out keep
+   * their value. An unknown name or a value that is not a boolean is
+   * `APP9 INVALID_INPUT`, and nothing is applied (all-or-nothing). Like the
+   * other property setters, it records no undo entry.
+   *
+   * Fires `style:updated`, and `style:changed` for each network using the
+   * style, with the dependency's name as `property`.
+   */
+  setDependencies(
+    networkId: IdType,
+    dependencies: Partial<StyleDependencies>,
   ): ApiResult
 
   setBypass(
@@ -312,12 +355,14 @@ export interface VisualStyleApi {
    * Add a workspace style no network uses yet. Validated like
    * applyVisualStyle's input; bypasses are dropped, and it is never merged
    * with an identical style. A name already taken gets a suffix.
+   * Dependencies not in `options` have their default.
    *
    * Fires `style:created`.
    */
   createStyle(
     name: string,
     visualStyle: VisualStyle,
+    options?: CreateStyleOptions,
   ): ApiResult<{ styleId: IdType }>
 
   /**
@@ -416,6 +461,49 @@ function styleNameProblem(name: unknown): ApiFailure | undefined {
   return normalizeStyleName(name) === ''
     ? fail(AppCodes.INVALID_INPUT, 'name must not be empty')
     : undefined
+}
+
+/**
+ * The dependencies an app passed, checked and copied, or why they cannot be
+ * used. Every own key counts, so a misspelled name is reported instead of
+ * ignored, and `__proto__` is refused.
+ */
+function checkedDependencies(
+  value: unknown,
+): { changes: Partial<StyleDependencies> } | { failure: ApiFailure } {
+  // The tag refuses an array, a Map, a Promise: they would read as "no change"
+  if (Object.prototype.toString.call(value) !== '[object Object]') {
+    return {
+      failure: fail(
+        AppCodes.INVALID_INPUT,
+        'dependencies must be a plain object',
+      ),
+    }
+  }
+  const changes: Partial<
+    Record<keyof StyleDependencies, StyleDependencies[keyof StyleDependencies]>
+  > = {}
+  for (const name of Reflect.ownKeys(value as object)) {
+    if (!isStyleDependencyName(name)) {
+      return {
+        failure: fail(
+          AppCodes.INVALID_INPUT,
+          `Unknown style dependency ${String(name)}`,
+        ),
+      }
+    }
+    const on = (value as Record<string, unknown>)[name]
+    if (typeof on !== 'boolean') {
+      return {
+        failure: fail(
+          AppCodes.INVALID_INPUT,
+          `Style dependency ${name} must be a boolean`,
+        ),
+      }
+    }
+    changes[name] = on
+  }
+  return { changes }
 }
 
 /** Name given to a style copied in by `applyVisualStyle` with no `name`. */
@@ -572,6 +660,21 @@ export const visualStyleApi: VisualStyleApi = {
     }
   },
 
+  getDependencies(networkId): ApiResult<{ dependencies: StyleDependencies }> {
+    try {
+      if (openedStyleOf(networkId) === undefined) {
+        return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
+      }
+      return ok({
+        dependencies: {
+          ...getStyleDependencies(useVisualStyleStore.getState(), networkId),
+        },
+      })
+    } catch (e) {
+      return fail(AppCodes.OPERATION_FAILED, String(e))
+    }
+  },
+
   getAssignedStyle(networkId): ApiResult<AssignedStyleInfo> {
     try {
       const { bindings, styles } = useVisualStyleStore.getState()
@@ -653,6 +756,30 @@ export const visualStyleApi: VisualStyleApi = {
         }
       })
       if (changed) {
+        markNetworkModified(networkId)
+      }
+      return ok()
+    } catch (e) {
+      return fail(AppCodes.OPERATION_FAILED, String(e))
+    }
+  },
+
+  setDependencies(networkId, dependencies): ApiResult {
+    try {
+      if (openedStyleOf(networkId) === undefined) {
+        return fail(AppCodes.NETWORK_NOT_FOUND, networkId)
+      }
+      const checked = checkedDependencies(dependencies)
+      if ('failure' in checked) return checked.failure
+      const store = useVisualStyleStore.getState()
+      const before = getStyleDependencies(store, networkId)
+      store.setStyleDependencies(networkId, checked.changes)
+      // An empty object, or values the style already has, change nothing
+      const after = getStyleDependencies(
+        useVisualStyleStore.getState(),
+        networkId,
+      )
+      if (!isSameStyleDependencies(before, after)) {
         markNetworkModified(networkId)
       }
       return ok()
@@ -1008,6 +1135,11 @@ export const visualStyleApi: VisualStyleApi = {
       if (problem !== undefined) {
         return fail(AppCodes.INVALID_INPUT, `visualStyle ${problem}`)
       }
+      const checked =
+        options?.dependencies === undefined
+          ? { changes: {} }
+          : checkedDependencies(options.dependencies)
+      if ('failure' in checked) return checked.failure
       const binding = Object.prototype.hasOwnProperty.call(
         store.bindings,
         networkId,
@@ -1024,8 +1156,10 @@ export const visualStyleApi: VisualStyleApi = {
       const styleId = store.createStyle(
         options?.name ?? DEFAULT_IMPORTED_STYLE_NAME,
         cloneVisualStyle(visualStyle),
-        // `visualStyle` does not carry them: keep those the network uses
-        getStyleDependencies(store, networkId),
+        readStyleDependencies(
+          checked.changes,
+          getStyleDependencies(store, networkId),
+        ),
       )
       // Read again: a style:created listener runs before createStyle returns,
       // and can delete the new style or change this network's binding
@@ -1128,7 +1262,7 @@ export const visualStyleApi: VisualStyleApi = {
     }
   },
 
-  createStyle(name, visualStyle): ApiResult<{ styleId: IdType }> {
+  createStyle(name, visualStyle, options): ApiResult<{ styleId: IdType }> {
     try {
       const invalidName = styleNameProblem(name)
       if (invalidName !== undefined) return invalidName
@@ -1138,11 +1272,20 @@ export const visualStyleApi: VisualStyleApi = {
       if (problem !== undefined) {
         return fail(AppCodes.INVALID_INPUT, `visualStyle ${problem}`)
       }
+      const checked =
+        options?.dependencies === undefined
+          ? { changes: {} }
+          : checkedDependencies(options.dependencies)
+      if ('failure' in checked) return checked.failure
       // A copy: the store freezes what it holds, and the app keeps its
       // object. Never merged (not CX2); bypasses are dropped.
       const styleId = useVisualStyleStore
         .getState()
-        .createStyle(name, cloneVisualStyle(visualStyle))
+        .createStyle(
+          name,
+          cloneVisualStyle(visualStyle),
+          readStyleDependencies(checked.changes),
+        )
       return ok({ styleId })
     } catch (e) {
       return fail(AppCodes.OPERATION_FAILED, String(e))
