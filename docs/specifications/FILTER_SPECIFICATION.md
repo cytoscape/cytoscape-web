@@ -190,8 +190,9 @@ id (a rename does not change it), next to the subnetwork `filterConfigs`.
 - Changes reach other tabs through cross-tab sync (`workspaceFilters` is a
   workspace-wide table). Changes applied from another tab are not written
   back.
-- Deleting networks, even all of them, keeps workspace filters. Resetting the
-  workspace or loading a remote workspace deletes the database, and with it
+- Deleting networks, even all of them, keeps workspace filters. Data → Clear
+  Workspace deletes them (`deleteAllWorkspaceFilters`). Clearing the local
+  cache or loading a remote workspace deletes the database, and with it
   the filters.
 
 ## Applying (FILTER tab)

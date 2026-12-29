@@ -257,6 +257,35 @@ describe('SharedStyleStore persistence', () => {
     }
   }, 5000)
 
+  it('deleteAllButFavorites empties the legacy tables and the kept presets of a session held at v14', async () => {
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      act(() => {
+        store().bindNetworkStyle('net-1')
+        store().setDefault('net-1', BG, '#123456')
+      })
+      const legacyRows = async () =>
+        await (await getDb()).table('cyVisualStyles').count()
+      await eventually(async () => {
+        expect(await readKeptStyles()).toHaveLength(1)
+        expect(await legacyRows()).toBe(1)
+      })
+      act(() => {
+        store().deleteAllButFavorites()
+      })
+      await eventually(async () => {
+        expect(await readKeptStyles()).toEqual([])
+        expect(await legacyRows()).toBe(0)
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+  }, 5000)
+
   it('writes new styles and bindings through', async () => {
     let styleId: string | undefined
     act(() => {
@@ -714,6 +743,27 @@ describe('SharedStyleStore persistence', () => {
         })
         expect(store().bindings.n).toBeUndefined()
         expect(store().visualStyles.n).toBeUndefined()
+      })
+
+      it('keep what deleteAllButFavorites removed, and read the favorites', async () => {
+        await putSharedStyleToDb(storedStyle())
+        await putSharedStyleToDb(storedStyle({ id: 'fav', favorite: true }))
+        await putStyleBindingToDb({
+          networkId: 'net-1',
+          styleId: 'stored-1',
+          bypasses: {},
+        })
+        let reading: Promise<void> | undefined
+        act(() => {
+          reading = store().hydrate()
+          store().deleteAllButFavorites()
+        })
+        await act(async () => {
+          await reading
+        })
+        expect(store().styles['stored-1']).toBeUndefined()
+        expect(store().styles.fav).toBeDefined()
+        expect(store().bindings['net-1']).toBeUndefined()
       })
 
       it('keep everything deleteAll removed', async () => {

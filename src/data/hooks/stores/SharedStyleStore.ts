@@ -67,6 +67,7 @@ import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyle
 import { MappingFunctionType } from '../../../models/VisualStyleModel/VisualMappingFunction'
 import {
   clearSharedStylesFromDb,
+  clearStylesButFavoritesFromDb,
   deleteSharedStyleFromDb,
   deleteStyleBindingFromDb,
   clearStyleBindingsFromDb,
@@ -127,7 +128,13 @@ let pendingHydration: Promise<void> | undefined
  * and its stored row would come back (review on #1062).
  */
 let deletedDuringRead:
-  | { styles: Set<IdType>; bindings: Set<IdType>; allBindings: boolean }
+  | {
+      styles: Set<IdType>
+      bindings: Set<IdType>
+      allBindings: boolean
+      /** deleteAllButFavorites() ran: only a favorite's row may be used */
+      allButFavorites: boolean
+    }
   | undefined
 const noteStyleDeleted = (styleId: IdType): void => {
   deletedDuringRead?.styles.add(styleId)
@@ -600,6 +607,7 @@ export const useSharedStyleStore = create(
         styles: new Set<IdType>(),
         bindings: new Set<IdType>(),
         allBindings: false,
+        allButFavorites: false,
       }
       deletedDuringRead = deleted
       let stored: Awaited<ReturnType<typeof getSharedStyleTablesFromDb>>
@@ -650,7 +658,10 @@ export const useSharedStyleStore = create(
 
       const styles: Record<IdType, SharedStyle> = { ...current.styles }
       for (const row of stored.styles) {
-        if (styleTouched(row.id)) {
+        if (
+          styleTouched(row.id) ||
+          (deleted.allButFavorites && !isFavoriteStyle(row))
+        ) {
           continue
         }
         const local = own(styles, row.id)
@@ -1237,6 +1248,31 @@ export const useSharedStyleStore = create(
           state.visualStyles = {}
         })
         persist('all styles', clearSharedStylesFromDb)
+      },
+
+      deleteAllButFavorites: () => {
+        const favorites = Object.values(get().styles)
+          .filter(isFavoriteStyle)
+          .map((style): SharedStyle => ({ ...style, carriedOver: true }))
+        noteAllBindingsDeleted()
+        if (deletedDuringRead !== undefined) {
+          deletedDuringRead.allButFavorites = true
+        }
+        set((state) => {
+          state.styles = builtinRecord()
+          for (const style of favorites) {
+            state.styles[style.id] = style
+          }
+          state.bindings = {}
+          state.visualStyles = {}
+        })
+        persist('the cleared styles', async () => {
+          await clearStylesButFavoritesFromDb()
+          if (usesLegacyStyleTable()) {
+            // Where persistStyle keeps the edited presets of such a session
+            await deleteKeptStyles(Object.keys(builtinRecord()))
+          }
+        })
       },
 
       // ---- property setters: shared style --------------------------------
