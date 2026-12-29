@@ -336,6 +336,7 @@ export interface CyWebEvents {
   }
   'layout:started': { networkId: IdType; algorithm: string }
   'layout:completed': { networkId: IdType; algorithm: string }
+  // `property`: a VisualPropertyName or a style dependency name (#1155)
   'style:changed': { networkId: IdType; property: string }
   'style:assigned': {
     networkId: IdType

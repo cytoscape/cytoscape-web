@@ -60,7 +60,9 @@ export interface CyWebEvents {
    * Fired when what a network draws with changes, one event per visual
    * property: an edit of its style (styles are shared, so every network
    * using the style gets one), a bypass, or another style assigned.
-   * `property` is the `VisualPropertyName` string (e.g., `'nodeBackgroundColor'`).
+   * `property` is the `VisualPropertyName` string (e.g., `'nodeBackgroundColor'`),
+   * or the name of a style dependency (a key of `StyleDependencies`, e.g.
+   * `'nodeSizeLocked'`), which `visualStyleApi.getDefault` does not take.
    */
   'style:changed': { networkId: IdType; property: string }
 
@@ -78,8 +80,8 @@ export interface CyWebEvents {
   }
 
   /**
-   * Fired once per changed visual property when a style's content changes,
-   * whichever network the edit came through (or another tab, or a reset).
+   * Fired once per changed visual property or style dependency when a
+   * style's content changes (see `style:changed` for `property`), whichever network the edit came through (or another tab, or a reset).
    * A rename is not reported here. Each network using the style also gets
    * `style:changed`.
    */

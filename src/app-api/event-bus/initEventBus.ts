@@ -6,7 +6,10 @@ import { useAnnotationStore } from '../../data/hooks/stores/AnnotationStore'
 import { useNetworkStore } from '../../data/hooks/stores/NetworkStore'
 import { useTableStore } from '../../data/hooks/stores/TableStore'
 import { useViewModelStore } from '../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../data/hooks/stores/VisualStyleStore'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from '../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../data/hooks/stores/WorkspaceStore'
 import type { Annotation } from '../../models/AnnotationModel'
 import { IdType } from '../../models/IdType'
@@ -15,6 +18,11 @@ import { Table } from '../../models/TableModel'
 import { detectChangedRowIds } from '../../models/TableModel/impl/tableDiff'
 import { NetworkView } from '../../models/ViewModel'
 import { isSameValue } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
+import { STYLE_DEPENDENCY_NAMES } from '../../models/VisualStyleModel/impl/styleDependenciesImpl'
+import {
+  StyleDependencies,
+  StyleDependencyName,
+} from '../../models/VisualStyleModel/StyleDependencies'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
 import { CyWebEvents } from './CyWebEvents'
 import { dispatchCyWebEvent } from './dispatchCyWebEvent'
@@ -245,6 +253,14 @@ export function initEventBus(): void {
         ? record[key]
         : undefined
 
+    const changedDependencies = (
+      before: StyleDependencies,
+      after: StyleDependencies,
+    ): StyleDependencyName[] =>
+      before === after
+        ? []
+        : STYLE_DEPENDENCY_NAMES.filter((name) => before[name] !== after[name])
+
     // A style added to the registry. The built-ins exist from the start.
     for (const styleId of Object.keys(curr.styles) as IdType[]) {
       if (own(prev.styles, styleId) === undefined) {
@@ -262,7 +278,8 @@ export function initEventBus(): void {
       if (
         prevStyle === undefined ||
         prevStyle === style ||
-        prevStyle.visualStyle === style.visualStyle
+        (prevStyle.visualStyle === style.visualStyle &&
+          prevStyle.dependencies === style.dependencies)
       ) {
         continue
       }
@@ -274,6 +291,12 @@ export function initEventBus(): void {
         if (now !== before && !isSameValue(now, before)) {
           dispatchCyWebEvent('style:updated', { styleId, property })
         }
+      }
+      for (const property of changedDependencies(
+        prevStyle.dependencies,
+        style.dependencies,
+      )) {
+        dispatchCyWebEvent('style:updated', { styleId, property })
       }
     }
 
@@ -298,11 +321,20 @@ export function initEventBus(): void {
       const style = curr.visualStyles[networkId]
       const prevStyle = prev.visualStyles[networkId]
       // A brand-new style (network just created) is covered by network:created
-      if (prevStyle === undefined || prevStyle === style) continue
-      for (const property of Object.keys(style) as VisualPropertyName[]) {
-        if (style[property] !== prevStyle?.[property]) {
-          dispatchCyWebEvent('style:changed', { networkId, property })
+      if (prevStyle === undefined) continue
+      if (prevStyle !== style) {
+        for (const property of Object.keys(style) as VisualPropertyName[]) {
+          if (style[property] !== prevStyle[property]) {
+            dispatchCyWebEvent('style:changed', { networkId, property })
+          }
         }
+      }
+      // Not in the effective style: its object is the same after such an edit
+      for (const property of changedDependencies(
+        getStyleDependencies(prev, networkId),
+        getStyleDependencies(curr, networkId),
+      )) {
+        dispatchCyWebEvent('style:changed', { networkId, property })
       }
     }
 

@@ -45,9 +45,12 @@ uses it. Bypasses stay per network.
   `arrowColorMatchesEdge` leave `VisualStyleOptions`, so the `cyNetwork` that
   the `createNetworkFrom...` methods return no longer has them in
   `visualStyleOptions.visualEditorProperties`, which keeps only
-  `tableDisplayConfiguration`. The CX2 format is unchanged. The raw store
-  `cyweb/UiStateStore`, which is outside this contract, loses
-  `setNodeSizeLockedState` and `setArrowColorMatchesEdgeState`.
+  `tableDisplayConfiguration`. Call `getDependencies(networkId)`. The CX2
+  format is unchanged. The raw store `cyweb/UiStateStore`, which is outside
+  this contract, loses `setNodeSizeLockedState` and
+  `setArrowColorMatchesEdgeState`: use `setDependencies`.
+- **`property` of `style:changed` can be a style dependency** (#1155), not only
+  a `VisualPropertyName`. Do not pass it to `getDefault` unchecked.
 - `forNetwork(...).visualStyle` binds only the network-scoped methods; the
   registry methods below take no network id and are not on it.
 
@@ -64,6 +67,16 @@ uses it. Bypasses stay per network.
 - **Events** (#1060): `style:updated { styleId, property }` once per changed
   property of a style, `style:created { styleId }` and
   `style:deleted { styleId, reassignedNetworkIds }`.
+- **Style dependencies** (#1155): `visualStyle.getDependencies(networkId)` →
+  `{ dependencies }` and `setDependencies(networkId, partial)` read and set
+  `nodeSizeLocked`, `arrowColorMatchesEdge` and `nodeCustomGraphicsSizeSync` of
+  the network's style; also on `forNetwork(...).visualStyle`. An unknown name or
+  a value that is not a boolean fails with `APP9` and changes nothing.
+  `applyVisualStyle` and `createStyle` take them in
+  `options.dependencies`: left out, `applyVisualStyle` keeps those the network
+  uses, and `createStyle` has the defaults. `getVisualStyle` does not return
+  them, so copying a style takes both reads. New types `StyleDependencies` and
+  `CreateStyleOptions`.
 
 - **`table.scrollToColumn(networkId, tableType, columnName)`** (#1042)
   scrolls the Table Browser horizontally so the column is visible; a column

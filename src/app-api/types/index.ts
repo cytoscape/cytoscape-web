@@ -68,6 +68,7 @@ export type {
 export type {
   ApplyVisualStyleOptions,
   CreateContinuousMappingOptions,
+  CreateStyleOptions,
   AssignedStyleInfo,
   StyleInfo,
   VisualPropertyInfo,
@@ -180,6 +181,7 @@ export type {
   NetworkSummary,
   NetworkView,
   Node,
+  StyleDependencies,
   Table,
   ValueType,
   VisualStyle,

@@ -10,6 +10,8 @@
 // would only test the fake. Only WorkspaceStore (the modified flag) and
 // UndoStore (the undo entry) are mocked here, because those are what the
 // assertions read.
+import { runInNewContext } from 'node:vm'
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { IdType } from '../../models/IdType'
@@ -41,6 +43,8 @@ const mockWorkspaceNetworkIds: string[] = []
 
 vi.mock('../../data/hooks/stores/WorkspaceStore', () => ({
   useWorkspaceStore: {
+    // TableScrollStore, which scopedApi loads, subscribes
+    subscribe: vi.fn(),
     getState: vi.fn(() => ({
       workspace: {
         currentNetworkId: 'net1',
@@ -76,6 +80,7 @@ const { useVisualStyleStore } = await import(
   '../../data/hooks/stores/VisualStyleStore'
 )
 const { visualStyleApi } = await import('./visualStyleApi')
+const { forNetwork } = await import('./scopedApi')
 const { useTableStore } = await import('../../data/hooks/stores/TableStore')
 
 const VPN = VisualPropertyName
@@ -156,6 +161,11 @@ describe('a workspace network that was never opened', () => {
     ],
     ['getVisualStyle', () => visualStyleApi.getVisualStyle('net1')],
     ['getAssignedStyle', () => visualStyleApi.getAssignedStyle('net1')],
+    ['getDependencies', () => visualStyleApi.getDependencies('net1')],
+    [
+      'setDependencies',
+      () => visualStyleApi.setDependencies('net1', { nodeSizeLocked: true }),
+    ],
     [
       'setDefault',
       () =>
@@ -992,23 +1002,195 @@ describe('the style registry', () => {
 })
 
 describe('style dependencies (#1155)', () => {
-  it('applyVisualStyle keeps those the network uses', () => {
-    registerNetwork('net1')
-    const store = useVisualStyleStore.getState()
-    store.setStyleDependencies('net1', { nodeSizeLocked: true })
+  const defaults = {
+    nodeSizeLocked: false,
+    arrowColorMatchesEdge: false,
+    nodeCustomGraphicsSizeSync: true,
+  }
+  const read = (networkId: IdType) => {
+    const result = visualStyleApi.getDependencies(networkId)
+    if (!result.success) throw new Error(result.error.message)
+    return result.data.dependencies
+  }
 
-    const before = assignedOf('net1')
-    expect(visualStyleApi.applyVisualStyle('net1', sourceStyle()).success).toBe(
-      true,
-    )
+  beforeEach(() => registerNetwork('net1'))
 
-    expect(assignedOf('net1')).not.toBe(before)
-    expect(
-      useVisualStyleStore.getState().styles[assignedOf('net1')].dependencies,
-    ).toEqual({
+  it('fails with APP1 for a network with no style in memory', () => {
+    for (const id of ['ghost', '__proto__', 'toString']) {
+      for (const result of [
+        visualStyleApi.getDependencies(id),
+        visualStyleApi.setDependencies(id, { nodeSizeLocked: true }),
+      ]) {
+        expect(result).toMatchObject({
+          success: false,
+          error: { code: AppCodes.NETWORK_NOT_FOUND.code },
+        })
+      }
+    }
+  })
+
+  it('reads a copy', () => {
+    const copy = read('net1') as { nodeSizeLocked: boolean }
+    expect(copy).toEqual(defaults)
+    copy.nodeSizeLocked = true
+    expect(read('net1')).toEqual(defaults)
+  })
+
+  it('sets the ones given, for every network on the style, with no undo', () => {
+    mockWorkspaceNetworkIds.push('net1', 'net2')
+    registerNetwork('net2')
+    visualStyleApi.assignStyle('net2', assignedOf('net1'))
+    vi.clearAllMocks()
+
+    const result = visualStyleApi.setDependencies('net1', {
+      nodeSizeLocked: true,
+      nodeCustomGraphicsSizeSync: false,
+    })
+
+    expect(result.success).toBe(true)
+    const changed = {
       nodeSizeLocked: true,
       arrowColorMatchesEdge: false,
-      nodeCustomGraphicsSizeSync: true,
+      nodeCustomGraphicsSizeSync: false,
+    }
+    expect(read('net1')).toEqual(changed)
+    expect(read('net2')).toEqual(changed)
+    expect(mockSetNetworkModified).toHaveBeenCalledWith('net1', true)
+    expect(mockNetworkModified.net2).toBe(true)
+    expect(mockSetUndoStack).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['nothing', {}],
+    ['the values it has', { nodeSizeLocked: false }],
+  ])('marks nothing when given %s', (_label, dependencies) => {
+    expect(visualStyleApi.setDependencies('net1', dependencies).success).toBe(
+      true,
+    )
+    expect(mockSetNetworkModified).not.toHaveBeenCalled()
+  })
+
+  const bad: Array<[string, unknown]> = [
+    ['null', null],
+    ['an array', [true]],
+    ['a string', 'nodeSizeLocked'],
+    ['a Map', new Map([['nodeSizeLocked', true]])],
+    [
+      'a class instance',
+      new (class Dependencies {
+        nodeSizeLocked = true
+      })(),
+    ],
+    // Its values are inherited, so they would read as "no change"
+    ['a custom prototype', Object.create({ nodeSizeLocked: true })],
+    [
+      'a custom prototype with none of its own',
+      Object.create(
+        Object.assign(Object.create(null), { nodeSizeLocked: true }),
+      ),
+    ],
+    [
+      'a custom prototype posing as Object.prototype',
+      Object.create(
+        Object.assign(Object.create(null), {
+          constructor: Object,
+          hasOwnProperty: true,
+          nodeSizeLocked: true,
+        }),
+      ),
+    ],
+    ['an unknown name', { nodeSizeLocked: true, nodeSizeLock: true }],
+    ['a value that is not a boolean', { nodeSizeLocked: 'true' }],
+    ['an undefined value', { nodeSizeLocked: undefined }],
+    ['a symbol', { nodeSizeLocked: true, [Symbol('x')]: true }],
+    [
+      '__proto__',
+      JSON.parse('{"nodeSizeLocked":true,"__proto__":{"polluted":true}}'),
+    ],
+  ]
+
+  it.each(bad)('refuses %s with APP9 and changes nothing', (_label, value) => {
+    const styles = styleCount()
+    const dependencies = value as any
+    for (const result of [
+      visualStyleApi.setDependencies('net1', dependencies),
+      visualStyleApi.applyVisualStyle('net1', sourceStyle(), { dependencies }),
+      visualStyleApi.createStyle('X', sourceStyle(), { dependencies }),
+    ]) {
+      expect(result).toMatchObject({
+        success: false,
+        error: { code: AppCodes.INVALID_INPUT.code },
+      })
+    }
+    expect(read('net1')).toEqual(defaults)
+    expect(styleCount()).toBe(styles)
+    expect(mockSetNetworkModified).not.toHaveBeenCalled()
+    expect(({} as any).polluted).toBeUndefined()
+  })
+
+  it.each([
+    [
+      'an object with no prototype',
+      Object.assign(Object.create(null), { nodeSizeLocked: true }),
+    ],
+    [
+      // As an iframe or a browser extension passes: another Object.prototype
+      'a plain object of another realm',
+      runInNewContext('({ nodeSizeLocked: true })'),
+    ],
+  ])('accepts %s', (_label, dependencies) => {
+    expect(visualStyleApi.setDependencies('net1', dependencies).success).toBe(
+      true,
+    )
+    expect(read('net1')).toEqual({ ...defaults, nodeSizeLocked: true })
+  })
+
+  it('refuses a missing argument with APP9', () => {
+    expect(
+      visualStyleApi.setDependencies('net1', undefined as any),
+    ).toMatchObject({ error: { code: AppCodes.INVALID_INPUT.code } })
+  })
+
+  it('applyVisualStyle keeps those the network uses, unless told otherwise', () => {
+    visualStyleApi.setDependencies('net1', { nodeSizeLocked: true })
+    visualStyleApi.applyVisualStyle('net1', sourceStyle())
+    expect(read('net1')).toEqual({ ...defaults, nodeSizeLocked: true })
+
+    visualStyleApi.applyVisualStyle('net1', sourceStyle(), {
+      dependencies: { arrowColorMatchesEdge: true },
+    })
+    expect(read('net1')).toEqual({
+      ...defaults,
+      nodeSizeLocked: true,
+      arrowColorMatchesEdge: true,
+    })
+  })
+
+  it('createStyle uses the defaults, and duplicateStyle and assignStyle carry them', () => {
+    visualStyleApi.setDependencies('net1', { nodeSizeLocked: true })
+    const idOf = (result: ApiResult<{ styleId: IdType }>) =>
+      result.success ? result.data.styleId : ''
+    const plain = idOf(visualStyleApi.createStyle('Plain', sourceStyle()))
+    const arrows = idOf(
+      visualStyleApi.createStyle('Arrows', sourceStyle(), {
+        dependencies: { arrowColorMatchesEdge: true },
+      }),
+    )
+    const copy = idOf(visualStyleApi.duplicateStyle(arrows))
+
+    visualStyleApi.assignStyle('net1', plain)
+    expect(read('net1')).toEqual(defaults)
+    visualStyleApi.assignStyle('net1', copy)
+    expect(read('net1')).toEqual({ ...defaults, arrowColorMatchesEdge: true })
+  })
+
+  it('are in the network-scoped API', () => {
+    const { visualStyle } = forNetwork('net1')
+    expect(visualStyle.setDependencies({ nodeSizeLocked: true }).success).toBe(
+      true,
+    )
+    expect(visualStyle.getDependencies()).toMatchObject({
+      data: { dependencies: { nodeSizeLocked: true } },
     })
   })
 })

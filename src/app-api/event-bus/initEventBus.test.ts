@@ -73,6 +73,9 @@ vi.mock('../../data/hooks/stores/ViewModelStore', () => ({
 const visualStyleSubs: Array<SubscriptionCallback> = []
 
 vi.mock('../../data/hooks/stores/VisualStyleStore', () => ({
+  // Fixtures without dependencies have undefined before and after: no change
+  getStyleDependencies: (state: any, networkId: string) =>
+    state.styles[state.bindings[networkId]?.styleId]?.dependencies,
   useVisualStyleStore: {
     getState: vi.fn(),
     subscribe: vi.fn((cb: any) => {
@@ -586,6 +589,57 @@ describe('style registry events', () => {
       { styles: { s1: style('s1', red) } },
     )
     expect(dispatchSpy).not.toHaveBeenCalled()
+  })
+
+  // #1155: options of the style that are not visual properties
+  it('dispatches style:updated and style:changed for each changed dependency', () => {
+    const visualStyles = { net1: red, net2: red }
+    const bindings = {
+      net1: { networkId: 'net1', styleId: 's1', bypasses: {} },
+      net2: { networkId: 'net2', styleId: 's1', bypasses: {} },
+    }
+    const withDependencies = (dependencies: Record<string, boolean>) => ({
+      styles: { s1: { ...style('s1', red), dependencies } },
+      bindings,
+      visualStyles,
+    })
+    const off = { nodeSizeLocked: false, arrowColorMatchesEdge: false }
+    triggerVisualStyleSub(
+      withDependencies({ ...off, nodeSizeLocked: true }),
+      withDependencies(off),
+    )
+    expect(dispatchedTypes()).toEqual([
+      'style:updated',
+      'style:changed',
+      'style:changed',
+    ])
+    expect(dispatchedDetails()).toEqual([
+      { styleId: 's1', property: 'nodeSizeLocked' },
+      { networkId: 'net1', property: 'nodeSizeLocked' },
+      { networkId: 'net2', property: 'nodeSizeLocked' },
+    ])
+
+    // The same values in a new object (a workspace reset) are no change
+    dispatchSpy.mockClear()
+    triggerVisualStyleSub(withDependencies({ ...off }), withDependencies(off))
+    expect(dispatchSpy).not.toHaveBeenCalled()
+  })
+
+  it('dispatches style:changed for a dependency an assignment changes', () => {
+    const at = (styleId: string) => ({
+      styles: {
+        s1: { ...style('s1', red), dependencies: { nodeSizeLocked: false } },
+        s2: { ...style('s2', red), dependencies: { nodeSizeLocked: true } },
+      },
+      bindings: { net1: { networkId: 'net1', styleId, bypasses: {} } },
+      visualStyles: { net1: red },
+    })
+    triggerVisualStyleSub(at('s2'), at('s1'))
+    expect(dispatchedTypes()).toEqual(['style:assigned', 'style:changed'])
+    expect(dispatchedDetails()[1]).toEqual({
+      networkId: 'net1',
+      property: 'nodeSizeLocked',
+    })
   })
 
   // Review on #1067: a listener that changes the store mid-dispatch
