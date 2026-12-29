@@ -45,6 +45,13 @@ runs:
     # signal root's processes otherwise, and PATH is passed on because sudo
     # would drop the Node that setup-node installed. A killed attempt can leave
     # dpkg half-configured, which the next one has to repair first.
+    #
+    # The runner image lists its cloud's own mirror as priority 1 in
+    # apt-mirrors.txt and archive.ubuntu.com as 2. apt moves down the list only
+    # on an error or a 15-second stall, so a mirror that keeps trickling is
+    # never left and every attempt runs out of time on it. After a failed
+    # attempt, that mirror goes to the end of the list. Packages already
+    # downloaded are kept.
     - name: Install system libraries
       shell: bash
       env:
@@ -57,5 +64,6 @@ runs:
           fi
           echo "::warning::Installing libraries for $BROWSER failed or stalled (attempt $attempt of 3)"
           sudo dpkg --configure -a || true
+          sudo sed -i 's/priority:1$/priority:9/' /etc/apt/apt-mirrors.txt || true
         done
         exit 1
