@@ -146,7 +146,8 @@ Dialog component for naming a workspace before saving to NDEx.
 4. System checks for duplicate names
 5. User clicks "Save"
 6. Workspace is saved to NDEx
-7. Success message is shown
+7. The local workspace takes the id of the new one, and its stored row replaces the old one, so a reload opens the saved workspace. Other open tabs follow
+8. Success message is shown
 
 ### Saving a Workspace (Overwrite)
 

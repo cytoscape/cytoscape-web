@@ -5,6 +5,7 @@ import { IdType } from '../../IdType'
 import { Workspace } from '../Workspace'
 import {
   addNetworkIds,
+  applyWorkspaceChanges,
   createWorkspace,
   DEF_WORKSPACE_NAME,
   deleteAllNetworkModifiedStatuses,
@@ -524,6 +525,69 @@ describe('WorkspaceImpl', () => {
       expect(original.networkIds).toEqual(originalNetworkIds)
       expect(original.currentNetworkId).toBe('')
       expect(original.networkModified).toEqual({})
+    })
+  })
+
+  describe('applyWorkspaceChanges', () => {
+    const previous = {
+      ...createWorkspace(),
+      id: 'old',
+      name: 'Old',
+      networkIds: ['a', 'b'],
+      networkModified: { a: true },
+    }
+    const target = {
+      ...previous,
+      id: 'new',
+      name: 'Saved',
+      isRemote: true,
+      networkIds: ['b', 'c'],
+      networkModified: { c: true },
+    }
+
+    it('returns an equal target when nothing changed', () => {
+      expect(applyWorkspaceChanges(target, previous, previous)).toEqual(target)
+    })
+
+    it('applies only the changes, without a duplicate network', () => {
+      const next = {
+        ...previous,
+        isRemote: true,
+        networkIds: ['c', 'd', 'a'],
+        networkModified: { a: false, d: true },
+      }
+      expect(applyWorkspaceChanges(target, previous, next)).toEqual({
+        ...target,
+        networkIds: ['c', 'd'],
+        networkModified: { c: true, d: true },
+      })
+    })
+
+    it('removes a flag that was removed', () => {
+      const flagged = {
+        ...target,
+        networkIds: ['a'],
+        networkModified: { a: true },
+      }
+      const next = { ...previous, networkModified: {} }
+      expect(
+        applyWorkspaceChanges(flagged, previous, next).networkModified,
+      ).toEqual({})
+    })
+
+    it('does not change the prototype for a network named __proto__', () => {
+      const id = '__proto__'
+      const next = {
+        ...previous,
+        networkIds: [id, ...previous.networkIds],
+        networkModified: Object.fromEntries([
+          ['a', true],
+          [id, true],
+        ]),
+      }
+      const { networkModified } = applyWorkspaceChanges(target, previous, next)
+      expect(Object.getPrototypeOf(networkModified)).toBe(Object.prototype)
+      expect(Object.keys(networkModified)).toContain(id)
     })
   })
 })

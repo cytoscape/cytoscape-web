@@ -45,7 +45,10 @@ import {
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
 import { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
 import { Workspace } from '../../models/WorkspaceModel'
-import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
+import {
+  applyWorkspaceChanges,
+  createWorkspace,
+} from '../../models/WorkspaceModel/impl/workspaceImpl'
 // From the model, not ViewModelStore: importing the store here made every
 // store it imports (AnnotationStore, VisualStyleStore) load inside `db`.
 import { getNetworkViewId } from '../../models/ViewModel/impl/viewModelImpl'
@@ -921,13 +924,18 @@ export const putWorkspaceToDb = async (workspace: Workspace): Promise<void> => {
 }
 
 /**
- * Delete every workspace row but one. Save Workspace As gives the workspace a
- * new id and leaves the row of the old one, which a later start could open.
+ * Delete every workspace row but one. Earlier versions left the row of the old
+ * id after Save Workspace As (see `saveWorkspaceToDb`), and a later start could
+ * open it. Deletes nothing when that one is not stored: another tab replaced
+ * it, and the table would be left empty.
  */
 export const deleteOtherWorkspacesFromDb = async (
   id: IdType,
 ): Promise<void> => {
-  await db.workspace.where('id').notEqual(id).delete()
+  await db.transaction('rw', db.workspace, async () => {
+    if ((await db.workspace.get(id)) === undefined) return
+    await db.workspace.where('id').notEqual(id).delete()
+  })
 }
 
 export const updateWorkspaceDb = async (
@@ -935,6 +943,66 @@ export const updateWorkspaceDb = async (
   value: Record<string, any>,
 ): Promise<IndexableType> => {
   return await db.workspace.update(id, value)
+}
+
+const toCreationTime = (workspace: Workspace): number =>
+  new Date(workspace.creationTime).getTime()
+
+/**
+ * Persist WorkspaceStore's workspace, keeping one row in the table: startup
+ * opens the row with the lowest id, whichever workspace that is.
+ *
+ * - The id changed (Save Workspace As, or saving over another NDEx workspace):
+ *   the new row replaces every other one, all or nothing.
+ * - Otherwise only what this edit changed is applied to the stored row
+ *   (`applyWorkspaceChanges`): another tab can have changed it, and this one
+ *   not have heard yet. When that tab changed the id, the row is the one with
+ *   the same `creationTime`, which an id change keeps.
+ * - A new `creationTime` is a reset (Clear Workspace), which takes over the
+ *   whole row but its id.
+ * - The row is gone and the stored workspace is a different one (Open Workspace
+ *   in another tab): nothing is written.
+ *
+ * @param previous - The workspace before this change, as this tab knew it. With
+ * id `''` there was none, and the workspace is written as it is.
+ */
+export const saveWorkspaceToDb = async (
+  workspace: Workspace,
+  previous: Workspace,
+): Promise<void> => {
+  const { id } = workspace
+  await db.transaction('rw', db.workspace, async () => {
+    if (previous.id === '') {
+      await putWorkspaceToDb(workspace)
+      return
+    }
+    if (previous.id !== id) {
+      await putWorkspaceToDb(workspace)
+      await db.workspace.where('id').notEqual(id).delete()
+      return
+    }
+
+    const createdAt = toCreationTime(previous)
+    const isReset = toCreationTime(workspace) !== createdAt
+    const rows: Workspace[] = await db.workspace.toArray()
+    const own = rows.find((row) => row.id === id)
+    const stored = own ?? rows.find((row) => toCreationTime(row) === createdAt)
+
+    if (stored === undefined) {
+      if (rows.length === 0) {
+        await putWorkspaceToDb(workspace)
+      } else {
+        logDb.warn(
+          '[saveWorkspaceToDb] Another workspace was opened; not writing back:',
+          id,
+        )
+      }
+    } else if (isReset || toCreationTime(stored) !== createdAt) {
+      await putWorkspaceToDb({ ...workspace, id: stored.id })
+    } else {
+      await putWorkspaceToDb(applyWorkspaceChanges(stored, previous, workspace))
+    }
+  })
 }
 
 export const getWorkspaceFromDb = async (id?: IdType): Promise<Workspace> => {

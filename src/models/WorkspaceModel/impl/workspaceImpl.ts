@@ -188,3 +188,57 @@ export const deleteAllNetworkModifiedStatuses = (
     networkModified: {},
   }
 }
+
+/**
+ * Apply to `target` what changed between `previous` and `next`, and nothing
+ * else: `target` is the stored copy of the same workspace, which another tab
+ * can have changed, or given another id. A modified flag of a network that is
+ * not in the result is left out.
+ */
+export const applyWorkspaceChanges = (
+  target: Workspace,
+  previous: Workspace,
+  next: Workspace,
+): Workspace => {
+  const before = new Set(previous.networkIds)
+  const after = new Set(next.networkIds)
+  const isSameList =
+    target.networkIds.length === previous.networkIds.length &&
+    target.networkIds.every((id, i) => id === previous.networkIds[i])
+  const networkIds = isSameList
+    ? [...next.networkIds] // Its order counts too
+    : Array.from(
+        new Set([
+          ...next.networkIds.filter((id) => !before.has(id)),
+          ...target.networkIds.filter((id) => !before.has(id) || after.has(id)),
+        ]),
+      )
+
+  const modified = new Map(Object.entries(target.networkModified ?? {}))
+  const oldFlags = new Map(Object.entries(previous.networkModified ?? {}))
+  const newFlags = new Map(Object.entries(next.networkModified ?? {}))
+  for (const id of new Set([...oldFlags.keys(), ...newFlags.keys()])) {
+    if (oldFlags.get(id) === newFlags.get(id)) continue
+    if (newFlags.has(id)) {
+      modified.set(id, newFlags.get(id))
+    } else {
+      modified.delete(id)
+    }
+  }
+  const present = new Set(networkIds)
+
+  return {
+    ...target,
+    name: next.name !== previous.name ? next.name : target.name,
+    isRemote:
+      next.isRemote !== previous.isRemote ? next.isRemote : target.isRemote,
+    currentNetworkId:
+      next.currentNetworkId !== previous.currentNetworkId
+        ? next.currentNetworkId
+        : target.currentNetworkId,
+    networkIds,
+    networkModified: Object.fromEntries(
+      [...modified].filter(([id]) => present.has(id)),
+    ),
+  }
+}

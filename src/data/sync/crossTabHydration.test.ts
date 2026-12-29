@@ -19,7 +19,7 @@ vi.mock('@/data/db', () => ({
   putWorkspaceFilterToDb: vi.fn().mockResolvedValue(undefined),
   deleteWorkspaceFilterFromDb: vi.fn().mockResolvedValue(undefined),
   putUiStateToDb: vi.fn().mockResolvedValue(undefined),
-  putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
+  saveWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
   putUndoRedoStackToDb: vi.fn().mockResolvedValue(undefined),
   usesLegacyStyleTable: vi.fn(() => false),
   getSharedStyleFromDb: vi.fn(),
@@ -45,6 +45,7 @@ import {
   getWorkspaceFromDb,
   getUiStateFromDb,
   putWorkspaceFilterToDb,
+  saveWorkspaceToDb,
 } from '@/data/db'
 import { useFilterStore } from '@/data/hooks/stores/FilterStore'
 import { useSharedStyleStore } from '@/data/hooks/stores/SharedStyleStore'
@@ -106,6 +107,67 @@ describe('@/data/sync/crossTabHydration', () => {
     // It should adopt the remote network since deleted-net is gone
     expect(useWorkspaceStore.getState().workspace.currentNetworkId).toBe(
       'remote-net',
+    )
+  })
+
+  // Save Workspace As in another tab replaces the row (`saveWorkspaceToDb`)
+  it('follows the workspace to its new id, writing nothing', async () => {
+    const local = {
+      ...useWorkspaceStore.getState().workspace,
+      id: 'old-id',
+      currentNetworkId: 'net-1',
+      networkIds: ['net-1'],
+    }
+    useWorkspaceStore.setState({ workspace: local })
+    vi.mocked(getWorkspaceFromDb).mockResolvedValueOnce({
+      ...local,
+      id: 'new-id',
+      currentNetworkId: '',
+    })
+    vi.mocked(saveWorkspaceToDb).mockClear()
+
+    await hydrateFromCrossTabChange([
+      { type: 1, table: 'workspace', key: 'new-id' },
+      { type: 3, table: 'workspace', key: 'old-id' },
+    ])
+
+    expect(useWorkspaceStore.getState().workspace).toMatchObject({
+      id: 'new-id',
+      currentNetworkId: 'net-1',
+    })
+    expect(saveWorkspaceToDb).not.toHaveBeenCalled()
+  })
+
+  it('does not undo a local workspace edit made during the read', async () => {
+    const local = {
+      ...useWorkspaceStore.getState().workspace,
+      id: 'ws',
+      name: 'Before',
+      networkIds: ['net-1'],
+    }
+    useWorkspaceStore.setState({ workspace: local })
+    vi.mocked(getWorkspaceFromDb)
+      .mockImplementationOnce(async () => {
+        useWorkspaceStore.getState().setName('Edited here')
+        return { ...local, networkIds: ['net-2', 'net-1'] }
+      })
+      // The edit has been merged into the row by now
+      .mockResolvedValueOnce({
+        ...local,
+        name: 'Edited here',
+        networkIds: ['net-2', 'net-1'],
+      })
+
+    await hydrateFromCrossTabChange([
+      { type: 2, table: 'workspace', key: 'ws' },
+    ])
+    expect(useWorkspaceStore.getState().workspace.name).toBe('Edited here')
+
+    await vi.waitFor(() =>
+      expect(useWorkspaceStore.getState().workspace).toMatchObject({
+        name: 'Edited here',
+        networkIds: ['net-2', 'net-1'],
+      }),
     )
   })
 
