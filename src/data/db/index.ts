@@ -921,8 +921,9 @@ export const putWorkspaceToDb = async (workspace: Workspace): Promise<void> => {
 }
 
 /**
- * Delete every workspace row but one. Save Workspace As gives the workspace a
- * new id and leaves the row of the old one, which a later start could open.
+ * Delete every workspace row but one. Earlier versions left the row of the old
+ * id after Save Workspace As (see `saveWorkspaceToDb`), and a later start could
+ * open it.
  */
 export const deleteOtherWorkspacesFromDb = async (
   id: IdType,

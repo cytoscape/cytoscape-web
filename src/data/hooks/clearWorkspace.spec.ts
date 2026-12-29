@@ -165,7 +165,7 @@ describe('clearWorkspace', () => {
     })
   })
 
-  // Save Workspace As changes the id and leaves the row of the old one, which
+  // Earlier versions left the row of the old id after Save Workspace As, which
   // the next start could open with its networks
   it('removes the rows of earlier workspaces', async () => {
     await putWorkspaceToDb({
