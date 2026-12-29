@@ -151,6 +151,10 @@
   that was already unused (`useRemoveUnusedStylesOption`); `deleteUnusedStyles`
   skips favorites too. The App API's
   `deleteNetwork` keeps every style.
+- **Data → Clear Workspace** (`clearWorkspace`) removes every binding and every
+  style except favorites, and resets the edited built-ins
+  (`deleteAllButFavorites`). What follows is another workspace, so the
+  favorites are marked `carriedOver`, as when a workspace is opened from NDEx.
 - **Usage counts** (the picker's badges, the "Used by N networks — changes
   apply to all" notice, the delete and reset confirmations) count workspace
   networks only (`getStyleUsage`): Hierarchy Viewer subnetworks bound to their
@@ -176,7 +180,7 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
 - Actions: `bindNetworkStyle`, `registerStyle`, `bindNetworkLike`,
   `unbindNetwork`, `assignStyle`, `createStyle`, `duplicateStyle`,
   `renameStyle`, `deleteStyle`, `deleteUnusedStyles`, `resetBuiltinStyle`,
-  `setFavorite`, `deleteAll`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
+  `setFavorite`, `deleteAll`, `deleteAllButFavorites`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
   `applyStoredStyle` and `applyStoredBinding` for persistence and sync.
 - **Undo.** Assigning a style posts the `ASSIGN_STYLE` undo command
   (`Use style "…"`, params `[networkId, styleId]`, ids only), replayed

@@ -290,6 +290,8 @@ so an unreadable row is logged and skipped, never repaired.
 - `addMissingSharedStylesToDb(styles)`: adds only those with no row
 - `clearReplaceableStylesFromDb()`: deletes every style except favorites, which
   it marks `carriedOver`, and edited built-ins
+- `clearStylesButFavoritesFromDb()`: the same, but edited built-ins and every
+  binding go too (Data → Clear Workspace)
 - `putOpenedWorkspaceToDb(workspace, plan)`: writes a workspace opened from NDEx
   with its styles and bindings, in one transaction (#1072)
 - `getAllStyleBindingsFromDb()` / `getStyleBindingFromDb(networkId)`

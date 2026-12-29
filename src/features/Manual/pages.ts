@@ -161,6 +161,7 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
     group: 'Working with Networks',
     sources: [
       'src/features/ToolBar/DataMenu/**',
+      'src/data/hooks/clearWorkspace.ts',
       'src/features/NetworkPanel/EmptyWorkspacePanel.tsx',
       'src/data/external-api/ndex/**',
       'src/features/ToolBar/FileUpload.tsx',

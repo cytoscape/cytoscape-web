@@ -216,6 +216,13 @@ export interface SharedStyleAction {
    * original.
    */
   deleteAll: () => void
+
+  /**
+   * Drop every binding and every style except favorites; built-ins return to
+   * original (Clear Workspace). The favorites are marked as carried over from
+   * another workspace (#1072).
+   */
+  deleteAllButFavorites: () => void
 }
 
 /**

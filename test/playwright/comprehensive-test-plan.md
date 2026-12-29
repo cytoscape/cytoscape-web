@@ -97,6 +97,8 @@ The application uses a URL structure of `/:workspaceId/networks/:networkId?param
   - Separator
   - "Remove Current Network" (disabled if no network)
   - "Remove All Networks" (disabled if no networks)
+  - Separator
+  - "Clear Workspace"
 
 #### 2.2 Open Sample Networks
 **Steps:**
