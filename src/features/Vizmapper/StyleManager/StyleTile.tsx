@@ -17,7 +17,7 @@ import {
 } from '@mui/material'
 import { useEffect, useRef, useState } from 'react'
 
-import { VisualStyle } from '@/models/VisualStyleModel'
+import { StyleDependencies, VisualStyle } from '@/models/VisualStyleModel'
 import { FavoriteIcon } from './FavoriteIcon'
 import { previewBackgroundColor } from './preview/previewBackground'
 import { useStyleThumbnail } from './preview/useStyleThumbnail'
@@ -42,6 +42,8 @@ export interface StyleTileProps {
    * being read from IndexedDB, which shows a spinner rather than an empty tile.
    */
   visualStyle?: VisualStyle
+  /** The style's options, which change how it draws. */
+  dependencies: StyleDependencies
   selected: boolean
   /** Secondary line, e.g. the network a style was copied from. */
   provenance?: string
@@ -192,6 +194,7 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
   const {
     name,
     visualStyle,
+    dependencies,
     selected,
     provenance,
     actions,
@@ -210,6 +213,7 @@ export const StyleTile = (props: StyleTileProps): React.ReactElement => {
   // has scrolled to.
   const { dataUrl: thumbnail, failed: thumbnailFailed } = useStyleThumbnail(
     visualStyle,
+    dependencies,
     hasBeenVisible,
   )
 
