@@ -88,14 +88,12 @@ const persist =
               toPlainObject(withoutTabNetworkId(lastWorkspace)),
             )
           ) {
-            void saveWorkspaceToDb(plainWorkspace, lastWorkspace.id).catch(
-              (e) => {
-                logStore.error(
-                  `[${useWorkspaceStore.name}]: Failed to persist workspace`,
-                  e,
-                )
-              },
-            )
+            void saveWorkspaceToDb(plainWorkspace, lastWorkspace).catch((e) => {
+              logStore.error(
+                `[${useWorkspaceStore.name}]: Failed to persist workspace`,
+                e,
+              )
+            })
           }
         }
       },

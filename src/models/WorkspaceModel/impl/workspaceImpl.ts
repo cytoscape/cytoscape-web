@@ -188,3 +188,48 @@ export const deleteAllNetworkModifiedStatuses = (
     networkModified: {},
   }
 }
+
+/**
+ * Apply to `target` what changed between `previous` and `next`, and nothing
+ * else: `target` is the same workspace under another id, and may have changed
+ * too. A modified flag of a network that `target` does not have is left out.
+ */
+export const applyWorkspaceChanges = (
+  target: Workspace,
+  previous: Workspace,
+  next: Workspace,
+): Workspace => {
+  const before = new Set(previous.networkIds)
+  const after = new Set(next.networkIds)
+  const added = next.networkIds.filter((id) => !before.has(id))
+  const networkIds = Array.from(
+    new Set([
+      ...added,
+      ...target.networkIds.filter((id) => !before.has(id) || after.has(id)),
+    ]),
+  )
+
+  const modified = new Map(Object.entries(target.networkModified))
+  const oldFlags = new Map(Object.entries(previous.networkModified))
+  const newFlags = new Map(Object.entries(next.networkModified))
+  for (const id of new Set([...oldFlags.keys(), ...newFlags.keys()])) {
+    if (oldFlags.get(id) === newFlags.get(id)) continue
+    if (newFlags.has(id)) {
+      modified.set(id, newFlags.get(id))
+    } else {
+      modified.delete(id)
+    }
+  }
+  const present = new Set(networkIds)
+
+  return {
+    ...target,
+    name: next.name !== previous.name ? next.name : target.name,
+    isRemote:
+      next.isRemote !== previous.isRemote ? next.isRemote : target.isRemote,
+    networkIds,
+    networkModified: Object.fromEntries(
+      [...modified].filter(([id]) => present.has(id)),
+    ),
+  }
+}

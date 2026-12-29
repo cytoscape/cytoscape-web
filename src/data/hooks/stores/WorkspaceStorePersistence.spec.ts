@@ -13,9 +13,13 @@ import {
   createNdexWorkspace,
   updateNdexWorkspace,
 } from '@/data/external-api/ndex'
+import { clearWorkspace } from '@/data/hooks/clearWorkspace'
 import { useSaveWorkspace } from '@/data/hooks/useSaveWorkspaceToNDEx'
 import type { Workspace } from '@/models/WorkspaceModel'
-import { createWorkspace } from '@/models/WorkspaceModel/impl/workspaceImpl'
+import {
+  createWorkspace,
+  DEF_WORKSPACE_NAME,
+} from '@/models/WorkspaceModel/impl/workspaceImpl'
 import { setHydrating } from './hydrationContext'
 import { useWorkspaceStore } from './WorkspaceStore'
 
@@ -180,6 +184,78 @@ describe('WorkspaceStore persistence', () => {
       ])
     })
 
+    // Save Workspace As uploads local networks, which get new ids
+    it('an edit keeps the networks the other tab changed', async () => {
+      await otherTabWrites([
+        {
+          ...saved(),
+          networkIds: ['n1-uploaded', 'n3'],
+          networkModified: { n3: true },
+        },
+      ])
+
+      act(() => store().addNetworkIds('n2'))
+      act(() => store().setNetworkModified('n2', true))
+      // Gone from the saved workspace, so its flag is not written
+      act(() => store().setNetworkModified('n1', true))
+      await settled()
+
+      expect(await storedRows()).toMatchObject([
+        {
+          id: 'z-saved',
+          networkIds: ['n2', 'n1-uploaded', 'n3'],
+          networkModified: { n2: true, n3: true },
+        },
+      ])
+      expect((await storedRows())[0].networkModified).not.toHaveProperty('n1')
+    })
+
+    it('a removed network is removed from the new row', async () => {
+      await otherTabWrites([
+        {
+          ...saved(),
+          networkIds: ['n1', 'n3'],
+          networkModified: { n1: true },
+        },
+      ])
+
+      act(() => store().deleteNetwork('n1'))
+      await settled()
+
+      expect(await storedRows()).toMatchObject([
+        { id: 'z-saved', networkIds: ['n3'], networkModified: {} },
+      ])
+      expect((await storedRows())[0].networkModified).not.toHaveProperty('n1')
+    })
+
+    it('a rename is kept', async () => {
+      await otherTabWrites([saved()])
+
+      act(() => store().setName('Renamed here'))
+      await settled()
+
+      expect(await storedRows()).toMatchObject([
+        { id: 'z-saved', name: 'Renamed here', isRemote: true },
+      ])
+    })
+
+    it('Clear Workspace empties the row of the new id', async () => {
+      await otherTabWrites([{ ...saved(), networkIds: ['n1', 'n3'] }])
+
+      act(() => clearWorkspace())
+      await settled()
+      await settled()
+
+      expect(await storedRows()).toMatchObject([
+        {
+          id: 'z-saved',
+          name: DEF_WORKSPACE_NAME,
+          isRemote: false,
+          networkIds: [],
+        },
+      ])
+    })
+
     it('a tab still starting does not write the old row back', async () => {
       setHydrating(true)
       act(() => store().set({ ...original, id: '' }))
@@ -205,6 +281,12 @@ describe('WorkspaceStore persistence', () => {
     await otherTabWrites([opened])
 
     act(() => store().addNetworkIds('n2'))
+    await settled()
+
+    expect(await storedRows()).toEqual([opened])
+
+    act(() => clearWorkspace())
+    await settled()
     await settled()
 
     expect(await storedRows()).toEqual([opened])
