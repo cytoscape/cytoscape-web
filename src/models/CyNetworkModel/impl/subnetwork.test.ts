@@ -17,6 +17,7 @@ import {
   SubnetworkEdgeMode,
   suggestSubnetworkName,
 } from './subnetwork'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 // n1 —e1→ n2 —e2→ n3 —e3→ n4, plus a self-loop e4 on n2 and a parallel
 // edge e5 n1→n2.
@@ -149,7 +150,12 @@ const makeSource = (): CyNetwork => {
   const visualStyleSet: VisualStyleSet = {
     activeStyleId: 's1',
     styles: {
-      s1: { id: 's1', name: 'Default', visualStyle },
+      s1: {
+        id: 's1',
+        name: 'Default',
+        visualStyle,
+        dependencies: { ...DEFAULT_STYLE_DEPENDENCIES, nodeSizeLocked: true },
+      },
       s2: { id: 's2', name: 'Other', visualStyle: makeStyle() },
     },
   }
@@ -163,8 +169,6 @@ const makeSource = (): CyNetwork => {
     networkViews: [view],
     visualStyleOptions: {
       visualEditorProperties: {
-        nodeSizeLocked: true,
-        arrowColorMatchesEdge: false,
         tableDisplayConfiguration: {
           nodeTable: { columnConfiguration: [] },
           edgeTable: { columnConfiguration: [] },

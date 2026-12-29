@@ -17,7 +17,7 @@ import { IdType } from '../../../../models/IdType'
 import { NetworkView } from '../../../../models/ViewModel'
 import { VisualStyle } from '../../../../models/VisualStyleModel'
 import VisualStyleFn from '../../../../models/VisualStyleModel'
-import { VisualEditorProperties } from '../../../../models/VisualStyleModel/VisualStyleOptions'
+import { DEFAULT_STYLE_DEPENDENCIES } from '../../../../models/VisualStyleModel/impl/styleDependenciesImpl'
 import { createCyElements } from '../../../NetworkPanel/CyjsRenderer/cyjsFactoryUtil'
 import { previewBackgroundColor } from './previewBackground'
 import {
@@ -40,20 +40,6 @@ const PREVIEW_LAYOUT: PreviewLayout = {
   height: 320,
   padding: 20,
   zoom: 2,
-}
-
-/**
- * A preview shows a style, not a network's editor state, so the editor
- * overrides are all off. tableDisplayConfiguration is irrelevant to rendering
- * but required by the type.
- */
-const PREVIEW_EDITOR_PROPERTIES: VisualEditorProperties = {
-  nodeSizeLocked: false,
-  arrowColorMatchesEdge: false,
-  tableDisplayConfiguration: {
-    nodeTable: { columnConfiguration: [] },
-    edgeTable: { columnConfiguration: [] },
-  },
 }
 
 /**
@@ -192,7 +178,7 @@ export const renderStylePreview = async (
       sample.network.edges,
       view,
       previewStyle,
-      PREVIEW_EDITOR_PROPERTIES,
+      DEFAULT_STYLE_DEPENDENCIES,
     )
     cy.elements().remove()
     cy.style(stylesheet as any)

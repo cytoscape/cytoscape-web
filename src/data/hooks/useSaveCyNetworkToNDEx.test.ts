@@ -14,6 +14,8 @@ import {
   getNetworkValidationStatus,
   updateNdexNetwork,
 } from '../external-api/ndex'
+import { VisualStyleSet } from '../../models/VisualStyleModel'
+import { createStyleSet } from '../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import { buildWorkspaceStyles } from '../workspaceStyles/workspaceStylesDocument'
@@ -59,7 +61,10 @@ const exportedCx = [{ status: [] }]
 
 // renderHook must run outside act(); the returned save function is then
 // awaited inside act() because it updates the summary store.
-const save = async (view: NetworkView | undefined): Promise<void> => {
+const save = async (
+  view: NetworkView | undefined,
+  readStyleSet?: VisualStyleSet,
+): Promise<void> => {
   const saveFn = renderHook(() => useSaveCyNetworkToNDEx()).result.current
   await act(() =>
     saveFn(
@@ -71,6 +76,9 @@ const save = async (view: NetworkView | undefined): Promise<void> => {
       nodeTable,
       edgeTable,
       view,
+      undefined,
+      undefined,
+      readStyleSet,
     ),
   )
 }
@@ -110,6 +118,16 @@ describe('useSaveCyNetworkToNDEx', () => {
       summary,
     )
     expect(updateNdexNetwork).toHaveBeenCalledWith(NET_ID, exportedCx, TOKEN)
+  })
+
+  // #1155: its options are in the set, so without it they would be lost
+  it('exports the style set read for a network with no binding', async () => {
+    act(() => useVisualStyleStore.getState().deleteAll())
+    const readStyleSet = createStyleSet(visualStyle, 'Read')
+    await save(viewModel, readStyleSet)
+    expect(vi.mocked(exportCyNetworkToCx2).mock.calls[0][0]).toMatchObject({
+      visualStyleSet: readStyleSet,
+    })
   })
 
   // #1060: the caller may pass a style read from IndexedDB or NDEx, which can

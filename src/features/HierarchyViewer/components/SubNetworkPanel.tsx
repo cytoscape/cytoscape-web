@@ -474,7 +474,13 @@ export const SubNetworkPanel = ({
     }
     // The root's style by identity, with the subnetwork's own bypasses: the
     // fetched content no longer matches once that style has been edited
-    bindToStyleOf(newUuid, rootNetworkId, fetched.visualStyle)
+    const set = fetched.visualStyleSet
+    bindToStyleOf(
+      newUuid,
+      rootNetworkId,
+      fetched.visualStyle,
+      set?.styles[set.activeStyleId]?.dependencies,
+    )
   }
 
   /**

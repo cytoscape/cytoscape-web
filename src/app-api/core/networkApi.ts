@@ -446,9 +446,8 @@ export const networkApi: NetworkApi = {
       }
       summary.hasLayout = true
 
-      // The renderer reads visualEditorProperties (Lock Size to Node,
-      // custom graphics size sync), so they land before any store that
-      // renders, as on file and URL import.
+      // The table column configuration lands before the stores that render,
+      // as on file and URL import.
       useUiStateStore
         .getState()
         .setVisualStyleOptions(network.id, visualStyleOptions)

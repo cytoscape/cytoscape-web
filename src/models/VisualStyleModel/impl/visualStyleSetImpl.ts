@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid'
 
 import { IdType } from '../../IdType'
 import { MappingFunctionType } from '../VisualMappingFunction/MappingFunctionType'
+import { StyleDependencies } from '../StyleDependencies'
 import { VisualPropertyGroup } from '../VisualPropertyGroup'
 import { VisualPropertyName } from '../VisualPropertyName'
 import { VisualStyle } from '../VisualStyle'
@@ -75,12 +76,18 @@ export const createStyleId = (): IdType => uuidv4()
 export const createStyleSet = (
   visualStyle: VisualStyle,
   name: string = DEFAULT_STYLE_NAME,
+  dependencies?: StyleDependencies,
 ): VisualStyleSet => {
   const id = createStyleId()
   return {
     activeStyleId: id,
     styles: {
-      [id]: { id, name, visualStyle },
+      [id]: {
+        id,
+        name,
+        visualStyle,
+        ...(dependencies !== undefined && { dependencies }),
+      },
     },
   }
 }

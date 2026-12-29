@@ -35,9 +35,11 @@
  *   (`populatedChartSlots`) and for slots the incoming network fills through
  *   bypasses (`bypassedChartSlots`, given by the caller). A chart-less slot
  *   with a non-default Size or Position is compared through the aspect only,
- *   so its Size at one-decimal rounding. With "Lock Size to Node" off
- *   (`nodeCustomGraphicsSizeSync`, per network) the renderer draws charts at
- *   the Size, so the exact value also decides pixels.
+ *   so its Size at one-decimal rounding. With "Lock Size to Node" off the
+ *   renderer draws charts at the Size, so the exact value also decides pixels.
+ *
+ * The style's dependencies (#1155) are part of the fingerprint too: styles that
+ * differ in one draw differently, and merging them would change a network.
  *
  * Model layer: no React, no Zustand.
  */
@@ -46,6 +48,7 @@ import isEqual from 'lodash/isEqual'
 import { createTable } from '../../TableModel/impl/inMemoryTable'
 import {
   NetworkBypasses,
+  StyleDependencies,
   VisualPropertyName,
   VisualStyle,
 } from '../../VisualStyleModel'
@@ -55,6 +58,10 @@ import {
 } from '../../VisualStyleModel/impl/cxVisualPropertyConverter'
 import { DEFAULT_CUSTOM_GRAPHICS } from '../../VisualStyleModel/impl/defaultVisualStyle'
 import { splitBypasses } from '../../VisualStyleModel/impl/sharedStyleImpl'
+import {
+  DEFAULT_STYLE_DEPENDENCIES,
+  styleDependenciesKey,
+} from '../../VisualStyleModel/impl/styleDependenciesImpl'
 import {
   ContinuousMappingFunction,
   MappingFunctionType,
@@ -78,6 +85,8 @@ export const bypassedChartSlots = (bypasses: NetworkBypasses): number[] =>
 export interface StyleFingerprintOptions {
   /** Chart slots the network fills through bypasses (`bypassedChartSlots`). */
   readonly bypassedChartSlots?: readonly number[]
+  /** The style's dependencies. Absent means the defaults. */
+  readonly dependencies?: StyleDependencies
 }
 
 /**
@@ -234,8 +243,8 @@ const chartCompanions = (
 }
 
 /**
- * Keyed by the style object, then by the chart slots: store state is
- * immutable, so an edited style is a new object and a natural cache miss.
+ * Keyed by the style object, then by the dependencies and the chart slots:
+ * store state is immutable, so an edited style is a new object and a natural cache miss.
  */
 const cache = new WeakMap<VisualStyle, Map<string, string>>()
 
@@ -246,9 +255,12 @@ export const styleFingerprint = (
   const slots = [...new Set(options.bypassedChartSlots ?? [])].sort(
     (a, b) => a - b,
   )
-  const slotKey = slots.join(',')
+  const dependencies = styleDependenciesKey(
+    options.dependencies ?? DEFAULT_STYLE_DEPENDENCIES,
+  )
+  const key = `${dependencies}:${slots.join(',')}`
   const perStyle = cache.get(visualStyle)
-  const hit = perStyle?.get(slotKey)
+  const hit = perStyle?.get(key)
   if (hit !== undefined) {
     return hit
   }
@@ -267,12 +279,13 @@ export const styleFingerprint = (
       mappingFallbacks: mappingFallbacks(style),
       continuousAnchors: continuousAnchors(style),
       chartCompanions: chartCompanions(style, chartSlots),
+      dependencies,
     }),
   )
   if (perStyle === undefined) {
-    cache.set(visualStyle, new Map([[slotKey, fingerprint]]))
+    cache.set(visualStyle, new Map([[key, fingerprint]]))
   } else {
-    perStyle.set(slotKey, fingerprint)
+    perStyle.set(key, fingerprint)
   }
   return fingerprint
 }

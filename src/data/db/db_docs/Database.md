@@ -277,8 +277,8 @@ these tables. Rows are converted and checked in
 `serialization/sharedStyleRows.ts`: a snapshot import can write anything here,
 so an unreadable row is logged and skipped, never repaired.
 
-- `cyStyles` row: `{ id, name, kind, createdAt, visualStyle }` (Maps as entry
-  lists), plus `favorite: true` on a favorite (#1070) and `carriedOver: true` on
+- `cyStyles` row: `{ id, name, kind, createdAt, visualStyle, dependencies }` (Maps
+  as entry lists; a missing or non-boolean dependency reads as its default), plus `favorite: true` on a favorite (#1070) and `carriedOver: true` on
   a favorite that came from another workspace (#1072). A built-in has a row only
   while its content differs from the original.
 - `cyStyleBindings` row: `{ id: networkId, styleId, bypasses }`, bypasses as
@@ -307,13 +307,16 @@ so an unreadable row is logged and skipped, never repaired.
   unbound) and a one-entry style set; `getCyNetworkFromDb` uses it
 
 **The v17 upgrade** reads the workspace's `networkIds`, the old
-`cyVisualStyles` rows and the `cyStyleLibrary` templates inside the upgrade
-transaction (Dexie keeps a table a version deletes readable during that
+`cyVisualStyles` rows, the networks' options in the `uiState` row and the
+`cyStyleLibrary` templates inside the upgrade transaction (Dexie keeps a table a version deletes readable during that
 version's upgrade), converts them with `legacyStyleRows.ts` and
 `sharedStyleMigration.ts` (`migrateLegacyStyles`), writes `cyStyles` /
 `cyStyleBindings`, and the old tables are dropped. `legacyStyleRows.ts`
 checks every row, accepts the pre-v10 `{ id, visualStyle }` shape, and gives
 a style written before a visual property existed that property's default.
+The options (`nodeSizeLocked`, `arrowColorMatchesEdge`,
+`nodeCustomGraphicsSizeSync`) become the `dependencies` of the network's styles
+and leave the `uiState` row (#1155).
 Only workspace networks are migrated. A failed migration is logged; the
 networks then use Minimal. `Keys` declares both old tables `null`, and
 `KeysWithAppTables` restores them, so a reset that keeps app tables (v14)

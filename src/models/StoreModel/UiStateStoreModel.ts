@@ -29,15 +29,6 @@ export interface UiStateAction {
     networkId: IdType,
     visualStyleOptions?: VisualStyleOptions,
   ) => void
-  setNodeSizeLockedState: (networkId: IdType, nodeSizeLocked: boolean) => void
-  setNodeCustomGraphicsSizeSync: (
-    networkId: IdType,
-    nodeCustomGraphicsSizeSync: boolean,
-  ) => void
-  setArrowColorMatchesEdgeState: (
-    networkId: IdType,
-    arrowColorMatchesEdge: boolean,
-  ) => void
   setNetworkViewTabIndex: (index: number) => void
   setTableDisplayConfiguration: (
     networkId: IdType,

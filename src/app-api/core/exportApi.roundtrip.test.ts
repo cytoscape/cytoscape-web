@@ -7,6 +7,10 @@ import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import { Cx2 } from '../../models/CxModel/Cx2'
 import { exportApi } from './exportApi'
 import { networkApi } from './networkApi'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from '../../data/hooks/stores/VisualStyleStore'
 
 const ANNOTATION =
   'canvas=foreground|type=org.cytoscape.view.presentation.annotations.ShapeAnnotation|uuid=5b0a3f0e-1111-4222-8333-444455556666|name=a|x=0|y=0|width=10|height=10|shapeType=ELLIPSE|z=0'
@@ -45,7 +49,11 @@ const cx2With = (
     { edges: [{ id: 3, s: 1, t: 2 }] },
     ...(visualEditorProperties === undefined
       ? []
-      : [{ visualEditorProperties: [{ properties: visualEditorProperties }] }]),
+      : [
+          // The options are the style's: a file with no style uses Minimal
+          { visualProperties: [{ default: { node: {}, edge: {} } }] },
+          { visualEditorProperties: [{ properties: visualEditorProperties }] },
+        ]),
     { status: [{ success: true }] },
   ] as unknown as Cx2
 
@@ -109,8 +117,8 @@ describe('exportToCx2 round trip', () => {
       visualStyleOptions[networkId].visualEditorProperties,
     )
     expect(
-      visualStyleOptions[reimportedId].visualEditorProperties,
-    ).toMatchObject({
+      getStyleDependencies(useVisualStyleStore.getState(), reimportedId),
+    ).toEqual({
       nodeSizeLocked: true,
       arrowColorMatchesEdge: true,
       nodeCustomGraphicsSizeSync: false,

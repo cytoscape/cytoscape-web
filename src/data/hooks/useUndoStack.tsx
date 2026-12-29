@@ -36,6 +36,7 @@ import {
 import { DEFAULT_RENDERER_ID } from '../../models/RendererModel/impl/defaultRenderer'
 import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import ViewModelFn from '../../models/ViewModel'
+import { isStyleDependencyName } from '../../models/VisualStyleModel/impl/styleDependenciesImpl'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
 import {
   dropColumnEntries,
@@ -57,8 +58,26 @@ import { useTableStore } from './stores/TableStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useUndoStore } from './stores/UndoStore'
 import { useViewModelStore } from './stores/ViewModelStore'
-import { useVisualStyleStore } from './stores/VisualStyleStore'
+import { isStyleLoaded, useVisualStyleStore } from './stores/VisualStyleStore'
 import { useWorkspaceStore } from './stores/WorkspaceStore'
+
+/**
+ * Replay SET_STYLE_DEPENDENCY: `[networkId, dependency name, boolean]`. The
+ * params come from a stored stack, and the store ignores a value it cannot use,
+ * and any edit while the network's style has not arrived from another tab:
+ * without the throws, the edit would count as replayed.
+ */
+const replayStyleDependency = (params: any[]): void => {
+  const [networkId, name, value] = params
+  if (!isStyleDependencyName(name) || typeof value !== 'boolean') {
+    throw new Error('Malformed SET_STYLE_DEPENDENCY params')
+  }
+  const store = useVisualStyleStore.getState()
+  if (!isStyleLoaded(store, networkId)) {
+    throw new Error(`The style of network ${networkId} is not loaded`)
+  }
+  store.setStyleDependencies(networkId, { [name]: value })
+}
 
 export const useUndoStack = () => {
   const updateNetworkSummary = useNetworkSummaryStore((state) => state.update)
@@ -565,6 +584,7 @@ export const useUndoStack = () => {
       [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
         assignStyleOrThrow(params[0], params[1])
       },
+      [UndoCommandType.SET_STYLE_DEPENDENCY]: replayStyleDependency,
       [UndoCommandType.SET_ANNOTATIONS]: replayAnnotationSnapshot,
     }
 
@@ -1041,6 +1061,7 @@ export const useUndoStack = () => {
       [UndoCommandType.ASSIGN_STYLE]: (params: any[]) => {
         assignStyleOrThrow(params[0], params[1])
       },
+      [UndoCommandType.SET_STYLE_DEPENDENCY]: replayStyleDependency,
       [UndoCommandType.SET_ANNOTATIONS]: replayAnnotationSnapshot,
     }
     // Same latest-state discipline as undoLastEdit (REVIEW.md B4/B5)

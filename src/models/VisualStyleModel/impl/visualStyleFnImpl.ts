@@ -30,10 +30,10 @@ export const applyVisualStyle = (data: NetworkViewSources): NetworkView => {
     nodeTable,
     edgeTable,
     networkView,
-    visualEditorProperties,
+    dependencies,
     onChartsHidden,
   } = data
-  const options = { visualEditorProperties, onChartsHidden }
+  const options = { dependencies, onChartsHidden }
 
   if (networkView !== undefined) {
     return updateNetworkView(

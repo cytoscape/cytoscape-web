@@ -40,6 +40,14 @@ uses it. Bypasses stay per network.
 - **`network.createNetworkFromEdgeList`** networks (and SIF and table
   imports) use the built-in **Minimal** style instead of the old default
   look. `createNetworkFromNodeList` networks share their source's style.
+- **The lock and arrow color options belong to the style** (#1155), as the
+  visual property dependencies of Cytoscape Desktop do. `nodeSizeLocked` and
+  `arrowColorMatchesEdge` leave `VisualStyleOptions`, so the `cyNetwork` that
+  the `createNetworkFrom...` methods return no longer has them in
+  `visualStyleOptions.visualEditorProperties`, which keeps only
+  `tableDisplayConfiguration`. The CX2 format is unchanged. The raw store
+  `cyweb/UiStateStore`, which is outside this contract, loses
+  `setNodeSizeLockedState` and `setArrowColorMatchesEdgeState`.
 - `forNetwork(...).visualStyle` binds only the network-scoped methods; the
   registry methods below take no network id and are not on it.
 

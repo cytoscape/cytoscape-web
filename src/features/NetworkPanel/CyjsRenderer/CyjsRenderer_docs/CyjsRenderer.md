@@ -74,9 +74,9 @@ This separation keeps the React component focused on orchestration while delegat
   - `getViewModel`, `setViewModel`: network view model (node positions, selections, viewport)
   - `exclusiveSelect`, `toggleSelected`, `setNodePosition`: selection and layout updates
 
-- **VisualStyleStore / UiStateStore**
+- **VisualStyleStore**
   - `visualStyles[id]`: visual style for the current network
-  - `visualEditorProperties`: visual editor options (e.g., lock node size)
+  - `getStyleDependencies(state, id)`: the options of that style (e.g., lock node size), shared by every network using it
 
 - **TableStore / NetworkSummaryStore**
   - `tables[id]`: node/edge tables for attributes

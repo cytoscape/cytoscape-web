@@ -18,9 +18,15 @@ import {
   projectEffectiveStyle,
   splitBypasses,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
-import { useSharedStyleStore } from './SharedStyleStore'
+import {
+  getStyleDependencies,
+  isStyleLoaded,
+  useSharedStyleStore,
+} from './SharedStyleStore'
 
 export const useVisualStyleStore = useSharedStyleStore
+
+export { getStyleDependencies, isStyleLoaded }
 
 /**
  * A network's style in the shape the CX2 exporter and the save paths take: a
@@ -71,7 +77,12 @@ export const getVisualStyleSetSnapshot = (
   return {
     activeStyleId: binding.styleId,
     styles: {
-      [binding.styleId]: { id: binding.styleId, name, visualStyle },
+      [binding.styleId]: {
+        id: binding.styleId,
+        name,
+        visualStyle,
+        dependencies: getStyleDependencies(state, networkId),
+      },
     },
   }
 }

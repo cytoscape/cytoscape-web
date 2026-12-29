@@ -405,8 +405,6 @@ export function createNetworkFromTableData(
   // Build visualEditorProperties for UI table display
   const visualStyleOptions: VisualStyleOptions = {
     visualEditorProperties: {
-      nodeSizeLocked: false,
-      arrowColorMatchesEdge: false,
       tableDisplayConfiguration: {
         nodeTable: {
           columnConfiguration: nodeTableColumns.map((c) => ({

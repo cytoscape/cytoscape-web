@@ -38,6 +38,7 @@ import {
   DEFAULT_STYLE_NAME,
   MAX_STYLES_PER_NETWORK,
   NamedVisualStyle,
+  StyleDependencies,
   VisualStyle,
   VisualStyleSet,
 } from '../../../VisualStyleModel'
@@ -114,10 +115,14 @@ export const nameForUnnamedStyle = (cx: Cx2): string =>
  * @param activeVisualStyle - The style already converted from the standard
  *   `visualProperties` / bypass aspects, used as the content of the active
  *   entry (external tools edit the standard aspects, so they must win).
+ * @param dependencies - The options in `visualEditorProperties` (#1155). The
+ *   aspect has none of its own, so every style gets the document's: all of a
+ *   network's styles were drawn with them.
  */
 export const parseCyWebVisualStylesAspect = (
   cx: Cx2,
   activeVisualStyle: VisualStyle,
+  dependencies?: StyleDependencies,
 ): VisualStyleSet | undefined => {
   const rawAspect = getCyWebVisualStylesAspect(cx)
   if (rawAspect === undefined) {
@@ -178,6 +183,7 @@ export const parseCyWebVisualStylesAspect = (
         id: styleCx.id,
         name,
         visualStyle: activeVisualStyle,
+        dependencies,
       }
       continue
     }
@@ -193,6 +199,7 @@ export const parseCyWebVisualStylesAspect = (
         id: styleCx.id,
         name,
         visualStyle: createVisualStyleFromCx(syntheticCx),
+        dependencies,
       }
     } catch (e) {
       logModel.warn(

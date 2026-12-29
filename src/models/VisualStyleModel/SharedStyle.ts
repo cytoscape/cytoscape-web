@@ -1,5 +1,6 @@
 import { IdType } from '../IdType'
 import { Bypass } from './Bypass'
+import { StyleDependencies } from './StyleDependencies'
 import { VisualPropertyName } from './VisualPropertyName'
 import { VisualPropertyValueType } from './VisualPropertyValue'
 import { VisualStyle } from './VisualStyle'
@@ -33,6 +34,8 @@ export interface SharedStyle {
   readonly name: string
   readonly kind: StyleKind
   readonly visualStyle: VisualStyle
+  /** Options of the style that are not visual properties (#1155). */
+  readonly dependencies: StyleDependencies
   /**
    * Milliseconds since the epoch; 0 for built-ins. Breaks ties when a style
    * arriving from CX2 matches several registry styles: the oldest wins.
@@ -93,6 +96,8 @@ export interface NetworkStyleBinding {
  */
 export interface IncomingStyle {
   readonly visualStyle: VisualStyle
+  /** Absent means the defaults (`DEFAULT_STYLE_DEPENDENCIES`). */
+  readonly dependencies?: StyleDependencies
   /** Name the source gives the style, if any. */
   readonly name?: string
   /**

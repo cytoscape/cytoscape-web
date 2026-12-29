@@ -139,8 +139,6 @@ export const createMergedNetwork = async (
   }))
   const visualStyleOptions = {
     visualEditorProperties: {
-      nodeSizeLocked: false,
-      arrowColorMatchesEdge: false,
       tableDisplayConfiguration: {
         nodeTable: {
           columnConfiguration: nodeTableColumnConfig,

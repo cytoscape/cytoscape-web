@@ -538,9 +538,12 @@ declaration, as on file import, so `__Annotations` and other attributes
 survive export, Save to NDEx and Open in Cytoscape Desktop. An undeclared
 attribute is typed `string`; an undeclared `__Annotations` list is typed
 `list_of_string`.
-The `visualEditorProperties` aspect (Lock Size to Node, custom graphics size
-sync, table column configuration) is applied as on file import; a CX2 without
-it gets the file-import defaults.
+The `visualEditorProperties` aspect is applied as on file import: its three
+options (`nodeSizeLocked`, `arrowColorMatchesEdge`,
+`nodeCustomGraphicsSizeSync`) go to the network's style, and its table column
+configuration stays with the network. A CX2 without it gets the file-import
+defaults. A CX2 with no `visualProperties` has no style of its own: the network
+uses Minimal, with Minimal's options.
 
 If `addToWorkspace: true`, adds to WorkspaceStore (fires `network:created`).
 If `navigate: true`, sets as current network (fires `network:switched`).
@@ -1374,6 +1377,7 @@ What the call does, in order:
    `"Imported style"`; names are unique in the workspace, so a second "Blue"
    is stored as "Blue 2"). **Bypasses are dropped**: they are keyed by the
    source network's node and edge ids, which name nothing in the target.
+   It keeps the lock and arrow color options of the style the network used.
 3. Assigns it to the network, which re-renders with it.
 4. Records the assignment as one undo entry and marks the network modified.
 
@@ -1652,12 +1656,10 @@ interface ExportOptions {
 Assembles the network from NetworkStore, TableStore, VisualStyleStore, ViewModelStore,
 OpaqueAspectStore, NetworkSummaryStore, and UiStateStore, then serializes to CX2 format.
 
-The `visualEditorProperties` aspect holds what the network holds, as in a
-downloaded file: Lock Size to Node (`nodeSizeLocked`), arrow colour match
-(`arrowColorMatchesEdge`), custom graphics size sync
-(`nodeCustomGraphicsSizeSync`) and the table column configuration. A network
-without stored options exports `false`, `false`, `true` and an empty
-configuration.
+The `visualEditorProperties` aspect is the same as in a downloaded file: the
+options of the network's style (`nodeSizeLocked`, `arrowColorMatchesEdge`,
+`nodeCustomGraphicsSizeSync`) and the network's table column configuration,
+empty when it has none.
 
 `__Annotations` is declared `list_of_string` when its value is a list, also
 for a network created from a CX2 that carried the list without a declaration.

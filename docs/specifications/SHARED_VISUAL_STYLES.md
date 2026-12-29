@@ -12,9 +12,18 @@
 ## 1. Concepts
 
 - **Style** (`SharedStyle`, `src/models/VisualStyleModel/SharedStyle.ts`) —
-  `{ id, name, kind, visualStyle, createdAt }`, a stand-alone entity in the
-  workspace **registry**. Any number of networks use it, as in Cytoscape
-  Desktop. A style's `visualStyle` never carries bypasses.
+  `{ id, name, kind, visualStyle, dependencies, createdAt }`, a stand-alone
+  entity in the workspace **registry**. Any number of networks use it, as in
+  Cytoscape Desktop. A style's `visualStyle` never carries bypasses.
+- **Dependencies** (`StyleDependencies`, #1155) — the options of a style that
+  are not visual properties, Cytoscape Desktop's `VisualPropertyDependency`:
+  `nodeSizeLocked` ("Lock node width and height"), `arrowColorMatchesEdge`
+  ("Edge color to arrows") and `nodeCustomGraphicsSizeSync` ("Lock Size to
+  Node"). The defaults are off, off and on. They follow the style wherever it
+  goes: every network using it draws with them, and assigning a style brings its
+  own. The table column configuration, which shares the CX2
+  `visualEditorProperties` aspect with them, is the network's
+  (`UiStateStore`).
 - **Binding** (`NetworkStyleBinding`) — `{ networkId, styleId, bypasses }`.
   Every network is bound to exactly one style and keeps its own bypass values,
   per visual property. Bypasses name elements of one network, so they never
@@ -71,6 +80,8 @@
 - Editing a style's properties (defaults, mappings) changes the style, and so
   every network bound to it. Setters keep their `networkId`-keyed signatures:
   they edit the style the network is bound to.
+- Turning a dependency on or off edits the style too (`setStyleDependencies`).
+  The checkboxes post the undo command `SET_STYLE_DEPENDENCY`.
 - Bypass setters change only that network's binding.
 - Assigning a style to a network keeps the network's bypasses.
 
@@ -98,7 +109,8 @@
   App API CX2 import, a service-app result) is compared with **every** registry
   style, built-ins and styles created in the app included. If one is identical,
   the network is bound to it instead of a new style being created. Equality
-  ignores bypasses and names.
+  ignores bypasses and names, but not dependencies: styles that differ in one
+  draw differently and never merge.
 - When several match: the style whose id the CX2's `cyWebVisualStyles` entry
   names, then a built-in, then the oldest.
 - Otherwise the style is added under its CX2 name (made unique), reusing the
@@ -116,6 +128,7 @@
   only when the column is missing from the table, so it does not survive a
   round trip.
 - Equality also covers what the aspect omits or rounds:
+  - the style's dependencies;
   - each mapping's own fallback value (`mapping.defaultValue`, drawn for
     unmatched values). It is copied from the property default when the mapping
     is created, and later default edits leave it behind, so two styles with the
@@ -126,8 +139,7 @@
     mapper reads them, an edit writes false and an import drops them;
   - the exact size and position defaults of every populated chart slot (a
     chart default or mapping in the style). The aspect writes sizes rounded to
-    one decimal for Cytoscape Desktop. With "Lock Size to Node" off
-    (`nodeCustomGraphicsSizeSync`) the renderer draws charts at the Size, so
+    one decimal for Cytoscape Desktop. With "Lock Size to Node" off, the renderer draws charts at the Size, so
     the exact value also decides pixels.
 - **The comparison depends on how the style arrives.** When a network is
   bound, chart slots it fills only through bypasses bring their size and
@@ -180,7 +192,7 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
 - Actions: `bindNetworkStyle`, `registerStyle`, `bindNetworkLike`,
   `unbindNetwork`, `assignStyle`, `createStyle`, `duplicateStyle`,
   `renameStyle`, `deleteStyle`, `deleteUnusedStyles`, `resetBuiltinStyle`,
-  `setFavorite`, `deleteAll`, `deleteAllButFavorites`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
+  `setFavorite`, `setStyleDependencies`, `deleteAll`, `deleteAllButFavorites`, plus the `UpdateVisualStyleAction` setters; `hydrate`,
   `applyStoredStyle` and `applyStoredBinding` for persistence and sync.
 - **Undo.** Assigning a style posts the `ASSIGN_STYLE` undo command
   (`Use style "…"`, params `[networkId, styleId]`, ids only), replayed
@@ -192,6 +204,15 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
   duplicate and reset are not undoable. `SWITCH_STYLE`, the name earlier
   builds recorded, is gone: the v17 upgrade and the snapshot import clear
   history holding it (§3.1).
+  `SET_STYLE_DEPENDENCY` (`Turn on "Lock node width and height"`, params
+  `[networkId, name, value]`) replays the same way; stored params with an
+  unknown name or a value that is not a boolean are discarded, and so is an
+  edit replayed while the network's style has not arrived from another tab
+  (`isStyleLoaded`). The checkbox records the edit before it writes, so an edit
+  a store listener makes in answer is undone first.
+- `getStyleDependencies(state, networkId)` reads the dependencies a network
+  draws with. They are not in the `visualStyles` projection, so changing one
+  leaves that object as it is.
 - **Known limitation: undo is per network, styles are shared.** Interleaved
   edits of one property through two networks undo out of order: undoing A's
   edit restores the value A saw, over a later change made through B. A
@@ -210,7 +231,7 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
 ### 3.1 Persistence (DB v16, old tables dropped in v17)
 
 - **Tables:** `cyStyles` (one row per style: `{ id, name, kind, createdAt,
-visualStyle }`) and `cyStyleBindings` (one row per network: `{ id: networkId,
+visualStyle, dependencies }`) and `cyStyleBindings` (one row per network: `{ id: networkId,
 styleId, bypasses }`), from v16. v17 migrates and drops the old
   `cyVisualStyles` and `cyStyleLibrary` (below).
 - **Reading a network.** `getCyNetworkFromDb` reads no style table of its own:
@@ -220,8 +241,12 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
 - **Write-through.** Every action writes the rows it changed after updating the
   store: an edit writes one style row however many networks use the style; a
   bypass edit writes one binding row. A **built-in** has a row only while its
-  content differs from the original (`isSameVisualStyle`); editing it back, or
+  content (dependencies included) differs from the original
+  (`isBuiltinUnchanged`); editing it back, or
   Reset, deletes the row.
+  A row without `dependencies`, or with a value in them that is not a boolean,
+  gets the default: only `development` builds before #1155 wrote v17 rows
+  without them.
   Two optional fields need no new version: `carriedOver` on a style row and
   `pending` on a binding row (§1), each read only as a literal `true`. A binding
   row can also have `networkModified` (§4.2), a finite number or `null`.
@@ -317,7 +342,8 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   means the built-in was reset, and a deleted workspace style moves its
   networks to Minimal, as the peer's binding rows will.
 - **Migration** (DB v17). The upgrade reads the workspace's `networkIds`, the
-  old `cyVisualStyles` rows and the `cyStyleLibrary` templates
+  old `cyVisualStyles` rows, the networks' options in the `uiState` row and the
+  `cyStyleLibrary` templates
   (`legacyStyleRows.ts`, which checks every row), runs `migrateLegacyStyles`,
   and writes styles and bindings; Dexie then drops the old tables. Per-network
   style sets and library templates become styles and bindings: identical
@@ -325,7 +351,12 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   trade-off in the plan's §5), never within one network's set; an entry
   identical to a built-in binds to it; templates are added as they are; the
   active entry becomes the binding with its bypasses, inactive entries'
-  bypasses are dropped. Only workspace networks are migrated: rows for
+  bypasses are dropped. Before v17 the dependencies were options of each
+  network: every style of its set gets them, before styles are compared, so
+  identical styles of networks with different options stay apart and each
+  network looks as before. They are then removed from the `uiState` row, which
+  keeps the table column configuration. Templates had none and get the
+  defaults. Only workspace networks are migrated: rows for
   HierarchyViewer subnetworks are dropped and rebound from their root when
   viewed. A style written before a visual property existed (the node charts,
   for example) gets that property's default rather than being rejected. A
@@ -341,6 +372,7 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   replay the older edits on another style. History without one is kept. A
   failed migration is logged, and the networks then use Minimal.
 - **Snapshot import.** A snapshot made before v17 gets the same conversion,
+  with the options in its own `uiState` row,
   before anything is cleared: a legacy table that is present but not an array
   rejects the import and leaves the current data alone. Every migrated style
   gets a new id, and its bindings follow, so it never replaces a style the
@@ -353,7 +385,9 @@ styleId, bypasses }`), from v16. v17 migrates and drops the old
   the installed apps, `keepAppTablesThisSession`) has no binding table:
   `getNetworkStyleFromDb` reads the network's legacy `cyVisualStyles` row
   instead, `hydrate()` reads the missing tables as empty (nothing stored yet,
-  not a failed read), and the next start migrates it. Unbinding a network
+  not a failed read), and the next start migrates it. A style's dependencies are
+  written in its legacy entry, which then wins over the network's options in the
+  `uiState` row, left as they are. Unbinding a network
   deletes its legacy row; deleting every style empties `cyVisualStyles` and
   `cyStyleLibrary`. A snapshot exported there carries both legacy tables, and
   import migrates them.
@@ -462,7 +496,12 @@ the converters, the registry and service apps; the registry stores none.
 - **The standard aspects win** for the active entry's content: tools that do
   not know this aspect edit only `visualProperties`, and a stale entry must not
   revert their edits.
-- `visualEditorProperties` (`nodeSizeLocked` etc.) stay per network (§5).
+- **Dependencies are not in this aspect.** The standard `visualEditorProperties`
+  aspect carries them, with the network's table column configuration, as in
+  Cytoscape Desktop. Import gives them to every style of the document
+  (`getStyleDependencies` in `extractor.ts`: own keys and real booleans only,
+  else the default). A document with no style of its own binds to Minimal, and
+  its dependencies are ignored.
 
 ### 4.2 Styles in the NDEx workspace document (#1072)
 
@@ -475,12 +514,14 @@ without reading. Reader, writer and merge rules are pure functions in
   "visualStyles": {
     "version": 1,
     "styles": [{ "id": "…", "name": "…", "kind": "workspace",
-                 "createdAt": 0, "visualStyle": {…} }],
+                 "createdAt": 0, "visualStyle": {…},
+                 "dependencies": {…} }],
     "bindings": [{ "networkId": "…", "styleId": "…", "networkModified": 0 }]
 }}
 ```
 
-`visualStyle` has the form of a `cyStyles` row. `networkModified` is the NDEx
+`visualStyle` and `dependencies` have the form of a `cyStyles` row. For a network
+with a binding here, the dependencies in its CX2 are ignored. `networkModified` is the NDEx
 modification time (ms) of the version of the network this workspace had. The
 favorite flag, the carried-over marker and bypasses are never written: the first
 two belong to the browser, and bypasses are in each network's CX2.
@@ -515,7 +556,8 @@ the favorites this browser kept:
   arriving in CX2 never changes a preset (§2.3). A preset is recognized by id, not
   by name, so a user's own style named like a preset added in a later release
   stays the user's.
-- **A style with the id and the content (`styleFingerprint`) of a local favorite
+- **A style with the id and the content (`styleFingerprint`, dependencies
+  included) of a local favorite
   is that favorite**, which belongs to this workspace too from then on (no
   `carriedOver`).
 - **Any other style is added**, numbered when its name is taken ("F 2") and with
@@ -555,12 +597,7 @@ the presets are reset all the same.
 
 ## 5. Known limits and follow-ups
 
-`nodeSizeLocked`, `arrowColorMatchesEdge` and `nodeCustomGraphicsSizeSync`
-("Lock Size to Node" for custom graphics) belong to the style (Desktop keeps
-them as style dependencies) but are still stored per network; moving them is a
-follow-up. Two networks on one style can therefore draw its charts at
-different sizes, and the style fingerprint ignores these flags when a CX2
-import merges styles. Also left for later: exposing favorites in the App API.
+Left for later: exposing favorites in the App API.
 
 **Styles in the NDEx workspace** (§4.2).
 

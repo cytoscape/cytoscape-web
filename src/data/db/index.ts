@@ -55,8 +55,10 @@ import { getNetworkViewId } from '../../models/ViewModel/impl/viewModelImpl'
 import {
   migrateLegacyStyleRows,
   readLegacyStyleRow,
+  withoutStyleDependencies,
   clearHistoryWithStyleSwitches,
 } from './legacyStyleRows'
+import { readStyleDependencies } from '../../models/VisualStyleModel/impl/styleDependenciesImpl'
 import { registerMigrations } from './migrations'
 import { toPlainObject } from './serialization'
 import { decodeRichValues, encodeRichValues } from './serialization/richValues'
@@ -131,7 +133,10 @@ const IN_MEMORY: boolean = isInMemoryScope(currentDbScope())
 // old `cyVisualStyles` and `cyStyleLibrary` stay as they are: the running
 // VisualStyleStore still reads and writes them until the switch-over.
 // v17 (#1060 switch-over) migrates `cyVisualStyles` and `cyStyleLibrary` into
-// `cyStyles` / `cyStyleBindings` in its upgrade, then drops them.
+// `cyStyles` / `cyStyleBindings` in its upgrade, then drops them. The upgrade
+// also moves the lock and arrow color options of each network from the `uiState`
+// row into its styles (`cyStyles.dependencies`, #1155). Rows without them, which
+// only development builds of v17 wrote, read as the defaults.
 export const currentVersion: number = 17
 
 /**
@@ -326,6 +331,9 @@ const migrateStylesInUpgrade = async (tx: Transaction): Promise<void> => {
     const storedStyles = readableStyles(
       await tx.table(ObjectStoreNames.SharedStyles).toArray(),
     )
+    const uiStateRow: unknown = onDisk.contains(ObjectStoreNames.UiState)
+      ? await tx.table(ObjectStoreNames.UiState).get(DEFAULT_UI_STATE_ID)
+      : undefined
     const { styles, bindings } = migrateLegacyStyleRows(
       await legacyRows('cyVisualStyles'),
       await legacyRows('cyStyleLibrary'),
@@ -345,9 +353,15 @@ const migrateStylesInUpgrade = async (tx: Transaction): Promise<void> => {
             .primaryKeys()) as IdType[],
         ),
       },
+      uiStateRow,
     )
     await tx.table(ObjectStoreNames.SharedStyles).bulkPut(styles)
     await tx.table(ObjectStoreNames.StyleBindings).bulkPut(bindings)
+    if (uiStateRow !== undefined) {
+      await tx
+        .table(ObjectStoreNames.UiState)
+        .put(withoutStyleDependencies(uiStateRow))
+    }
     // History holding a pre-v17 style switch cannot be replayed safely
     // (clearHistoryWithStyleSwitches); the rest is kept
     if (onDisk.contains(ObjectStoreNames.UndoStacks)) {
@@ -1471,7 +1485,7 @@ export const clearStyleBindingsFromDb = async (): Promise<void> => {
  */
 export const putLegacyNetworkStyleToDb = async (
   networkId: IdType,
-  style: Pick<SharedStyle, 'id' | 'name' | 'visualStyle'>,
+  style: Pick<SharedStyle, 'id' | 'name' | 'visualStyle' | 'dependencies'>,
 ): Promise<void> => {
   const table = db.table('cyVisualStyles')
   await db.transaction('rw', table, async () => {
@@ -1500,6 +1514,7 @@ export const putLegacyNetworkStyleToDb = async (
         id: style.id,
         name: style.name,
         visualStyle: serializeVisualStyle(style.visualStyle),
+        dependencies: readStyleDependencies(style.dependencies),
       },
       enumerable: true,
       writable: true,
@@ -1525,6 +1540,7 @@ export const getNetworkStyleFromDb = async (
     // styles are in their legacy rows: read them there
     const legacy = readLegacyStyleRow(
       await db.table('cyVisualStyles').get(networkId),
+      await db.uiState.get({ id: DEFAULT_UI_STATE_ID }),
     )
     const active = legacy?.styleSet.styles[legacy.styleSet.activeStyleId]
     if (legacy !== undefined && active?.visualStyle !== undefined) {
@@ -1543,6 +1559,7 @@ export const getNetworkStyleFromDb = async (
             id: minimal.id,
             name: minimal.name,
             visualStyle: minimal.visualStyle,
+            dependencies: minimal.dependencies,
           },
         },
       },
@@ -1571,7 +1588,12 @@ export const getNetworkStyleFromDb = async (
     visualStyleSet: {
       activeStyleId: style.id,
       styles: {
-        [style.id]: { id: style.id, name: style.name, visualStyle },
+        [style.id]: {
+          id: style.id,
+          name: style.name,
+          visualStyle,
+          dependencies: style.dependencies,
+        },
       },
     },
   }

@@ -11,6 +11,7 @@ import {
   RenderedNetwork,
   StyleInputs,
 } from './renderGuard'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 describe('isShowing', () => {
   it('is false before anything was rendered', () => {
@@ -69,7 +70,7 @@ describe('isSameStyleInputs', () => {
   const inputs: StyleInputs = {
     visualStyle: VisualStyleFn.createVisualStyle(),
     table,
-    visualEditorProperties: undefined,
+    dependencies: DEFAULT_STYLE_DEPENDENCIES,
   }
 
   it('is false before any style was applied', () => {
@@ -90,7 +91,7 @@ describe('isSameStyleInputs', () => {
     expect(
       isSameStyleInputs(inputs, {
         ...inputs,
-        visualEditorProperties: {} as StyleInputs['visualEditorProperties'],
+        dependencies: { ...DEFAULT_STYLE_DEPENDENCIES },
       }),
     ).toBe(false)
   })

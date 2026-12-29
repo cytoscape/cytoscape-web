@@ -49,6 +49,9 @@ export const UndoCommandType = {
   // ids travel, never style content. Replaces SWITCH_STYLE, which pre-v17
   // builds recorded; the v17 upgrade clears history containing it.
   ASSIGN_STYLE: 'ASSIGN_STYLE',
+  // An option of a network's shared style (#1155): params are
+  // [networkId, dependency name, boolean].
+  SET_STYLE_DEPENDENCY: 'SET_STYLE_DEPENDENCY',
   // A canvas edit of annotations (move, resize, rotate, delete, reorder):
   // params are [networkId, AnnotationListPatch]: the patch from the list
   // after the edit to the one before (undo), and the reverse (redo). An entry

@@ -18,6 +18,7 @@ import {
   transformNodeShape,
   transformRotation,
 } from './cyjsRenderUtil'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 describe('transformNodeShape', () => {
   it('maps every app node shape to a cytoscape.js shape', () => {
@@ -177,11 +178,12 @@ describe('node label justification', () => {
       createTable('nodes', []),
       createTable('edges', []),
     )
-    const { nodes, stylesheet } = createCyElements([], view, vs, {
-      nodeSizeLocked: false,
-      arrowColorMatchesEdge: false,
-      tableDisplayConfiguration: { nodeTable: {}, edgeTable: {} } as any,
-    })
+    const { nodes, stylesheet } = createCyElements(
+      [],
+      view,
+      vs,
+      DEFAULT_STYLE_DEPENDENCIES,
+    )
     const cy = cytoscape({
       headless: true,
       styleEnabled: true,

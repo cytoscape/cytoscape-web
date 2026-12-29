@@ -4,6 +4,7 @@ import {
   NetworkBypasses,
   NetworkStyleBinding,
   SharedStyle,
+  StyleDependencies,
   VisualStyle,
 } from '../VisualStyleModel'
 import { UpdateVisualStyleAction } from './VisualStyleStoreModel'
@@ -167,11 +168,29 @@ export interface SharedStyleAction {
 
   /**
    * Add a new workspace style (an in-app action: never merged). Bypasses are
-   * stripped; the name is made unique. Returns the new style id.
+   * stripped; the name is made unique. Without `dependencies` it gets the
+   * defaults. Returns the new style id.
    */
-  createStyle: (name: string, visualStyle: VisualStyle) => IdType
+  createStyle: (
+    name: string,
+    visualStyle: VisualStyle,
+    dependencies?: StyleDependencies,
+  ) => IdType
 
-  /** Copy a style under a new unique name. Undefined for an unknown id. */
+  /**
+   * Change dependencies of the style a network uses (#1155), and so of every
+   * network on it, as the property setters do. A change to the value it
+   * already has writes nothing and marks no network modified. A name that is
+   * not a dependency, or a value that is not a boolean, changes nothing at
+   * all. A network with no style, or whose style has not arrived from
+   * another tab yet, is ignored.
+   */
+  setStyleDependencies: (
+    networkId: IdType,
+    changes: Partial<StyleDependencies>,
+  ) => void
+
+  /** Copy a style, dependencies included, under a new unique name. Undefined for an unknown id. */
   duplicateStyle: (styleId: IdType) => IdType | undefined
 
   /**
@@ -194,7 +213,7 @@ export interface SharedStyleAction {
   deleteUnusedStyles: (styleIds: readonly IdType[]) => IdType[]
 
   /**
-   * Restore a built-in's original property values. Returns false for an
+   * Restore a built-in's original property values and dependencies. Returns false for an
    * unknown id or a workspace style.
    */
   resetBuiltinStyle: (styleId: IdType) => boolean

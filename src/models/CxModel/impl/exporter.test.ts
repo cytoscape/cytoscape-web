@@ -24,6 +24,7 @@ import { VisualPropertyValueTypeName } from '../../VisualStyleModel/VisualProper
 import { Cx2 } from '../Cx2'
 import { createCyNetworkFromCx2 } from './converter'
 import { exportCyNetworkToCx2 } from './exporter'
+import { createStyleSet } from '../../VisualStyleModel/impl/visualStyleSetImpl'
 
 // to run these: npx jest src/models/CxModel/impl/exporter.test.ts
 
@@ -293,8 +294,6 @@ describe('exporter', () => {
         networkAttributes,
         visualStyleOptions: {
           visualEditorProperties: {
-            nodeSizeLocked: true,
-            arrowColorMatchesEdge: false,
             tableDisplayConfiguration: {
               nodeTable: {
                 columnConfiguration: [{ attributeName: 'name', visible: true }],
@@ -313,6 +312,12 @@ describe('exporter', () => {
         },
       }
 
+      cyNetwork.visualStyleSet = createStyleSet(visualStyle, 'Default', {
+        nodeSizeLocked: true,
+        arrowColorMatchesEdge: false,
+        nodeCustomGraphicsSizeSync: false,
+      })
+
       const cx2 = exportCyNetworkToCx2(cyNetwork)
 
       // Check for visual editor properties
@@ -328,6 +333,10 @@ describe('exporter', () => {
         expect(
           visualEditorPropertiesAspect.visualEditorProperties[0].properties
             .arrowColorMatchesEdge,
+        ).toBe(false)
+        expect(
+          visualEditorPropertiesAspect.visualEditorProperties[0].properties
+            .nodeCustomGraphicsSizeSync,
         ).toBe(false)
       }
     })

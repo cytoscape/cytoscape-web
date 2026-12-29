@@ -39,7 +39,10 @@ import { useRendererStore } from '../../../data/hooks/stores/RendererStore'
 import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from '../../../data/hooks/stores/VisualStyleStore'
 import { useCreateEdge } from '../../../data/hooks/useCreateEdge'
 import { useCreateNode } from '../../../data/hooks/useCreateNode'
 import { useUndoStack } from '../../../data/hooks/useUndoStack'
@@ -406,9 +409,10 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // Visual style store actions and selectors
   const visualStyles = useVisualStyleStore((state) => state.visualStyles)
 
-  // Visual editor properties from UI state
-  const visualEditorProperties = useUiStateStore(
-    (state) => state.ui.visualStyleOptions[id]?.visualEditorProperties,
+  // The options of the network's shared style (#1155). The stored object, so
+  // it changes only with them.
+  const dependencies = useVisualStyleStore((state) =>
+    getStyleDependencies(state, id),
   )
 
   // Table and summary stores
@@ -717,7 +721,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       nodeTable: table.nodeTable,
       edgeTable: table.edgeTable,
       visualStyle: vs,
-      visualEditorProperties,
+      dependencies,
       onChartsHidden: chartLimitWarner(
         id,
         chartLimitWarnedRef.current,
@@ -733,7 +737,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       network.edges,
       updatedNetworkView,
       vs,
-      visualEditorProperties,
+      dependencies,
       {
         selection: {
           nodes: networkView?.selectedNodes ?? [],
@@ -1215,7 +1219,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       startFramedRender(nodes, edges, !savedViewport && forceFit, {
         visualStyle: vs,
         table,
-        visualEditorProperties,
+        dependencies,
       })
       return
     }
@@ -1228,7 +1232,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     appliedStyleInputsRef.current = {
       visualStyle: vs,
       table,
-      visualEditorProperties,
+      dependencies,
     }
   }
 
@@ -1270,7 +1274,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       nodeTable: table.nodeTable,
       edgeTable: table.edgeTable,
       visualStyle: vs,
-      visualEditorProperties,
+      dependencies,
       onChartsHidden: chartLimitWarner(
         id,
         chartLimitWarnedRef.current,
@@ -1282,7 +1286,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       network.edges,
       updatedNetworkView,
       vs,
-      visualEditorProperties,
+      dependencies,
       {
         selection: {
           nodes: networkView?.selectedNodes ?? [],
@@ -1316,7 +1320,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     appliedStyleInputsRef.current = {
       visualStyle: vs,
       table,
-      visualEditorProperties,
+      dependencies,
     }
   }
 
@@ -1367,7 +1371,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    * Effect: Updates the Cytoscape.js rendered style and view model when relevant application state changes.
    *
    * This effect is triggered whenever the visual style (`vs`), table data (`table`), or
-   * visual editor properties (`visualEditorProperties`) change. It applies the computed
+   * style dependencies (`dependencies`) change. It applies the computed
    * visual style to the Cytoscape.js instance, updates the node and edge styles,
    * and persists the updated view model.
    *
@@ -1394,7 +1398,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     const inputs: StyleInputs = {
       visualStyle: vs,
       table,
-      visualEditorProperties,
+      dependencies,
     }
     if (isSameStyleInputs(appliedStyleInputsRef.current, inputs)) {
       return
@@ -1407,7 +1411,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       nodeTable: table.nodeTable,
       edgeTable: table.edgeTable,
       visualStyle: vs,
-      visualEditorProperties,
+      dependencies,
       onChartsHidden: chartLimitWarner(
         id,
         chartLimitWarnedRef.current,
@@ -1421,7 +1425,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       network.edges,
       updatedNetworkView,
       vs,
-      visualEditorProperties,
+      dependencies,
     )
 
     // A one-cell edit usually leaves the stylesheet as it was. Setting it
@@ -1451,7 +1455,7 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       applyStyleInputs()
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- style/table triggers only; networkView is written here (loop)
-    [vs, table, visualEditorProperties],
+    [vs, table, dependencies],
   )
 
   /**

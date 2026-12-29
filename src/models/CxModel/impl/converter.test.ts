@@ -284,15 +284,68 @@ describe('converter', () => {
 
       const cyNetwork = createCyNetworkFromCx2(networkId, cx2)
 
-      expect(cyNetwork.visualStyleOptions).toBeDefined()
-      if (cyNetwork.visualStyleOptions) {
-        expect(
-          cyNetwork.visualStyleOptions.visualEditorProperties.nodeSizeLocked,
-        ).toBe(true)
-        expect(
-          cyNetwork.visualStyleOptions.visualEditorProperties
-            .arrowColorMatchesEdge,
-        ).toBe(false)
+      expect(
+        Object.keys(cyNetwork.visualStyleOptions!.visualEditorProperties),
+      ).toEqual(['tableDisplayConfiguration'])
+      const { activeStyleId, styles } = cyNetwork.visualStyleSet!
+      expect(styles[activeStyleId].dependencies).toEqual({
+        nodeSizeLocked: true,
+        arrowColorMatchesEdge: false,
+        nodeCustomGraphicsSizeSync: true,
+      })
+    })
+
+    it('gives the options of the document to every style of the network', () => {
+      const file = (properties: unknown): Cx2 =>
+        [
+          { CXVersion: '2.0' },
+          { attributeDeclarations: [{}] },
+          { visualProperties: [{ default: {} }] },
+          { visualEditorProperties: [{ properties }] },
+          {
+            cyWebVisualStyles: [
+              {
+                version: '1.0',
+                activeStyleId: 'a',
+                styles: ['a', 'b'].map((id) => ({
+                  id,
+                  name: id,
+                  visualProperties: {},
+                })),
+              },
+            ],
+          },
+          { status: [{ success: true }] },
+        ] as unknown as Cx2
+      const dependenciesFrom = (properties: unknown) =>
+        Object.values(
+          createCyNetworkFromCx2('n', file(properties)).visualStyleSet!.styles,
+        ).map((style) => style.dependencies)
+
+      const locked = {
+        nodeSizeLocked: true,
+        arrowColorMatchesEdge: false,
+        nodeCustomGraphicsSizeSync: false,
+      }
+      expect(dependenciesFrom(locked)).toEqual([locked, locked])
+
+      // Only real booleans count
+      const defaults = {
+        nodeSizeLocked: false,
+        arrowColorMatchesEdge: false,
+        nodeCustomGraphicsSizeSync: true,
+      }
+      for (const properties of [
+        {
+          nodeSizeLocked: 'true',
+          arrowColorMatchesEdge: 1,
+          nodeCustomGraphicsSizeSync: null,
+        },
+        JSON.parse('{"__proto__":{"nodeSizeLocked":true}}'),
+        null,
+        'nodeSizeLocked',
+      ]) {
+        expect(dependenciesFrom(properties)).toEqual([defaults, defaults])
       }
     })
 
@@ -449,16 +502,15 @@ describe('converter', () => {
       }
 
       // Verify visual style options
-      expect(cyNetwork.visualStyleOptions).toBeDefined()
-      if (cyNetwork.visualStyleOptions) {
-        expect(
-          cyNetwork.visualStyleOptions.visualEditorProperties.nodeSizeLocked,
-        ).toBe(false)
-        expect(
-          cyNetwork.visualStyleOptions.visualEditorProperties
-            .arrowColorMatchesEdge,
-        ).toBe(true)
-      }
+      expect(
+        Object.keys(cyNetwork.visualStyleOptions!.visualEditorProperties),
+      ).toEqual(['tableDisplayConfiguration'])
+      const { activeStyleId, styles } = cyNetwork.visualStyleSet!
+      expect(styles[activeStyleId].dependencies).toEqual({
+        nodeSizeLocked: false,
+        arrowColorMatchesEdge: true,
+        nodeCustomGraphicsSizeSync: true,
+      })
 
       // Verify optional aspects
       expect(cyNetwork.otherAspects).toBeDefined()

@@ -21,6 +21,7 @@ import { cxVisualPropertyConverter } from './cxVisualPropertyConverter'
 import { SpecialPropertyName } from './CyjsProperties/CyjsStyleModels/directMappingSelector'
 import { DEFAULT_CUSTOM_GRAPHICS_SIZE } from './defaultVisualStyle'
 import { createVisualStyle, nodeVisualProperties } from './visualStyleFnImpl'
+import { DEFAULT_STYLE_DEPENDENCIES } from './styleDependenciesImpl'
 
 describe('getCustomGraphicNodeVps', () => {
   it('returns only the nine graphic slots, in slot order', () => {
@@ -145,7 +146,12 @@ describe('nine custom graphics slots in the view', () => {
       vs,
       createTable('nodes'),
       createTable('edges'),
-      { visualEditorProperties: { nodeCustomGraphicsSizeSync: false } },
+      {
+        dependencies: {
+          ...DEFAULT_STYLE_DEPENDENCIES,
+          nodeCustomGraphicsSizeSync: false,
+        },
+      },
     )
     const images = valueOf(view, SpecialPropertyName.BackgroundImage)
     expect(images).toHaveLength(2)

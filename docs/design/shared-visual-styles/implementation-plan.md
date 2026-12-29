@@ -312,6 +312,10 @@ Editing a shared style must:
 
 ### 4.8 Style options belong to the style
 
+> **Done in #1155**, with "Lock Size to Node" (`nodeCustomGraphicsSizeSync`),
+> added since. See `StyleDependencies` in
+> `docs/specifications/SHARED_VISUAL_STYLES.md`.
+
 `nodeSizeLocked` and `arrowColorMatchesEdge` describe how a style draws, so
 they belong in `SharedStyle` (Desktop keeps them as style dependencies).
 `tableDisplayConfiguration`, which shares the `visualEditorProperties`
@@ -595,7 +599,7 @@ Decided (2026-12-09):
 - **CX2 output does not change**, bypasses included.
 - **"Save Style as Preset…" / "Remove from Presets"** postponed (§11).
 - **Style options** (`nodeSizeLocked`, `arrowColorMatchesEdge`) belong to the
-  style; follow-up PR (§4.8).
+  style; follow-up PR (§4.8), done in #1155.
 - **Merge candidates (Q-A):** only a CX2 import triggers a merge, and it can
   match **any** registry style, including built-ins and styles created in the
   app (§4.3).

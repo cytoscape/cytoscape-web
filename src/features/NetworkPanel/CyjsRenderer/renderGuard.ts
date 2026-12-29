@@ -7,8 +7,8 @@
  * `renderNetwork` removes every element and adds it back. It is needed only
  * when the Cytoscape.js instance does not show the network yet. A topology
  * change to the network on screen goes to `updateTopology`, which adds and
- * removes only the changed elements. Style, table and visual editor
- * changes are applied in place by `onStyleModelUpdate`, and it needs to know
+ * removes only the changed elements. Style, style dependency and
+ * table changes are applied in place by `onStyleModelUpdate`, and it needs to know
  * which inputs the elements on screen were already styled from.
  *
  * Topology changes are detected with `NetworkStore.topologyVersions`, which
@@ -20,8 +20,10 @@ import type { Core } from 'cytoscape'
 
 import { IdType } from '../../../models/IdType'
 import type { TableRecord } from '../../../models/StoreModel/TableStoreModel'
-import type { VisualStyle } from '../../../models/VisualStyleModel'
-import type { VisualEditorProperties } from '../../../models/VisualStyleModel/VisualStyleOptions'
+import type {
+  StyleDependencies,
+  VisualStyle,
+} from '../../../models/VisualStyleModel'
 
 /**
  * The network a Cytoscape.js instance shows, recorded when a full render
@@ -39,7 +41,7 @@ export interface RenderedNetwork {
 export interface StyleInputs {
   readonly visualStyle: VisualStyle
   readonly table: TableRecord
-  readonly visualEditorProperties: VisualEditorProperties | undefined
+  readonly dependencies: StyleDependencies
 }
 
 /** True when `cy` was last rendered with the network `networkId`. */
@@ -77,4 +79,4 @@ export const isSameStyleInputs = (
   applied !== null &&
   applied.visualStyle === next.visualStyle &&
   applied.table === next.table &&
-  applied.visualEditorProperties === next.visualEditorProperties
+  applied.dependencies === next.dependencies

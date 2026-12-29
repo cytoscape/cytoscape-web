@@ -127,6 +127,7 @@ import {
   serializeVisualStyle,
 } from './serialization/mapSerialization'
 import { bindingToRow } from './serialization/sharedStyleRows'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 const ensureDebugNamespace = () => {
   ;(window as any).debug = {}
@@ -225,8 +226,6 @@ const createTableModel = (id: IdType, columnName: string): Table => {
 const createVisualStyleOptionsModel = (): VisualStyleOptions => {
   return {
     visualEditorProperties: {
-      nodeSizeLocked: true,
-      arrowColorMatchesEdge: false,
       tableDisplayConfiguration: {
         nodeTable: {
           columnConfiguration: [],
@@ -506,6 +505,7 @@ describe('CyDB regressions', () => {
       id: 'style-complete',
       name: 'Complete',
       kind: 'workspace',
+      dependencies: DEFAULT_STYLE_DEPENDENCIES,
       createdAt: 1,
       visualStyle: createVisualStyle(),
     })
@@ -1829,6 +1829,7 @@ describe('schema upgrade from v13', () => {
         id: 'style-x',
         name: 'X',
         kind: 'workspace',
+        dependencies: DEFAULT_STYLE_DEPENDENCIES,
         visualStyle: createVisualStyle(),
         createdAt: 1,
       })
@@ -1863,6 +1864,7 @@ describe('schema upgrade from v13', () => {
       await putLegacyNetworkStyleToDb('net-a', {
         id: 'style-a',
         name: 'Mine',
+        dependencies: DEFAULT_STYLE_DEPENDENCIES,
         visualStyle: {
           ...createVisualStyle(),
           nodeBackgroundColor: {
@@ -1884,6 +1886,97 @@ describe('schema upgrade from v13', () => {
     expect(visualStyle.nodeBackgroundColor.defaultValue).toBe('#777777')
   })
 
+  // #1155: Lock node width and height and the like were options of a network
+  it('moves the options of each network into its style at the v17 upgrade', async () => {
+    ensureDebugNamespace()
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    const old = new Dexie(DB_NAME)
+    old.version(14).stores({
+      workspace: 'id',
+      cyVisualStyles: 'id',
+      uiState: 'id',
+    })
+    await old.open()
+    const networkIds = ['net-a', 'net-b', 'net-c']
+    await old
+      .table('workspace')
+      .put({ ...createWorkspaceModel('ws-1'), networkIds })
+    for (const id of networkIds) {
+      await old
+        .table('cyVisualStyles')
+        .put({ id, visualStyle: legacyStyle('#111111') })
+    }
+    const tableDisplayConfiguration = {
+      nodeTable: { columnConfiguration: [] },
+      edgeTable: { columnConfiguration: [] },
+    }
+    const locked = {
+      visualEditorProperties: {
+        nodeSizeLocked: true,
+        arrowColorMatchesEdge: true,
+        nodeCustomGraphicsSizeSync: false,
+        tableDisplayConfiguration,
+      },
+    }
+    await old.table('uiState').put({
+      id: 'uistate',
+      enablePopup: true,
+      visualStyleOptions: { 'net-b': locked, 'net-c': locked },
+    })
+    old.close()
+
+    const dependenciesOf = async (networkId: string) => {
+      const { visualStyleSet } = await getNetworkStyleFromDb(networkId)
+      return visualStyleSet!.styles[visualStyleSet!.activeStyleId].dependencies
+    }
+    const all = {
+      nodeSizeLocked: true,
+      arrowColorMatchesEdge: true,
+      nodeCustomGraphicsSizeSync: false,
+    }
+
+    // A session held at v14 reads them from where they are, and an edit goes
+    // to the style's legacy row
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      expect(await dependenciesOf('net-a')).toEqual(DEFAULT_STYLE_DEPENDENCIES)
+      expect(await dependenciesOf('net-c')).toEqual(all)
+      const { visualStyle, visualStyleSet } =
+        await getNetworkStyleFromDb('net-c')
+      await putLegacyNetworkStyleToDb('net-c', {
+        id: visualStyleSet!.activeStyleId,
+        name: 'C',
+        visualStyle,
+        dependencies: { ...all, nodeSizeLocked: false },
+      })
+      expect(await dependenciesOf('net-c')).toEqual({
+        ...all,
+        nodeSizeLocked: false,
+      })
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
+
+    await initializeDb()
+    expect(await dependenciesOf('net-a')).toEqual(DEFAULT_STYLE_DEPENDENCIES)
+    expect(await dependenciesOf('net-b')).toEqual(all)
+    expect(await dependenciesOf('net-c')).toEqual({
+      ...all,
+      nodeSizeLocked: false,
+    })
+    // Identical but for the options: three styles, not one
+    expect(await getAllSharedStylesFromDb()).toHaveLength(3)
+    const ui = await getUiStateFromDb()
+    expect(ui?.enablePopup).toBe(true)
+    expect(ui?.visualStyleOptions['net-b']).toEqual({
+      visualEditorProperties: { tableDisplayConfiguration },
+    })
+  })
+
   // A held session keeps each network's style in its legacy row, so the
   // binding and style deletes must remove that row, or the style survives.
   it('removes the legacy style rows on a binding or style delete in a session held at v14', async () => {
@@ -1900,6 +1993,7 @@ describe('schema upgrade from v13', () => {
         await putLegacyNetworkStyleToDb(id, {
           id: `style-${id}`,
           name: id,
+          dependencies: DEFAULT_STYLE_DEPENDENCIES,
           visualStyle: {
             ...createVisualStyle(),
             nodeBackgroundColor: {
@@ -1971,6 +2065,7 @@ describe('schema upgrade from v13', () => {
       await putLegacyNetworkStyleToDb('net-a', {
         id: 's1',
         name: 'One',
+        dependencies: DEFAULT_STYLE_DEPENDENCIES,
         visualStyle: {
           ...createVisualStyle(),
           nodeBackgroundColor: {

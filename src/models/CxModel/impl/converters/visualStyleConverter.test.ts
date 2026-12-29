@@ -567,12 +567,6 @@ describe('visualStyleConverter', () => {
 
       expect(visualStyleOptions).toBeDefined()
       expect(visualStyleOptions.visualEditorProperties).toBeDefined()
-      expect(visualStyleOptions.visualEditorProperties.nodeSizeLocked).toBe(
-        true,
-      )
-      expect(
-        visualStyleOptions.visualEditorProperties.arrowColorMatchesEdge,
-      ).toBe(false)
       expect(
         visualStyleOptions.visualEditorProperties.tableDisplayConfiguration,
       ).toBeDefined()
@@ -601,12 +595,6 @@ describe('visualStyleConverter', () => {
 
       expect(visualStyleOptions).toBeDefined()
       expect(visualStyleOptions.visualEditorProperties).toBeDefined()
-      expect(visualStyleOptions.visualEditorProperties.nodeSizeLocked).toBe(
-        false,
-      )
-      expect(
-        visualStyleOptions.visualEditorProperties.arrowColorMatchesEdge,
-      ).toBe(false)
     })
 
     it('should handle missing visual editor properties', () => {

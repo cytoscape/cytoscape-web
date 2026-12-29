@@ -4,9 +4,9 @@ import {
   TableConfig,
   TableDisplayConfiguration,
 } from '../../TableModel/TableDisplayConfiguration'
+import { StyleDependencies } from '../../VisualStyleModel'
+import { readStyleDependencies } from '../../VisualStyleModel/impl/styleDependenciesImpl'
 import {
-  customGraphicsSizeSync,
-  DEFAULT_CUSTOM_GRAPHICS_SIZE_SYNC,
   VisualEditorProperties,
   VisualStyleOptions,
 } from '../../VisualStyleModel/VisualStyleOptions'
@@ -175,14 +175,34 @@ const getEdges = (cx2: Cx2): Edge[] => {
   return getAspect(cx2, CoreAspectTag.Edges) as Edge[]
 }
 
-const getVisualEditorProperties = (cx2: Cx2): VisualStyleOptions => {
-  const filtered = cx2.filter((entry) => {
-    return Object.prototype.hasOwnProperty.call(
-      entry,
+/**
+ * The `properties` of the first `visualEditorProperties` aspect, as they are
+ * in the document, or undefined.
+ */
+const getRawVisualEditorProperties = (cx2: Cx2): unknown => {
+  const entry = cx2.find((aspect) =>
+    Object.prototype.hasOwnProperty.call(
+      aspect,
       CoreAspectTag.VisualEditorProperties,
-    )
-  })
+    ),
+  )
+  const values: unknown =
+    entry === undefined ? undefined : Object.values(entry)[0]
+  const first: unknown = Array.isArray(values) ? values[0] : undefined
+  return typeof first === 'object' && first !== null
+    ? Object.values(first)[0]
+    : undefined
+}
 
+/**
+ * The options of the document's style (#1155). CX2 has one set of them, for
+ * the active style.
+ */
+const getStyleDependencies = (cx2: Cx2): StyleDependencies =>
+  readStyleDependencies(getRawVisualEditorProperties(cx2))
+
+/** What `visualEditorProperties` says of the network: its table display. */
+const getVisualEditorProperties = (cx2: Cx2): VisualStyleOptions => {
   const attributeDeclarations =
     getAttributeDeclarations(cx2).attributeDeclarations[0]
 
@@ -198,26 +218,10 @@ const getVisualEditorProperties = (cx2: Cx2): VisualStyleOptions => {
     visible: true,
   }))
 
-  if (filtered.length === 0) {
-    return {
-      visualEditorProperties: {
-        nodeSizeLocked: false,
-        arrowColorMatchesEdge: false,
-        nodeCustomGraphicsSizeSync: DEFAULT_CUSTOM_GRAPHICS_SIZE_SYNC,
-        tableDisplayConfiguration: {
-          nodeTable: {
-            columnConfiguration: nodeColumnConfiguration,
-          },
-          edgeTable: {
-            columnConfiguration: edgeColumnConfiguration,
-          },
-        },
-      },
-    }
-  }
-  const properties = Object.values(
-    Object.values(filtered[0])[0][0],
-  )[0] as VisualEditorProperties
+  const properties = getRawVisualEditorProperties(cx2) as
+    | Partial<VisualEditorProperties>
+    | null
+    | undefined
 
   // When a CX2 network is imported, every node and edge column must have an
   // entry: the stored ones first, then the columns they do not name. The input
@@ -258,12 +262,7 @@ const getVisualEditorProperties = (cx2: Cx2): VisualStyleOptions => {
         }
 
   return {
-    visualEditorProperties: {
-      nodeSizeLocked: properties?.nodeSizeLocked ?? false,
-      arrowColorMatchesEdge: properties.arrowColorMatchesEdge ?? false,
-      nodeCustomGraphicsSizeSync: customGraphicsSizeSync(properties),
-      tableDisplayConfiguration,
-    },
+    visualEditorProperties: { tableDisplayConfiguration },
   }
 }
 
@@ -305,6 +304,7 @@ export {
   getNodeBypasses,
   getNodes,
   getOptionalAspects,
+  getStyleDependencies,
   getVisualEditorProperties,
   getVisualProperties,
 }

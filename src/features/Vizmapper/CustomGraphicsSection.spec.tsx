@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
 import VisualStyleFn, {
   VisualProperty,
   VisualPropertyValueType,
@@ -9,6 +8,10 @@ import VisualStyleFn, {
 import { getDefaultVisualStyle } from '../../models/VisualStyleModel/impl/defaultVisualStyle'
 import { CustomGraphicsNameType } from '../../models/VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
 import { CustomGraphicsSection } from './CustomGraphicsSection'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from '../../data/hooks/stores/VisualStyleStore'
 
 // The rows pull in the undo stack and the mapping forms; the section only
 // decides which rows exist.
@@ -38,9 +41,8 @@ const renderSection = (vps = nodeVps()) =>
 
 describe('CustomGraphicsSection', () => {
   beforeEach(() => {
-    useUiStateStore.setState((state) => ({
-      ui: { ...state.ui, visualStyleOptions: {} },
-    }))
+    useVisualStyleStore.getState().deleteAll()
+    useVisualStyleStore.getState().bindNetworkStyle(NETWORK_ID)
   })
 
   it('shows slot 1 alone for a style with no custom graphics', () => {
@@ -115,8 +117,8 @@ describe('CustomGraphicsSection', () => {
     fireEvent.click(input)
 
     expect(
-      useUiStateStore.getState().ui.visualStyleOptions[NETWORK_ID]
-        ?.visualEditorProperties?.nodeCustomGraphicsSizeSync,
+      getStyleDependencies(useVisualStyleStore.getState(), NETWORK_ID)
+        .nodeCustomGraphicsSizeSync,
     ).toBe(false)
   })
 })

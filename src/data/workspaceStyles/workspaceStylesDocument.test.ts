@@ -23,6 +23,7 @@ import {
   planWorkspaceStyles,
   toTime,
 } from './workspaceStylesDocument'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 const BG = VisualPropertyName.NodeBackgroundColor
 const minimal = getBuiltinStyle(FALLBACK_STYLE_ID)!
@@ -33,6 +34,7 @@ const style = (id: string, extra: Partial<SharedStyle> = {}): SharedStyle => ({
   id,
   name: id,
   kind: 'workspace',
+  dependencies: DEFAULT_STYLE_DEPENDENCIES,
   visualStyle: colored('#111111'),
   createdAt: 1,
   ...extra,
@@ -125,7 +127,7 @@ describe('buildWorkspaceStyles', () => {
       },
     ).styles
     expect(Object.keys(entry).sort()).toEqual(
-      ['createdAt', 'id', 'kind', 'name', 'visualStyle'].sort(),
+      ['createdAt', 'dependencies', 'id', 'kind', 'name', 'visualStyle'].sort(),
     )
     expect(JSON.stringify(entry)).not.toContain('#00FF00')
   })
@@ -562,5 +564,51 @@ describe('working in more than one browser or workspace', () => {
 
     const [back] = open(changed, other.styles).styles
     expect(back.visualStyle[BG].defaultValue).toBe('#000001')
+  })
+})
+
+describe('style dependencies (#1155)', () => {
+  const locked = { ...DEFAULT_STYLE_DEPENDENCIES, nodeSizeLocked: true }
+
+  it('survive save and open', () => {
+    const parsed = viaNdex(
+      build([style('s', { dependencies: locked })], bind('a', 's')),
+    )
+    const plan = planWorkspaceStyles(parsed, [], none)
+    expect(plan.styles[0].dependencies).toEqual(locked)
+  })
+
+  it('count as a change of a preset', () => {
+    const saved = viaNdex(
+      build([{ ...minimal, dependencies: locked }], bind('a', minimal.id)),
+    )
+    const plan = planWorkspaceStyles(saved, [], none)
+    expect(plan.styles).toHaveLength(1)
+    expect(plan.styles[0]).toMatchObject({
+      id: minimal.id,
+      kind: 'builtin',
+      dependencies: locked,
+    })
+  })
+
+  it('keep a style apart from a local favorite that differs only in them', () => {
+    const favorite = style('s', { favorite: true })
+    const saved = viaNdex(
+      build([style('s', { dependencies: locked })], bind('a', 's')),
+    )
+    const [added] = planWorkspaceStyles(saved, [favorite], none).styles
+    expect(added.id).not.toBe('s')
+    expect(added.dependencies).toEqual(locked)
+  })
+
+  it.each([
+    ['absent', undefined],
+    ['not booleans', { nodeSizeLocked: 'true', nodeCustomGraphicsSizeSync: 0 }],
+    ['a reserved key', JSON.parse('{"__proto__":{"nodeSizeLocked":true}}')],
+  ])('read as the defaults when %s', (_label, dependencies) => {
+    const document = build([style('s', { dependencies: locked })])
+    const [entry] = JSON.parse(JSON.stringify(document)).styles
+    const parsed = parse({ ...document, styles: [{ ...entry, dependencies }] })
+    expect(parsed?.styles[0].dependencies).toEqual(DEFAULT_STYLE_DEPENDENCIES)
   })
 })

@@ -12,6 +12,7 @@ import {
   NetworkBypasses,
   NetworkStyleBinding,
   SharedStyle,
+  StyleDependencies,
   StyleKind,
   VisualPropertyName,
   VisualPropertyValueType,
@@ -27,6 +28,7 @@ import {
   normalizeStyleName,
   splitBypasses,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import { readStyleDependencies } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
 import { visualStyleProblem } from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
@@ -42,6 +44,8 @@ export interface SharedStyleRow {
   kind: StyleKind
   createdAt: number
   visualStyle: VisualStyleWithRecords
+  /** Absent, or not a boolean, reads as the default (#1155). */
+  dependencies?: StyleDependencies
   /** Only on a favorite workspace style (#1070); absent otherwise. */
   favorite?: true
   /** Only on a favorite brought from another workspace (#1072). */
@@ -127,6 +131,7 @@ export const sharedStyleToRow = (style: SharedStyle): SharedStyleRow => ({
   kind: style.kind,
   createdAt: style.createdAt,
   visualStyle: serializeVisualStyle(style.visualStyle),
+  dependencies: readStyleDependencies(style.dependencies),
   ...(isFavoriteStyle(style) && {
     favorite: true as const,
     ...(style.carriedOver === true && { carriedOver: true as const }),
@@ -154,7 +159,16 @@ export const rowToSharedStyle = (
   if (!isRecord(row)) {
     return { ok: false, reason: 'not an object' }
   }
-  const { id, name, kind, createdAt, visualStyle, favorite, carriedOver } = row
+  const {
+    id,
+    name,
+    kind,
+    createdAt,
+    visualStyle,
+    dependencies,
+    favorite,
+    carriedOver,
+  } = row
   if (!isReusableStyleId(id)) {
     return { ok: false, reason: 'invalid id' }
   }
@@ -207,6 +221,7 @@ export const rowToSharedStyle = (
       createdAt,
       // A shared style never carries bypasses; drop any a row smuggles in.
       visualStyle: splitBypasses(deserialized).visualStyle,
+      dependencies: readStyleDependencies(dependencies),
       // Only a true boolean, and only on a workspace style (#1070)
       ...(favorite === true &&
         kind === 'workspace' && {

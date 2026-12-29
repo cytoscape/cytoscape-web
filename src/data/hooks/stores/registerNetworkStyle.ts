@@ -16,7 +16,11 @@
  */
 import { CyNetwork } from '@/models/CyNetworkModel'
 import { IdType } from '@/models/IdType'
-import { FALLBACK_STYLE_ID, VisualStyle } from '@/models/VisualStyleModel'
+import {
+  FALLBACK_STYLE_ID,
+  StyleDependencies,
+  VisualStyle,
+} from '@/models/VisualStyleModel'
 import {
   IncomingStyle,
   NetworkBypasses,
@@ -114,6 +118,7 @@ export const bindStylesOfCyNetwork = (
     const minimal = store.styles[FALLBACK_STYLE_ID]
     return bindIncomingStyle(networkId, {
       visualStyle: projectEffectiveStyle(minimal.visualStyle, bypasses),
+      dependencies: minimal.dependencies,
       styleId: FALLBACK_STYLE_ID,
       fromCx2: true,
     })
@@ -127,6 +132,7 @@ export const bindStylesOfCyNetwork = (
       }
       store.registerStyle({
         visualStyle: entry.visualStyle,
+        dependencies: entry.dependencies,
         name: entry.name,
         styleId: entry.id,
         fromCx2: options.fromCx2,
@@ -135,6 +141,7 @@ export const bindStylesOfCyNetwork = (
   }
   return bindIncomingStyle(networkId, {
     visualStyle: cyNetwork.visualStyle,
+    dependencies: active?.dependencies,
     name: active?.name,
     styleId: active?.id,
     fromCx2: options.fromCx2,
@@ -206,12 +213,14 @@ export const bindSavedCopy = (
  * Bind a network to the style `sourceNetworkId` uses, by identity, with the
  * bypasses `visualStyle` carries (a Hierarchy Viewer subnetwork and its
  * fetched style). Comparing content would stop sharing once the source's
- * style is edited. A source with no binding binds the fetched style as CX2.
+ * style is edited. A source with no binding binds the fetched style as CX2,
+ * with the `dependencies` it was fetched with.
  */
 export const bindToStyleOf = (
   networkId: IdType,
   sourceNetworkId: IdType,
   visualStyle: VisualStyle,
+  dependencies?: StyleDependencies,
 ): void => {
   const { bypasses } = splitBypasses(visualStyle)
   const shared = bindNetworkLike(
@@ -221,7 +230,7 @@ export const bindToStyleOf = (
     bypasses,
   )
   if (!shared) {
-    bindStylesOfCyNetwork(networkId, { visualStyle }, { fromCx2: true })
+    bindIncomingStyle(networkId, { visualStyle, dependencies, fromCx2: true })
   }
 }
 
@@ -317,7 +326,14 @@ export const withBoundStyle = <T extends NetworkStyleSource>(
     visualStyle,
     visualStyleSet: {
       activeStyleId: style.id,
-      styles: { [style.id]: { id: style.id, name: style.name, visualStyle } },
+      styles: {
+        [style.id]: {
+          id: style.id,
+          name: style.name,
+          visualStyle,
+          dependencies: { ...style.dependencies },
+        },
+      },
     },
   } as unknown as T & Pick<CyNetwork, 'visualStyleSet'>
 }

@@ -3,7 +3,10 @@
 // All store access via .getState(); no React hook subscriptions.
 
 import { deleteSharedStyle } from '@/data/hooks/stores/deleteSharedStyle'
-import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { IdType } from '@/models/IdType'
 import { UndoCommandType } from '@/models/StoreModel/UndoStoreModel'
@@ -1021,6 +1024,8 @@ export const visualStyleApi: VisualStyleApi = {
       const styleId = store.createStyle(
         options?.name ?? DEFAULT_IMPORTED_STYLE_NAME,
         cloneVisualStyle(visualStyle),
+        // `visualStyle` does not carry them: keep those the network uses
+        getStyleDependencies(store, networkId),
       )
       // Read again: a style:created listener runs before createStyle returns,
       // and can delete the new style or change this network's binding
