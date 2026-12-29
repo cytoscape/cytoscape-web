@@ -181,6 +181,7 @@ export type {
   NetworkSummary,
   NetworkView,
   Node,
+  StyleDependencies,
   Table,
   ValueType,
   VisualStyle,

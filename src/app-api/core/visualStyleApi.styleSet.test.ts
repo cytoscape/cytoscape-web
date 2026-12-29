@@ -10,6 +10,8 @@
 // would only test the fake. Only WorkspaceStore (the modified flag) and
 // UndoStore (the undo entry) are mocked here, because those are what the
 // assertions read.
+import { runInNewContext } from 'node:vm'
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { IdType } from '../../models/IdType'
@@ -1073,6 +1075,20 @@ describe('style dependencies (#1155)', () => {
     ['an array', [true]],
     ['a string', 'nodeSizeLocked'],
     ['a Map', new Map([['nodeSizeLocked', true]])],
+    [
+      'a class instance',
+      new (class Dependencies {
+        nodeSizeLocked = true
+      })(),
+    ],
+    // Its values are inherited, so they would read as "no change"
+    ['a custom prototype', Object.create({ nodeSizeLocked: true })],
+    [
+      'a custom prototype with none of its own',
+      Object.create(
+        Object.assign(Object.create(null), { nodeSizeLocked: true }),
+      ),
+    ],
     ['an unknown name', { nodeSizeLocked: true, nodeSizeLock: true }],
     ['a value that is not a boolean', { nodeSizeLocked: 'true' }],
     ['an undefined value', { nodeSizeLocked: undefined }],
@@ -1100,6 +1116,23 @@ describe('style dependencies (#1155)', () => {
     expect(styleCount()).toBe(styles)
     expect(mockSetNetworkModified).not.toHaveBeenCalled()
     expect(({} as any).polluted).toBeUndefined()
+  })
+
+  it.each([
+    [
+      'an object with no prototype',
+      Object.assign(Object.create(null), { nodeSizeLocked: true }),
+    ],
+    [
+      // As an iframe or a browser extension passes: another Object.prototype
+      'a plain object of another realm',
+      runInNewContext('({ nodeSizeLocked: true })'),
+    ],
+  ])('accepts %s', (_label, dependencies) => {
+    expect(visualStyleApi.setDependencies('net1', dependencies).success).toBe(
+      true,
+    )
+    expect(read('net1')).toEqual({ ...defaults, nodeSizeLocked: true })
   })
 
   it('refuses a missing argument with APP9', () => {

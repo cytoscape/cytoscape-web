@@ -542,8 +542,9 @@ The `visualEditorProperties` aspect is applied as on file import: its three
 options become the dependencies of the network's style
 ([`getDependencies`](#visualstyleapi-cywebvisualstyleapi)), and its table column
 configuration stays with the network. A CX2 without it gets the file-import
-defaults. A CX2 with no `visualProperties` has no style of its own: the network
-uses Minimal, with Minimal's dependencies.
+defaults. A CX2 with neither `visualProperties` nor a usable `cyWebVisualStyles`
+aspect has no style of its own: the network uses Minimal, with Minimal's
+dependencies.
 
 If `addToWorkspace: true`, adds to WorkspaceStore (fires `network:created`).
 If `navigate: true`, sets as current network (fires `network:switched`).

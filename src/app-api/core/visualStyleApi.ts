@@ -464,6 +464,22 @@ function styleNameProblem(name: unknown): ApiFailure | undefined {
 }
 
 /**
+ * Whether a value is an object literal, or an object with no prototype. An
+ * iframe or a browser extension has its own `Object.prototype`, so it is
+ * recognized by what it is, not by identity: the end of the prototype chain,
+ * with a `hasOwnProperty` of its own.
+ */
+function isPlainObject(value: unknown): value is object {
+  if (typeof value !== 'object' || value === null) return false
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return (
+    prototype === null ||
+    (Object.getPrototypeOf(prototype) === null &&
+      Object.prototype.hasOwnProperty.call(prototype, 'hasOwnProperty'))
+  )
+}
+
+/**
  * The dependencies an app passed, checked and copied, or why they cannot be
  * used. Every own key counts, so a misspelled name is reported instead of
  * ignored, and `__proto__` is refused.
@@ -471,8 +487,9 @@ function styleNameProblem(name: unknown): ApiFailure | undefined {
 function checkedDependencies(
   value: unknown,
 ): { changes: Partial<StyleDependencies> } | { failure: ApiFailure } {
-  // The tag refuses an array, a Map, a Promise: they would read as "no change"
-  if (Object.prototype.toString.call(value) !== '[object Object]') {
+  // An array, a Map, a class instance or inherited values are refused: they
+  // would read as "no change", or as less than the app meant
+  if (!isPlainObject(value)) {
     return {
       failure: fail(
         AppCodes.INVALID_INPUT,
@@ -483,7 +500,7 @@ function checkedDependencies(
   const changes: Partial<
     Record<keyof StyleDependencies, StyleDependencies[keyof StyleDependencies]>
   > = {}
-  for (const name of Reflect.ownKeys(value as object)) {
+  for (const name of Reflect.ownKeys(value)) {
     if (!isStyleDependencyName(name)) {
       return {
         failure: fail(
