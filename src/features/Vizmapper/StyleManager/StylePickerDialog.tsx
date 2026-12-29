@@ -179,6 +179,7 @@ export const StylePickerDialog = (
       name={style.name}
       provenance={PRESET_DESCRIPTIONS.get(style.id)}
       visualStyle={style.visualStyle}
+      dependencies={style.dependencies}
       selected={style.id === assignedId}
       actions={actionsFor(style)}
       usageCount={

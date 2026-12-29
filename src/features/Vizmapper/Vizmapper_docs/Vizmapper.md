@@ -108,7 +108,8 @@ Every network uses one style from the workspace registry (`useSharedStyleStore`,
   `true`/`false`/`true` by its column type (none for a list column), never the
   column's values: those can be long enough to zoom the thumbnail out. Edge
   labels are not shown. `renderStylePreview.ts` fits the node sizes and labels
-  into the image and caches one PNG per style object
+  into the image. It draws with the style's dependencies (#1154), as
+  the network does, and caches one PNG per style object and set of dependencies
 - See `docs/specifications/SHARED_VISUAL_STYLES.md` for the model,
   persistence and CX2 rules
 

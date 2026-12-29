@@ -14,6 +14,7 @@ import { IdType } from '@/models/IdType'
 import { FALLBACK_STYLE_ID } from '@/models/VisualStyleModel'
 import { PRESET_VISUAL_STYLES } from '@/models/VisualStyleModel/impl/presetVisualStyles'
 import { createVisualStyle } from '@/models/VisualStyleModel/impl/visualStyleFnImpl'
+import { renderStylePreview } from './preview/renderStylePreview'
 import { StylePickerDialog } from './StylePickerDialog'
 
 // jsdom cannot rasterize a canvas, so the real renderer is stubbed; the tiles'
@@ -100,6 +101,28 @@ describe('StylePickerDialog', () => {
       expect(
         screen.getByTestId(`style-picker-tile-${ownId}-thumbnail`),
       ).toBeDefined(),
+    )
+  })
+
+  // #1154
+  it('draws each thumbnail with the options of its own style', async () => {
+    const render = vi.mocked(renderStylePreview)
+    render.mockClear()
+    renderDialog()
+    const { visualStyle, dependencies } = store().styles[ownId]
+    await waitFor(() =>
+      expect(render).toHaveBeenCalledWith(visualStyle, dependencies),
+    )
+
+    act(() =>
+      store().setStyleDependencies(NETWORK_ID, { nodeSizeLocked: true }),
+    )
+
+    await waitFor(() =>
+      expect(render).toHaveBeenLastCalledWith(visualStyle, {
+        ...dependencies,
+        nodeSizeLocked: true,
+      }),
     )
   })
 

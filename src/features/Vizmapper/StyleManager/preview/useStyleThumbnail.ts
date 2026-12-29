@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { logUi } from '@/debug'
-import { VisualStyle } from '@/models/VisualStyleModel'
+import { StyleDependencies, VisualStyle } from '@/models/VisualStyleModel'
 import { renderStylePreview } from './renderStylePreview'
 
 /** What {@link useStyleThumbnail} knows about a style's preview. */
@@ -17,7 +17,7 @@ export interface StyleThumbnail {
 }
 
 /**
- * Render a style to a PNG data URL.
+ * Render a style, with its dependencies, to a PNG data URL.
  *
  * `enabled` lets a caller defer the work (the grid gates it on visibility);
  * passing an undefined style has the same effect, which is what an off-network
@@ -25,6 +25,7 @@ export interface StyleThumbnail {
  */
 export const useStyleThumbnail = (
   visualStyle: VisualStyle | undefined,
+  dependencies: StyleDependencies,
   enabled: boolean = true,
 ): StyleThumbnail => {
   const [thumbnail, setThumbnail] = useState<StyleThumbnail>({
@@ -37,7 +38,7 @@ export const useStyleThumbnail = (
       return
     }
     let active = true
-    void renderStylePreview(visualStyle)
+    void renderStylePreview(visualStyle, dependencies)
       .then((dataUrl) => {
         // A resolve landing after the style changed or the component unmounted
         // would paint a thumbnail of the wrong style.
@@ -54,7 +55,7 @@ export const useStyleThumbnail = (
     return () => {
       active = false
     }
-  }, [enabled, visualStyle])
+  }, [enabled, visualStyle, dependencies])
 
   return thumbnail
 }
