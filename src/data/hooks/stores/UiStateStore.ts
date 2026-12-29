@@ -196,51 +196,6 @@ export const useUiStateStore = create(
         return state
       })
     },
-    setNodeSizeLockedState(networkId, nodeSizeLocked) {
-      set((state) => {
-        const nextUi = UiImpl.setNodeSizeLockedState(
-          state.ui,
-          networkId,
-          nodeSizeLocked,
-        )
-
-        // Convert Immer proxy to plain object before saving
-        persistUiState(nextUi)
-
-        state.ui = nextUi
-        return state
-      })
-    },
-    setNodeCustomGraphicsSizeSync(networkId, nodeCustomGraphicsSizeSync) {
-      set((state) => {
-        const nextUi = UiImpl.setNodeCustomGraphicsSizeSync(
-          state.ui,
-          networkId,
-          nodeCustomGraphicsSizeSync,
-        )
-
-        // Convert Immer proxy to plain object before saving
-        persistUiState(nextUi)
-
-        state.ui = nextUi
-        return state
-      })
-    },
-    setArrowColorMatchesEdgeState(networkId, arrowColorMatchesEdge) {
-      set((state) => {
-        const nextUi = UiImpl.setArrowColorMatchesEdgeState(
-          state.ui,
-          networkId,
-          arrowColorMatchesEdge,
-        )
-
-        // Convert Immer proxy to plain object before saving
-        persistUiState(nextUi)
-
-        state.ui = nextUi
-        return state
-      })
-    },
     setTableDisplayConfiguration(
       networkId,
       tableDisplayConfiguration: TableDisplayConfiguration,

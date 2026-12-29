@@ -27,6 +27,7 @@ import {
 } from './keptStyles'
 import * as profileDb from './profileDb'
 import { deleteProfileDb, readKeptStyles, saveKeptStyles } from './profileDb'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 const BG = VisualPropertyName.NodeBackgroundColor
 
@@ -45,6 +46,7 @@ const workspaceStyle = (
   id,
   name: id,
   kind: 'workspace',
+  dependencies: DEFAULT_STYLE_DEPENDENCIES,
   visualStyle: colored('#FF0000'),
   createdAt: 1,
   ...extra,

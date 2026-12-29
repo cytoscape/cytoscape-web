@@ -36,7 +36,8 @@ import {
 } from '../../db/profileDb'
 import { sharedStyleToRow } from '../../db/serialization/sharedStyleRows'
 import { setHydrating } from './hydrationContext'
-import { useSharedStyleStore } from './SharedStyleStore'
+import { getStyleDependencies, useSharedStyleStore } from './SharedStyleStore'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 const BG = VisualPropertyName.NodeBackgroundColor
 
@@ -320,6 +321,45 @@ describe('SharedStyleStore persistence', () => {
     expect(await getAllSharedStylesFromDb()).toHaveLength(1)
   })
 
+  // #1155
+  it('stores a changed dependency, of a built-in too, and reads it back', async () => {
+    let styleId = ''
+    act(() => {
+      styleId = store().createStyle('Mine', red())
+      store().bindNetworkStyle('a')
+      store().bindNetworkStyle('b')
+      store().assignStyle('a', styleId)
+      store().setStyleDependencies('a', { nodeSizeLocked: true })
+      store().setStyleDependencies('b', { arrowColorMatchesEdge: true })
+    })
+    await eventually(async () => {
+      expect(
+        (await getSharedStyleFromDb(styleId))?.dependencies.nodeSizeLocked,
+      ).toBe(true)
+      expect(await getSharedStyleFromDb(FALLBACK_STYLE_ID)).toBeDefined()
+      expect(await getAllStyleBindingsFromDb()).toHaveLength(2)
+    })
+
+    resetStore()
+    await act(() => store().hydrate())
+    expect(getStyleDependencies(store(), 'a')).toEqual({
+      ...DEFAULT_STYLE_DEPENDENCIES,
+      nodeSizeLocked: true,
+    })
+    expect(getStyleDependencies(store(), 'b')).toEqual({
+      ...DEFAULT_STYLE_DEPENDENCIES,
+      arrowColorMatchesEdge: true,
+    })
+
+    // Turned off again, the preset is as shipped: no row
+    act(() =>
+      store().setStyleDependencies('b', { arrowColorMatchesEdge: false }),
+    )
+    await eventually(async () => {
+      expect(await getSharedStyleFromDb(FALLBACK_STYLE_ID)).toBeUndefined()
+    })
+  })
+
   it('stores a built-in only while it is edited', async () => {
     act(() => {
       store().bindNetworkStyle('a')
@@ -582,6 +622,7 @@ describe('SharedStyleStore persistence', () => {
       id: 'stored-1',
       name: 'Stored',
       kind: 'workspace',
+      dependencies: DEFAULT_STYLE_DEPENDENCIES,
       visualStyle: red(),
       createdAt: 5,
       ...overrides,
@@ -850,6 +891,7 @@ describe('SharedStyleStore persistence', () => {
         id: 'mine',
         name: 'Mine',
         kind: 'workspace',
+        dependencies: DEFAULT_STYLE_DEPENDENCIES,
         visualStyle: red(),
         createdAt: 1,
         favorite: true,
@@ -916,6 +958,7 @@ describe('SharedStyleStore persistence', () => {
         id: 'late',
         name: 'Late',
         kind: 'workspace',
+        dependencies: DEFAULT_STYLE_DEPENDENCIES,
         createdAt: 1,
         visualStyle: red(),
       })
@@ -973,6 +1016,7 @@ describe('SharedStyleStore persistence', () => {
           id: FALLBACK_STYLE_ID,
           name: 'Renamed in a file',
           kind: 'builtin',
+          dependencies: DEFAULT_STYLE_DEPENDENCIES,
           createdAt: 0,
           visualStyle: red(),
         })
@@ -1056,6 +1100,7 @@ describe('SharedStyleStore persistence', () => {
           id: 'not-here-yet',
           name: 'Late',
           kind: 'workspace',
+          dependencies: DEFAULT_STYLE_DEPENDENCIES,
           createdAt: 1,
           visualStyle: red(),
         })

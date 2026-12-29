@@ -23,6 +23,7 @@ import {
 } from './sharedStyleImpl'
 import { createVisualStyle } from './visualStyleFnImpl'
 import * as VisualStyleImpl from './visualStyleImpl'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 const style = (
   id: string,
@@ -32,6 +33,7 @@ const style = (
   id,
   name,
   kind: 'workspace',
+  dependencies: DEFAULT_STYLE_DEPENDENCIES,
   visualStyle: createVisualStyle(),
   createdAt: 1,
   ...overrides,

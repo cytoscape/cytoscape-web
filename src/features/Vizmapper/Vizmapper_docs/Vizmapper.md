@@ -142,7 +142,7 @@ Every network uses one style from the workspace registry (`useSharedStyleStore`,
 
 - Slots: one row per populated slot (`isCustomGraphicSlotPopulated`: a default that is not `none`, a mapping, or a bypass), and always slot 1. **Add Custom Graphic Slot** lists the lowest hidden slot, up to 9. Added slots are component state: an added slot left empty is hidden again on remount. `getVisibleCustomGraphicSlots` (`customGraphicsImpl.ts`) computes the list.
 - Size and Position: each slot's `nodeImageChartSize<n>` and `nodeImageChartPosition<n>` rows open under it from the slot's arrow button.
-- **Lock Size to Node**: `LockCustomGraphicsSizeCheckbox` writes `visualEditorProperties.nodeCustomGraphicsSizeSync` through `UiStateStore.setNodeCustomGraphicsSizeSync`. It records no undo entry, so it calls `setNetworkModified` itself. While it is on, `VisualPropertyView` disables the Size rows: the renderer ignores Size.
+- **Lock Size to Node**: `LockCustomGraphicsSizeCheckbox` sets `nodeCustomGraphicsSizeSync` of the style (see [Style Options](#style-options)). While it is on, `VisualPropertyView` disables the Size rows: the renderer ignores Size.
 - `VisualPropertyValueForm` tells the three properties apart by value type: `customGraphic` (dialog), `number` (size), `customGraphicPosition` (`CustomGraphicPositionPicker`: two 9-anchor grids, X and Y offsets, justification; nothing is written until Confirm). When the paired `nodeImageChart<n>` holds a Linear or Radial gradient in its default, a bypass, a discrete mapping value or a continuous mapping step value (`slotHoldsGradient`), the picker notes that Position does not move a gradient.
 
 The Custom Graphics dialog (`CustomGraphicDialog.tsx`):
@@ -165,6 +165,10 @@ The Custom Graphics dialog (`CustomGraphicDialog.tsx`):
 - Preview: pie and donut use the React renderers. The others draw `customGraphicSvgUrl` (`chartSvg.ts`), the SVG the network renderer draws, with the first node row's values, or sample values when that row has none, and the first node row's label lists (`previewLabels`, from `chartLabels`). The Style panel row uses sample values.
 - `AUTHORABLE_CUSTOM_GRAPHIC_KINDS` (`utils/constants.ts`) is the list of kinds the dialog offers. Image is on it; the Image URL section shows `DESKTOP_IMAGE_ADVISORY` because Desktop does not draw CX2-carried images.
 
+### Style Options
+
+**Lock node width and height**, **Edge color to arrows** and **Lock Size to Node** are dependencies of the shared style (`StyleDependencies`, #1155), not of the network. All three are one component, `StyleDependencyCheckbox` (`VisualPropertyRender/Checkbox.tsx`): it reads `getStyleDependencies`, writes with `setStyleDependencies`, so every network on the style changes, and posts one `SET_STYLE_DEPENDENCY` undo entry. **New Style** starts with those of the current style.
+
 ### Disabled States
 
 - Some properties can be disabled based on other settings:
@@ -177,7 +181,6 @@ The Custom Graphics dialog (`CustomGraphicDialog.tsx`):
 
 - **VisualStyleStore**: Reads and writes visual style data
 - **TableStore**: Accesses table columns for mapping
-- **UiStateStore**: Manages visual editor properties (locks, preferences)
 - **UndoStore**: Tracks style changes for undo/redo
 
 ## Design Decisions

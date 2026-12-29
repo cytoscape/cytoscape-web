@@ -990,3 +990,25 @@ describe('the style registry', () => {
     })
   })
 })
+
+describe('style dependencies (#1155)', () => {
+  it('applyVisualStyle keeps those the network uses', () => {
+    registerNetwork('net1')
+    const store = useVisualStyleStore.getState()
+    store.setStyleDependencies('net1', { nodeSizeLocked: true })
+
+    const before = assignedOf('net1')
+    expect(visualStyleApi.applyVisualStyle('net1', sourceStyle()).success).toBe(
+      true,
+    )
+
+    expect(assignedOf('net1')).not.toBe(before)
+    expect(
+      useVisualStyleStore.getState().styles[assignedOf('net1')].dependencies,
+    ).toEqual({
+      nodeSizeLocked: true,
+      arrowColorMatchesEdge: false,
+      nodeCustomGraphicsSizeSync: true,
+    })
+  })
+})

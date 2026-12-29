@@ -29,6 +29,7 @@ import {
   isUsableRecordKey,
   uniqueRegistryStyleName,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import { isSameStyleDependencies } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 import { createStyleId } from '@/models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   rowToSharedStyle,
@@ -118,9 +119,9 @@ export const buildWorkspaceStyles = (
     styles: Object.values(styles)
       .filter((style) => isStyleSavedWithWorkspace(style, used.has(style.id)))
       .map((style) => {
-        const { id, name, kind, createdAt, visualStyle } =
+        const { id, name, kind, createdAt, visualStyle, dependencies } =
           sharedStyleToRow(style)
-        return { id, name, kind, createdAt, visualStyle }
+        return { id, name, kind, createdAt, visualStyle, dependencies }
       }),
     bindings: saved.map(({ networkId, styleId, networkModified: known }) => {
       // Null: saved at an unknown time. With none recorded, Open Workspace uses
@@ -156,7 +157,7 @@ const readStyle = (entry: unknown) => {
   if (!isRecord(entry)) {
     return rowToSharedStyle(entry)
   }
-  const { id, name, createdAt, visualStyle } = entry
+  const { id, name, createdAt, visualStyle, dependencies } = entry
   // A preset this version does not ship is an ordinary style here
   const kind =
     entry.kind === 'builtin' && typeof id === 'string' && !isBuiltinStyleId(id)
@@ -164,7 +165,7 @@ const readStyle = (entry: unknown) => {
       : entry.kind
   // Only the known fields: whether a style is a favorite is up to this browser
   return rowToSharedStyle(
-    { id, name, kind, createdAt, visualStyle },
+    { id, name, kind, createdAt, visualStyle, dependencies },
     { fromOtherVersion: true },
   )
 }
@@ -266,13 +267,21 @@ export const planWorkspaceStyles = (
     if (preset !== undefined) {
       localIds.set(style.id, style.id)
       // A preset is stored only while it is edited
-      if (!isSameVisualStyle(style.visualStyle, preset.visualStyle)) {
-        plan.styles.push({ ...preset, visualStyle: style.visualStyle })
+      if (
+        !isSameVisualStyle(style.visualStyle, preset.visualStyle) ||
+        !isSameStyleDependencies(style.dependencies, preset.dependencies)
+      ) {
+        const { visualStyle, dependencies } = style
+        plan.styles.push({ ...preset, visualStyle, dependencies })
       }
     } else if (
       favorite !== undefined &&
-      styleFingerprint(favorite.visualStyle) ===
-        styleFingerprint(style.visualStyle)
+      styleFingerprint(favorite.visualStyle, {
+        dependencies: favorite.dependencies,
+      }) ===
+        styleFingerprint(style.visualStyle, {
+          dependencies: style.dependencies,
+        })
     ) {
       const { carriedOver: _from, ...own } = favorite
       localIds.set(style.id, style.id)

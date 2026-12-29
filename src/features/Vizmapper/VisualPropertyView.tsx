@@ -2,7 +2,10 @@ import InfoIcon from '@mui/icons-material/Info'
 import { Box, IconButton, Tooltip, Typography } from '@mui/material'
 import * as React from 'react'
 
-import { useUiStateStore } from '../../data/hooks/stores/UiStateStore'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from '../../data/hooks/stores/VisualStyleStore'
 import { IdType } from '../../models/IdType'
 import {
   EdgeVisualPropertyName,
@@ -14,7 +17,6 @@ import { slotHoldsImage } from '../../models/VisualStyleModel/impl/customGraphic
 import { isCustomGraphicSlotVpName } from '../../models/VisualStyleModel/impl/customGraphicsImpl'
 import { getDefaultVisualStyle } from '../../models/VisualStyleModel/impl/defaultVisualStyle'
 import { VisualPropertyGroup } from '../../models/VisualStyleModel/VisualPropertyGroup'
-import { customGraphicsSizeSync } from '../../models/VisualStyleModel/VisualStyleOptions'
 import { BypassForm } from './Forms/BypassForm'
 import { DefaultValueForm } from './Forms/DefaultValueForm'
 import { MappingForm } from './Forms/MappingForm'
@@ -33,21 +35,10 @@ export function VisualPropertyView(props: {
   const edgeLineColorName = getDefaultVisualStyle()['edgeLineColor'].displayName
   const heightName = getDefaultVisualStyle()['nodeHeight'].displayName
 
-  const nodeSizeLocked = useUiStateStore(
-    (state) =>
-      state.ui.visualStyleOptions[currentNetworkId]?.visualEditorProperties
-        ?.nodeSizeLocked,
-  )
-  const arrowColorMatchesEdge = useUiStateStore(
-    (state) =>
-      state.ui.visualStyleOptions[currentNetworkId]?.visualEditorProperties
-        ?.arrowColorMatchesEdge,
-  )
-  const graphicsSizeSynced = useUiStateStore((state) =>
-    customGraphicsSizeSync(
-      state.ui.visualStyleOptions[currentNetworkId]?.visualEditorProperties,
-    ),
-  )
+  const { nodeSizeLocked, arrowColorMatchesEdge, nodeCustomGraphicsSizeSync } =
+    useVisualStyleStore((state) =>
+      getStyleDependencies(state, currentNetworkId),
+    )
 
   const widthDisabled =
     nodeSizeLocked && NodeVisualPropertyName.NodeWidth === vpName
@@ -57,7 +48,7 @@ export function VisualPropertyView(props: {
       EdgeVisualPropertyName.EdgeTargetArrowColor === vpName)
   // The renderer ignores a graphic's Size while graphics follow the node size
   const graphicSizeDisabled =
-    graphicsSizeSynced && CUSTOM_GRAPHIC_SIZE_VP_NAME.test(vpName)
+    nodeCustomGraphicsSizeSync && CUSTOM_GRAPHIC_SIZE_VP_NAME.test(vpName)
   const disabled = widthDisabled || arrowColorDisabled || graphicSizeDisabled
 
   let tooltip: string | undefined

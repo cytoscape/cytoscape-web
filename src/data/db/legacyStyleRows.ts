@@ -11,6 +11,7 @@ import { logDb } from '@/debug'
 import { IdType } from '@/models/IdType'
 import {
   NamedVisualStyle,
+  StyleDependencies,
   StyleTemplate,
   VisualStyle,
   VisualStyleSet,
@@ -20,6 +21,10 @@ import {
   describeValue,
   isUsableRecordKey,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import {
+  readStyleDependencies,
+  STYLE_DEPENDENCY_NAMES,
+} from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 import {
   createStyleSet,
   isValidStyleSet,
@@ -70,14 +75,74 @@ const readStyle = (value: unknown, where: string) => {
   }
 }
 
+const own = (value: unknown, key: string): unknown =>
+  isRecord(value) && Object.prototype.hasOwnProperty.call(value, key)
+    ? value[key]
+    : undefined
+
+/**
+ * The dependencies a network's styles had before v17, when they were options
+ * of the network in the `uiState` row (#1155).
+ */
+const dependenciesOfNetwork = (
+  uiStateRow: unknown,
+  networkId: IdType,
+): StyleDependencies =>
+  readStyleDependencies(
+    own(
+      own(own(uiStateRow, 'visualStyleOptions'), networkId),
+      'visualEditorProperties',
+    ),
+  )
+
+/**
+ * A `uiState` row without the style dependencies of its networks, which the
+ * migration moved into their styles (#1155). Everything else is kept, the
+ * table display configuration included.
+ */
+export const withoutStyleDependencies = (row: unknown): unknown => {
+  const allOptions = own(row, 'visualStyleOptions')
+  if (!isRecord(row) || !isRecord(allOptions)) {
+    return row
+  }
+  const names: readonly string[] = STYLE_DEPENDENCY_NAMES
+  return {
+    ...row,
+    // fromEntries defines own properties, so no network id is a special key
+    visualStyleOptions: Object.fromEntries(
+      Object.entries(allOptions).map(([networkId, options]) => {
+        const properties = own(options, 'visualEditorProperties')
+        return [
+          networkId,
+          isRecord(options) && isRecord(properties)
+            ? {
+                ...options,
+                visualEditorProperties: Object.fromEntries(
+                  Object.entries(properties).filter(
+                    ([name]) => !names.includes(name),
+                  ),
+                ),
+              }
+            : options,
+        ]
+      }),
+    ),
+  }
+}
+
 /**
  * One `cyVisualStyles` row as a network's style set: the v10+ shape
  * `{ id, activeStyleId, styles }`, or the pre-v10 `{ id, visualStyle }` shape
  * as a one-entry "Default" set. An unreadable entry is dropped; a row whose
  * active entry is unreadable is skipped.
+ *
+ * Each entry gets the dependencies (#1155) stored with it by a session held at
+ * v14, else those of the network in `uiStateRow`: all the styles of a network
+ * were drawn with the network's options.
  */
 export const readLegacyStyleRow = (
   row: unknown,
+  uiStateRow?: unknown,
 ): LegacyNetworkStyles | undefined => {
   if (!isRecord(row) || !isUsableRecordKey(row.id)) {
     logDb.warn(
@@ -88,11 +153,12 @@ export const readLegacyStyleRow = (
     return undefined
   }
   const networkId = row.id
+  const ofNetwork = dependenciesOfNetwork(uiStateRow, networkId)
   if (!isRecord(row.styles) || typeof row.activeStyleId !== 'string') {
     const style = readStyle(row.visualStyle, `the style of ${networkId}`)
     return style === undefined
       ? undefined
-      : { networkId, styleSet: createStyleSet(style) }
+      : { networkId, styleSet: createStyleSet(style, undefined, ofNetwork) }
   }
   const styles: Record<IdType, NamedVisualStyle> = {}
   for (const [styleId, entry] of Object.entries(row.styles)) {
@@ -110,7 +176,12 @@ export const readLegacyStyleRow = (
     )
     if (style !== undefined) {
       Object.defineProperty(styles, styleId, {
-        value: { id: styleId, name: entry.name, visualStyle: style },
+        value: {
+          id: styleId,
+          name: entry.name,
+          visualStyle: style,
+          dependencies: readStyleDependencies(entry.dependencies, ofNetwork),
+        },
         enumerable: true,
         writable: true,
         configurable: true,
@@ -147,16 +218,17 @@ export const readLegacyTemplateRow = (
  * The shared-style rows for a set of legacy rows. Only networks in
  * `workspaceNetworkIds` are migrated: the old table also held Hierarchy Viewer
  * subnetworks and interaction networks, which are bound again from their root
- * when viewed.
+ * when viewed. `uiStateRow` holds the networks' options (#1155).
  */
 export const migrateLegacyStyleRows = (
   styleRows: readonly unknown[],
   templateRows: readonly unknown[],
   workspaceNetworkIds: ReadonlySet<IdType>,
   existing?: ExistingSharedStyles,
+  uiStateRow?: unknown,
 ): { styles: SharedStyleRow[]; bindings: StyleBindingRow[] } => {
   const networks = styleRows
-    .map(readLegacyStyleRow)
+    .map((row) => readLegacyStyleRow(row, uiStateRow))
     .filter(
       (entry): entry is LegacyNetworkStyles =>
         entry !== undefined && workspaceNetworkIds.has(entry.networkId),

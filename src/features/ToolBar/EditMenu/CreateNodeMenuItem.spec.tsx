@@ -5,9 +5,13 @@ import { useNetworkSummaryStore } from '../../../data/hooks/stores/NetworkSummar
 import { useRendererStore } from '../../../data/hooks/stores/RendererStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from '../../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useCreateNode } from '../../../data/hooks/useCreateNode'
+import { DEFAULT_STYLE_DEPENDENCIES } from '../../../models/VisualStyleModel/impl/styleDependenciesImpl'
 import { CreateNodeMenuItem } from './CreateNodeMenuItem'
 
 vi.mock('../../../data/hooks/stores/NetworkSummaryStore')
@@ -38,7 +42,6 @@ const setupStores = (currentNetworkId: string): void => {
     selector({
       ui: {
         activeNetworkView: '',
-        visualStyleOptions: {},
       },
     }),
   )
@@ -53,6 +56,9 @@ const setupStores = (currentNetworkId: string): void => {
   )
   ;(useVisualStyleStore as unknown as Mock).mockImplementation((selector) =>
     selector({ visualStyles: {} }),
+  )
+  ;(getStyleDependencies as unknown as Mock).mockReturnValue(
+    DEFAULT_STYLE_DEPENDENCIES,
   )
 }
 

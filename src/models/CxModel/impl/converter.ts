@@ -24,7 +24,7 @@ import {
   nameForUnnamedStyle,
   parseCyWebVisualStylesAspect,
 } from './converters'
-import { getOptionalAspects } from './extractor'
+import { getOptionalAspects, getStyleDependencies } from './extractor'
 import { mergeDuplicateColumns } from './mergeDuplicateColumns'
 import { validateCX2 } from './validator'
 
@@ -73,14 +73,16 @@ export const createCyNetworkFromCx2 = (
     cxData,
   )
   const visualStyle: VisualStyle = createVisualStyleFromCx(cxData)
+  const dependencies = getStyleDependencies(cxData)
   // The complete named-style set. undefined when the cyWebVisualStyles
   // aspect is absent OR unusable (malformed / newer major version) — in the
   // unusable case the RAW aspect stays in otherAspects below so it survives
   // the next export instead of being destroyed.
   const parsedStyleSet: VisualStyleSet | undefined =
-    parseCyWebVisualStylesAspect(cxData, visualStyle)
+    parseCyWebVisualStylesAspect(cxData, visualStyle, dependencies)
   const visualStyleSet: VisualStyleSet =
-    parsedStyleSet ?? createStyleSet(visualStyle, nameForUnnamedStyle(cxData))
+    parsedStyleSet ??
+    createStyleSet(visualStyle, nameForUnnamedStyle(cxData), dependencies)
   const networkView: NetworkView = createViewModelFromCX(networkId, cxData)
   const networkAttributes: NetworkAttributes = createNetworkAttributesFromCx(
     networkId,

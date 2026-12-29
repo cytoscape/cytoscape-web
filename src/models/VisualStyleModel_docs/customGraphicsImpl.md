@@ -24,7 +24,7 @@ A node has nine custom graphics slots, `nodeImageChart1` through `nodeImageChart
 - Size: `nodeCustomGraphicsSizeSync` (default true) makes each graphic the node's size. When false, each graphic is `SIZE` square, and a slot whose size is not above 0 draws nothing.
 - Position: all nine anchors plus `MARGIN_X`/`MARGIN_Y`, placed by `customGraphicBox`. A graphic off the node's box draws at a px size and place, unclipped, and `boundsExpansion` covers its overhang. A Linear or Radial gradient ignores its Position (anchors and margins) and draws centred, sized by Size: `placedSlot` swaps in a centred Position, as Desktop 3.10.5 does (render-parity fixture `gradient-positions`).
 - When more than `MAX_CHART_NODES` (1,000) nodes have a chart layer, chart layers are left out; images, gradients and the native pie still draw. Nodes without a chart layer, or whose only chart is the native pie, do not count. `computeViewUtil.ts` computes every node without chart layers first, counts the nodes that left one out, then adds their charts when the count is at most the limit. `NetworkViewSources.onChartsHidden` reports the count once per computation.
-- `NetworkViewSources.visualEditorProperties` carries `nodeCustomGraphicsSizeSync` and `nodeSizeLocked`. Callers without it get Desktop's default, `true`.
+- `NetworkViewSources.dependencies` (the style's `StyleDependencies`) carries `nodeCustomGraphicsSizeSync` and `nodeSizeLocked`. Callers without it get Desktop's default, `true`.
 
 ### Native Pie
 
@@ -105,7 +105,7 @@ A slice index outside 1–16 logs through `logModel.info` and returns a fallback
 - `ChartPropertiesType.cy_globalRange`: `false` scales each node's chart to its own values; absent or `true` uses `cy_range`. `chartSvg.ts` and the Vizmapper auto range (`withAutoRange`, `useCustomGraphicState.ts`) read it.
 - A Bar or Box chart axis of zero length widens to `[x, x + 1]`: a `cy_range` of `[x, x]`, or a `HEAT_STRIPS` first series of equal values under `cy_globalRange: false`. Only the axis widens; the `HEAT_STRIPS` colour scale reads the unwidened range, so a range of `[x, x]` colours its strips pure `up`, or pure `down` when `x` is negative.
 - `AnchorType` has all nine Desktop anchors: `C`, `N`, `S`, `E`, `W`, `NE`, `NW`, `SE`, `SW`.
-- `VisualEditorProperties.nodeCustomGraphicsSizeSync` is Desktop's "Lock Size to Node". Absent means `true`; read it through `customGraphicsSizeSync()`. CX2 import and export carry it in `visualEditorProperties`.
+- `StyleDependencies.nodeCustomGraphicsSizeSync` is Desktop's "Lock Size to Node", an option of the shared style. In a file, absent means `true` (`readStyleDependencies`). CX2 import and export carry it in `visualEditorProperties`.
 
 ## Chart Data
 

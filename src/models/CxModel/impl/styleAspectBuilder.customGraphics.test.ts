@@ -23,6 +23,8 @@ import { VisualPropertyValueTypeName } from '../../VisualStyleModel/VisualProper
 import { Cx2 } from '../Cx2'
 import { createCyNetworkFromCx2 } from './converter'
 import { exportCyNetworkToCx2 } from './exporter'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
+import { createStyleSet } from '../../VisualStyleModel/impl/visualStyleSetImpl'
 
 const FIXTURE = resolve(
   __dirname,
@@ -399,31 +401,24 @@ describe('custom graphics CX2 round-trip', () => {
 
   it('round-trips nodeCustomGraphicsSizeSync, defaulting to true', () => {
     const { cyNetwork } = buildNetwork()
-    expect(
-      roundTrip(cyNetwork).visualStyleOptions?.visualEditorProperties
-        .nodeCustomGraphicsSizeSync,
-    ).toBe(true)
+    const sizeSyncOf = ({ visualStyleSet }: CyNetwork) =>
+      visualStyleSet?.styles[visualStyleSet.activeStyleId].dependencies
+        ?.nodeCustomGraphicsSizeSync
+    expect(sizeSyncOf(roundTrip(cyNetwork))).toBe(true)
 
-    const visualEditorProperties = {
-      nodeSizeLocked: false,
-      arrowColorMatchesEdge: false,
-      nodeCustomGraphicsSizeSync: false,
-      tableDisplayConfiguration: {
-        nodeTable: { columnConfiguration: [] },
-        edgeTable: { columnConfiguration: [] },
-      },
-    }
     const cx2 = exportCyNetworkToCx2({
       ...cyNetwork,
-      visualStyleOptions: { visualEditorProperties },
+      visualStyleSet: createStyleSet(cyNetwork.visualStyle, 'Default', {
+        ...DEFAULT_STYLE_DEPENDENCIES,
+        nodeCustomGraphicsSizeSync: false,
+      }),
     })
     expect(
       aspect(cx2, 'visualEditorProperties')[0].properties
         .nodeCustomGraphicsSizeSync,
     ).toBe(false)
     expect(
-      createCyNetworkFromCx2('x', JSON.parse(JSON.stringify(cx2)))
-        .visualStyleOptions?.visualEditorProperties.nodeCustomGraphicsSizeSync,
+      sizeSyncOf(createCyNetworkFromCx2('x', JSON.parse(JSON.stringify(cx2)))),
     ).toBe(false)
   })
 })

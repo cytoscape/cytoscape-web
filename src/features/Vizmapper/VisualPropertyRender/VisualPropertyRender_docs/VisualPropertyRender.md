@@ -45,7 +45,7 @@ Each editor provides a small, focused UI that supports confirm/cancel and integr
 
 - **Shared Controls**
   - `CancelConfirmButtonGroup.tsx`: Standardized confirm/cancel button cluster.
-  - `Checkbox.tsx`: Shared checkboxes (e.g. lock node size, arrow color matches edge) connected to UI and workspace stores.
+  - `Checkbox.tsx`: Shared checkboxes (e.g. lock node size, arrow color matches edge) for the style's dependencies, connected to the style and undo stores.
 
 ## Integration & Data Flow
 

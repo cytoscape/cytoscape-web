@@ -192,8 +192,6 @@ export const setVisualStyleOptions = (
     [networkId]: visualStyleOptions ?? {
       ...ui.visualStyleOptions[networkId],
       visualEditorProperties: {
-        nodeSizeLocked: false,
-        arrowColorMatchesEdge: false,
         tableDisplayConfiguration: {
           nodeTable: {
             columnConfiguration: [],
@@ -202,78 +200,6 @@ export const setVisualStyleOptions = (
             columnConfiguration: [],
           },
         },
-      },
-    },
-  }
-
-  return {
-    ...ui,
-    visualStyleOptions: nextVisualStyleOptions,
-  }
-}
-
-/**
- * Set node size locked state
- */
-export const setNodeSizeLockedState = (
-  ui: Ui,
-  networkId: IdType,
-  nodeSizeLocked: boolean,
-): Ui => {
-  const nextVisualStyleOptions = {
-    ...ui.visualStyleOptions,
-    [networkId]: {
-      ...ui.visualStyleOptions[networkId],
-      visualEditorProperties: {
-        ...ui.visualStyleOptions[networkId]?.visualEditorProperties,
-        nodeSizeLocked,
-      },
-    },
-  }
-
-  return {
-    ...ui,
-    visualStyleOptions: nextVisualStyleOptions,
-  }
-}
-
-/**
- * Set `nodeCustomGraphicsSizeSync`, Desktop's "Lock Size to Node": when true
- * each custom graphic is the node's size.
- */
-export const setNodeCustomGraphicsSizeSync = (
-  ui: Ui,
-  networkId: IdType,
-  nodeCustomGraphicsSizeSync: boolean,
-): Ui => ({
-  ...ui,
-  visualStyleOptions: {
-    ...ui.visualStyleOptions,
-    [networkId]: {
-      ...ui.visualStyleOptions[networkId],
-      visualEditorProperties: {
-        ...ui.visualStyleOptions[networkId]?.visualEditorProperties,
-        nodeCustomGraphicsSizeSync,
-      },
-    },
-  },
-})
-
-/**
- * Set arrow color matches edge state
- */
-export const setArrowColorMatchesEdgeState = (
-  ui: Ui,
-  networkId: IdType,
-  arrowColorMatchesEdge: boolean,
-): Ui => {
-  const nextVisualStyleOptions = {
-    ...ui.visualStyleOptions,
-    [networkId]: {
-      ...ui.visualStyleOptions[networkId],
-      visualEditorProperties: {
-        ...ui.visualStyleOptions[networkId]?.visualEditorProperties,
-        arrowColorMatchesEdge,
       },
     },
   }

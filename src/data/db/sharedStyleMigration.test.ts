@@ -15,6 +15,7 @@ import {
   LegacyNetworkStyles,
   migrateLegacyStyles,
 } from './sharedStyleMigration'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 const BG = VisualPropertyName.NodeBackgroundColor
 
@@ -39,6 +40,7 @@ const network = (
         id,
         name: entry.name ?? 'Default',
         visualStyle: entry.visualStyle,
+        dependencies: entry.dependencies,
       },
       enumerable: true,
       writable: true,
@@ -62,6 +64,7 @@ describe('migrateLegacyStyles', () => {
       id,
       name: id,
       kind: 'workspace' as const,
+      dependencies: DEFAULT_STYLE_DEPENDENCIES,
       createdAt: 1,
       visualStyle: colored(color),
     })
@@ -121,6 +124,37 @@ describe('migrateLegacyStyles', () => {
     // The first network's entry came first: its name is kept.
     expect(result.styles[0].name).toBe('Default')
     expect(result.styles[0].visualStyle[BG].bypassMap.size).toBe(0)
+  })
+
+  // #1155: the options were the network's, so identical styles could draw
+  // differently. Merging them would change how one of the networks looks.
+  it('keeps identical styles with different dependencies apart', () => {
+    const visualStyle = colored('#111111')
+    const locked = { ...DEFAULT_STYLE_DEPENDENCIES, nodeSizeLocked: true }
+    const minimal = PRESET_VISUAL_STYLES.find(
+      (p) => p.id === FALLBACK_STYLE_ID,
+    )!
+    const result = migrateLegacyStyles(
+      [
+        network('a', [{ visualStyle }]),
+        network('b', [{ visualStyle, dependencies: locked }]),
+        network('c', [{ visualStyle, dependencies: locked }]),
+        network('d', [
+          { visualStyle: minimal.visualStyle, dependencies: locked },
+        ]),
+      ],
+      [{ id: 't', name: 'Template', visualStyle }],
+    )
+    const styleOf = (networkId: string) =>
+      result.styles.find((s) => s.id === bindingOf(result, networkId)!.styleId)
+    expect(styleOf('a')?.dependencies).toEqual(DEFAULT_STYLE_DEPENDENCIES)
+    expect(styleOf('b')?.dependencies).toEqual(locked)
+    expect(styleOf('c')).toBe(styleOf('b'))
+    // Not the preset, which is not locked
+    expect(styleOf('d')?.dependencies).toEqual(locked)
+    expect(result.styles.find((s) => s.id === 't')?.dependencies).toEqual(
+      DEFAULT_STYLE_DEPENDENCIES,
+    )
   })
 
   it('migrates a chart mapping without a fallback', () => {

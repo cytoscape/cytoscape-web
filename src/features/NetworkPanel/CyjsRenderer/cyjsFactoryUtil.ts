@@ -22,11 +22,11 @@ import {
   EdgeVisualPropertyName,
   NodeShapeType,
   NodeVisualPropertyName,
+  StyleDependencies,
   VisualPropertyName,
   VisualStyle,
 } from '../../../models/VisualStyleModel'
 import { SpecialPropertyName } from '../../../models/VisualStyleModel/impl/CyjsProperties/CyjsStyleModels/directMappingSelector'
-import { VisualEditorProperties } from '../../../models/VisualStyleModel/VisualStyleOptions'
 import {
   createCyjsDataMapper,
   transformNodeShape,
@@ -81,7 +81,7 @@ export const createCyElements = (
   edges: Edge[],
   view: NetworkView,
   visualStyle: VisualStyle,
-  editorProperties: VisualEditorProperties,
+  dependencies: StyleDependencies,
   { positions, selection }: CreateCyElementsOptions = {},
 ): CyElements => {
   const selectedNodes = new Set(selection?.nodes)
@@ -92,7 +92,7 @@ export const createCyElements = (
     const [x, y] = positions?.get(nv.id) ?? [nv.x, nv.y]
     return {
       group: 'nodes',
-      data: { id: nv.id, ...viewToCyData(nv, editorProperties) },
+      data: { id: nv.id, ...viewToCyData(nv, dependencies) },
       position: { x, y },
       selected: selectedNodes.has(nv.id),
     }
@@ -103,7 +103,7 @@ export const createCyElements = (
       id: edge.id,
       source: edge.s,
       target: edge.t,
-      ...viewToCyData(view.edgeViews[edge.id], editorProperties),
+      ...viewToCyData(view.edgeViews[edge.id], dependencies),
     },
     selected: selectedEdges.has(edge.id),
     ...(bundled.has(edge.id) ? { classes: BUNDLED_EDGE_CLASS } : {}),
@@ -256,11 +256,11 @@ const comparable = (value: unknown): unknown => {
 
 /**
  * The Cytoscape.js data of one element, as a plain object: each view value
- * through its Cytoscape.js transform, then the visual editor overrides.
+ * through its Cytoscape.js transform, then what the style's dependencies override.
  */
 export const viewToCyData = (
   view: View,
-  editorProperties: VisualEditorProperties,
+  dependencies: StyleDependencies,
 ): Record<string, unknown> => {
   const data: Record<string, unknown> = {}
   view.values.forEach((value: any, key) => {
@@ -294,11 +294,11 @@ export const viewToCyData = (
         if (value !== undefined) data[key] = value
     }
   })
-  if (editorProperties?.nodeSizeLocked) {
+  if (dependencies.nodeSizeLocked) {
     const height = data[NodeVisualPropertyName.NodeHeight]
     if (height !== undefined) data[NodeVisualPropertyName.NodeWidth] = height
   }
-  if (editorProperties?.arrowColorMatchesEdge) {
+  if (dependencies.arrowColorMatchesEdge) {
     const color = data[EdgeVisualPropertyName.EdgeLineColor]
     if (color !== undefined) {
       data[EdgeVisualPropertyName.EdgeSourceArrowColor] = color

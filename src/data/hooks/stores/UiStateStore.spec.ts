@@ -255,8 +255,6 @@ describe('useUiStateStore', () => {
       const networkId: IdType = 'network-1'
       const visualStyleOptions: VisualStyleOptions = {
         visualEditorProperties: {
-          nodeSizeLocked: true,
-          arrowColorMatchesEdge: false,
           tableDisplayConfiguration: {
             nodeTable: {
               columnConfiguration: [],
@@ -287,8 +285,6 @@ describe('useUiStateStore', () => {
 
       const options = result.current.ui.visualStyleOptions[networkId]
       expect(options).toBeDefined()
-      expect(options.visualEditorProperties.nodeSizeLocked).toBe(false)
-      expect(options.visualEditorProperties.arrowColorMatchesEdge).toBe(false)
       expect(
         options.visualEditorProperties.tableDisplayConfiguration,
       ).toBeDefined()
@@ -296,92 +292,6 @@ describe('useUiStateStore', () => {
 
     // Note: setVisualStyleOptions without options creates defaults that override existing
     // This is the current behavior - the test documents it
-  })
-
-  describe('setNodeSizeLockedState', () => {
-    it('should set node size locked state', () => {
-      const { result } = renderHook(() => useUiStateStore())
-      const networkId: IdType = 'network-1'
-
-      act(() => {
-        result.current.setNodeSizeLockedState(networkId, true)
-      })
-
-      expect(
-        result.current.ui.visualStyleOptions[networkId]?.visualEditorProperties
-          .nodeSizeLocked,
-      ).toBe(true)
-    })
-
-    it('should preserve other visual style options', () => {
-      const { result } = renderHook(() => useUiStateStore())
-      const networkId: IdType = 'network-1'
-
-      act(() => {
-        result.current.setVisualStyleOptions(networkId, {
-          visualEditorProperties: {
-            nodeSizeLocked: false,
-            arrowColorMatchesEdge: true,
-            tableDisplayConfiguration: {
-              nodeTable: {
-                columnConfiguration: [],
-              },
-              edgeTable: {
-                columnConfiguration: [],
-              },
-            },
-          },
-        })
-        result.current.setNodeSizeLockedState(networkId, true)
-      })
-
-      const options = result.current.ui.visualStyleOptions[networkId]
-      expect(options.visualEditorProperties.nodeSizeLocked).toBe(true)
-      expect(options.visualEditorProperties.arrowColorMatchesEdge).toBe(true)
-    })
-  })
-
-  describe('setArrowColorMatchesEdgeState', () => {
-    it('should set arrow color matches edge state', () => {
-      const { result } = renderHook(() => useUiStateStore())
-      const networkId: IdType = 'network-1'
-
-      act(() => {
-        result.current.setArrowColorMatchesEdgeState(networkId, true)
-      })
-
-      expect(
-        result.current.ui.visualStyleOptions[networkId]?.visualEditorProperties
-          .arrowColorMatchesEdge,
-      ).toBe(true)
-    })
-
-    it('should preserve other visual style options', () => {
-      const { result } = renderHook(() => useUiStateStore())
-      const networkId: IdType = 'network-1'
-
-      act(() => {
-        result.current.setVisualStyleOptions(networkId, {
-          visualEditorProperties: {
-            nodeSizeLocked: true,
-            arrowColorMatchesEdge: false,
-            tableDisplayConfiguration: {
-              nodeTable: {
-                columnConfiguration: [],
-              },
-              edgeTable: {
-                columnConfiguration: [],
-              },
-            },
-          },
-        })
-        result.current.setArrowColorMatchesEdgeState(networkId, true)
-      })
-
-      const options = result.current.ui.visualStyleOptions[networkId]
-      expect(options.visualEditorProperties.nodeSizeLocked).toBe(true)
-      expect(options.visualEditorProperties.arrowColorMatchesEdge).toBe(true)
-    })
   })
 
   describe('setTableDisplayConfiguration', () => {
@@ -408,40 +318,6 @@ describe('useUiStateStore', () => {
         result.current.ui.visualStyleOptions[networkId]?.visualEditorProperties
           .tableDisplayConfiguration,
       ).toEqual(tableDisplayConfiguration)
-    })
-
-    it('should preserve other visual style options', () => {
-      const { result } = renderHook(() => useUiStateStore())
-      const networkId: IdType = 'network-1'
-
-      act(() => {
-        result.current.setVisualStyleOptions(networkId, {
-          visualEditorProperties: {
-            nodeSizeLocked: true,
-            arrowColorMatchesEdge: true,
-            tableDisplayConfiguration: {
-              nodeTable: {
-                columnConfiguration: [],
-              },
-              edgeTable: {
-                columnConfiguration: [],
-              },
-            },
-          },
-        })
-        result.current.setTableDisplayConfiguration(networkId, {
-          nodeTable: {
-            columnConfiguration: [],
-          },
-          edgeTable: {
-            columnConfiguration: [],
-          },
-        })
-      })
-
-      const options = result.current.ui.visualStyleOptions[networkId]
-      expect(options.visualEditorProperties.nodeSizeLocked).toBe(true)
-      expect(options.visualEditorProperties.arrowColorMatchesEdge).toBe(true)
     })
   })
 
@@ -542,8 +418,6 @@ describe('useUiStateStore', () => {
         // Set visual style options
         result.current.setVisualStyleOptions('network-1', {
           visualEditorProperties: {
-            nodeSizeLocked: true,
-            arrowColorMatchesEdge: false,
             tableDisplayConfiguration: {
               nodeTable: {
                 columnConfiguration: [],
@@ -568,10 +442,7 @@ describe('useUiStateStore', () => {
       expect(result.current.ui.panels[Panel.RIGHT]).toBe(PanelState.OPEN)
       expect(result.current.ui.tableUi.activeTabIndex).toBe(1)
       expect(result.current.ui.networkViewUi.activeTabIndex).toBe(2)
-      expect(
-        result.current.ui.visualStyleOptions['network-1']
-          ?.visualEditorProperties.nodeSizeLocked,
-      ).toBe(true)
+      expect(result.current.ui.visualStyleOptions['network-1']).toBeDefined()
     })
   })
 })

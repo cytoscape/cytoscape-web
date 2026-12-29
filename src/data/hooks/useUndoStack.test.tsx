@@ -9,7 +9,10 @@ import { createTable } from '../../models/TableModel/impl/inMemoryTable'
 import { ValueTypeName } from '../../models/TableModel'
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import { useTableStore } from './stores/TableStore'
-import { useVisualStyleStore } from './stores/VisualStyleStore'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from './stores/VisualStyleStore'
 import { useUiStateStore } from './stores/UiStateStore'
 import { useUndoStore } from './stores/UndoStore'
 import { useWorkspaceStore } from './stores/WorkspaceStore'
@@ -251,6 +254,62 @@ describe('useUndoStack', () => {
     })
 
     expect(useUndoStore.getState().undoRedoStacks[NETWORK_ID]).toBeUndefined()
+  })
+
+  describe('SET_STYLE_DEPENDENCY', () => {
+    const locked = () =>
+      getStyleDependencies(useVisualStyleStore.getState(), NETWORK_ID)
+        .nodeSizeLocked
+    const stacks = () => useUndoStore.getState().undoRedoStacks[NETWORK_ID]
+
+    beforeEach(() => {
+      act(() => {
+        useVisualStyleStore.getState().deleteAll()
+        useVisualStyleStore.getState().bindNetworkStyle(NETWORK_ID)
+        useVisualStyleStore
+          .getState()
+          .setStyleDependencies(NETWORK_ID, { nodeSizeLocked: true })
+      })
+    })
+
+    const post = (undoParams: unknown[], redoParams: unknown[]) => {
+      const { result } = renderHook(() => useUndoStack(), {
+        wrapper: makeWrapper(10),
+      })
+      act(() => {
+        result.current.postEdit(
+          UndoCommandType.SET_STYLE_DEPENDENCY,
+          'Turn on "Lock node width and height"',
+          undoParams as any[],
+          redoParams as any[],
+        )
+      })
+      return result
+    }
+
+    it('undoes and redoes', () => {
+      const result = post(
+        [NETWORK_ID, 'nodeSizeLocked', false],
+        [NETWORK_ID, 'nodeSizeLocked', true],
+      )
+      act(() => result.current.undoLastEdit())
+      expect(locked()).toBe(false)
+      act(() => result.current.redoLastEdit())
+      expect(locked()).toBe(true)
+    })
+
+    it.each([
+      ['an unknown name', [NETWORK_ID, 'nope', false]],
+      ['a reserved name', [NETWORK_ID, '__proto__', false]],
+      ['a value that is not a boolean', [NETWORK_ID, 'nodeSizeLocked', 0]],
+      ['missing params', []],
+    ])('discards an edit with %s', (_label, params) => {
+      const result = post(params, params)
+      act(() => result.current.undoLastEdit())
+      expect(locked()).toBe(true)
+      expect(stacks().undoStack).toHaveLength(0)
+      expect(stacks().redoStack).toHaveLength(0)
+    })
   })
 
   describe('ASSIGN_STYLE', () => {

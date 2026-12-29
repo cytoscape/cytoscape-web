@@ -42,6 +42,7 @@ import {
   NetworkBypasses,
   NetworkStyleBinding,
   SharedStyle,
+  StyleDependencies,
   VisualPropertyName,
   VisualPropertyValueType,
   VisualStyle,
@@ -62,6 +63,11 @@ import {
   uniqueRegistryStyleName,
   normalizeStyleName,
 } from '../../../models/VisualStyleModel/impl/sharedStyleImpl'
+import {
+  DEFAULT_STYLE_DEPENDENCIES,
+  isSameStyleDependencies,
+  isStyleDependencyName,
+} from '../../../models/VisualStyleModel/impl/styleDependenciesImpl'
 import * as VisualStyleImpl from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import { MappingFunctionType } from '../../../models/VisualStyleModel/VisualMappingFunction'
@@ -202,6 +208,7 @@ const writeLegacyStyles = async (
       id: style.id,
       name: style.name,
       visualStyle,
+      dependencies: style.dependencies,
     })
   }
 }
@@ -292,6 +299,28 @@ export const getNetworksUsingStyle = (
   Object.values(state.bindings)
     .filter((binding) => binding.styleId === styleId)
     .map((binding) => binding.networkId)
+
+/** The style a binding is drawn with: its own, or the fallback if gone. */
+const styleForBinding = (
+  styles: Record<IdType, SharedStyle>,
+  binding: NetworkStyleBinding,
+): SharedStyle => own(styles, binding.styleId) ?? styles[FALLBACK_STYLE_ID]
+
+/**
+ * The dependencies of the style a network is drawn with (#1155): its own
+ * style's, or the fallback's while that style has not arrived from another tab.
+ * The defaults for a network with no binding. Returns the stored object, so a
+ * component can select it without rendering on every store change.
+ */
+export const getStyleDependencies = (
+  state: Pick<SharedStyleState, 'bindings' | 'styles'>,
+  networkId: IdType,
+): StyleDependencies => {
+  const binding = own(state.bindings, networkId)
+  return binding === undefined
+    ? DEFAULT_STYLE_DEPENDENCIES
+    : styleForBinding(state.styles, binding).dependencies
+}
 
 /** A workspace style that may be removed once no network uses it. */
 const isPlainWorkspaceStyle = (style: SharedStyle | undefined): boolean =>
@@ -406,13 +435,18 @@ export const findMergeTarget = (
   // When a network is bound, its bypasses come with it, so the size and
   // position of charts it has only through bypasses count too. When the
   // style is only registered, its bypasses are dropped and must not count.
-  const options = {
-    bypassedChartSlots: forNetwork ? bypassedChartSlots(bypasses) : [],
-  }
-  const fingerprint = styleFingerprint(visualStyle, options)
+  const slots = forNetwork ? bypassedChartSlots(bypasses) : []
+  const fingerprint = styleFingerprint(visualStyle, {
+    bypassedChartSlots: slots,
+    dependencies: incoming.dependencies,
+  })
   return pickMergeCandidate(
     Object.values(styles).filter(
-      (style) => styleFingerprint(style.visualStyle, options) === fingerprint,
+      (style) =>
+        styleFingerprint(style.visualStyle, {
+          bypassedChartSlots: slots,
+          dependencies: style.dependencies,
+        }) === fingerprint,
     ),
     incoming.styleId,
   )
@@ -448,6 +482,10 @@ const resolveIncoming = (
       ),
       kind: 'workspace',
       visualStyle,
+      // A copy: the store freezes what it holds
+      dependencies: {
+        ...(incoming.dependencies ?? DEFAULT_STYLE_DEPENDENCIES),
+      },
       createdAt: nextCreatedAt(),
     },
     created: true,
@@ -484,11 +522,15 @@ export const useSharedStyleStore = create(
       }
     }
 
-    /** Edit the shared style a network is bound to. */
-    const editStyleOf = (
+    /**
+     * Edit the shared style a network is bound to. `edit` returns the style's
+     * next version, or undefined when nothing changes: then nothing is
+     * written and no network is marked modified.
+     */
+    const editSharedStyleOf = (
       networkId: IdType,
       action: string,
-      edit: (visualStyle: VisualStyle) => VisualStyle,
+      edit: (style: SharedStyle) => SharedStyle | undefined,
     ): void => {
       const { bindings, styles } = get()
       const binding = own(bindings, networkId)
@@ -500,20 +542,30 @@ export const useSharedStyleStore = create(
         )
         return
       }
-      const edited = edit(style.visualStyle)
-      // The model's setters always return a new object, so compare values:
-      // an edit that changes nothing (the value it already had) writes
-      // nothing and marks no network modified
-      if (isSameVisualStyle(edited, style.visualStyle)) {
+      const nextStyle = edit(style)
+      if (nextStyle === undefined) {
         return
       }
-      const nextStyle = { ...style, visualStyle: edited }
       set((state) => {
         writeStyle(state, nextStyle, bindings)
       })
       persistStyle(nextStyle)
       markStyleUsersModified(bindings, style.id, networkId)
     }
+
+    /** Edit the visual properties of a network's shared style. */
+    const editStyleOf = (
+      networkId: IdType,
+      action: string,
+      edit: (visualStyle: VisualStyle) => VisualStyle,
+    ): void =>
+      editSharedStyleOf(networkId, action, (style) => {
+        const visualStyle = edit(style.visualStyle)
+        // The model's setters always return a new object, so compare values
+        return isSameVisualStyle(visualStyle, style.visualStyle)
+          ? undefined
+          : { ...style, visualStyle }
+      })
 
     /** Edit one network's bypasses for one visual property. */
     const editBypassesOf = (
@@ -587,12 +639,6 @@ export const useSharedStyleStore = create(
       )
       return binding
     }
-
-    /** The style a binding should use: its own, or the fallback if gone. */
-    const styleForBinding = (
-      styles: Record<IdType, SharedStyle>,
-      binding: NetworkStyleBinding,
-    ): SharedStyle => own(styles, binding.styleId) ?? styles[FALLBACK_STYLE_ID]
 
     const hydrateOnce = async (): Promise<void> => {
       if (get().initialized) {
@@ -778,7 +824,15 @@ export const useSharedStyleStore = create(
           const original = getBuiltinOriginal(styleId)
           if (original !== undefined) {
             set((state) => {
-              writeStyle(state, { ...local, visualStyle: original }, bindings)
+              writeStyle(
+                state,
+                {
+                  ...local,
+                  visualStyle: original,
+                  dependencies: DEFAULT_STYLE_DEPENDENCIES,
+                },
+                bindings,
+              )
             })
           }
           return
@@ -1066,11 +1120,12 @@ export const useSharedStyleStore = create(
         return true
       },
 
-      createStyle: (name, visualStyle) => {
+      createStyle: (name, visualStyle, dependencies) => {
         const { style } = resolveIncoming(
           get().styles,
           {
             visualStyle,
+            dependencies,
             name,
             fromCx2: false,
           },
@@ -1093,9 +1148,11 @@ export const useSharedStyleStore = create(
         }
         // A new top-level object, so caches keyed by the style object (the
         // fingerprint, thumbnails) treat the copy as its own style.
-        return get().createStyle(`Copy of ${source.name}`, {
-          ...source.visualStyle,
-        })
+        return get().createStyle(
+          `Copy of ${source.name}`,
+          { ...source.visualStyle },
+          source.dependencies,
+        )
       },
 
       renameStyle: (styleId, name) => {
@@ -1232,7 +1289,11 @@ export const useSharedStyleStore = create(
           return false
         }
         const wasEdited = !isBuiltinUnchanged(style)
-        const reset = { ...style, visualStyle: original }
+        const reset = {
+          ...style,
+          visualStyle: original,
+          dependencies: DEFAULT_STYLE_DEPENDENCIES,
+        }
         set((state) => {
           writeStyle(state, reset, bindings)
         })
@@ -1277,6 +1338,23 @@ export const useSharedStyleStore = create(
           }
         })
       },
+
+      setStyleDependencies: (networkId, changes) =>
+        editSharedStyleOf(networkId, 'setStyleDependencies', (style) => {
+          const dependencies = { ...style.dependencies }
+          for (const [name, value] of Object.entries(changes)) {
+            if (!isStyleDependencyName(name) || typeof value !== 'boolean') {
+              logStore.warn(
+                `[${STORE_LABEL}]: setStyleDependencies: invalid ${describeValue(name)}`,
+              )
+              return undefined
+            }
+            dependencies[name] = value
+          }
+          return isSameStyleDependencies(dependencies, style.dependencies)
+            ? undefined
+            : { ...style, dependencies }
+        }),
 
       // ---- property setters: shared style --------------------------------
 

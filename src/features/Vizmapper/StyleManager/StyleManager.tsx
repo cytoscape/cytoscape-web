@@ -29,7 +29,10 @@ import { useState } from 'react'
 import { CyDialog } from '@/components/CyDialog'
 import { deleteSharedStyle } from '@/data/hooks/stores/deleteSharedStyle'
 import { getStyleUsage } from '@/data/hooks/stores/SharedStyleStore'
-import { useVisualStyleStore } from '@/data/hooks/stores/VisualStyleStore'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from '@/data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useUndoStack } from '@/data/hooks/useUndoStack'
 import { logUi } from '@/debug'
@@ -174,9 +177,13 @@ export const StyleManager = (props: {
     if (activeVisualStyle === undefined) {
       return
     }
-    // A new style with this network's current look (bypasses stay with the
-    // network), used by this network from now on.
-    handleSwitch(createStyle(name, activeVisualStyle))
+    // A new style with this network's current look, options included (bypasses
+    // stay with the network), used by this network from now on.
+    const dependencies = getStyleDependencies(
+      useVisualStyleStore.getState(),
+      networkId,
+    )
+    handleSwitch(createStyle(name, activeVisualStyle, dependencies))
   }
 
   const handleDuplicate = (styleId: IdType = activeStyleId): void => {

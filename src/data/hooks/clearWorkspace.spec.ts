@@ -69,8 +69,6 @@ describe('clearWorkspace', () => {
       styles().assignStyle('n2', favorite)
       useUiStateStore.getState().setVisualStyleOptions('n1', {
         visualEditorProperties: {
-          nodeSizeLocked: true,
-          arrowColorMatchesEdge: false,
           tableDisplayConfiguration: {
             nodeTable: { columnConfiguration: [] },
             edgeTable: { columnConfiguration: [] },

@@ -58,6 +58,7 @@ import VisualStyleFn, {
   VisualPropertyName,
 } from '@/models/VisualStyleModel'
 import * as VisualStyleImpl from '@/models/VisualStyleModel/impl/visualStyleImpl'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 describe('@/data/sync/crossTabHydration', () => {
   it('preserves local currentNetworkId if still valid', async () => {
@@ -349,6 +350,7 @@ describe('@/data/sync/crossTabHydration', () => {
       id: 'peer-style',
       name: 'From peer',
       kind: 'workspace',
+      dependencies: DEFAULT_STYLE_DEPENDENCIES,
       createdAt: 1,
       visualStyle: VisualStyleImpl.setDefault(
         VisualStyleFn.createVisualStyle(),

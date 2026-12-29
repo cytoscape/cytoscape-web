@@ -12,6 +12,10 @@ import { NetworkBypasses, SharedStyle, StyleKind } from '../SharedStyle'
 import { VisualPropertyName } from '../VisualPropertyName'
 import { VisualStyle } from '../VisualStyle'
 import { PRESET_VISUAL_STYLES } from './presetVisualStyles'
+import {
+  DEFAULT_STYLE_DEPENDENCIES,
+  isSameStyleDependencies,
+} from './styleDependenciesImpl'
 import { cloneVisualStyle } from './visualStyleSetImpl'
 
 /**
@@ -86,8 +90,9 @@ export const isKeptStyle = (style: SharedStyle): boolean =>
   style.kind === 'builtin' || isFavoriteStyle(style)
 
 /**
- * The original content of a built-in style, as a fresh copy, or undefined for
- * an id that is not a built-in. A copy, because store state is frozen and the
+ * The original property values of a built-in style, as a fresh copy, or
+ * undefined for an id that is not a built-in. Its original dependencies are
+ * the defaults (`DEFAULT_STYLE_DEPENDENCIES`). A copy, because store state is frozen and the
  * preset objects are shared with the thumbnail cache.
  */
 export const getBuiltinOriginal = (
@@ -108,6 +113,7 @@ export const createBuiltinStyles = (): SharedStyle[] =>
     name: preset.name,
     kind: 'builtin' as StyleKind,
     visualStyle: cloneVisualStyle(preset.visualStyle),
+    dependencies: DEFAULT_STYLE_DEPENDENCIES,
     createdAt: 0,
   }))
 
@@ -159,7 +165,10 @@ export const isBuiltinUnchanged = (style: SharedStyle): boolean => {
     }
     builtinOriginals.set(style.id, original)
   }
-  return isSameVisualStyle(style.visualStyle, original)
+  return (
+    isSameStyleDependencies(style.dependencies, DEFAULT_STYLE_DEPENDENCIES) &&
+    isSameVisualStyle(style.visualStyle, original)
+  )
 }
 
 /**

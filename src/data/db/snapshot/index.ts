@@ -19,6 +19,7 @@ import {
 import { createStyleId } from '../../../models/VisualStyleModel/impl/visualStyleSetImpl'
 import {
   clearReplaceableStylesFromDb,
+  DEFAULT_UI_STATE_ID,
   getDatabaseVersion,
   getDb,
   ObjectStoreNames,
@@ -32,8 +33,9 @@ import {
   validateSnapshotStructure,
 } from './snapshotValidator'
 import {
-  migrateLegacyStyleRows,
   clearHistoryWithStyleSwitches,
+  migrateLegacyStyleRows,
+  withoutStyleDependencies,
 } from '../legacyStyleRows'
 import { recordsFromLegacyAppData } from '../moveAppsToProfileDb'
 import {
@@ -514,7 +516,8 @@ export const exportDatabaseSnapshotToFile = async (
 /**
  * A snapshot made before DB v17 (#1060) holds per-network style sets
  * (`cyVisualStyles`) and a style library (`cyStyleLibrary`) instead of shared
- * styles. They are migrated as the v17 upgrade does, for the snapshot's own
+ * styles. They are migrated, with the network options that are now part of a
+ * style (#1155), as the v17 upgrade does, for the snapshot's own
  * workspace networks, into `cyStyles` / `cyStyleBindings` rows added to what
  * the snapshot already has; the old tables are not imported.
  *
@@ -540,16 +543,18 @@ export const withLegacyStylesMigrated = (
   } = data
   // Any snapshot: history holding a pre-v17 style switch cannot be replayed
   // safely (clearHistoryWithStyleSwitches); the rest is kept
-  const rest: Record<string, any> = Array.isArray(
-    withoutLegacy[ObjectStoreNames.UndoStacks],
-  )
-    ? {
-        ...withoutLegacy,
-        [ObjectStoreNames.UndoStacks]: (
-          withoutLegacy[ObjectStoreNames.UndoStacks] as unknown[]
-        ).map(clearHistoryWithStyleSwitches),
-      }
-    : withoutLegacy
+  const rest: Record<string, any> = { ...withoutLegacy }
+  if (Array.isArray(rest[ObjectStoreNames.UndoStacks])) {
+    rest[ObjectStoreNames.UndoStacks] = (
+      rest[ObjectStoreNames.UndoStacks] as unknown[]
+    ).map(clearHistoryWithStyleSwitches)
+  }
+  const uiStateRows: unknown[] = Array.isArray(rest[ObjectStoreNames.UiState])
+    ? rest[ObjectStoreNames.UiState]
+    : []
+  if (uiStateRows.length > 0) {
+    rest[ObjectStoreNames.UiState] = uiStateRows.map(withoutStyleDependencies)
+  }
   if (legacyStyles.length === 0 && legacyTemplates.length === 0) {
     return rest
   }
@@ -571,6 +576,13 @@ export const withLegacyStylesMigrated = (
     legacyStyles,
     legacyTemplates,
     networkIds,
+    undefined,
+    uiStateRows.find(
+      (row) =>
+        typeof row === 'object' &&
+        row !== null &&
+        (row as { id?: unknown }).id === DEFAULT_UI_STATE_ID,
+    ),
   )
   const newIds = new Map(
     converted.styles.map((style) => [style.id, createStyleId()]),

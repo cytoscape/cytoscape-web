@@ -1,4 +1,5 @@
 import { IdType } from '../IdType'
+import { StyleDependencies } from './StyleDependencies'
 import { VisualStyle } from './VisualStyle'
 
 /**
@@ -29,6 +30,8 @@ export interface NamedVisualStyle {
   readonly id: IdType
   readonly name: string
   readonly visualStyle: VisualStyle
+  /** Absent means the defaults (`DEFAULT_STYLE_DEPENDENCIES`). */
+  readonly dependencies?: StyleDependencies
 }
 
 /**

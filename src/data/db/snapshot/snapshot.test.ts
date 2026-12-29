@@ -66,6 +66,7 @@ import {
   validateSnapshotFile,
   validateSnapshotStructure,
 } from './snapshotValidator'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 describe('Database Snapshot Import/Export', () => {
   beforeEach(async () => {
@@ -142,6 +143,7 @@ describe('Database Snapshot Import/Export', () => {
       id: 'style-in',
       name: 'Incoming',
       kind: 'workspace',
+      dependencies: DEFAULT_STYLE_DEPENDENCIES,
       createdAt: 1,
       visualStyle: createVisualStyle(),
     })
@@ -394,6 +396,7 @@ describe('Database Snapshot Import/Export', () => {
         id: styleId,
         name: 'Destination',
         kind: 'workspace',
+        dependencies: DEFAULT_STYLE_DEPENDENCIES,
         createdAt: 1,
         visualStyle: VisualStyleImpl.setDefault(
           createVisualStyle(),
@@ -466,6 +469,75 @@ describe('Database Snapshot Import/Export', () => {
         expect(byId.switched).toEqual({ undoStack: [], redoStack: [] })
         expect(byId.plain.undoStack).toHaveLength(1)
       }
+    })
+
+    it("moves the snapshot's own network options into the styles", () => {
+      const table = { nodeTable: {}, edgeTable: {} }
+      const options = (nodeSizeLocked: unknown) => ({
+        visualEditorProperties: {
+          nodeSizeLocked,
+          arrowColorMatchesEdge: false,
+          tableDisplayConfiguration: table,
+        },
+      })
+      const migrated = withLegacyStylesMigrated({
+        workspace: [{ id: 'ws', networkIds: ['a', 'b', 'c'] }],
+        cyVisualStyles: ['a', 'b', 'c'].map((id) => v10Row(id, id, '#123123')),
+        uiState: [
+          {
+            id: 'uistate',
+            enablePopup: true,
+            visualStyleOptions: {
+              a: options(true),
+              b: options(false),
+              // Not a boolean: the default
+              c: options('true'),
+            },
+          },
+        ],
+      })
+      const styleIdOf = (networkId: string) =>
+        migrated.cyStyleBindings.find((row: any) => row.id === networkId)
+          .styleId
+      expect(migrated.cyStyles).toHaveLength(2)
+      expect(styleIdOf('c')).toBe(styleIdOf('b'))
+      expect(
+        migrated.cyStyles.find((row: any) => row.id === styleIdOf('a'))
+          .dependencies,
+      ).toEqual({
+        nodeSizeLocked: true,
+        arrowColorMatchesEdge: false,
+        nodeCustomGraphicsSizeSync: true,
+      })
+      // The table configuration stays with the network
+      const kept = {
+        visualEditorProperties: { tableDisplayConfiguration: table },
+      }
+      expect(migrated.uiState).toEqual([
+        {
+          id: 'uistate',
+          enablePopup: true,
+          visualStyleOptions: { a: kept, b: kept, c: kept },
+        },
+      ])
+    })
+
+    it.each([
+      ['no rows', []],
+      ['malformed rows', [null, 'x', { id: 'uistate' }]],
+      ['malformed options', [{ id: 'uistate', visualStyleOptions: 'x' }]],
+      [
+        'a malformed entry',
+        [{ id: 'uistate', visualStyleOptions: { a: null, b: 3 } }],
+      ],
+    ])('migrates a snapshot whose uiState has %s', (_label, uiState) => {
+      const migrated = withLegacyStylesMigrated({
+        workspace: [{ id: 'ws', networkIds: ['a'] }],
+        cyVisualStyles: [v10Row('a', 's', '#123123')],
+        uiState,
+      })
+      expect(migrated.cyStyles[0].dependencies.nodeSizeLocked).toBe(false)
+      expect(migrated.uiState).toEqual(uiState)
     })
 
     // No id to compare with the destination's, where another tab may add a
@@ -1275,6 +1347,7 @@ describe('Database Snapshot Import/Export', () => {
       id,
       name: id,
       kind: 'workspace',
+      dependencies: DEFAULT_STYLE_DEPENDENCIES,
       visualStyle: colored('#FF0000'),
       createdAt: 1,
       ...extra,

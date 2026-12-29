@@ -14,6 +14,7 @@ import {
   NodeLabelPositionType,
   NodeVisualPropertyName,
   PassthroughMappingFunction,
+  StyleDependencies,
   VisualMappingFunction,
   VisualProperty,
   VisualPropertyName,
@@ -24,10 +25,6 @@ import {
   CustomGraphicsNameType,
   CustomGraphicsPositionType,
 } from '../VisualPropertyValue/CustomGraphicsType'
-import {
-  customGraphicsSizeSync,
-  VisualEditorProperties,
-} from '../VisualStyleOptions'
 import {
   computeNodeCustomGraphics,
   CustomGraphicsPair,
@@ -46,6 +43,7 @@ import { SpecialPropertyName } from './CyjsProperties/CyjsStyleModels/directMapp
 import { isOpenShape, openShapeToFilledShape } from './edgeArrowShapeImpl'
 import * as MapperFactory from './mapperFactory'
 import { computeNodeLabelPosition } from './nodeLabelPositionMap'
+import { DEFAULT_STYLE_DEPENDENCIES } from './styleDependenciesImpl'
 import * as VisualStyleFnImpl from './visualStyleFnImpl'
 
 // Build mapping functions from all visual properties
@@ -84,7 +82,8 @@ const buildMappers = (vs: VisualStyle): Map<VisualPropertyName, Mapper> => {
 
 /** Inputs to a view computation beyond the network, style and tables. */
 export interface NetworkViewOptions {
-  readonly visualEditorProperties?: Partial<VisualEditorProperties>
+  /** See `NetworkViewSources.dependencies`. */
+  readonly dependencies?: StyleDependencies
   /** See `NetworkViewSources.onChartsHidden`. */
   readonly onChartsHidden?: (chartNodeCount: number) => void
 }
@@ -110,11 +109,11 @@ interface CustomGraphicsContext {
 
 const customGraphicsContext = (
   nodeTable: Table,
-  options: NetworkViewOptions,
+  { dependencies = DEFAULT_STYLE_DEPENDENCIES }: NetworkViewOptions,
 ): CustomGraphicsContext => ({
   columns: nodeTable.columns,
-  fitted: customGraphicsSizeSync(options.visualEditorProperties),
-  sizeLocked: options.visualEditorProperties?.nodeSizeLocked === true,
+  fitted: dependencies.nodeCustomGraphicsSizeSync,
+  sizeLocked: dependencies.nodeSizeLocked,
   chartNodes: [],
   hiddenChartNodes: 0,
 })

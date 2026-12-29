@@ -9,13 +9,14 @@ import { CyNetwork } from '../../../models/CyNetworkModel'
 import type { Edge } from '../../../models/NetworkModel'
 import type { EdgeView, NetworkView, NodeView } from '../../../models/ViewModel'
 import VisualStyleFn, { VisualStyle } from '../../../models/VisualStyleModel'
-import { VisualEditorProperties } from '../../../models/VisualStyleModel/VisualStyleOptions'
 import {
   BUNDLED_EDGE_CLASS,
   createCyElements,
   viewToCyData,
 } from './cyjsFactoryUtil'
 import { applyCyElementData, createCyjsDataMapper } from './cyjsRenderUtil'
+import { StyleDependencies } from '@/models/VisualStyleModel'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 const FIXTURE_DIRS = ['test/fixtures/cx2/valid', 'test/fixtures/ndex']
 
@@ -31,17 +32,8 @@ const fixtures = FIXTURE_DIRS.flatMap((dir) =>
     .filter((file) => fs.statSync(file).size <= MAX_FIXTURE_BYTES),
 )
 
-const EDITOR_PROPERTIES: VisualEditorProperties = {
-  nodeSizeLocked: false,
-  arrowColorMatchesEdge: false,
-  tableDisplayConfiguration: {
-    nodeTable: { columnConfiguration: [] },
-    edgeTable: { columnConfiguration: [] },
-  },
-}
-
-const editorProperties = (cyNetwork: CyNetwork): VisualEditorProperties =>
-  cyNetwork.visualStyleOptions?.visualEditorProperties ?? EDITOR_PROPERTIES
+const dependenciesOf = ({ visualStyleSet }: CyNetwork): StyleDependencies =>
+  visualStyleSet!.styles[visualStyleSet!.activeStyleId].dependencies!
 
 const load = (file: string): CyNetwork =>
   getCyNetworkFromCx2('n', JSON.parse(fs.readFileSync(file, 'utf8')))
@@ -75,7 +67,7 @@ const drawUnfactored = (
   cyNetwork: CyNetwork,
   view: NetworkView,
   vs: VisualStyle,
-  props: VisualEditorProperties,
+  props: StyleDependencies,
 ): Core => {
   const cy = headless()
   cy.style(createCyjsDataMapper(vs) as any)
@@ -104,7 +96,7 @@ const draw = (
   cyNetwork: CyNetwork,
   view: NetworkView,
   vs: VisualStyle,
-  props: VisualEditorProperties,
+  props: StyleDependencies,
 ): Core => {
   const cy = headless()
   const { nodes, edges, stylesheet } = createCyElements(
@@ -125,7 +117,7 @@ const restyle = (
   cyNetwork: CyNetwork,
   view: NetworkView,
   vs: VisualStyle,
-  props: VisualEditorProperties,
+  props: StyleDependencies,
 ): void => {
   const { nodes, edges, stylesheet } = createCyElements(
     cyNetwork.network.edges,
@@ -172,7 +164,7 @@ describe('createCyElements', () => {
       const cyNetwork = load(file)
       const { visualStyle } = cyNetwork
       const view = styledView(cyNetwork, visualStyle)
-      const props = editorProperties(cyNetwork)
+      const props = dependenciesOf(cyNetwork)
       const expected = drawUnfactored(cyNetwork, view, visualStyle, props)
       const actual = draw(cyNetwork, view, visualStyle, props)
 
@@ -191,7 +183,7 @@ describe('createCyElements', () => {
       cyNetwork.network.edges,
       view,
       cyNetwork.visualStyle,
-      editorProperties(cyNetwork),
+      dependenciesOf(cyNetwork),
     )
     const nodeDefaults = stylesheet.find(
       (rule) => rule.selector === 'node' && 'shape' in rule.style,
@@ -224,7 +216,7 @@ describe('createCyElements', () => {
       nodes,
       edges: cyEdges,
       stylesheet,
-    } = createCyElements(edges, view, vs, EDITOR_PROPERTIES)
+    } = createCyElements(edges, view, vs, DEFAULT_STYLE_DEPENDENCIES)
     const cy = headless()
     cy.style(stylesheet as any)
     cy.add(nodes)
@@ -253,7 +245,7 @@ describe('createCyElements', () => {
       edges,
       view,
       load('test/fixtures/cx2/valid/small-network.valid.cx2').visualStyle,
-      EDITOR_PROPERTIES,
+      DEFAULT_STYLE_DEPENDENCIES,
       {
         positions: new Map([['n2', [5, 6]]]),
         selection: { nodes: ['n1'], edges: ['e1'] },
@@ -291,8 +283,8 @@ describe('applyCyElementData', () => {
       const cyNetwork = load(file)
       const mapped = cyNetwork.visualStyle
       const shared = defaultsOnly(mapped)
-      const props = editorProperties(cyNetwork)
-      const toggled: VisualEditorProperties = {
+      const props = dependenciesOf(cyNetwork)
+      const toggled: StyleDependencies = {
         ...props,
         nodeSizeLocked: !props.nodeSizeLocked,
         arrowColorMatchesEdge: !props.arrowColorMatchesEdge,

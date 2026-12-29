@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { createVisualStyle } from '../../VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../VisualStyleModel/impl/visualStyleImpl'
 import { PRESET_VISUAL_STYLES } from '../../VisualStyleModel/impl/presetVisualStyles'
+import {
+  DEFAULT_STYLE_DEPENDENCIES,
+  STYLE_DEPENDENCY_NAMES,
+} from '../../VisualStyleModel/impl/styleDependenciesImpl'
 import { VisualPropertyName } from '../../VisualStyleModel/VisualPropertyName'
 import { VisualPropertyValueTypeName } from '../../VisualStyleModel/VisualPropertyValueTypeName'
 import { ValueTypeName } from '../../TableModel'
@@ -63,6 +67,24 @@ describe('styleFingerprint', () => {
       '#FF0000',
     )
     expect(styleFingerprint(bypassed)).toBe(styleFingerprint(plain))
+  })
+
+  // #1155: also for one style object, whose fingerprints are cached
+  it('differs for each dependency, and is the default without them', () => {
+    const style = createVisualStyle()
+    const plain = styleFingerprint(style)
+    const prints = STYLE_DEPENDENCY_NAMES.map((name) =>
+      styleFingerprint(style, {
+        dependencies: {
+          ...DEFAULT_STYLE_DEPENDENCIES,
+          [name]: !DEFAULT_STYLE_DEPENDENCIES[name],
+        },
+      }),
+    )
+    expect(new Set([plain, ...prints]).size).toBe(4)
+    expect(
+      styleFingerprint(style, { dependencies: DEFAULT_STYLE_DEPENDENCIES }),
+    ).toBe(plain)
   })
 
   it('differs when a default value differs', () => {

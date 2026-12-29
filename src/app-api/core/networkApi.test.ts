@@ -579,8 +579,7 @@ describe('networkApi', () => {
 
         const props =
           mockVisualStyleOptions['test-uuid']?.visualEditorProperties
-        expect(props?.nodeSizeLocked).toBe(true)
-        expect(props?.nodeCustomGraphicsSizeSync).toBe(false)
+        expect(Object.keys(props ?? {})).toEqual(['tableDisplayConfiguration'])
 
         const setOrder =
           mockUiStateActions.setVisualStyleOptions.mock.invocationCallOrder[0]
@@ -595,9 +594,6 @@ describe('networkApi', () => {
         const props =
           mockVisualStyleOptions['test-uuid']?.visualEditorProperties
         expect(props).toMatchObject({
-          nodeSizeLocked: false,
-          arrowColorMatchesEdge: false,
-          nodeCustomGraphicsSizeSync: true,
           tableDisplayConfiguration: {
             nodeTable: {
               columnConfiguration: [{ attributeName: 'name', visible: true }],

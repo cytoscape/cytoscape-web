@@ -11,6 +11,7 @@ export * from './VisualStyle'
 export * from './VisualStyleFn'
 export * from './VisualStyleSet'
 export * from './SharedStyle'
+export * from './StyleDependencies'
 export {
   collectVisualStyleWarnings,
   type VisualStyleWarning,

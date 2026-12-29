@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { getCyNetworkFromCx2 } from '../../../models/CxModel/impl'
 import { CyNetwork } from '../../../models/CyNetworkModel'
 import VisualStyleFn from '../../../models/VisualStyleModel'
-import { VisualEditorProperties } from '../../../models/VisualStyleModel/VisualStyleOptions'
 import { createCyElements } from './cyjsFactoryUtil'
 import { applyNodeGraphics } from './nodeGraphicsApply'
+import { StyleDependencies } from '@/models/VisualStyleModel'
 
 // The nine custom graphics slots drawn by a real (headless) Cytoscape.js:
 // the stylesheet and element data from createCyElements, parsed by
@@ -33,24 +33,24 @@ const LAYER_PROPS = [
 const load = (file: string): CyNetwork =>
   getCyNetworkFromCx2('n', JSON.parse(fs.readFileSync(file, 'utf8')))
 
-const editorOf = (cyNetwork: CyNetwork): VisualEditorProperties =>
-  cyNetwork.visualStyleOptions!.visualEditorProperties
+const dependenciesOf = ({ visualStyleSet }: CyNetwork): StyleDependencies =>
+  visualStyleSet!.styles[visualStyleSet!.activeStyleId].dependencies!
 
 const draw = (cyNetwork: CyNetwork): Core => {
-  const editor = editorOf(cyNetwork)
+  const dependencies = dependenciesOf(cyNetwork)
   const view = VisualStyleFn.applyVisualStyle({
     network: cyNetwork.network,
     networkView: cyNetwork.networkViews[0],
     nodeTable: cyNetwork.nodeTable,
     edgeTable: cyNetwork.edgeTable,
     visualStyle: cyNetwork.visualStyle,
-    visualEditorProperties: editor,
+    dependencies,
   })
   const { nodes, edges, stylesheet } = createCyElements(
     cyNetwork.network.edges,
     view,
     cyNetwork.visualStyle,
-    editor,
+    dependencies,
   )
   const cy = cytoscape({ headless: true, styleEnabled: true })
   cy.style(stylesheet as any)

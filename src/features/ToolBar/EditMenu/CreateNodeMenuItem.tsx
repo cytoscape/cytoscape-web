@@ -5,7 +5,10 @@ import { useNetworkSummaryStore } from '../../../data/hooks/stores/NetworkSummar
 import { useRendererStore } from '../../../data/hooks/stores/RendererStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
-import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import {
+  getStyleDependencies,
+  useVisualStyleStore,
+} from '../../../data/hooks/stores/VisualStyleStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useCreateNode } from '../../../data/hooks/useCreateNode'
 import { isHCX } from '../../../features/HierarchyViewer/utils/hierarchyUtil'
@@ -42,8 +45,8 @@ export const CreateNodeMenuItem = (props: BaseMenuItemProps): ReactElement => {
 
   const getViewport = useRendererStore((state) => state.getViewport)
   const visualStyles = useVisualStyleStore((state) => state.visualStyles)
-  const visualStyleOption = useUiStateStore(
-    (state) => state.ui.visualStyleOptions[currentNetworkId],
+  const { nodeSizeLocked } = useVisualStyleStore((state) =>
+    getStyleDependencies(state, currentNetworkId),
   )
 
   // Check if current view supports creation:
@@ -84,8 +87,6 @@ export const CreateNodeMenuItem = (props: BaseMenuItemProps): ReactElement => {
     const defNodeHeight = style?.nodeHeight?.defaultValue ?? 50
     // Calculate an offset to ensure the new node is fully visible within the viewport,
     // based on the default node size and the padding
-    const nodeSizeLocked =
-      visualStyleOption?.visualEditorProperties?.nodeSizeLocked
     const offsetY = (defNodeHeight as number) / 2 + pad
     const offsetX = nodeSizeLocked
       ? offsetY

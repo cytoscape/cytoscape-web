@@ -22,6 +22,7 @@ import {
   sharedStyleToRow,
   withMissingPropertiesFilled,
 } from './sharedStyleRows'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 const BG = VisualPropertyName.NodeBackgroundColor
 
@@ -29,6 +30,7 @@ const workspaceStyle = (overrides: Partial<SharedStyle> = {}): SharedStyle => ({
   id: 'style-1',
   name: 'Mine',
   kind: 'workspace',
+  dependencies: DEFAULT_STYLE_DEPENDENCIES,
   visualStyle: VisualStyleImpl.setDefault(createVisualStyle(), BG, '#123456'),
   createdAt: 42,
   ...overrides,
@@ -44,6 +46,26 @@ describe('shared style rows', () => {
     const style = workspaceStyle()
     const result = rowToSharedStyle(sharedStyleToRow(style))
     expect(result).toEqual({ ok: true, value: style })
+  })
+
+  it('round-trip the dependencies, and read a bad one as its default', () => {
+    const dependencies = {
+      nodeSizeLocked: true,
+      arrowColorMatchesEdge: true,
+      nodeCustomGraphicsSizeSync: false,
+    }
+    const read = (stored: unknown) => {
+      const result = rowToSharedStyle(row({ dependencies: stored }))
+      return result.ok ? result.value.dependencies : result.reason
+    }
+    expect(read(dependencies)).toEqual(dependencies)
+    expect(read({ ...dependencies, nodeSizeLocked: 'true' })).toEqual({
+      ...dependencies,
+      nodeSizeLocked: false,
+    })
+    for (const bad of [undefined, null, 1, 'x', [true]]) {
+      expect(read(bad)).toEqual(DEFAULT_STYLE_DEPENDENCIES)
+    }
   })
 
   it('store Maps as entry lists', () => {

@@ -68,9 +68,9 @@ export const exportApi: ExportApi = {
       // 6. NetworkSummaryStore (passed separately to exporter)
       const summary = useNetworkSummaryStore.getState().summaries[networkId]
 
-      // 7. UiStateStore: visualEditorProperties (Lock Size to Node, arrow
-      // colour match, custom graphics size sync, table column
-      // configuration). Without it the exporter writes the defaults.
+      // 7. UiStateStore: the table column configuration. Without it the
+      // exporter writes the defaults. (The other visualEditorProperties are
+      // the style's dependencies, in the style set.)
       const visualStyleOptions =
         useUiStateStore.getState().ui.visualStyleOptions[networkId]
 

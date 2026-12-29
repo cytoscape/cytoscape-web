@@ -17,6 +17,7 @@
  * - Within one network's set, entries never merge with each other: two
  *   identical entries there were made on purpose (Duplicate, New Style).
  * - Library templates are in-app styles: added as they are, never merged.
+ * - Entries that differ only in their dependencies (#1155) are different styles.
  * - An entry identical to a built-in binds to the built-in (a copy of a
  *   preset applied through the picker).
  *
@@ -32,6 +33,7 @@ import {
   DEFAULT_STYLE_NAME,
   NetworkStyleBinding,
   SharedStyle,
+  StyleDependencies,
   StyleTemplate,
   VisualStyleSet,
 } from '@/models/VisualStyleModel'
@@ -44,6 +46,7 @@ import {
   splitBypasses,
   uniqueRegistryStyleName,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 import {
   createStyleId,
   isValidStyleSet,
@@ -111,6 +114,7 @@ export const migrateLegacyStyles = (
     preferredId: IdType,
     name: string,
     visualStyle: SharedStyle['visualStyle'],
+    dependencies: StyleDependencies,
   ): SharedStyle => {
     const taken =
       existing.styleIds.has(preferredId) ||
@@ -123,6 +127,7 @@ export const migrateLegacyStyles = (
       name: uniqueRegistryStyleName(name, registry, DEFAULT_STYLE_NAME),
       kind: 'workspace',
       visualStyle,
+      dependencies,
       createdAt: (createdAt += 1),
     }
     registry.push(style)
@@ -153,16 +158,24 @@ export const migrateLegacyStyles = (
       const options = {
         bypassedChartSlots: isActive ? bypassedChartSlots(bypasses) : [],
       }
-      const fingerprint = styleFingerprint(visualStyle, options)
+      const dependencies = entry.dependencies ?? DEFAULT_STYLE_DEPENDENCIES
+      const fingerprint = styleFingerprint(visualStyle, {
+        ...options,
+        dependencies,
+      })
       const match = pickMergeCandidate(
         registry.filter(
           (style) =>
             !claimed.has(style.id) &&
-            styleFingerprint(style.visualStyle, options) === fingerprint,
+            styleFingerprint(style.visualStyle, {
+              ...options,
+              dependencies: style.dependencies,
+            }) === fingerprint,
         ),
         entry.id,
       )
-      const style = match ?? addStyle(entry.id, entry.name, visualStyle)
+      const style =
+        match ?? addStyle(entry.id, entry.name, visualStyle, dependencies)
       claimed.add(style.id)
       if (isActive) {
         bindings.push({ networkId, styleId: style.id, bypasses })
@@ -175,6 +188,7 @@ export const migrateLegacyStyles = (
       template.id,
       template.name,
       splitBypasses(template.visualStyle).visualStyle,
+      DEFAULT_STYLE_DEPENDENCIES,
     )
   }
 

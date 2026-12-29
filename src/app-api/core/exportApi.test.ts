@@ -230,9 +230,7 @@ describe('exportToCx2 — happy path', () => {
   it('passes the visualStyleOptions of the network, not of another one', () => {
     const options = {
       visualEditorProperties: {
-        nodeSizeLocked: true,
-        arrowColorMatchesEdge: true,
-        nodeCustomGraphicsSizeSync: false,
+        tableDisplayConfiguration: { nodeTable: {}, edgeTable: {} },
       },
     }
     mockVisualStyleOptions['net1'] = options

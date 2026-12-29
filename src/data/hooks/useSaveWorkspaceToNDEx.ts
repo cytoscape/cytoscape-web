@@ -1,5 +1,11 @@
 import { logApi } from '../../debug'
-import { Network, NetworkSummary, NetworkView, VisualStyle } from '../../models'
+import {
+  Network,
+  NetworkSummary,
+  NetworkView,
+  VisualStyle,
+  VisualStyleSet,
+} from '../../models'
 import { MessageSeverity } from '../../models/MessageModel'
 import { OpaqueAspects } from '../../models/OpaqueAspectModel'
 import { TableRecord } from '../../models/StoreModel/TableStoreModel'
@@ -85,6 +91,7 @@ export const useSaveWorkspace = () => {
         networkVisualStyleOpt[networkId]
 
       let opaqueAspect = opaqueAspects[networkId]
+      let visualStyleSet: VisualStyleSet | undefined
 
       try {
         if (!network || !visualStyle || !nodeTable || !edgeTable) {
@@ -97,6 +104,7 @@ export const useSaveWorkspace = () => {
             visualStyle,
             networkViews,
             visualStyleOptions,
+            visualStyleSet,
           } = res)
           // The read returns the stored copy of the style, which can predate
           // an edit of its shared style made through another network: a bound
@@ -132,6 +140,7 @@ export const useSaveWorkspace = () => {
             visualStyleOptions,
             opaqueAspect,
             true,
+            visualStyleSet,
           )
           continue
         }
@@ -148,6 +157,7 @@ export const useSaveWorkspace = () => {
             networkViews?.[0],
             visualStyleOptions,
             opaqueAspect,
+            visualStyleSet,
           )
           deleteNetworkModifiedStatus(networkId)
         }

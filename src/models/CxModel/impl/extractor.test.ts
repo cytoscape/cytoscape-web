@@ -12,6 +12,7 @@ import {
   getNodeBypasses,
   getNodes,
   getOptionalAspects,
+  getStyleDependencies,
   getVisualEditorProperties,
   getVisualProperties,
 } from './extractor'
@@ -536,12 +537,11 @@ describe('extractor', () => {
       ]
 
       const visualEditorProperties = getVisualEditorProperties(cx2)
-      expect(visualEditorProperties.visualEditorProperties.nodeSizeLocked).toBe(
-        true,
-      )
-      expect(
-        visualEditorProperties.visualEditorProperties.arrowColorMatchesEdge,
-      ).toBe(false)
+      expect(getStyleDependencies(cx2)).toEqual({
+        nodeSizeLocked: true,
+        arrowColorMatchesEdge: false,
+        nodeCustomGraphicsSizeSync: true,
+      })
       expect(
         visualEditorProperties.visualEditorProperties.tableDisplayConfiguration
           .nodeTable.columnConfiguration,
@@ -623,12 +623,11 @@ describe('extractor', () => {
       ]
 
       const visualEditorProperties = getVisualEditorProperties(cx2)
-      expect(visualEditorProperties.visualEditorProperties.nodeSizeLocked).toBe(
-        false,
-      )
-      expect(
-        visualEditorProperties.visualEditorProperties.arrowColorMatchesEdge,
-      ).toBe(false)
+      expect(getStyleDependencies(cx2)).toEqual({
+        nodeSizeLocked: false,
+        arrowColorMatchesEdge: false,
+        nodeCustomGraphicsSizeSync: true,
+      })
       expect(
         visualEditorProperties.visualEditorProperties.tableDisplayConfiguration
           .nodeTable.columnConfiguration,

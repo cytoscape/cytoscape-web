@@ -4,6 +4,7 @@ import {
   NetworkView,
   Table,
   VisualStyle,
+  VisualStyleSet,
 } from '../../models'
 import { logApi } from '../../debug'
 import { exportCyNetworkToCx2 } from '../../models/CxModel/impl'
@@ -69,6 +70,8 @@ export const useSaveCyNetworkToNDEx = () => {
     viewModel?: NetworkView,
     visualStyleOptions?: VisualStyleOptions,
     opaqueAspect?: OpaqueAspects,
+    /** The set `visualStyle` was read with, for a network with no binding. */
+    readStyleSet?: VisualStyleSet,
   ): Promise<void> => {
     if (viewModel === undefined) {
       throw new Error('Could not find the current network view model.')
@@ -83,7 +86,7 @@ export const useSaveCyNetworkToNDEx = () => {
       nodeTable,
       edgeTable,
       visualStyle: effectiveStyle?.visualStyle ?? visualStyle,
-      visualStyleSet: effectiveStyle?.visualStyleSet,
+      visualStyleSet: effectiveStyle?.visualStyleSet ?? readStyleSet,
       networkViews: [viewModel],
       visualStyleOptions,
       otherAspects: opaqueAspect ? [opaqueAspect as any] : undefined,

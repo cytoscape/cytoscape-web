@@ -22,7 +22,7 @@ import {
   CY_WEB_VISUAL_STYLES_ASPECT_TAG,
   isUnreadableStylesAspect,
 } from './converters/visualStyleSetConverter'
-import { customGraphicsSizeSync } from '../../VisualStyleModel/VisualStyleOptions'
+import { readStyleDependencies } from '../../VisualStyleModel/impl/styleDependenciesImpl'
 import { networkPropertyType } from './networkProperties'
 import { buildVisualStyleAspects } from './styleAspectBuilder'
 
@@ -37,7 +37,7 @@ import { buildVisualStyleAspects } from './styleAspectBuilder'
  * @param summary - Network summary metadata
  * @param nodeTable - Node table with attributes
  * @param edgeTable - Edge table with attributes
- * @param visualStyleOptions - Optional visual editor properties
+ * @param visualStyleOptions - Optional table display configuration
  * @param networkView - Optional network view with coordinates
  * @param networkName - Optional name override for the network
  * @param opaqueAspects - Optional opaque aspects to include
@@ -170,20 +170,19 @@ export const exportCyNetworkToCx2 = (
     }
   })
 
-  const nodeSizeLocked =
-    visualStyleOptions?.visualEditorProperties?.nodeSizeLocked
-  const arrowColorMatchesEdge =
-    visualStyleOptions?.visualEditorProperties?.arrowColorMatchesEdge
+  // The options of the active style (#1155), the defaults without a style set
+  const styleSet = cyNetwork.visualStyleSet
+  const dependencies = readStyleDependencies(
+    styleSet?.styles[styleSet.activeStyleId]?.dependencies,
+  )
   const tableDisplayConfiguration =
     visualStyleOptions?.visualEditorProperties?.tableDisplayConfiguration
   const visualEditorProperties = [
     {
       properties: {
-        nodeSizeLocked: nodeSizeLocked ?? false,
-        arrowColorMatchesEdge: arrowColorMatchesEdge ?? false,
-        nodeCustomGraphicsSizeSync: customGraphicsSizeSync(
-          visualStyleOptions?.visualEditorProperties,
-        ),
+        nodeSizeLocked: dependencies.nodeSizeLocked,
+        arrowColorMatchesEdge: dependencies.arrowColorMatchesEdge,
+        nodeCustomGraphicsSizeSync: dependencies.nodeCustomGraphicsSizeSync,
         tableDisplayConfiguration: tableDisplayConfiguration ?? {
           nodeTable: {
             columnConfiguration: [],
@@ -206,7 +205,6 @@ export const exportCyNetworkToCx2 = (
   // this version cannot read: that would destroy the styles in it, and the
   // name may not even be the user's choice (the registry merges and numbers
   // styles on import).
-  const styleSet = cyNetwork.visualStyleSet
   const keepsRawStyles =
     styleSet !== undefined &&
     Object.keys(styleSet.styles).length === 1 &&

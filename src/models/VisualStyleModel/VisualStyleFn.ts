@@ -1,10 +1,10 @@
 import type { Network } from '@/models/NetworkModel'
 import { Table } from '../TableModel'
 import { NetworkView } from '../ViewModel'
+import { StyleDependencies } from './StyleDependencies'
 import { VisualProperty } from './VisualProperty'
 import { VisualPropertyValueType } from './VisualPropertyValue'
 import { VisualStyle } from './VisualStyle'
-import { VisualEditorProperties } from './VisualStyleOptions'
 
 export interface NetworkViewSources {
   /**
@@ -21,10 +21,10 @@ export interface NetworkViewSources {
   visualStyle: VisualStyle
 
   /**
-   * The style's editor options. `nodeSizeLocked` and
+   * The style's dependencies, the defaults when absent. `nodeSizeLocked` and
    * `nodeCustomGraphicsSizeSync` decide where custom graphics draw.
    */
-  visualEditorProperties?: Partial<VisualEditorProperties>
+  dependencies?: StyleDependencies
 
   /**
    * Called once when more than `MAX_CHART_NODES` nodes have a chart layer and

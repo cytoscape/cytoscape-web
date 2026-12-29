@@ -64,6 +64,7 @@ import {
   RemoteWorkspace,
   useLoadWorkspace,
 } from './useLoadWorkspace'
+import { DEFAULT_STYLE_DEPENDENCIES } from '@/models/VisualStyleModel/impl/styleDependenciesImpl'
 
 const setupFreshDb = async () => {
   await deleteDb()
@@ -181,6 +182,7 @@ describe('useLoadWorkspace', () => {
       id: 'plain',
       name: 'Plain',
       kind: 'workspace',
+      dependencies: DEFAULT_STYLE_DEPENDENCIES,
       visualStyle,
       createdAt: 1,
     }
@@ -229,6 +231,7 @@ describe('useLoadWorkspace', () => {
       id,
       name: id,
       kind: 'workspace',
+      dependencies: DEFAULT_STYLE_DEPENDENCIES,
       visualStyle: colored('#111111'),
       createdAt: 1,
       ...extra,
