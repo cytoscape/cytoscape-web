@@ -671,7 +671,10 @@ export const useSharedStyleStore = create(
             styles[row.id] = { ...row, name: local.name }
           }
         } else if (local === undefined) {
-          styles[row.id] = row
+          // Read before the clear marked it
+          styles[row.id] = deleted.allButFavorites
+            ? { ...row, carriedOver: true }
+            : row
         }
       }
 

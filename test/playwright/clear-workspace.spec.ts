@@ -15,7 +15,7 @@ import {
 
 const openDialog = async (page: Page): Promise<void> => {
   await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
-  await page.getByRole('menuitem', { name: 'Clear Workspace' }).click()
+  await page.getByTestId('clear-workspace-menu-item').click()
   await expect(page.getByTestId('confirmation-dialog')).toBeVisible()
 }
 
@@ -92,12 +92,12 @@ test.describe('Clear Workspace', () => {
   test('follows Remove All Networks, after a separator', async ({ page }) => {
     await gotoAndWaitReady(page)
     await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
-    const item = page.getByRole('menuitem', { name: 'Clear Workspace' })
+    const item = page.getByTestId('clear-workspace-menu-item')
     await expect(item).toBeEnabled()
 
     const before = await item.evaluate((el) => {
       const inOrder = [...document.querySelectorAll('[role="menuitem"], hr')]
-      const at = inOrder.indexOf(el)
+      const at = inOrder.indexOf(el.closest('[role="menuitem"]')!)
       return [inOrder[at - 2]?.textContent, inOrder[at - 1]?.tagName]
     })
     expect(before).toEqual(['Remove All Networks', 'HR'])

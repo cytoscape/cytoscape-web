@@ -11,6 +11,7 @@ import {
   getUiStateFromDb,
   getWorkspaceFromDb,
   initializeDb,
+  putUndoRedoStackToDb,
   putWorkspaceToDb,
 } from '@/data/db'
 import { DisplayMode } from '@/models/FilterModel/DisplayMode'
@@ -178,6 +179,18 @@ describe('clearWorkspace', () => {
     await eventually(async () => {
       expect((await getWorkspaceFromDb()).id).toBe('ws')
       expect(await (await getDb()).workspace.count()).toBe(1)
+    })
+  })
+
+  // Review on #1151: networks load on demand, so after a reload most stacks
+  // are only in the database
+  it('removes the undo history of networks not loaded in this tab', async () => {
+    await putUndoRedoStackToDb('n2', { undoStack: [], redoStack: [] })
+
+    act(() => clearWorkspace())
+
+    await eventually(async () => {
+      expect(await (await getDb()).undoStacks.count()).toBe(0)
     })
   })
 
