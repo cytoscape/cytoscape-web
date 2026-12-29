@@ -42,7 +42,10 @@ import { dateFormatter } from '../../../utils/dateFormat'
 import { withTimeout } from '../../../utils/withTimeout'
 import { ConfirmationDialog } from '../../ConfirmationDialog'
 
-/** How long opening a workspace waits for a token, which it can do without. */
+/**
+ * How long opening or deleting a workspace waits for a token. Opening goes on
+ * without one; deleting fails.
+ */
 export const TOKEN_TIMEOUT_MS = 5000
 
 export const LoadWorkspaceDialog: React.FC<{
@@ -148,15 +151,20 @@ export const LoadWorkspaceDialog: React.FC<{
     }
   }
 
+  // A token refresh has no time limit of its own, and the dialogs have no way
+  // out while they wait for it
+  const getTokenInTime = async (): Promise<string> =>
+    await withTimeout(
+      getToken(),
+      TOKEN_TIMEOUT_MS,
+      `No token within ${TOKEN_TIMEOUT_MS} ms`,
+    )
+
   // The workspace is already here. A token is only for the modification times of
   // its private networks, which it can be opened without.
   const getTokenIfAny = async (): Promise<string | undefined> => {
     try {
-      return await withTimeout(
-        getToken(),
-        TOKEN_TIMEOUT_MS,
-        `No token within ${TOKEN_TIMEOUT_MS} ms`,
-      )
+      return await getTokenInTime()
     } catch (e) {
       logUi.warn('[LoadWorkspaceDialog]: Could not get a token', e)
       return undefined
@@ -214,7 +222,7 @@ export const LoadWorkspaceDialog: React.FC<{
       if (selectedWorkspace) {
         setIsDeleting(true)
         try {
-          const token = await getToken()
+          const token = await getTokenInTime()
           await deleteNdexWorkspace(
             selectedWorkspace.workspaceId,
             token,
@@ -225,15 +233,15 @@ export const LoadWorkspaceDialog: React.FC<{
             // from the store, creates a new one. No page reload is needed.
             setWorkspaceIsRemote(false)
           }
-          // Drop a list requested before the deletion: it may still have it
-          lastFetchRef.current++
-          setListStatus('loaded')
           setMyWorkspaces((workspaces) =>
             workspaces.filter(
               (workspace) =>
                 workspace.workspaceId !== selectedWorkspace.workspaceId,
             ),
           )
+          // Not awaited: the deletion is done. It also replaces a request made
+          // before the deletion, whose answer may still have the workspace.
+          void fetchWorkspaces()
           setSelectedWorkspaceId(null)
           addMessage({
             message: 'Workspace deleted successfully',

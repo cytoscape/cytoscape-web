@@ -192,7 +192,12 @@ describe('LoadWorkspaceDialog', () => {
     }
 
     beforeEach(() => {
-      mockFetch.mockResolvedValue([workspace, other])
+      // As NDEx does, a list requested after a deletion does not have it
+      let saved = [workspace, other]
+      mockFetch.mockImplementation(async () => saved)
+      mockDelete.mockImplementation(async (id: string) => {
+        saved = saved.filter((w) => w.workspaceId !== id)
+      })
       reload.mockReset()
       vi.stubGlobal('location', { ...window.location, reload })
       useWorkspaceStore.setState((state) => ({
@@ -230,7 +235,6 @@ describe('LoadWorkspaceDialog', () => {
       expect(await screen.findByText(/No workspaces available/)).toBeTruthy()
 
       expect(mockDelete.mock.calls.map(([id]) => id)).toEqual(['ws-2', 'ws-1'])
-      expect(mockFetch).toHaveBeenCalledTimes(1)
       expect(reload).not.toHaveBeenCalled()
       expect(handleClose).not.toHaveBeenCalled()
     })
@@ -267,31 +271,66 @@ describe('LoadWorkspaceDialog', () => {
       const confirm = await confirmDelete('Mine')
       fireEvent.click(confirm)
       await waitFor(() => expect(mockDelete).toHaveBeenCalled())
+      mockFetch.mockResolvedValue([other])
       await act(async () => finish())
 
       await waitFor(() => expect(screen.queryByText('Mine')).toBeNull())
       expect(mockDelete).toHaveBeenCalledTimes(1)
     })
 
+    // Review on #1148: with both buttons disabled, there is no way out meanwhile
+    it('gives up on a token that never comes', async () => {
+      const getToken = vi.fn(async () => 'token')
+      useCredentialStore.setState({ getToken })
+      render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+      fireEvent.click(await screen.findByText('Mine'))
+      fireEvent.click(screen.getByTestId('load-workspace-delete-button'))
+      const confirm = (await screen.findByTestId(
+        'load-workspace-delete-confirm-button',
+      )) as HTMLButtonElement
+      getToken.mockReturnValue(new Promise(() => {}))
+      vi.useFakeTimers()
+      try {
+        fireEvent.click(confirm)
+        await act(() => vi.advanceTimersByTimeAsync(TOKEN_TIMEOUT_MS - 1))
+        expect(confirm.disabled).toBe(true)
+        await act(() => vi.advanceTimersByTimeAsync(1))
+        expect(confirm.disabled).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(mockDelete).not.toHaveBeenCalled()
+      expect(screen.getByText('Mine')).toBeTruthy()
+    })
+
     // A reopened dialog shows the list it had while it asks for a new one
-    it('does not bring it back with a list requested before', async () => {
+    it('replaces a list requested before with a newer one', async () => {
       const handleClose = vi.fn()
       const { rerender } = render(
         <LoadWorkspaceDialog open handleClose={handleClose} />,
       )
       await screen.findByText('Mine')
-      let answer: (workspaces: unknown[]) => void = () => {}
-      mockFetch.mockReturnValue(new Promise((r) => (answer = r)))
+      let answerOld: (workspaces: unknown[]) => void = () => {}
+      mockFetch.mockReturnValueOnce(new Promise((r) => (answerOld = r)))
       rerender(<LoadWorkspaceDialog open={false} handleClose={handleClose} />)
       rerender(<LoadWorkspaceDialog open handleClose={handleClose} />)
       await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+      let answerNew: (workspaces: unknown[]) => void = () => {}
+      mockFetch.mockReturnValueOnce(new Promise((r) => (answerNew = r)))
 
+      // Gone at once, before the new list arrives
       await confirmDelete('Mine')
       await waitFor(() => expect(screen.queryByText('Mine')).toBeNull())
-      await act(async () => answer([workspace, other]))
-
+      await act(async () => answerOld([workspace, other]))
       expect(screen.queryByText('Mine')).toBeNull()
       expect(screen.getByText('Other')).toBeTruthy()
+
+      // Saved from elsewhere since the first list
+      await act(async () =>
+        answerNew([other, { ...other, workspaceId: 'ws-3', name: 'Third' }]),
+      )
+      expect(await screen.findByText('Third')).toBeTruthy()
+      expect(screen.queryByText('Mine')).toBeNull()
     })
   })
 
