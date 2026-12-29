@@ -39,6 +39,7 @@ import {
 import {
   describeValue,
   getBuiltinStyle,
+  isFavoriteStyle,
   isKeptStyle,
   projectEffectiveStyle,
 } from '@/models/VisualStyleModel/impl/sharedStyleImpl'
@@ -919,6 +920,16 @@ export const putWorkspaceToDb = async (workspace: Workspace): Promise<void> => {
   }
 }
 
+/**
+ * Delete every workspace row but one. Save Workspace As gives the workspace a
+ * new id and leaves the row of the old one, which a later start could open.
+ */
+export const deleteOtherWorkspacesFromDb = async (
+  id: IdType,
+): Promise<void> => {
+  await db.workspace.where('id').notEqual(id).delete()
+}
+
 export const updateWorkspaceDb = async (
   id: IdType,
   value: Record<string, any>,
@@ -1247,12 +1258,17 @@ export const addMissingSharedStylesToDb = async (
  * (`isKeptStyle`); an unreadable row goes too. The workspace that comes next is
  * another one, so the favorites are marked as carried over (#1072).
  */
-export const clearReplaceableStylesFromDb = async (): Promise<void> => {
+export const clearReplaceableStylesFromDb = (): Promise<void> =>
+  clearStylesFromDbExcept(isKeptStyle)
+
+const clearStylesFromDbExcept = async (
+  isKept: (style: SharedStyle) => boolean,
+): Promise<void> => {
   await db.transaction('rw', db.cyStyles, async () => {
     const rows = await db.cyStyles.toArray()
     const keptIds = new Set(
       readableStyles(rows)
-        .filter(isKeptStyle)
+        .filter(isKept)
         .map((style) => style.id),
     )
     await db.cyStyles.bulkDelete(
@@ -1510,6 +1526,22 @@ export const clearSharedStylesFromDb = async (): Promise<void> => {
   }
   await db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
     await db.cyStyles.clear()
+    await db.cyStyleBindings.clear()
+  })
+}
+
+/**
+ * Delete every binding and every style except favorites, which are marked as
+ * carried over (Clear Workspace); edited built-ins go back to the originals.
+ * A session held at v14 has no favorites: its legacy tables are emptied.
+ */
+export const clearStylesButFavoritesFromDb = async (): Promise<void> => {
+  if (usesLegacyStyleTable()) {
+    await clearSharedStylesFromDb()
+    return
+  }
+  await db.transaction('rw', db.cyStyles, db.cyStyleBindings, async () => {
+    await clearStylesFromDbExcept(isFavoriteStyle)
     await db.cyStyleBindings.clear()
   })
 }
@@ -1968,6 +2000,12 @@ export const deleteWorkspaceFilterFromDb = async (
 ): Promise<void> => {
   await db.transaction('rw', db.workspaceFilters, async () => {
     await db.workspaceFilters.delete(id)
+  })
+}
+
+export const clearWorkspaceFiltersFromDb = async (): Promise<void> => {
+  await db.transaction('rw', db.workspaceFilters, async () => {
+    await db.workspaceFilters.clear()
   })
 }
 

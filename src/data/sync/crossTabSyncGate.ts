@@ -12,7 +12,8 @@
  * leave the tab stale until the next unrelated edit.
  *
  * A local edit made during initialization has the same problem, so Data → New
- * Network → Empty waits here too (`useCreateEmptyNetwork`, #1075).
+ * Network → Empty waits here too (`useCreateEmptyNetwork`, #1075), and Data →
+ * Clear Workspace is disabled until then (`ClearWorkspaceMenuItem`, #1150).
  */
 
 import { logStore } from '@/debug'

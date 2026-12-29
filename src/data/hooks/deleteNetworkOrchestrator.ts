@@ -1,5 +1,7 @@
 import { useHcxValidatorStore } from '../../features/HierarchyViewer/store/HcxValidatorStore'
 import { IdType } from '../../models/IdType'
+import { logStore } from '../../debug'
+import { clearUndoRedoStackFromDb } from '../db'
 import { useAnnotationStore } from './stores/AnnotationStore'
 import { useAppDataStore } from './stores/AppDataStore'
 import { useFilterStore } from './stores/FilterStore'
@@ -98,6 +100,14 @@ export const deleteAllNetworksFromAllStores = (): void => {
   // are not tied to a network and must survive an emptied workspace.
   useAppDataStore.getState().deleteAllNetworks()
   useUndoStore.getState().deleteAllStacks()
+  // The store deletes only the rows of the stacks it holds, and networks not
+  // opened in this tab have theirs only in the database
+  void clearUndoRedoStackFromDb().catch((e) => {
+    logStore.error(
+      '[deleteAllNetworksFromAllStores]: Failed to clear the undo history',
+      e,
+    )
+  })
   useWorkspaceStore.getState().deleteAllNetworkModifiedStatuses()
   useHcxValidatorStore.getState().deleteAllValidationResults()
   useUiStateStore.getState().deleteAllNetworkUiState()

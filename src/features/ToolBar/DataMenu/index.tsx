@@ -16,6 +16,7 @@ import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
 import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useCytoscapeDesktopPermissionNotice } from '../../../data/hooks/useCytoscapeDesktopPermissionNotice'
 import { useOpenNetworkInCytoscapeFromStores } from '../../../data/hooks/useOpenInCytoscapeDesktop'
+import { useClearWorkspace } from '../../../data/hooks/useClearWorkspace'
 import { useDeleteCyNetwork } from '../../../data/hooks/useDeleteCyNetwork'
 import { RootMenu } from '../../../models/AppModel/RootMenu'
 import { SubnetworkEdgeMode } from '../../../models/CyNetworkModel/impl/subnetwork'
@@ -50,6 +51,7 @@ const ExportTable = lazy(() =>
     default: m.ExportTable,
   })),
 )
+import { ClearWorkspaceMenuItem } from './ClearWorkspaceMenuItem'
 import { CopyNetworkToNDExMenuItem } from './CopyNetworkToNDExMenuItem'
 import { DownloadNetworkMenuItem } from './DownloadNetworkMenuItem'
 import { DuplicateNetworkMenuItem } from './DuplicateNetworkMenuItem'
@@ -80,6 +82,8 @@ export const DataMenu = () => {
   const [openWorkspaceDialog, setOpenWorkspaceDialog] = useState(false)
   const [openDeleteNetworkDialog, setOpenDeleteNetworkDialog] = useState(false)
   const [openDeleteAllNetworksDialog, setOpenDeleteAllNetworksDialog] =
+    useState(false)
+  const [openClearWorkspaceDialog, setOpenClearWorkspaceDialog] =
     useState(false)
 
   const handleClose = (): void => {
@@ -248,6 +252,13 @@ export const DataMenu = () => {
     removeAllNetworkStyles.apply()
   }
 
+  // Clear Workspace: networks, styles and filters at once
+  const clearWorkspace = useClearWorkspace()
+  const handleOpenClearWorkspaceDialog = (): void => {
+    handleClose()
+    setOpenClearWorkspaceDialog(true)
+  }
+
   const builtInItems: MenuItem[] = [
     {
       template: <LoadFromNdexMenuItem onClick={handleOpenNdexDialog} />,
@@ -366,6 +377,14 @@ export const DataMenu = () => {
         />
       ),
     },
+    {
+      separator: true,
+    },
+    {
+      template: (
+        <ClearWorkspaceMenuItem onClick={handleOpenClearWorkspaceDialog} />
+      ),
+    },
   ]
   const menuItems = appendServiceMenuItems(builtInItems, serviceMenuItems)
 
@@ -455,6 +474,15 @@ export const DataMenu = () => {
       >
         {removeAllNetworkStyles.control}
       </ConfirmationDialog>
+      <ConfirmationDialog
+        title="Clear Workspace?"
+        message="This will permanently delete all networks, styles and filters in this workspace. Your favorite styles, installed apps and settings are kept. This action cannot be undone."
+        onConfirm={clearWorkspace}
+        open={openClearWorkspaceDialog}
+        setOpen={setOpenClearWorkspaceDialog}
+        buttonTitle="Clear Workspace"
+        isAlert
+      />
       {saveFlow.dialogs}
       {saveCopyFlow.dialogs}
       {dialogs}

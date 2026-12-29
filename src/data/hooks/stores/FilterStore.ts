@@ -31,6 +31,7 @@ import { NumberRange } from '../../../models/PropertyModel/NumberRange'
 import {
   clearAppliedWorkspaceFiltersFromDb,
   clearFiltersFromDb,
+  clearWorkspaceFiltersFromDb,
   deleteAppliedWorkspaceFiltersFromDb,
   deleteNetworkAppliedWorkspaceFiltersFromDb,
   deleteFilterFromDb,
@@ -112,6 +113,8 @@ interface FilterAction {
   renameWorkspaceFilter: (id: IdType, name: string) => RenameFilterResult
   copyWorkspaceFilter: (id: IdType) => WorkspaceFilter | undefined
   deleteWorkspaceFilter: (id: IdType) => void
+  // Delete every filter, and what the FILTER tab shows of them
+  deleteAllWorkspaceFilters: () => void
   setWorkspaceFilterRoot: (id: IdType, root: CompositeFilterNode) => void
   setWorkspaceFilterDisplayMode: (id: IdType, displayMode: DisplayMode) => void
   // Store a filter as is, e.g. one another tab changed
@@ -494,6 +497,24 @@ export const useFilterStore = create(
         void deleteWorkspaceFilterFromDb(id).catch((e) => {
           logStore.error(
             `[${useFilterStore.name}]: Failed to delete workspace filter ${id} from db`,
+            e,
+          )
+        })
+      }
+    },
+    deleteAllWorkspaceFilters: () => {
+      const ids = Object.keys(get().workspaceFilters)
+      set((state) => {
+        state.workspaceFilters = {}
+        state.selectedWorkspaceFilterId = undefined
+        state.workspaceFilterAutoApply = {}
+      })
+      // A pending write would put a filter back
+      ids.forEach((id) => cancelWrite(workspaceFilterWriteKey(id)))
+      if (!isHydrating()) {
+        void clearWorkspaceFiltersFromDb().catch((e) => {
+          logStore.error(
+            `[${useFilterStore.name}]: Failed to clear the workspace filters`,
             e,
           )
         })
