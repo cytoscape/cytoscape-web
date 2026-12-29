@@ -80,4 +80,24 @@ describe('style option checkboxes', () => {
       })
     },
   )
+
+  // The store ignores the change: another tab gave the network a style that
+  // has not arrived here yet. An undo step would change that style later.
+  it('records nothing when the change is ignored', () => {
+    act(() => {
+      useVisualStyleStore.getState().applyStoredBinding('net-1', {
+        networkId: 'net-1',
+        styleId: 'not-here-yet',
+        bypasses: {},
+      })
+    })
+    render(<LockSizeCheckbox currentNetworkId="net-1" />)
+    const box = screen.getByRole('checkbox') as HTMLInputElement
+
+    fireEvent.click(box)
+
+    expect(box.checked).toBe(false)
+    expect(useUndoStore.getState().undoRedoStacks['net-1']).toBeUndefined()
+    expect(useWorkspaceStore.getState().workspace.networkModified).toEqual({})
+  })
 })

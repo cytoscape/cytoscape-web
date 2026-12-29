@@ -39,6 +39,15 @@ const StyleDependencyCheckbox = ({
 
   const handleChange = (isOn: boolean): void => {
     setStyleDependencies(currentNetworkId, { [name]: isOn })
+    // The store ignores the change while the network's style has not arrived
+    // from another tab. An undo step would then change that style later.
+    const now = getStyleDependencies(
+      useVisualStyleStore.getState(),
+      currentNetworkId,
+    )
+    if (now[name] !== isOn) {
+      return
+    }
     // Also marks the network modified; the store marks the others
     postEdit(
       UndoCommandType.SET_STYLE_DEPENDENCY,
