@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useCredentialStore } from '../../../data/hooks/stores/CredentialStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { FALLBACK_STYLE_ID } from '../../../models/VisualStyleModel'
 import { setDefault } from '../../../models/VisualStyleModel/impl/visualStyleImpl'
 import { LoadWorkspaceDialog, TOKEN_TIMEOUT_MS } from './LoadWorkspaceDialog'
@@ -175,20 +176,123 @@ describe('LoadWorkspaceDialog', () => {
     expect(handleClose).not.toHaveBeenCalled()
   })
 
-  // Review on #1146: the page reloads next, so there is no list to wait for
-  it('finishes a deletion without waiting for a new list', async () => {
-    render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
-    fireEvent.click(await screen.findByText('Mine'))
-    mockFetch.mockReturnValue(new Promise(() => {}))
-    const deleteButton = screen.getByTestId(
-      'load-workspace-delete-button',
-    ) as HTMLButtonElement
-    fireEvent.click(deleteButton)
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  // It used to reload the page, which closed the dialog after each deletion
+  describe('deleting a workspace', () => {
+    const other = { ...workspace, workspaceId: 'ws-2', name: 'Other' }
+    const reload = vi.fn()
 
-    await waitFor(() => expect(mockDelete).toHaveBeenCalledTimes(1))
-    // The selection is cleared once the deletion is complete
-    await waitFor(() => expect(deleteButton.disabled).toBe(true))
+    const confirmDelete = async (name: string): Promise<HTMLElement> => {
+      fireEvent.click(await screen.findByText(name))
+      fireEvent.click(screen.getByTestId('load-workspace-delete-button'))
+      const confirm = await screen.findByTestId(
+        'load-workspace-delete-confirm-button',
+      )
+      fireEvent.click(confirm)
+      return confirm
+    }
+
+    beforeEach(() => {
+      mockFetch.mockResolvedValue([workspace, other])
+      reload.mockReset()
+      vi.stubGlobal('location', { ...window.location, reload })
+      useWorkspaceStore.setState((state) => ({
+        workspace: { ...state.workspace, id: 'ws-1', isRemote: true },
+      }))
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('removes each one from the list and stays open for the next', async () => {
+      const handleClose = vi.fn()
+      render(<LoadWorkspaceDialog open handleClose={handleClose} />)
+
+      await confirmDelete('Other')
+      await waitFor(() => expect(screen.queryByText('Other')).toBeNull())
+      expect(screen.getByText('Mine')).toBeTruthy()
+      expect(
+        (
+          screen.getByTestId(
+            'load-workspace-delete-button',
+          ) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true)
+      // Not the current workspace, which is still the one on NDEx
+      expect(useWorkspaceStore.getState().workspace.isRemote).toBe(true)
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId('load-workspace-delete-confirm-button'),
+        ).toBeNull(),
+      )
+
+      await confirmDelete('Mine')
+      expect(await screen.findByText(/No workspaces available/)).toBeTruthy()
+
+      expect(mockDelete.mock.calls.map(([id]) => id)).toEqual(['ws-2', 'ws-1'])
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(reload).not.toHaveBeenCalled()
+      expect(handleClose).not.toHaveBeenCalled()
+    })
+
+    it('makes the current workspace a local one, without a reload', async () => {
+      render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+      await confirmDelete('Mine')
+
+      await waitFor(() => expect(screen.queryByText('Mine')).toBeNull())
+      const current = useWorkspaceStore.getState().workspace
+      expect(current.id).toBe('ws-1')
+      expect(current.isRemote).toBe(false)
+      expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('keeps the workspace when the deletion fails', async () => {
+      mockDelete.mockRejectedValue(new Error('x'))
+      render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+      await confirmDelete('Mine')
+
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId('load-workspace-delete-confirm-button'),
+        ).toBeNull(),
+      )
+      expect(screen.getByText('Mine')).toBeTruthy()
+      expect(useWorkspaceStore.getState().workspace.isRemote).toBe(true)
+    })
+
+    it('sends one request for two clicks', async () => {
+      let finish: () => void = () => {}
+      mockDelete.mockReturnValue(new Promise<void>((r) => (finish = r)))
+      render(<LoadWorkspaceDialog open handleClose={vi.fn()} />)
+      const confirm = await confirmDelete('Mine')
+      fireEvent.click(confirm)
+      await waitFor(() => expect(mockDelete).toHaveBeenCalled())
+      await act(async () => finish())
+
+      await waitFor(() => expect(screen.queryByText('Mine')).toBeNull())
+      expect(mockDelete).toHaveBeenCalledTimes(1)
+    })
+
+    // A reopened dialog shows the list it had while it asks for a new one
+    it('does not bring it back with a list requested before', async () => {
+      const handleClose = vi.fn()
+      const { rerender } = render(
+        <LoadWorkspaceDialog open handleClose={handleClose} />,
+      )
+      await screen.findByText('Mine')
+      let answer: (workspaces: unknown[]) => void = () => {}
+      mockFetch.mockReturnValue(new Promise((r) => (answer = r)))
+      rerender(<LoadWorkspaceDialog open={false} handleClose={handleClose} />)
+      rerender(<LoadWorkspaceDialog open handleClose={handleClose} />)
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+
+      await confirmDelete('Mine')
+      await waitFor(() => expect(screen.queryByText('Mine')).toBeNull())
+      await act(async () => answer([workspace, other]))
+
+      expect(screen.queryByText('Mine')).toBeNull()
+      expect(screen.getByText('Other')).toBeTruthy()
+    })
   })
 
   // #1145: an empty list means "no workspaces" only once NDEx has said so

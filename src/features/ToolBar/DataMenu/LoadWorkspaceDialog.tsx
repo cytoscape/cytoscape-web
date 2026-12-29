@@ -74,6 +74,7 @@ export const LoadWorkspaceDialog: React.FC<{
   )
 
   const [openDialog, setOpenDialog] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
   const [showLoadConfirmDialog, setShowLoadConfirmDialog] = useState(false)
   // From the confirmation until the page reloads, or the opening fails. The
   // database is replaced only after NDEx has answered, so the dialog must stay
@@ -211,6 +212,7 @@ export const LoadWorkspaceDialog: React.FC<{
         (workspace) => workspace.workspaceId === selectedWorkspaceId,
       )
       if (selectedWorkspace) {
+        setIsDeleting(true)
         try {
           const token = await getToken()
           await deleteNdexWorkspace(
@@ -219,15 +221,25 @@ export const LoadWorkspaceDialog: React.FC<{
             ndexBaseUrl,
           )
           if (currentWorkspaceId === selectedWorkspace.workspaceId) {
-            setWorkspaceIsRemote(false) //If user wants to delete the current workspace, then mark it as 'local'
+            // It is now only in this browser: Save Workspace, which reads this
+            // from the store, creates a new one. No page reload is needed.
+            setWorkspaceIsRemote(false)
           }
+          // Drop a list requested before the deletion: it may still have it
+          lastFetchRef.current++
+          setListStatus('loaded')
+          setMyWorkspaces((workspaces) =>
+            workspaces.filter(
+              (workspace) =>
+                workspace.workspaceId !== selectedWorkspace.workspaceId,
+            ),
+          )
           setSelectedWorkspaceId(null)
           addMessage({
             message: 'Workspace deleted successfully',
             duration: 3000,
             severity: MessageSeverity.SUCCESS,
           })
-          window.location.reload()
         } catch (e) {
           const errorMessage =
             e instanceof Error
@@ -244,6 +256,8 @@ export const LoadWorkspaceDialog: React.FC<{
             duration: 4000,
             severity: MessageSeverity.ERROR,
           })
+        } finally {
+          setIsDeleting(false)
         }
       } else {
         addMessage({
@@ -411,14 +425,20 @@ export const LoadWorkspaceDialog: React.FC<{
               </DialogContentText>
             </DialogContent>
             <DialogActions>
-              <Button variant="outlined" onClick={handleCloseDialog}>
+              <Button
+                variant="outlined"
+                onClick={handleCloseDialog}
+                disabled={isDeleting}
+              >
                 Cancel
               </Button>
               <Button
+                data-testid="load-workspace-delete-confirm-button"
                 variant="contained"
                 color="error"
                 startIcon={<DeleteForeverIcon />}
                 onClick={handleConfirmDelete}
+                disabled={isDeleting}
               >
                 Delete
               </Button>
