@@ -463,19 +463,24 @@ function styleNameProblem(name: unknown): ApiFailure | undefined {
     : undefined
 }
 
+/** The source of every realm's `Object`; no function written in code has it. */
+const OBJECT_SOURCE = Function.prototype.toString.call(Object)
+
 /**
  * Whether a value is an object literal, or an object with no prototype. An
- * iframe or a browser extension has its own `Object.prototype`, so it is
- * recognized by what it is, not by identity: the end of the prototype chain,
- * with a `hasOwnProperty` of its own.
+ * iframe or a browser extension has its own `Object.prototype`, so that is
+ * recognized as the `prototype` of a native `Object`, which cannot be
+ * reassigned: no other object can pose as it.
  */
 function isPlainObject(value: unknown): value is object {
   if (typeof value !== 'object' || value === null) return false
-  const prototype: unknown = Object.getPrototypeOf(value)
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype === null) return true
+  const maker: unknown = prototype.constructor
   return (
-    prototype === null ||
-    (Object.getPrototypeOf(prototype) === null &&
-      Object.prototype.hasOwnProperty.call(prototype, 'hasOwnProperty'))
+    typeof maker === 'function' &&
+    maker.prototype === prototype &&
+    Function.prototype.toString.call(maker) === OBJECT_SOURCE
   )
 }
 

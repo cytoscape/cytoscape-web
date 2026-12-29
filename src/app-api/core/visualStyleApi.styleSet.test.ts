@@ -1089,6 +1089,16 @@ describe('style dependencies (#1155)', () => {
         Object.assign(Object.create(null), { nodeSizeLocked: true }),
       ),
     ],
+    [
+      'a custom prototype posing as Object.prototype',
+      Object.create(
+        Object.assign(Object.create(null), {
+          constructor: Object,
+          hasOwnProperty: true,
+          nodeSizeLocked: true,
+        }),
+      ),
+    ],
     ['an unknown name', { nodeSizeLocked: true, nodeSizeLock: true }],
     ['a value that is not a boolean', { nodeSizeLocked: 'true' }],
     ['an undefined value', { nodeSizeLocked: undefined }],
