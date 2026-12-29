@@ -148,7 +148,8 @@ const prepareChange = async (
 
   switch (table) {
     case 'workspace': {
-      // A workspace row is never deleted from under the user.
+      // A workspace row is never deleted from under the user. When the id
+      // changed (Save Workspace As), the new row arrives as its own change.
       if (type === ChangeType.DELETED) {
         return null
       }

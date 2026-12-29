@@ -19,7 +19,7 @@ vi.mock('@/data/db', () => ({
   putWorkspaceFilterToDb: vi.fn().mockResolvedValue(undefined),
   deleteWorkspaceFilterFromDb: vi.fn().mockResolvedValue(undefined),
   putUiStateToDb: vi.fn().mockResolvedValue(undefined),
-  putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
+  saveWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
   putUndoRedoStackToDb: vi.fn().mockResolvedValue(undefined),
   usesLegacyStyleTable: vi.fn(() => false),
   getSharedStyleFromDb: vi.fn(),
@@ -45,6 +45,7 @@ import {
   getWorkspaceFromDb,
   getUiStateFromDb,
   putWorkspaceFilterToDb,
+  saveWorkspaceToDb,
 } from '@/data/db'
 import { useFilterStore } from '@/data/hooks/stores/FilterStore'
 import { useSharedStyleStore } from '@/data/hooks/stores/SharedStyleStore'
@@ -107,6 +108,34 @@ describe('@/data/sync/crossTabHydration', () => {
     expect(useWorkspaceStore.getState().workspace.currentNetworkId).toBe(
       'remote-net',
     )
+  })
+
+  // Save Workspace As in another tab replaces the row (`saveWorkspaceToDb`)
+  it('follows the workspace to its new id, writing nothing', async () => {
+    const local = {
+      ...useWorkspaceStore.getState().workspace,
+      id: 'old-id',
+      currentNetworkId: 'net-1',
+      networkIds: ['net-1'],
+    }
+    useWorkspaceStore.setState({ workspace: local })
+    vi.mocked(getWorkspaceFromDb).mockResolvedValueOnce({
+      ...local,
+      id: 'new-id',
+      currentNetworkId: '',
+    })
+    vi.mocked(saveWorkspaceToDb).mockClear()
+
+    await hydrateFromCrossTabChange([
+      { type: 1, table: 'workspace', key: 'new-id' },
+      { type: 3, table: 'workspace', key: 'old-id' },
+    ])
+
+    expect(useWorkspaceStore.getState().workspace).toMatchObject({
+      id: 'new-id',
+      currentNetworkId: 'net-1',
+    })
+    expect(saveWorkspaceToDb).not.toHaveBeenCalled()
   })
 
   it('preserves local activeNetworkView and panels', async () => {

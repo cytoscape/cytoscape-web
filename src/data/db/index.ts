@@ -926,6 +926,61 @@ export const updateWorkspaceDb = async (
   return await db.workspace.update(id, value)
 }
 
+/**
+ * Persist WorkspaceStore's workspace, keeping one row in the table: startup
+ * opens the row with the lowest id, whichever workspace that is.
+ *
+ * - The id changed (Save Workspace As, or saving over another NDEx workspace):
+ *   the new row replaces every other one, all or nothing.
+ * - The row of this id is gone, because another tab did that and this one has
+ *   not heard yet: the edit goes to the row that replaced it, under its id,
+ *   name and `isRemote`. `creationTime` tells the row, as an id change keeps it.
+ * - The row is gone and the stored workspace is a different one (Open Workspace
+ *   in another tab): nothing is written, unless this tab is only now setting
+ *   its first workspace.
+ *
+ * @param previousId - The store's workspace id before this change, `''` if none
+ */
+export const saveWorkspaceToDb = async (
+  workspace: Workspace,
+  previousId: IdType,
+): Promise<void> => {
+  const { id } = workspace
+  await db.transaction('rw', db.workspace, async () => {
+    if (previousId !== '' && previousId !== id) {
+      await putWorkspaceToDb(workspace)
+      await db.workspace.where('id').notEqual(id).delete()
+      return
+    }
+
+    const rows: Workspace[] = await db.workspace.toArray()
+    if (rows.length === 0 || rows.some((row) => row.id === id)) {
+      await putWorkspaceToDb(workspace)
+      return
+    }
+
+    const createdAt = new Date(workspace.creationTime).getTime()
+    const replacement = rows.find(
+      (row) => new Date(row.creationTime).getTime() === createdAt,
+    )
+    if (replacement !== undefined) {
+      await putWorkspaceToDb({
+        ...workspace,
+        id: replacement.id,
+        name: replacement.name,
+        isRemote: replacement.isRemote,
+      })
+    } else if (previousId === '') {
+      await putWorkspaceToDb(workspace)
+    } else {
+      logDb.warn(
+        '[saveWorkspaceToDb] Another workspace was opened; not writing back:',
+        id,
+      )
+    }
+  })
+}
+
 export const getWorkspaceFromDb = async (id?: IdType): Promise<Workspace> => {
   // Check if there is any workspace in the DB
   const workspaceCount: number = await db.workspace.count()

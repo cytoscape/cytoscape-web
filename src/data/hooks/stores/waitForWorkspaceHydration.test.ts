@@ -6,7 +6,7 @@ import { useWorkspaceStore } from './WorkspaceStore'
 vi.mock('../../db', async (importOriginal) => ({
   ...((await importOriginal()) as typeof import('../../db')),
   deleteDb: vi.fn().mockResolvedValue(undefined),
-  putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
+  saveWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
 }))
 
 const emptyWorkspace = {

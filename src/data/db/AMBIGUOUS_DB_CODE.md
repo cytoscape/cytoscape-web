@@ -58,6 +58,7 @@ This document identifies lines and areas in `src/db/index.ts` where the code may
 - Line 600: Same issue - returns first but named `lastWs`
 - TODO comment indicates this should pick the newest workspace in production
 - No sorting or selection criteria
+- Several rows exist only in databases written by earlier versions: `saveWorkspaceToDb` replaces the old row when the id changes. Timestamps cannot order those rows, because edits never update `localModificationTime`
 
 **Recommendation:**
 - Rename `lastWs` to `firstWs` or `selectedWs`

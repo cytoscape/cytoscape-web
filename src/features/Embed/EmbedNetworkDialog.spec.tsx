@@ -20,7 +20,7 @@ import { EmbedNetworkDialog } from './EmbedNetworkDialog'
 
 vi.mock('@/data/db', () => ({
   putNetworkSummaryToDb: vi.fn().mockResolvedValue(undefined),
-  putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
+  saveWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
   putNetworkViewToDb: vi.fn().mockResolvedValue(undefined),
   putUiStateToDb: vi.fn().mockResolvedValue(undefined),
 }))

@@ -39,7 +39,7 @@ vi.mock('../../../app-api/core', () => ({ CyWebApi: {} }))
 vi.mock('../../db', async (importOriginal) => ({
   ...((await importOriginal()) as typeof import('../../db')),
   deleteAppFromDb: vi.fn().mockResolvedValue(undefined),
-  putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
+  saveWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
 }))
 
 // An in-memory profile database (#1026): the App Manager's logic is under

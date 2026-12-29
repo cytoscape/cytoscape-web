@@ -37,7 +37,7 @@ vi.mock('@/data/db', () => ({
   getWorkspaceFromDb: (...args: any[]) => getWorkspaceFromDb(...args),
   putNetworkSummaryToDb: (...args: any[]) => putNetworkSummaryToDb(...args),
   putUiStateToDb: vi.fn().mockResolvedValue(undefined),
-  putWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
+  saveWorkspaceToDb: vi.fn().mockResolvedValue(undefined),
   clearNetworkSummaryFromDb: vi.fn().mockResolvedValue(undefined),
   deleteNetworkSummaryFromDb: vi.fn().mockResolvedValue(undefined),
 }))

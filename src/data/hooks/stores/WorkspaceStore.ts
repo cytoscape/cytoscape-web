@@ -14,7 +14,7 @@ import { WorkspaceStore } from '../../../models/StoreModel/WorkspaceStoreModel'
 import * as UiImpl from '../../../models/UiModel/impl/uiImpl'
 import { Workspace } from '../../../models/WorkspaceModel'
 import * as WorkspaceImpl from '../../../models/WorkspaceModel/impl/workspaceImpl'
-import { putWorkspaceToDb } from '../../db'
+import { saveWorkspaceToDb } from '../../db'
 import { toPlainObject } from '../../db/serialization'
 import { isHydrating } from './hydrationContext'
 import { useUiStateStore } from './UiStateStore'
@@ -88,12 +88,14 @@ const persist =
               toPlainObject(withoutTabNetworkId(lastWorkspace)),
             )
           ) {
-            void putWorkspaceToDb(plainWorkspace).catch((e) => {
-              logStore.error(
-                `[${useWorkspaceStore.name}]: Failed to persist workspace`,
-                e,
-              )
-            })
+            void saveWorkspaceToDb(plainWorkspace, lastWorkspace.id).catch(
+              (e) => {
+                logStore.error(
+                  `[${useWorkspaceStore.name}]: Failed to persist workspace`,
+                  e,
+                )
+              },
+            )
           }
         }
       },
