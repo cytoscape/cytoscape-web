@@ -954,53 +954,53 @@ const toCreationTime = (workspace: Workspace): number =>
  *
  * - The id changed (Save Workspace As, or saving over another NDEx workspace):
  *   the new row replaces every other one, all or nothing.
- * - The row of this id is gone, because another tab did that and this one has
- *   not heard yet: only what this edit changed is applied to the row that
- *   replaced it, which can have other networks by now. `creationTime` tells the
- *   row, as an id change keeps it. A new `creationTime` is a reset (Clear
- *   Workspace), which takes over the whole row but its id.
+ * - Otherwise only what this edit changed is applied to the stored row
+ *   (`applyWorkspaceChanges`): another tab can have changed it, and this one
+ *   not have heard yet. When that tab changed the id, the row is the one with
+ *   the same `creationTime`, which an id change keeps.
+ * - A new `creationTime` is a reset (Clear Workspace), which takes over the
+ *   whole row but its id.
  * - The row is gone and the stored workspace is a different one (Open Workspace
  *   in another tab): nothing is written.
  *
- * @param previous - The store's workspace before this change. With id `''` it
- * is the first one this tab sets, at startup, and holds no edit to apply.
+ * @param previous - The workspace before this change, as this tab knew it. With
+ * id `''` there was none, and the workspace is written as it is.
  */
 export const saveWorkspaceToDb = async (
   workspace: Workspace,
   previous: Workspace,
 ): Promise<void> => {
   const { id } = workspace
-  const isFirst = previous.id === ''
   await db.transaction('rw', db.workspace, async () => {
-    if (!isFirst && previous.id !== id) {
+    if (previous.id === '') {
+      await putWorkspaceToDb(workspace)
+      return
+    }
+    if (previous.id !== id) {
       await putWorkspaceToDb(workspace)
       await db.workspace.where('id').notEqual(id).delete()
       return
     }
 
+    const createdAt = toCreationTime(previous)
+    const isReset = toCreationTime(workspace) !== createdAt
     const rows: Workspace[] = await db.workspace.toArray()
-    if (rows.length === 0 || rows.some((row) => row.id === id)) {
-      await putWorkspaceToDb(workspace)
-      return
-    }
+    const own = rows.find((row) => row.id === id)
+    const stored = own ?? rows.find((row) => toCreationTime(row) === createdAt)
 
-    const createdAt = toCreationTime(isFirst ? workspace : previous)
-    const replacement = rows.find((row) => toCreationTime(row) === createdAt)
-    if (isFirst) {
-      if (replacement === undefined) {
+    if (stored === undefined) {
+      if (rows.length === 0) {
         await putWorkspaceToDb(workspace)
+      } else {
+        logDb.warn(
+          '[saveWorkspaceToDb] Another workspace was opened; not writing back:',
+          id,
+        )
       }
-    } else if (replacement === undefined) {
-      logDb.warn(
-        '[saveWorkspaceToDb] Another workspace was opened; not writing back:',
-        id,
-      )
-    } else if (toCreationTime(workspace) !== createdAt) {
-      await putWorkspaceToDb({ ...workspace, id: replacement.id })
+    } else if (isReset || toCreationTime(stored) !== createdAt) {
+      await putWorkspaceToDb({ ...workspace, id: stored.id })
     } else {
-      await putWorkspaceToDb(
-        applyWorkspaceChanges(replacement, previous, workspace),
-      )
+      await putWorkspaceToDb(applyWorkspaceChanges(stored, previous, workspace))
     }
   })
 }

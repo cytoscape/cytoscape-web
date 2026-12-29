@@ -335,11 +335,14 @@ is kept. The snapshot import converts a pre-v17 snapshot's rows the same way.
 - `saveWorkspaceToDb(workspace, previous)`: What `WorkspaceStore` persists
   with. It keeps the table at one row, because startup opens the row with the
   lowest id. When the id changed (Save Workspace As, or saving over another NDEx
-  workspace), the new row replaces every other one in the same transaction. A
-  tab that still has the old id does not write the old row back: only what the
-  edit changed is applied (`applyWorkspaceChanges`) to the row that replaced it,
-  found by `creationTime`. Clear Workspace resets that row, and the edit is
-  dropped when a different workspace was opened meanwhile. Extra rows left by earlier versions
+  workspace), the new row replaces every other one in the same transaction.
+  Otherwise only what the edit changed is applied to the stored row
+  (`applyWorkspaceChanges`), so a tab that has not heard of another tab's change
+  does not undo it. When that change was a new id, the row is found by
+  `creationTime`, and the old one is not written back. Clear Workspace resets
+  the row. The edit is dropped when a different workspace was opened meanwhile.
+  Startup saves the same way, against the workspace as it read it
+  (`setStartupWorkspace`). Extra rows left by earlier versions
   stay until the next id change.
 - `updateWorkspaceDb(id, value)`: Update workspace fields
 - `getWorkspaceFromDb(id?)`: Retrieve workspace (creates default if none exists).

@@ -57,6 +57,24 @@ const isSameSharedWorkspace = (a: Workspace, b: Workspace): boolean =>
   JSON.stringify({ ...a, localModificationTime: 0 }) ===
   JSON.stringify({ ...b, localModificationTime: 0 })
 
+/** What `setStartupWorkspace` is publishing changes to, only while it runs. */
+let startupSnapshot: Workspace | undefined
+
+/**
+ * Save the workspace under its new id again, once, after the first attempt
+ * failed. Without this, later saves would find the row still under the old id
+ * and take it for one that another tab renamed.
+ */
+const retryIdChange = async (id: IdType, previous: Workspace) => {
+  const { workspace } = useWorkspaceStore.getState()
+  if (workspace.id === id) {
+    await saveWorkspaceToDb(
+      toPlainObject(withoutTabNetworkId(workspace)),
+      previous,
+    )
+  }
+}
+
 const persist =
   (config: StateCreator<WorkspaceStore>) =>
   (
@@ -67,12 +85,14 @@ const persist =
     return config(
       (args) => {
         logStore.info('[WorkspaceStore]: Persisting workspace store')
-        const lastWorkspace = get().workspace
+        const stateBefore = get().workspace
+        const snapshot = stateBefore.id === '' ? startupSnapshot : undefined
+        const lastWorkspace = snapshot ?? stateBefore
         set(args)
         const newWorkspace = get().workspace
         if (
           !isHydrating() &&
-          lastWorkspace !== newWorkspace &&
+          stateBefore !== newWorkspace &&
           newWorkspace.id !== ''
         ) {
           // Convert Immer proxy to plain object before saving
@@ -85,15 +105,30 @@ const persist =
           if (
             !isSameSharedWorkspace(
               plainWorkspace,
-              toPlainObject(withoutTabNetworkId(lastWorkspace)),
+              // The snapshot is the stored row, which can still hold a network
+              // id to blank
+              toPlainObject(snapshot ?? withoutTabNetworkId(lastWorkspace)),
             )
           ) {
-            void saveWorkspaceToDb(plainWorkspace, lastWorkspace).catch((e) => {
-              logStore.error(
-                `[${useWorkspaceStore.name}]: Failed to persist workspace`,
-                e,
-              )
-            })
+            const isIdChange =
+              lastWorkspace.id !== '' && lastWorkspace.id !== newWorkspace.id
+            void saveWorkspaceToDb(plainWorkspace, lastWorkspace)
+              .catch((e) => {
+                if (isIdChange) {
+                  logStore.warn(
+                    '[WorkspaceStore]: Failed to change the workspace id; retrying',
+                    e,
+                  )
+                  return retryIdChange(newWorkspace.id, lastWorkspace)
+                }
+                throw e
+              })
+              .catch((e) => {
+                logStore.error(
+                  `[${useWorkspaceStore.name}]: Failed to persist workspace`,
+                  e,
+                )
+              })
           }
         }
       },
@@ -214,3 +249,21 @@ export const useWorkspaceStore = create(
     ),
   ),
 )
+
+/**
+ * Publish the workspace that startup read from the database, with the networks
+ * the URL added to it. Only those are persisted: `stored`, the workspace as it
+ * was read, can be out of date, since another tab may have changed the row
+ * while the URL's networks were fetched.
+ */
+export const setStartupWorkspace = (
+  workspace: Workspace,
+  stored: Workspace,
+): void => {
+  startupSnapshot = stored
+  try {
+    useWorkspaceStore.getState().set(workspace)
+  } finally {
+    startupSnapshot = undefined
+  }
+}

@@ -128,5 +128,12 @@ export const loadWorkspaceState = async (
     .getState()
     .setUi(mergeUiStateWithSearchParams(dbUiState, search))
 
-  return { workspace, summaries, errors: [], deepLinkFailed: false }
+  return {
+    workspace,
+    // The steps after this one push to `networkIds` in place
+    storedWorkspace: { ...workspace, networkIds: [...workspace.networkIds] },
+    summaries,
+    errors: [],
+    deepLinkFailed: false,
+  }
 }

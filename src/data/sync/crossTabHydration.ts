@@ -153,12 +153,19 @@ const prepareChange = async (
       if (type === ChangeType.DELETED) {
         return null
       }
+      const before = useWorkspaceStore.getState().workspace
       const ws = await getWorkspaceFromDb(key)
       if (!ws) {
         return null
       }
       return () => {
         const localWs = useWorkspaceStore.getState().workspace
+        if (localWs !== before) {
+          // Changed here during the read, so the row read may lack this tab's
+          // own edit: read it again, now that the edit is in it.
+          void hydrateFromCrossTabChange([change])
+          return
+        }
 
         // `currentNetworkId` is per-tab and no longer stored in the shared row
         // (see `withoutTabNetworkId` in WorkspaceStore), so keep this tab's —

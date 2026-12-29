@@ -21,7 +21,7 @@ import {
   DEF_WORKSPACE_NAME,
 } from '@/models/WorkspaceModel/impl/workspaceImpl'
 import { setHydrating } from './hydrationContext'
-import { useWorkspaceStore } from './WorkspaceStore'
+import { setStartupWorkspace, useWorkspaceStore } from './WorkspaceStore'
 
 vi.mock('@/data/external-api/ndex', async (importOriginal) => ({
   ...((await importOriginal()) as typeof import('@/data/external-api/ndex')),
@@ -256,19 +256,70 @@ describe('WorkspaceStore persistence', () => {
       ])
     })
 
-    it('a tab still starting does not write the old row back', async () => {
-      setHydrating(true)
-      act(() => store().set({ ...original, id: '' }))
-      setHydrating(false)
-      await otherTabWrites([saved()])
+    describe('and is still starting', () => {
+      beforeEach(async () => {
+        setHydrating(true)
+        act(() => store().set({ ...original, id: '' }))
+        setHydrating(false)
+        await otherTabWrites([{ ...saved(), networkIds: ['n1-uploaded'] }])
+      })
 
-      act(() => store().set(original))
-      await settled()
+      it('does not write the old row back', async () => {
+        act(() => setStartupWorkspace(original, original))
+        await settled()
 
+        expect(await storedRows()).toEqual([
+          { ...saved(), networkIds: ['n1-uploaded'] },
+        ])
+      })
+
+      it('adds a network its URL opened to the row of the new id', async () => {
+        act(() =>
+          setStartupWorkspace(
+            { ...original, networkIds: ['n1', 'imported'] },
+            original,
+          ),
+        )
+        await settled()
+
+        expect(await storedRows()).toMatchObject([
+          { id: 'z-saved', networkIds: ['imported', 'n1-uploaded'] },
+        ])
+      })
+    })
+  })
+
+  it('an edit keeps what another tab changed in the same row', async () => {
+    await otherTabWrites([{ ...original, networkIds: ['n2', 'n1'] }])
+
+    act(() => store().setName('Renamed'))
+    await settled()
+
+    expect(await storedRows()).toMatchObject([
+      { id: OLD_ID, name: 'Renamed', networkIds: ['n2', 'n1'] },
+    ])
+  })
+
+  it('stores the new id after a failed first attempt', async () => {
+    const db = await getDb()
+    const put = vi
+      .spyOn(db.workspace, 'put')
+      .mockRejectedValueOnce(new Error('transaction failed'))
+
+    // As useSaveWorkspace does, before the failure is known
+    act(() => {
+      store().setId('z-new')
+      store().setIsRemote(true)
+      store().setName('Saved')
+    })
+
+    await eventually(async () => {
       expect(await storedRows()).toMatchObject([
-        { id: 'z-saved', name: 'Saved', isRemote: true },
+        { id: 'z-new', name: 'Saved', isRemote: true },
       ])
     })
+    expect(await storedRows()).toHaveLength(1)
+    put.mockRestore()
   })
 
   it('an edit is not written over a different workspace opened in another tab', async () => {

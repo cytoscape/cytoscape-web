@@ -191,8 +191,9 @@ export const deleteAllNetworkModifiedStatuses = (
 
 /**
  * Apply to `target` what changed between `previous` and `next`, and nothing
- * else: `target` is the same workspace under another id, and may have changed
- * too. A modified flag of a network that `target` does not have is left out.
+ * else: `target` is the stored copy of the same workspace, which another tab
+ * can have changed, or given another id. A modified flag of a network that is
+ * not in the result is left out.
  */
 export const applyWorkspaceChanges = (
   target: Workspace,
@@ -201,17 +202,21 @@ export const applyWorkspaceChanges = (
 ): Workspace => {
   const before = new Set(previous.networkIds)
   const after = new Set(next.networkIds)
-  const added = next.networkIds.filter((id) => !before.has(id))
-  const networkIds = Array.from(
-    new Set([
-      ...added,
-      ...target.networkIds.filter((id) => !before.has(id) || after.has(id)),
-    ]),
-  )
+  const isSameList =
+    target.networkIds.length === previous.networkIds.length &&
+    target.networkIds.every((id, i) => id === previous.networkIds[i])
+  const networkIds = isSameList
+    ? [...next.networkIds] // Its order counts too
+    : Array.from(
+        new Set([
+          ...next.networkIds.filter((id) => !before.has(id)),
+          ...target.networkIds.filter((id) => !before.has(id) || after.has(id)),
+        ]),
+      )
 
-  const modified = new Map(Object.entries(target.networkModified))
-  const oldFlags = new Map(Object.entries(previous.networkModified))
-  const newFlags = new Map(Object.entries(next.networkModified))
+  const modified = new Map(Object.entries(target.networkModified ?? {}))
+  const oldFlags = new Map(Object.entries(previous.networkModified ?? {}))
+  const newFlags = new Map(Object.entries(next.networkModified ?? {}))
   for (const id of new Set([...oldFlags.keys(), ...newFlags.keys()])) {
     if (oldFlags.get(id) === newFlags.get(id)) continue
     if (newFlags.has(id)) {
@@ -227,6 +232,10 @@ export const applyWorkspaceChanges = (
     name: next.name !== previous.name ? next.name : target.name,
     isRemote:
       next.isRemote !== previous.isRemote ? next.isRemote : target.isRemote,
+    currentNetworkId:
+      next.currentNetworkId !== previous.currentNetworkId
+        ? next.currentNetworkId
+        : target.currentNetworkId,
     networkIds,
     networkModified: Object.fromEntries(
       [...modified].filter(([id]) => present.has(id)),

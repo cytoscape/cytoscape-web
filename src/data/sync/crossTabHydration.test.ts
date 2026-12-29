@@ -138,6 +138,39 @@ describe('@/data/sync/crossTabHydration', () => {
     expect(saveWorkspaceToDb).not.toHaveBeenCalled()
   })
 
+  it('does not undo a local workspace edit made during the read', async () => {
+    const local = {
+      ...useWorkspaceStore.getState().workspace,
+      id: 'ws',
+      name: 'Before',
+      networkIds: ['net-1'],
+    }
+    useWorkspaceStore.setState({ workspace: local })
+    vi.mocked(getWorkspaceFromDb)
+      .mockImplementationOnce(async () => {
+        useWorkspaceStore.getState().setName('Edited here')
+        return { ...local, networkIds: ['net-2', 'net-1'] }
+      })
+      // The edit has been merged into the row by now
+      .mockResolvedValueOnce({
+        ...local,
+        name: 'Edited here',
+        networkIds: ['net-2', 'net-1'],
+      })
+
+    await hydrateFromCrossTabChange([
+      { type: 2, table: 'workspace', key: 'ws' },
+    ])
+    expect(useWorkspaceStore.getState().workspace.name).toBe('Edited here')
+
+    await vi.waitFor(() =>
+      expect(useWorkspaceStore.getState().workspace).toMatchObject({
+        name: 'Edited here',
+        networkIds: ['net-2', 'net-1'],
+      }),
+    )
+  })
+
   it('preserves local activeNetworkView and panels', async () => {
     // Setup local state
     useWorkspaceStore.setState({

@@ -57,6 +57,11 @@ export interface AppShellBootContext {
  */
 export interface WorkspaceDraft {
   workspace: Workspace
+  /**
+   * The workspace as it was read, before the steps add to it; publishing
+   * persists only the difference. Undefined when the read failed.
+   */
+  storedWorkspace?: Workspace
   summaries: Record<IdType, NetworkSummary>
   /** Import/deep-link failures, surfaced as one message at publish time. */
   errors: string[]

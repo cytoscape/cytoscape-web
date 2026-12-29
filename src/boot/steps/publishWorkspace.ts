@@ -3,7 +3,10 @@ import { initEventBus } from '@/app-api/event-bus/initEventBus'
 import { registerNdexNetworkSearchProvider } from '@/features/NetworkSearch/builtin/registerNdexNetworkSearchProvider'
 import { useMessageStore } from '@/data/hooks/stores/MessageStore'
 import { useNetworkSummaryStore } from '@/data/hooks/stores/NetworkSummaryStore'
-import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
+import {
+  setStartupWorkspace,
+  useWorkspaceStore,
+} from '@/data/hooks/stores/WorkspaceStore'
 import { MessageSeverity } from '@/models/MessageModel'
 import { markBoot } from '../metrics/bootMarks'
 import { markWorkspaceHydrated } from '../workspaceHydrated'
@@ -19,7 +22,7 @@ import type { WorkspaceDraft } from './appShellBootContext'
  * by never letting an earlier phase's rejection escape.
  */
 export const publishWorkspace = (draft: WorkspaceDraft): void => {
-  const { workspace, summaries, errors } = draft
+  const { workspace, storedWorkspace, summaries, errors } = draft
 
   if (errors.length > 0) {
     // Persistent: the snackbar host lives inside WorkspaceEditor, which may
@@ -32,7 +35,11 @@ export const publishWorkspace = (draft: WorkspaceDraft): void => {
   }
 
   useNetworkSummaryStore.getState().addAll(summaries)
-  useWorkspaceStore.getState().set(workspace)
+  if (storedWorkspace !== undefined) {
+    setStartupWorkspace(workspace, storedWorkspace)
+  } else {
+    useWorkspaceStore.getState().set(workspace)
+  }
   markBoot('workspace-hydrated')
 
   // Host-provided resources (store seeding only — no UI imports). Registered
