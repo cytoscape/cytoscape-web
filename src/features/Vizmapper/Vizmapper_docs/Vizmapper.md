@@ -167,7 +167,7 @@ The Custom Graphics dialog (`CustomGraphicDialog.tsx`):
 
 ### Style Options
 
-**Lock node width and height**, **Edge color to arrows** and **Lock Size to Node** are dependencies of the shared style (`StyleDependencies`, #1155), not of the network. All three are one component, `StyleDependencyCheckbox` (`VisualPropertyRender/Checkbox.tsx`): it reads `getStyleDependencies`, writes with `setStyleDependencies`, so every network on the style changes, and posts one `SET_STYLE_DEPENDENCY` undo entry. **New Style** starts with those of the current style.
+**Lock node width and height**, **Edge color to arrows** and **Lock Size to Node** are dependencies of the shared style (`StyleDependencies`, #1155), not of the network. All three are one component, `StyleDependencyCheckbox` (`VisualPropertyRender/Checkbox.tsx`): it reads `getStyleDependencies`, posts one `SET_STYLE_DEPENDENCY` undo entry, then writes with `setStyleDependencies`, so every network on the style changes. **New Style** starts with those of the current style.
 
 ### Disabled States
 

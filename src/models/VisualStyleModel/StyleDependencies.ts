@@ -1,8 +1,7 @@
 /**
  * The options of a shared style that change how it draws but are not visual
  * properties (#1155): Cytoscape Desktop's style dependencies. They belong to
- * the style, so every network that uses it draws with them, and a style's
- * thumbnail shows them.
+ * the style, so every network that uses it draws with them.
  *
  * The names are those of the CX2 `visualEditorProperties` aspect.
  */

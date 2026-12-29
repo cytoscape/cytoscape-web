@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ComponentType } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { visualStyleApi } from '../../../app-api/core/visualStyleApi'
 import { useUndoStore } from '../../../data/hooks/stores/UndoStore'
 import {
   getStyleDependencies,
@@ -99,5 +100,47 @@ describe('style option checkboxes', () => {
     expect(box.checked).toBe(false)
     expect(useUndoStore.getState().undoRedoStacks['net-1']).toBeUndefined()
     expect(useWorkspaceStore.getState().workspace.networkModified).toEqual({})
+  })
+
+  // Undo takes the newest entry first, so what an app does in answer to the
+  // change must come after it
+  it('records the edit before a listener can record another', () => {
+    const other = useVisualStyleStore
+      .getState()
+      .createStyle(
+        'Other',
+        useVisualStyleStore.getState().visualStyles['net-1'],
+        { ...DEFAULT_STYLE_DEPENDENCIES, nodeSizeLocked: true },
+      )
+    render(<LockSizeCheckbox currentNetworkId="net-1" />)
+    const unsubscribe = useVisualStyleStore.subscribe(() => {
+      unsubscribe()
+      visualStyleApi.assignStyle('net-1', other)
+    })
+
+    fireEvent.click(screen.getByRole('checkbox'))
+
+    expect(
+      useUndoStore
+        .getState()
+        .undoRedoStacks['net-1'].undoStack.map((edit) => edit.undoCommand),
+    ).toEqual([
+      UndoCommandType.SET_STYLE_DEPENDENCY,
+      UndoCommandType.ASSIGN_STYLE,
+    ])
+  })
+
+  it('records on its own network, not on the focused one', () => {
+    render(<LockSizeCheckbox currentNetworkId="net-2" />)
+
+    fireEvent.click(screen.getByRole('checkbox'))
+
+    const { undoRedoStacks } = useUndoStore.getState()
+    expect(undoRedoStacks['net-1']).toBeUndefined()
+    expect(undoRedoStacks['net-2'].undoStack).toHaveLength(1)
+    expect(useWorkspaceStore.getState().workspace.networkModified).toEqual({
+      'net-1': true,
+      'net-2': true,
+    })
   })
 })

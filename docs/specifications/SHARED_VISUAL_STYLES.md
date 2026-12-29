@@ -206,9 +206,13 @@ in `src/models/StoreModel/SharedStyleStoreModel.ts`:
   history holding it (§3.1).
   `SET_STYLE_DEPENDENCY` (`Turn on "Lock node width and height"`, params
   `[networkId, name, value]`) replays the same way; stored params with an
-  unknown name or a value that is not a boolean are discarded.
+  unknown name or a value that is not a boolean are discarded, and so is an
+  edit replayed while the network's style has not arrived from another tab
+  (`isStyleLoaded`). The checkbox records the edit before it writes, so an edit
+  a store listener makes in answer is undone first.
 - `getStyleDependencies(state, networkId)` reads the dependencies a network
-  draws with. They are not in the `visualStyles` projection.
+  draws with. They are not in the `visualStyles` projection, so changing one
+  leaves that object as it is.
 - **Known limitation: undo is per network, styles are shared.** Interleaved
   edits of one property through two networks undo out of order: undoing A's
   edit restores the value A saw, over a later change made through B. A

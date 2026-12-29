@@ -3,6 +3,7 @@ import { ComponentProps } from 'react'
 
 import {
   getStyleDependencies,
+  isStyleLoaded,
   useVisualStyleStore,
 } from '../../../data/hooks/stores/VisualStyleStore'
 import { useUndoStack } from '../../../data/hooks/useUndoStack'
@@ -38,23 +39,22 @@ const StyleDependencyCheckbox = ({
   const { postEdit } = useUndoStack()
 
   const handleChange = (isOn: boolean): void => {
-    setStyleDependencies(currentNetworkId, { [name]: isOn })
     // The store ignores the change while the network's style has not arrived
     // from another tab. An undo step would then change that style later.
-    const now = getStyleDependencies(
-      useVisualStyleStore.getState(),
-      currentNetworkId,
-    )
-    if (now[name] !== isOn) {
+    if (!isStyleLoaded(useVisualStyleStore.getState(), currentNetworkId)) {
       return
     }
-    // Also marks the network modified; the store marks the others
+    // Before the change: a listener of it can record an edit of its own, which
+    // undo must take back first. Also marks the network modified; the store
+    // marks the others.
     postEdit(
       UndoCommandType.SET_STYLE_DEPENDENCY,
       `Turn ${isOn ? 'on' : 'off'} "${label}"`,
       [currentNetworkId, name, !isOn],
       [currentNetworkId, name, isOn],
+      currentNetworkId,
     )
+    setStyleDependencies(currentNetworkId, { [name]: isOn })
   }
 
   return (

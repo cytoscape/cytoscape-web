@@ -322,6 +322,21 @@ export const getStyleDependencies = (
     : styleForBinding(state.styles, binding).dependencies
 }
 
+/**
+ * True when the network's own style is in the registry. While it has not
+ * arrived from another tab, the network is drawn with the fallback and the
+ * store ignores edits of its style, so none may be recorded as done.
+ */
+export const isStyleLoaded = (
+  state: Pick<SharedStyleState, 'bindings' | 'styles'>,
+  networkId: IdType,
+): boolean => {
+  const binding = own(state.bindings, networkId)
+  return (
+    binding !== undefined && own(state.styles, binding.styleId) !== undefined
+  )
+}
+
 /** A workspace style that may be removed once no network uses it. */
 const isPlainWorkspaceStyle = (style: SharedStyle | undefined): boolean =>
   style?.kind === 'workspace' && !isFavoriteStyle(style)
@@ -504,7 +519,13 @@ export const useSharedStyleStore = create(
       style: SharedStyle,
       bindings: Record<IdType, NetworkStyleBinding>,
     ): void => {
+      const previous = own(get().styles, style.id)
       state.styles[style.id] = style
+      // Only the dependencies changed: what the networks draw with is the same,
+      // and new objects would report changes of their bypassed properties.
+      if (previous?.visualStyle === style.visualStyle) {
+        return
+      }
       const isFallback = style.id === FALLBACK_STYLE_ID
       for (const binding of Object.values(bindings)) {
         // A binding whose style has not arrived yet is drawn with the

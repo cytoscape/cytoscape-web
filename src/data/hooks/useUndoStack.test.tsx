@@ -310,6 +310,40 @@ describe('useUndoStack', () => {
       expect(stacks().undoStack).toHaveLength(0)
       expect(stacks().redoStack).toHaveLength(0)
     })
+
+    // Another tab gave the network a style that has not arrived here yet: the
+    // store ignores the edit, so it must not count as replayed
+    const bindToMissingStyle = () =>
+      act(() => {
+        useVisualStyleStore.getState().applyStoredBinding(NETWORK_ID, {
+          networkId: NETWORK_ID,
+          styleId: 'not-here-yet',
+          bypasses: {},
+        })
+      })
+
+    it('discards an undo or a redo the store would ignore', () => {
+      const undoParams = [NETWORK_ID, 'nodeSizeLocked', false]
+      const redoParams = [NETWORK_ID, 'nodeSizeLocked', true]
+
+      const undone = post(undoParams, redoParams)
+      bindToMissingStyle()
+      act(() => undone.current.undoLastEdit())
+      expect(stacks().undoStack).toHaveLength(0)
+      expect(stacks().redoStack).toHaveLength(0)
+
+      act(() => {
+        useVisualStyleStore.getState().deleteAll()
+        useVisualStyleStore.getState().bindNetworkStyle(NETWORK_ID)
+      })
+      const redone = post(undoParams, redoParams)
+      act(() => redone.current.undoLastEdit())
+      expect(stacks().redoStack).toHaveLength(1)
+      bindToMissingStyle()
+      act(() => redone.current.redoLastEdit())
+      expect(stacks().undoStack).toHaveLength(0)
+      expect(stacks().redoStack).toHaveLength(0)
+    })
   })
 
   describe('ASSIGN_STYLE', () => {

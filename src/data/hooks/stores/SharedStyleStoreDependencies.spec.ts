@@ -8,6 +8,7 @@ import {
   FALLBACK_STYLE_ID,
   IncomingStyle,
   StyleDependencies,
+  VisualPropertyName,
 } from '../../../models/VisualStyleModel'
 import {
   createBuiltinStyles,
@@ -106,6 +107,19 @@ describe('style dependencies', () => {
     const before = of('a')
     store().setDefault('a', 'nodeWidth', 99)
     expect(of('a')).toBe(before)
+  })
+
+  // The event bus compares by reference: a new object for a bypassed property
+  // would report a change of it
+  it('leave the drawn style the same object, bypasses included', () => {
+    store().bindNetworkStyle('a')
+    store().setBypass('a', VisualPropertyName.NodeWidth, ['n1'], 80)
+    const drawn = store().visualStyles.a
+
+    store().setStyleDependencies('a', { arrowColorMatchesEdge: true })
+
+    expect(of('a').arrowColorMatchesEdge).toBe(true)
+    expect(store().visualStyles.a).toBe(drawn)
   })
 
   it('follow the style a network is switched to', () => {
