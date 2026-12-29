@@ -100,7 +100,7 @@ export const useLoadNetworkIntoStores = (): ((
     } = cyNetworkData
 
     setVisualStyleOptions(networkId, visualStyleOptions)
-    addNewNetwork(network)
+    addNewNetwork(network, { isStored: true })
     bindLoadedNetworkStyle(networkId, cyNetworkData)
     addTable(networkId, nodeTable, edgeTable)
     addViewModel(networkId, networkViews[0])

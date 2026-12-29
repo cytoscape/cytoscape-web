@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { IdType } from '../../../models/IdType'
 import NetworkFn, { Edge, Network } from '../../../models/NetworkModel'
 import { UpdateEventType } from '../../../models/StoreModel/NetworkStoreModel'
+import { setHydrating } from './hydrationContext'
 import { flushPendingWrites } from './persistenceScheduler'
 import { useNetworkStore } from './NetworkStore'
 
@@ -98,6 +99,62 @@ describe('useNetworkStore', () => {
 
       expect(result.current.networks.get('network-1')).toEqual(network1)
       expect(result.current.networks.get('network-2')).toEqual(network2)
+    })
+  })
+
+  // The renderer draws the networks listed here only once they are saved
+  describe('awaitingFirstSave (#1141)', () => {
+    const awaiting = (): IdType[] => [
+      ...useNetworkStore.getState().awaitingFirstSave,
+    ]
+    const add = (id: IdType, options?: { isStored: boolean }): void =>
+      act(() => useNetworkStore.getState().add(createTestNetwork(id), options))
+    const saved = (id: IdType): void =>
+      act(() => useNetworkStore.getState().firstSaveDone(id))
+
+    it('lists a new network until its first save is done', () => {
+      add('new-1')
+      add('new-2')
+      expect(awaiting()).toEqual(['new-1', 'new-2'])
+
+      saved('new-1')
+      expect(awaiting()).toEqual(['new-2'])
+    })
+
+    it('does not list a network that IndexedDB or NDEx has', () => {
+      add('loaded', { isStored: true })
+      expect(awaiting()).toEqual([])
+    })
+
+    it('does not list a network that another tab saved', () => {
+      setHydrating(true)
+      try {
+        add('from-another-tab')
+      } finally {
+        setHydrating(false)
+      }
+      expect(awaiting()).toEqual([])
+    })
+
+    it('adding a network again changes nothing', () => {
+      // The URL load that follows a file import does, before or after the save
+      add('imported')
+      add('imported', { isStored: true })
+      expect(awaiting()).toEqual(['imported'])
+
+      saved('imported')
+      add('imported')
+      expect(awaiting()).toEqual([])
+    })
+
+    it('forgets deleted networks', () => {
+      add('new-1')
+      add('new-2')
+      act(() => useNetworkStore.getState().delete('new-1'))
+      expect(awaiting()).toEqual(['new-2'])
+
+      act(() => useNetworkStore.getState().deleteAll())
+      expect(awaiting()).toEqual([])
     })
   })
 

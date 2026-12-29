@@ -13,7 +13,8 @@ import { logStore } from '../../../debug'
  * Durability: pending writes are flushed when the page becomes hidden and
  * on beforeunload, so the at-risk window is a crash within the delay —
  * comparable to the previous fire-and-forget writes, which gave no
- * completion guarantee either.
+ * completion guarantee either. A network created in this tab does not wait
+ * for the delay: `useFirstSave` flushes before it is drawn (#1141).
  *
  * The `execute` callback is invoked at FLUSH time, so it must read the
  * latest state itself (don't capture a snapshot at schedule time).
@@ -33,11 +34,26 @@ const pendingWrites = new Map<string, PendingWrite>()
 // suspendWritesUntilReload
 let suspended = false
 
-// Writes whose `execute()` has started but not settled. A key leaves
-// `pendingWrites` the moment it starts running, so without this a write that
-// fired on its own timer would be invisible to `flushPendingWrites` and a
-// caller could read the row back before the put landed.
+// Writes that have started but not settled. A key leaves `pendingWrites` the
+// moment it starts running, so without this a write that fired on its own timer
+// would be invisible to `flushPendingWrites` and a caller could read the row
+// back before the put landed.
 const inFlightWrites = new Set<Promise<void>>()
+
+/**
+ * Count a write that starts at once instead of going through `scheduleWrite`,
+ * so that `flushPendingWrites` waits for it as well. Returns `write`, whose
+ * failure is still the caller's to handle.
+ */
+export const trackWrite = <T>(write: Promise<T>): Promise<T> => {
+  const settled = write.then(
+    () => undefined,
+    () => undefined,
+  )
+  inFlightWrites.add(settled)
+  void settled.then(() => inFlightWrites.delete(settled))
+  return write
+}
 
 const runWrite = async (key: string): Promise<void> => {
   const pending = pendingWrites.get(key)
@@ -47,22 +63,18 @@ const runWrite = async (key: string): Promise<void> => {
   pendingWrites.delete(key)
   clearTimeout(pending.timer)
 
-  const write = (async () => {
-    try {
-      await pending.execute()
-    } catch (e) {
-      logStore.error(
-        `[${pending.label}] Failed to persist to IndexedDB (key: ${key})`,
-        e,
-      )
-    }
-  })()
-  inFlightWrites.add(write)
-  try {
-    await write
-  } finally {
-    inFlightWrites.delete(write)
-  }
+  await trackWrite(
+    (async () => {
+      try {
+        await pending.execute()
+      } catch (e) {
+        logStore.error(
+          `[${pending.label}] Failed to persist to IndexedDB (key: ${key})`,
+          e,
+        )
+      }
+    })(),
+  )
 }
 
 /**
@@ -98,8 +110,8 @@ export const cancelWrite = (key: string): void => {
 }
 
 /**
- * Execute every pending write immediately. Used on page-hide/unload and
- * by tests.
+ * Execute every pending write immediately. Used on page-hide/unload, to save a
+ * new network before it is drawn (`useFirstSave`) and by tests.
  *
  * The returned promise settles once every queued write AND every write
  * already running has finished, so a test can read the row back straight

@@ -409,7 +409,8 @@ preferred) name.
 **Returned by:** `fit`
 
 The renderer's `fit` function is not yet registered for this network view
-(the renderer hasn't mounted, or hasn't registered its functions yet).
+(the renderer hasn't mounted, or hasn't registered its functions yet), or the
+view shows another network.
 
 ### APP6 — `CONTEXT_MENU_ITEM_NOT_FOUND`
 

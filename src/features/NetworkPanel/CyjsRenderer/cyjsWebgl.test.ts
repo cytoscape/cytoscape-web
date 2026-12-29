@@ -1,3 +1,4 @@
+import { act, renderHook } from '@testing-library/react'
 import Cytoscape, { type Core } from 'cytoscape'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,6 +10,7 @@ import {
   releaseWebglContext,
   resetWebglAvailabilityForTests,
   usesWebgl,
+  useWebglAvailable,
   watchWebglContextLoss,
 } from './cyjsWebgl'
 
@@ -79,10 +81,29 @@ describe('WebGL 2 detection', () => {
   })
 })
 
-describe('usesWebgl without WebGL', () => {
-  it('uses the canvas renderer whatever the size or override', () => {
-    expect(usesWebgl(50_000, 10_000, 'auto', false, false)).toBe(false)
-    expect(usesWebgl(10, 10_000, 'webgl', false, false)).toBe(false)
+// The answer has to come from the GPU, and the main thread waits for it
+describe('useWebglAvailable', () => {
+  it('asks only once a network needs WebGL', () => {
+    const getContext = stubWebgl2(true)
+    const { result, rerender } = renderHook(
+      ({ needed }) => useWebglAvailable(needed),
+      { initialProps: { needed: false } },
+    )
+    expect(result.current).toBe(false)
+    expect(getContext).not.toHaveBeenCalled()
+
+    rerender({ needed: true })
+    expect(result.current).toBe(true)
+    expect(getContext).toHaveBeenCalledTimes(1)
+  })
+
+  it('turns false when WebGL is turned off', () => {
+    stubWebgl2(true)
+    const { result } = renderHook(() => useWebglAvailable(true))
+    act(() => {
+      disableWebgl('test')
+    })
+    expect(result.current).toBe(false)
   })
 })
 

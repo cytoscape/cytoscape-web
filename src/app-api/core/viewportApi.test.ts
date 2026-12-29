@@ -99,6 +99,35 @@ describe('fit', () => {
     expect(mockFitFn).toHaveBeenCalled()
   })
 
+  it('answers once the renderer has', async () => {
+    let answer = (): void => {}
+    mockGetFunction.mockReturnValue(
+      () =>
+        new Promise<void>((resolve) => {
+          answer = resolve
+        }),
+    )
+    const done = vi.fn()
+
+    const result = viewportApi.fit('net1').finally(done)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(done).not.toHaveBeenCalled()
+
+    answer()
+    expect(await result).toEqual({ success: true, data: undefined })
+  })
+
+  it('returns FunctionNotAvailable when the view shows another network', async () => {
+    mockGetFunction.mockReturnValue(() => Promise.resolve(false))
+
+    const result = await viewportApi.fit('net1')
+
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.code).toBe(AppCodes.FUNCTION_NOT_AVAILABLE.code)
+    }
+  })
+
   it('returns FunctionNotAvailable when fit function is not registered', async () => {
     mockGetFunction.mockReturnValue(undefined)
 

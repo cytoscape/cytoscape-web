@@ -252,7 +252,10 @@ summary (`interactionNetworkSource`), never from a shared store. The renderer
 is mounted hidden at startup, so it often builds before the summary has
 loaded. It waits for the summary and the primary view, and builds again whenever
 the interaction network changes or `NetworkTabs` reuses the panel for another
-hierarchy. It used to take the network id from `SubNetworkStore`, which
+hierarchy. A hierarchy created or imported in this tab is also saved first
+(`useFirstSave`, #1141): building and drawing 6,000 subsystems held its save back
+for about 3 s. Until then the panel shows the previous hierarchy and takes no
+clicks. It used to take the network id from `SubNetworkStore`, which
 `MainPanel` filled in only after reading the metadata, so after a reload the
 startup build looked names up in network `''` and the rings showed numbers
 (#933). The lookup returns names keyed by id: reading them back by position

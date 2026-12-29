@@ -40,8 +40,10 @@ import { useTableStore } from '../../../data/hooks/stores/TableStore'
 import { useUiStateStore } from '../../../data/hooks/stores/UiStateStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '../../../data/hooks/stores/WorkspaceStore'
 import { useCreateEdge } from '../../../data/hooks/useCreateEdge'
 import { useCreateNode } from '../../../data/hooks/useCreateNode'
+import { useFirstSave } from '../../../data/hooks/useFirstSave'
 import { useUndoStack } from '../../../data/hooks/useUndoStack'
 import { logUi, registerDebugTool } from '../../../debug'
 import { useAnnotationsReadOnly, useReadOnly } from '../../../ReadOnlyContext'
@@ -215,6 +217,22 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   // The network the instance shows, set when renderNetwork completes. Until it
   // names the current network, there is nothing on screen to update in place.
   const renderedRef = useRef<RenderedNetwork | null>(null)
+
+  // Settles with true when renderNetwork draws the network, or with false when
+  // another one takes its place first. A `fit` of a new network waits for it
+  // (#1141), and so does an image export.
+  const firstRenderRef = useRef<{
+    readonly isDrawn: Promise<boolean>
+    readonly settle: (isDrawn: boolean) => void
+  } | null>(null)
+  useEffect(() => {
+    let settle = (_isDrawn: boolean): void => {}
+    const isDrawn = new Promise<boolean>((resolve) => {
+      settle = resolve
+    })
+    firstRenderRef.current = { isDrawn, settle }
+    return () => settle(false)
+  }, [id])
 
   // Whether the network on screen had no nodes when it was rendered. Such a
   // render fits nothing, so it leaves no saved viewport (#1102).
@@ -431,9 +449,6 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   const { webglMinElements, framedLoadStreamedEdges, framedLoadEdgeReleases } =
     useContext(AppConfigContext)
   const rendererOverride = useRendererOverride()
-  // False once WebGL 2 is found missing, fails to start or loses its context;
-  // every network then draws on the canvas renderer until reload.
-  const webglAvailable: boolean = useWebglAvailable()
   const elementCount: number = useMemo(
     () =>
       network === undefined ? 0 : network.nodes.length + network.edges.length,
@@ -495,13 +510,36 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     lastLargeRef.current = { id, large }
   }, [id, large])
 
-  const webgl: boolean = usesWebgl(
+  // A network created in this tab is saved before it is drawn: drawing a large
+  // one keeps the main thread busy, and nothing is written meanwhile (#1141).
+  // An empty one takes no time to draw, and must be on screen before its first
+  // nodes come: they are then not fitted (#1102).
+  const isFirstSaveDone: boolean = useFirstSave(id)
+  const mayDraw: boolean = isFirstSaveDone || elementCount === 0
+  // Until then the canvas shows the previous network, and takes no clicks or
+  // drags: they would change a network the user has left or, for an annotation,
+  // the new network (useAnnotationEditor).
+  const showsPreviousNetwork: boolean =
+    !mayDraw && renderedRef.current?.networkId !== id
+
+  const wantsWebgl: boolean = usesWebgl(
     elementCount,
     webglMinElements,
     rendererOverride,
     wasLarge,
-    webglAvailable,
   )
+  // False once WebGL 2 is found missing, fails to start or loses its context;
+  // every network then draws on the canvas renderer until reload.
+  const webglAvailable: boolean = useWebglAvailable(mayDraw && wantsWebgl)
+  // A network that waits for its save leaves the renderer as it is: starting
+  // WebGL blocks the main thread too, for seconds when the GPU is busy.
+  const lastWebglRef = useRef<boolean>(false)
+  const webgl: boolean = mayDraw
+    ? wantsWebgl && webglAvailable
+    : lastWebglRef.current
+  useEffect(() => {
+    lastWebglRef.current = webgl
+  }, [webgl])
 
   // Painted behind the annotations. Derived rather than held in state, which
   // lagged one render behind the style and painted the previous color.
@@ -675,9 +713,14 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
     // renderer is still mounted. NetworkPanel already waits for the tables before
     // mounting; this is the backstop for the other mount paths (NetworkTabs) and
     // for data disappearing mid-session.
-    if (table === undefined || vs === undefined) {
+    //
+    // A new network waits here for its first save (useFirstSave). The canvas
+    // keeps the previous network until then: a few frames, as a rule.
+    //
+    // onNetworkDataCompleted renders the network once nothing is missing.
+    if (table === undefined || vs === undefined || !mayDraw) {
       logUi.info(
-        `[${CyjsRenderer.name}]: Skipping render of ${id} — table or visual style not loaded yet`,
+        `[${CyjsRenderer.name}]: Skipping render of ${id} — ${mayDraw ? 'table or visual style not loaded' : 'not saved'} yet`,
       )
       // The outgoing network's load stops: its catch-up would apply this
       // network's annotations, positions and selection to its elements.
@@ -688,6 +731,9 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
       }
       return
     }
+
+    // Whoever waits goes on after this function has returned
+    firstRenderRef.current?.settle(true)
 
     // Nothing is on screen until this render completes.
     renderedRef.current = null
@@ -1764,12 +1810,14 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
   )
 
   /**
-   * Effect: render once the table and visual style arrive.
+   * Effect: render once the table and visual style arrive, and a new network is
+   * saved.
    *
    * `renderNetwork` bails when either is missing (they are separate IndexedDB
-   * rows, so cross-tab hydration can deliver them after the network). Without
-   * this, nothing would re-trigger the render and the canvas would stay blank —
-   * none of the other render triggers watch these two.
+   * rows, so cross-tab hydration can deliver them after the network), and while
+   * the first save of a new network runs (#1141). Without this, nothing would
+   * re-trigger the render and the canvas would stay blank — none of the other
+   * render triggers watch these three.
    *
    * Once the network is on screen, a later style or table change makes this a
    * no-op: renderNetwork returns early unless the topology changed since it
@@ -1782,13 +1830,14 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         cy === null ||
         cy.destroyed() ||
         table === undefined ||
-        vs === undefined
+        vs === undefined ||
+        !mayDraw
       ) {
         return
       }
       renderNetworkRef.current()
     },
-    [cy, table, vs],
+    [cy, table, vs, mayDraw],
   )
 
   /**
@@ -1826,7 +1875,37 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
    */
   useEffect(
     function registerCyJsRendererFunctions() {
-      const fitFunction = (): void => {
+      const firstRender = firstRenderRef.current
+
+      /**
+       * Whether a new network that waits for its first save gets drawn. Until
+       * then the canvas shows the previous network. Undefined for a network
+       * that does not wait.
+       */
+      const pendingRender = (): Promise<boolean> | undefined =>
+        useNetworkStore.getState().awaitingFirstSave.has(id) &&
+        !(cy !== null && isShowing(renderedRef.current, cy, id))
+          ? firstRender?.isDrawn
+          : undefined
+
+      const fitFunction = (): void | Promise<boolean> => {
+        // The view is closed or shows another network, whose camera this would
+        // move. A network that is current again is about to be drawn.
+        if (
+          cy?.destroyed() === true ||
+          (networkIdRef.current !== id &&
+            useWorkspaceStore.getState().workspace.currentNetworkId !== id)
+        ) {
+          return Promise.resolve(false)
+        }
+
+        // The first render fits a new network. Answer then: apps take a
+        // network for drawn once `fit` succeeds.
+        const pending = pendingRender()
+        if (pending !== undefined) {
+          return pending
+        }
+
         if (cy !== null) {
           // Use double requestAnimationFrame pattern to ensure DOM updates are complete.
           // This is a common pattern to ensure that the fit happens after the layout
@@ -1855,33 +1934,63 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         addMessage(replacedImagesMessage(count))
       }
 
-      const exportPngFunction = (
+      /** The instance that has this network on it, if one does. */
+      const findInstance = (): Core | undefined => {
+        const shown = renderedRef.current ?? loadRef.current
+        return shown?.networkId === id && !shown.cy.destroyed()
+          ? shown.cy
+          : undefined
+      }
+
+      /**
+       * The instance to take an image from, once this network is on it. Not
+       * `cy`: a new network that starts WebGL is drawn on another instance.
+       * Untyped, because the SVG and PDF extensions are.
+       */
+      const instanceToExport = async (): Promise<any> => {
+        if (findInstance() === undefined) {
+          await firstRender?.isDrawn
+        }
+        const instance = findInstance()
+        if (instance === undefined) {
+          throw new Error(`Network ${id} is not on the canvas`)
+        }
+        return instance
+      }
+
+      // Dynamically import and register export extensions only when needed.
+      // Before the instance is chosen: the view can change while they load.
+      const loadExportExtensions = async (): Promise<void> => {
+        const { registerExportExtensions } = await import(
+          '../../ToolBar/DataMenu/ExportNetworkToImage/registerCyImageExportExtensions'
+        )
+        registerExportExtensions()
+      }
+
+      const exportPngFunction = async (
         fullBg: boolean,
         customWidth: number,
         customHeight: number,
         transparentBg: boolean,
-      ): string => {
-        if (cy !== null) {
-          const opt: any = {
-            full: fullBg,
-            maxWidth: customWidth,
-            maxHeight: customHeight,
-          }
-
-          // An opaque export paints the canvas color, as the screen does
-          if (!transparentBg) {
-            opt.bg = bgColor
-          }
-
-          return exportWithAnnotations(
-            cy,
-            annotationLayersRef.current,
-            () => cy.png(opt),
-            warnReplacedImages,
-          )
-        } else {
-          return ''
+      ): Promise<string> => {
+        const instance = await instanceToExport()
+        const opt: any = {
+          full: fullBg,
+          maxWidth: customWidth,
+          maxHeight: customHeight,
         }
+
+        // An opaque export paints the canvas color, as the screen does
+        if (!transparentBg) {
+          opt.bg = bgColor
+        }
+
+        return exportWithAnnotations(
+          instance,
+          annotationLayersRef.current,
+          () => instance.png(opt),
+          warnReplacedImages,
+        )
       }
 
       const exportPdfFunction = async (
@@ -1892,61 +2001,45 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
         customWidth?: number,
         customHeight?: number,
       ): Promise<Blob> => {
-        if (cy !== null) {
-          // Dynamically import and register export extensions only when needed
-          const { registerExportExtensions } = await import(
-            '../../ToolBar/DataMenu/ExportNetworkToImage/registerCyImageExportExtensions'
-          )
-          registerExportExtensions()
+        await loadExportExtensions()
+        const instance = await instanceToExport()
 
-          return exportWithAnnotations(
-            cy,
-            annotationLayersRef.current,
-            () =>
-              cy.pdf({
-                paperSize,
-                orientation,
-                full: fullBg,
-                margin,
-                width: customWidth,
-                height: customHeight,
-                debug: false,
-              }),
-            warnReplacedImages,
-          )
-        } else {
-          return Promise.resolve(new Blob())
-        }
+        return exportWithAnnotations(
+          instance,
+          annotationLayersRef.current,
+          () =>
+            instance.pdf({
+              paperSize,
+              orientation,
+              full: fullBg,
+              margin,
+              width: customWidth,
+              height: customHeight,
+              debug: false,
+            }),
+          warnReplacedImages,
+        )
       }
 
       const exportSvgFunction = async (fullBg: boolean): Promise<Blob> => {
-        if (cy !== null) {
-          // Dynamically import and register export extensions only when needed
-          const { registerExportExtensions } = await import(
-            '../../ToolBar/DataMenu/ExportNetworkToImage/registerCyImageExportExtensions'
-          )
-          registerExportExtensions()
+        await loadExportExtensions()
+        const instance = await instanceToExport()
 
-          const result = exportWithAnnotations(
-            cy,
-            annotationLayersRef.current,
-            () =>
-              cy.svg({
-                scale: 1,
-                full: fullBg,
-                // Paint the canvas color, as the screen and PNG export do.
-                // cytoscape-svg reads bg; it ignores background.
-                bg: bgColor,
-              }),
-            warnReplacedImages,
-          )
+        const result = exportWithAnnotations(
+          instance,
+          annotationLayersRef.current,
+          () =>
+            instance.svg({
+              scale: 1,
+              full: fullBg,
+              // Paint the canvas color, as the screen and PNG export do.
+              // cytoscape-svg reads bg; it ignores background.
+              bg: bgColor,
+            }),
+          warnReplacedImages,
+        )
 
-          const svgBlob = new Blob([result], { type: 'image/svg+xml' })
-
-          return svgBlob
-        } else {
-          return new Blob()
-        }
+        return new Blob([result], { type: 'image/svg+xml' })
       }
 
       const widthFunction = (): number => {
@@ -2136,9 +2229,14 @@ const CyjsRenderer = ({ network }: NetworkRendererProps): ReactElement => {
           height: '100%',
           backgroundColor: 'rgba(0,0,0,0)',
           overflow: 'hidden',
+          // Cytoscape.js sets this through a class of its own, which React
+          // drops whenever this style changes. Without it, z-index does
+          // nothing, and the canvas covers the side panel's open button.
+          position: 'relative',
           zIndex: 0,
           // Cursor is applied directly to Cytoscape container via useEffect
           cursor: edgeCreationMode.active ? 'crosshair' : 'default',
+          pointerEvents: showsPreviousNetwork ? 'none' : undefined,
         }}
         id="cy-container"
         ref={cyContainer}

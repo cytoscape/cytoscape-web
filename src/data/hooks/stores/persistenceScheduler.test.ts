@@ -8,6 +8,7 @@ import {
   resumeWritesForTesting,
   scheduleWrite,
   suspendWritesUntilReload,
+  trackWrite,
   WRITE_DELAY_MS,
 } from './persistenceScheduler'
 
@@ -118,6 +119,34 @@ describe('persistenceScheduler', () => {
     await vi.runAllTimersAsync()
 
     expect(execute).toHaveBeenCalledTimes(1)
+  })
+
+  describe('trackWrite', () => {
+    it('makes flushPendingWrites wait for a write that did not go through the scheduler', async () => {
+      let settle: () => void = () => {}
+      const write = new Promise<void>((resolve) => {
+        settle = resolve
+      })
+      void trackWrite(write)
+
+      const order: string[] = []
+      const flush = flushPendingWrites().then(() => order.push('flush'))
+      await vi.advanceTimersByTimeAsync(0)
+      order.push('checkpoint')
+
+      settle()
+      await flush
+      expect(order).toEqual(['checkpoint', 'flush'])
+    })
+
+    it('hands a failure to the caller, not to flushPendingWrites', async () => {
+      const failure = new Error('quota exceeded')
+      const onFailure = vi.fn()
+      trackWrite(Promise.reject(failure)).catch(onFailure)
+
+      await expect(flushPendingWrites()).resolves.toBeUndefined()
+      expect(onFailure).toHaveBeenCalledWith(failure)
+    })
   })
 
   describe('suspendWritesUntilReload', () => {
