@@ -45,7 +45,7 @@ Dialog component that displays a list of user's workspaces from NDEx and allows 
 - Calls `useLoadWorkspace` hook to load the selected workspace
 - Shows progress and disables every control until the page reloads or the opening fails: NDEx is asked about the networks before the database is replaced (#1072)
 - Reloads the page after successful workspace load
-- Allows deleting workspaces (with confirmation)
+- Allows deleting workspaces (with confirmation). The dialog stays open and the page is not reloaded: the workspace leaves the list, which is then refreshed in the background, and if it was the current one, `isRemote` becomes `false`, so that Save Workspace creates a new one
 - Shows error messages for failed operations
 
 **Key Features:**
