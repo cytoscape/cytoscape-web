@@ -1,6 +1,12 @@
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useNetworkSummaryStore } from '../../data/hooks/stores/NetworkSummaryStore'
+import type { NetworkSummary } from '../../models/NetworkSummaryModel'
+import NetworkFn from '../../models/NetworkModel'
+import TableFn from '../../models/TableModel'
+import ViewModelFn from '../../models/ViewModel'
+import VisualStyleFn from '../../models/VisualStyleModel'
 import { useLoadNetworkIntoStores } from './useLoadNetworkIntoStores'
 
 const { loadCyNetwork, loadNetworkSummaries } = vi.hoisted(() => ({
@@ -12,6 +18,10 @@ vi.mock('../../data/hooks/useLoadCyNetwork', () => ({
 }))
 vi.mock('../../data/hooks/useLoadNetworkSummaries', () => ({
   useLoadNetworkSummaries: () => loadNetworkSummaries,
+}))
+vi.mock('../../data/hooks/stores/registerNetworkStyle', () => ({
+  bindLoadedNetworkStyle: vi.fn(),
+  waitForStoredStyles: () => Promise.resolve(true),
 }))
 
 describe('useLoadNetworkIntoStores', () => {
@@ -43,5 +53,59 @@ describe('useLoadNetworkIntoStores', () => {
     summaries.reject(new Error('stop'))
     network.reject(new Error('stop'))
     await expect(loaded).rejects.toThrow('stop')
+  })
+
+  // The network list renders from the summary store. A summary that failed to
+  // load at startup is fetched again here, when the network opens.
+  describe('the summary of a network that loads', () => {
+    const summary = (name: string): NetworkSummary =>
+      ({ externalId: 'net-1', name, hasLayout: true }) as NetworkSummary
+
+    beforeEach(() => {
+      useNetworkSummaryStore.setState({ summaries: {} })
+      const network = NetworkFn.createNetwork('net-1')
+      loadNetworkSummaries.mockResolvedValue({ 'net-1': summary('Fetched') })
+      loadCyNetwork.mockResolvedValue({
+        network,
+        nodeTable: TableFn.createTable('net-1'),
+        edgeTable: TableFn.createTable('net-1'),
+        visualStyle: VisualStyleFn.createVisualStyle(),
+        networkViews: [ViewModelFn.createViewModel(network)],
+        visualStyleOptions: {},
+        otherAspects: [],
+        undoRedoStack: { undoStack: [], redoStack: [] },
+      })
+    })
+
+    const loadNetwork = async (isRemoved: boolean): Promise<boolean> => {
+      const load = renderHook(() => useLoadNetworkIntoStores()).result.current
+      let loaded = false
+      await act(async () => {
+        loaded = await load('net-1', () => isRemoved)
+      })
+      return loaded
+    }
+    const storedNames = (): string[] =>
+      Object.values(useNetworkSummaryStore.getState().summaries).map(
+        ({ name }) => name,
+      )
+
+    it('is added when the store has none', async () => {
+      expect(await loadNetwork(false)).toBe(true)
+      expect(storedNames()).toEqual(['Fetched'])
+    })
+
+    it('does not replace the one in the store, which can have a rename', async () => {
+      useNetworkSummaryStore.setState({
+        summaries: { 'net-1': summary('Renamed') },
+      })
+      expect(await loadNetwork(false)).toBe(true)
+      expect(storedNames()).toEqual(['Renamed'])
+    })
+
+    it('is not added when the network was removed meanwhile', async () => {
+      expect(await loadNetwork(true)).toBe(false)
+      expect(storedNames()).toEqual([])
+    })
   })
 })

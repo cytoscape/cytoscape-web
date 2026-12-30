@@ -23,6 +23,7 @@ export const Summaries = (): ReactElement => {
     // while signed out for example. The startup message says why.
     return (
       <MessagePanel
+        data-testid="summaries-empty-state"
         message={
           workspace.networkIds.length === 0
             ? 'No networks in workspace'

@@ -27,5 +27,8 @@ describe('Summaries without any summary', () => {
     render(<Summaries />)
 
     expect(screen.getByText(message)).toBeTruthy()
+    expect(screen.queryByTestId('summaries-empty-state') !== null).toBe(
+      id !== '',
+    )
   })
 })
