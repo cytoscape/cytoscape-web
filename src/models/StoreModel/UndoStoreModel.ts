@@ -57,6 +57,11 @@ export const UndoCommandType = {
   // after the edit to the one before (undo), and the reverse (redo). An entry
   // persisted earlier holds the whole `__Annotations` string list instead.
   SET_ANNOTATIONS: 'SET_ANNOTATIONS',
+  // The Select menu's Hide Selected and Show All (#1167). Each covers node and
+  // edge visibility bypasses in one entry. Params are built and replayed by
+  // src/data/select/visibilityEdits.ts.
+  HIDE_ELEMENTS: 'HIDE_ELEMENTS',
+  SHOW_ALL_ELEMENTS: 'SHOW_ALL_ELEMENTS',
 } as const
 
 export type UndoCommandType =

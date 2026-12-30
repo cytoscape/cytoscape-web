@@ -1,26 +1,20 @@
+import { corePostEdit } from '../../app-api/core/undo'
 import { logStore } from '../../debug'
-import { DisplayMode } from '../../models/FilterModel/DisplayMode'
 import type { IdType } from '../../models/IdType'
 import { getElementsToHide } from '../../models/NetworkModel/impl/hideSelection'
+import { UndoCommandType } from '../../models/StoreModel/UndoStoreModel'
 import { hasHiddenElements } from '../../models/VisualStyleModel/impl/visibilityBypass'
-import {
-  EdgeVisualPropertyName,
-  NodeVisualPropertyName,
-} from '../../models/VisualStyleModel/VisualPropertyName'
-import { VisibilityType } from '../../models/VisualStyleModel/VisualPropertyValue/VisibilityType'
-import { switchOffSubnetworkFilter } from '../filter/applyWorkspaceFilter'
-import { cancelAutoApply } from '../filter/pendingAutoApply'
-import { useFilterStore } from '../hooks/stores/FilterStore'
 import { useNetworkStore } from '../hooks/stores/NetworkStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../hooks/stores/VisualStyleStore'
-import { useWorkspaceStore } from '../hooks/stores/WorkspaceStore'
+import { hideElements, showAllElements } from './visibilityEdits'
 
 /**
  * The Select menu's commands (Cytoscape Desktop's Select menu): plain
  * functions over the stores, with no React. Each one returns false, and
  * changes nothing, when the network, its view model or its style is not
- * loaded. None of them creates an undo entry.
+ * loaded. Hide Selected and Show All each record one undo entry; the selection
+ * commands record none.
  */
 
 const getSelection = (
@@ -119,12 +113,13 @@ export const hasHiddenElementsInNetwork = (networkId: IdType): boolean => {
  * nodes, every edge connected to them and the selected edges get a "none"
  * visibility bypass, added to the network's other visibility bypasses, and
  * are deselected, so nothing hidden stays selected. The bypasses belong to
- * the network's active visual style and are saved with it.
+ * the network's active visual style and are saved with it. One undo entry,
+ * unless everything selected was already hidden.
  */
 export const hideSelected = (networkId: IdType): boolean => {
   const network = useNetworkStore.getState().networks.get(networkId)
   const current = getSelection(networkId)
-  const { visualStyles, setBypass } = useVisualStyleStore.getState()
+  const { visualStyles } = useVisualStyleStore.getState()
   if (
     network === undefined ||
     current === undefined ||
@@ -139,34 +134,20 @@ export const hideSelected = (networkId: IdType): boolean => {
   )
   if (nodeIds.length === 0 && edgeIds.length === 0) return false
 
-  if (nodeIds.length > 0) {
-    setBypass(
+  const undoParams = hideElements(networkId, nodeIds, edgeIds)
+  const [, hiddenNodes, hiddenEdges] = undoParams
+  if (hiddenNodes.length > 0 || hiddenEdges.length > 0) {
+    // Also marks the network modified
+    corePostEdit(
       networkId,
-      NodeVisualPropertyName.NodeVisibility,
-      nodeIds,
-      VisibilityType.None,
+      UndoCommandType.HIDE_ELEMENTS,
+      'Hide Selected Nodes and Edges',
+      undoParams,
+      [networkId, hiddenNodes, hiddenEdges],
     )
   }
-  if (edgeIds.length > 0) {
-    setBypass(
-      networkId,
-      EdgeVisualPropertyName.EdgeVisibility,
-      edgeIds,
-      VisibilityType.None,
-    )
-  }
-  const hiddenNodes = new Set(nodeIds)
-  const hiddenEdges = new Set(edgeIds)
-  useViewModelStore.getState().exclusiveSelect(
-    networkId,
-    current.selectedNodes.filter((id) => !hiddenNodes.has(id)),
-    current.selectedEdges.filter((id) => !hiddenEdges.has(id)),
-  )
-  // No undo entry records this bypass change, so mark the network here
-  // (see markNetworkModified in src/app-api/core/undo.ts)
-  useWorkspaceStore.getState().setNetworkModified(networkId, true)
   logStore.info(
-    `[hideSelected]: hid ${nodeIds.length} nodes and ${edgeIds.length} edges of ${networkId}`,
+    `[hideSelected]: hid ${hiddenNodes.length} nodes and ${hiddenEdges.length} edges of ${networkId}`,
   )
   return true
 }
@@ -184,34 +165,25 @@ export const hideSelected = (networkId: IdType): boolean => {
  *   cancelled, so an edit made just before cannot hide elements again after
  *   Show All;
  * - the subnetwork's `filterWidgets` filter: it is switched off.
+ *
+ * One undo entry, if there was a bypass to remove. Its undo puts back both the
+ * bypasses and the filters.
  */
 export const showAll = (networkId: IdType): boolean => {
-  const { visualStyles, setBypassMap } = useVisualStyleStore.getState()
+  const { visualStyles } = useVisualStyleStore.getState()
   if (!Object.hasOwn(visualStyles, networkId)) return false
 
-  cancelAutoApply(networkId)
-
-  const style = visualStyles[networkId]
-  const hadBypass = [
-    NodeVisualPropertyName.NodeVisibility,
-    EdgeVisualPropertyName.EdgeVisibility,
-  ].some((vpName) => (style[vpName]?.bypassMap.size ?? 0) > 0)
-  setBypassMap(networkId, NodeVisualPropertyName.NodeVisibility, new Map())
-  setBypassMap(networkId, EdgeVisualPropertyName.EdgeVisibility, new Map())
-
-  const { appliedWorkspaceFilters, deleteAppliedWorkspaceFilter } =
-    useFilterStore.getState()
-  if (
-    Object.hasOwn(appliedWorkspaceFilters, networkId) &&
-    appliedWorkspaceFilters[networkId].displayMode === DisplayMode.SHOW_HIDE
-  ) {
-    deleteAppliedWorkspaceFilter(networkId)
-  }
-  switchOffSubnetworkFilter(networkId)
-
-  // No undo entry records this bypass change, so mark the network here
-  if (hadBypass) {
-    useWorkspaceStore.getState().setNetworkModified(networkId, true)
+  const undoParams = showAllElements(networkId)
+  const [, nodes, edges] = undoParams
+  if (nodes.size > 0 || edges.size > 0) {
+    // Also marks the network modified
+    corePostEdit(
+      networkId,
+      UndoCommandType.SHOW_ALL_ELEMENTS,
+      'Show All',
+      undoParams,
+      [networkId],
+    )
   }
   logStore.info(`[showAll]: showed every node and edge of ${networkId}`)
   return true

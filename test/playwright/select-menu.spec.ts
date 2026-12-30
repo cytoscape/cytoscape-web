@@ -130,10 +130,22 @@ test.describe('Select menu', () => {
       edges: 0,
     })
 
+    // One undo step covers the node and its edges (#1167)
+    const hidden = { nodes: 1, edges: 2 }
+    const nothing = { nodes: 0, edges: 0 }
+    const expectHidden = (counts: { nodes: number; edges: number }) =>
+      expect.poll(() => hiddenCounts(page, networkId)).toEqual(counts)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expectHidden(nothing)
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expectHidden(hidden)
+
     await clickSelectMenuRow(page, 'select-menu-show-all')
-    await expect
-      .poll(() => hiddenCounts(page, networkId))
-      .toEqual({ nodes: 0, edges: 0 })
+    await expectHidden(nothing)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expectHidden(hidden)
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expectHidden(nothing)
   })
 
   test('hidden elements stay hidden in the canvas when selected', async ({
@@ -230,6 +242,20 @@ test.describe('Select menu', () => {
       .toEqual({ nodes: 0, edges: 0 })
     // The filter no longer reports a run, since it hides nothing now
     await expect(page.locator('[data-testid="filter-status"]')).toHaveText('')
+
+    // Undo hides the elements again and hands them back to the filter (#1167):
+    // switching it to select shows them
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect
+      .poll(() => hiddenCounts(page, networkId))
+      .toEqual({ nodes: 2, edges: 0 })
+    await page
+      .locator('[data-testid="filter-display-mode-select"]')
+      .locator('input')
+      .check()
+    await expect
+      .poll(() => hiddenCounts(page, networkId))
+      .toEqual({ nodes: 0, edges: 0 })
   })
 
   test('Ctrl/⌘+A on the canvas selects every node and edge', async ({

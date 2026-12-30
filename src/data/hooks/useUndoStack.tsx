@@ -39,6 +39,12 @@ import ViewModelFn from '../../models/ViewModel'
 import { isStyleDependencyName } from '../../models/VisualStyleModel/impl/styleDependenciesImpl'
 import { VisualPropertyName } from '../../models/VisualStyleModel/VisualPropertyName'
 import {
+  redoHideElements,
+  redoShowAllElements,
+  undoHideElements,
+  undoShowAllElements,
+} from '../select/visibilityEdits'
+import {
   dropColumnEntries,
   dropColumnEntry,
   renameStoredColumnEntry,
@@ -586,6 +592,8 @@ export const useUndoStack = () => {
       },
       [UndoCommandType.SET_STYLE_DEPENDENCY]: replayStyleDependency,
       [UndoCommandType.SET_ANNOTATIONS]: replayAnnotationSnapshot,
+      [UndoCommandType.HIDE_ELEMENTS]: undoHideElements,
+      [UndoCommandType.SHOW_ALL_ELEMENTS]: undoShowAllElements,
     }
 
     // Read the LATEST state at execution time — the render-captured
@@ -1063,6 +1071,8 @@ export const useUndoStack = () => {
       },
       [UndoCommandType.SET_STYLE_DEPENDENCY]: replayStyleDependency,
       [UndoCommandType.SET_ANNOTATIONS]: replayAnnotationSnapshot,
+      [UndoCommandType.HIDE_ELEMENTS]: redoHideElements,
+      [UndoCommandType.SHOW_ALL_ELEMENTS]: redoShowAllElements,
     }
     // Same latest-state discipline as undoLastEdit (REVIEW.md B4/B5)
     const latestActiveNetworkViewId =
@@ -1101,6 +1111,15 @@ export const useUndoStack = () => {
             undoParams: withColumnMappingRecord(lastEdit.undoParams, record),
             redoParams: withColumnMappingRecord(lastEdit.redoParams, record),
           }
+        }
+        // Hide Selected and Show All return new undo params: a filter, which
+        // records no entry, may have changed the visibility since the undo
+        if (
+          (lastEdit.undoCommand === UndoCommandType.HIDE_ELEMENTS ||
+            lastEdit.undoCommand === UndoCommandType.SHOW_ALL_ELEMENTS) &&
+          Array.isArray(result)
+        ) {
+          replayed = { ...lastEdit, undoParams: result }
         }
       } catch (e) {
         logHistory.warn(
