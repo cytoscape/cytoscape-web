@@ -12,7 +12,7 @@ import {
   RadioGroup,
   Stack,
 } from '@mui/material'
-import { ReactElement, useState } from 'react'
+import { ReactElement, useMemo, useState } from 'react'
 
 import { CyDialog } from '@/components/CyDialog'
 import { useMessageStore } from '@/data/hooks/stores/MessageStore'
@@ -24,17 +24,26 @@ import { logUi } from '@/debug'
 import { IdType } from '@/models/IdType'
 import { MessageSeverity } from '@/models/MessageModel'
 
+import { networkTable } from './networkTable'
 import {
   TableFileFormat,
   TableFileFormats,
   tableToDelimitedText,
 } from './tableToDelimitedText'
 
+export type ExportTableType = 'node' | 'edge' | 'network'
+
 interface ExportTableProps {
   handleClose: () => void
+  /** The table chosen when the dialog opens; the Table Browser passes its tab */
+  initialTableType?: ExportTableType
 }
 
-type TableType = 'node' | 'edge'
+const ELEMENTS: Record<ExportTableType, string> = {
+  node: 'nodes',
+  edge: 'edges',
+  network: 'networks',
+}
 
 const MIME_TYPE: Record<TableFileFormat, string> = {
   csv: 'text/csv',
@@ -44,9 +53,10 @@ const MIME_TYPE: Record<TableFileFormat, string> = {
 const EMPTY_IDS: IdType[] = []
 
 /**
- * Dialog that saves the current network's node or edge table as a CSV or TSV
- * file (#1086): every column of the table, and all rows or only the rows of
- * the nodes or edges selected in the network view.
+ * Dialog that saves the current network's node, edge or network table as a
+ * CSV or TSV file (#1086): every column of the table, and all rows or only
+ * the rows of the nodes or edges selected in the network view. The network
+ * table is the network's properties, in one row (`networkTable`).
  *
  * Only the current network's tables are loaded in the stores, so it always
  * exports `currentNetworkId`. The Data menu mounts it only while it is open,
@@ -54,13 +64,15 @@ const EMPTY_IDS: IdType[] = []
  */
 export const ExportTable = ({
   handleClose,
+  initialTableType = 'node',
 }: ExportTableProps): ReactElement => {
   const currentNetworkId = useWorkspaceStore(
     (state) => state.workspace.currentNetworkId,
   )
-  const networkName = useNetworkSummaryStore(
-    (state) => state.summaries[currentNetworkId]?.name,
+  const summary = useNetworkSummaryStore(
+    (state) => state.summaries[currentNetworkId],
   )
+  const networkName = summary?.name
   const tables = useTableStore((state) => state.tables[currentNetworkId])
   const selectedNodes = useViewModelStore(
     (state) => state.getViewModel(currentNetworkId)?.selectedNodes ?? EMPTY_IDS,
@@ -70,16 +82,28 @@ export const ExportTable = ({
   )
   const addMessage = useMessageStore((state) => state.addMessage)
 
-  const [tableType, setTableType] = useState<TableType>('node')
+  const [tableType, setTableType] = useState<ExportTableType>(initialTableType)
   const [format, setFormat] = useState<TableFileFormat>(TableFileFormats.CSV)
   const [selectedOnly, setSelectedOnly] = useState(false)
   // On by default: names can repeat and an edge table may have no columns,
   // so the element id is what joins a row back to its node or edge
   const [includeId, setIncludeId] = useState(true)
 
-  const table = tableType === 'node' ? tables?.nodeTable : tables?.edgeTable
-  const selectedIds = tableType === 'node' ? selectedNodes : selectedEdges
-  const elements = tableType === 'node' ? 'nodes' : 'edges'
+  const table = useMemo(() => {
+    if (tableType === 'node') return tables?.nodeTable
+    if (tableType === 'edge') return tables?.edgeTable
+    return summary === undefined
+      ? undefined
+      : networkTable(currentNetworkId, summary.properties ?? [])
+  }, [tableType, tables, summary, currentNetworkId])
+  // The network table has one row, which no selection picks
+  const selectedIds =
+    tableType === 'node'
+      ? selectedNodes
+      : tableType === 'edge'
+        ? selectedEdges
+        : EMPTY_IDS
+  const elements = ELEMENTS[tableType]
   // A table without columns and without the id column would give an empty
   // file (an edge list import leaves the edge table like this).
   const hasColumns = table !== undefined && table.columns.length > 0
@@ -139,7 +163,7 @@ export const ExportTable = ({
               row
               aria-labelledby="export-table-table-label"
               value={tableType}
-              onChange={(e) => setTableType(e.target.value as TableType)}
+              onChange={(e) => setTableType(e.target.value as ExportTableType)}
             >
               <FormControlLabel
                 value="node"
@@ -152,6 +176,12 @@ export const ExportTable = ({
                 data-testid="export-table-to-file-edges-radio"
                 control={<Radio size="small" />}
                 label="Edges"
+              />
+              <FormControlLabel
+                value="network"
+                data-testid="export-table-to-file-network-radio"
+                control={<Radio size="small" />}
+                label="Network"
               />
             </RadioGroup>
             {table !== undefined && !hasColumns && (
@@ -200,20 +230,22 @@ export const ExportTable = ({
               label="Include element ID"
             />
           </div>
-          <div>
-            <FormControlLabel
-              control={
-                <Checkbox
-                  data-testid="export-table-to-file-selected-only-checkbox"
-                  size="small"
-                  checked={exportSelected}
-                  disabled={selectedIds.length === 0}
-                  onChange={(e) => setSelectedOnly(e.target.checked)}
-                />
-              }
-              label={`Selected ${elements} only (${selectedIds.length} selected)`}
-            />
-          </div>
+          {tableType !== 'network' && (
+            <div>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    data-testid="export-table-to-file-selected-only-checkbox"
+                    size="small"
+                    checked={exportSelected}
+                    disabled={selectedIds.length === 0}
+                    onChange={(e) => setSelectedOnly(e.target.checked)}
+                  />
+                }
+                label={`Selected ${elements} only (${selectedIds.length} selected)`}
+              />
+            </div>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>

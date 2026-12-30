@@ -71,7 +71,28 @@ describe('ExportTable', () => {
       selector({ workspace: { currentNetworkId: 'net1' } }),
     )
     ;(useNetworkSummaryStore as unknown as Mock).mockImplementation(
-      (selector) => selector({ summaries: { net1: { name: 'My Network' } } }),
+      (selector) =>
+        selector({
+          summaries: {
+            net1: {
+              name: 'My Network',
+              properties: [
+                {
+                  predicateString: 'name',
+                  value: 'My Network',
+                  dataType: ValueTypeName.String,
+                  subNetworkId: null,
+                },
+                {
+                  predicateString: 'version',
+                  value: 2,
+                  dataType: ValueTypeName.Integer,
+                  subNetworkId: null,
+                },
+              ],
+            },
+          },
+        }),
     )
     ;(useTableStore as unknown as Mock).mockImplementation((selector) =>
       selector({ tables: { net1: { nodeTable, edgeTable } } }),
@@ -204,6 +225,29 @@ describe('ExportTable', () => {
 
     fireEvent.click(screen.getByLabelText('Edges'))
     expect(button.disabled).toBe(false)
+  })
+
+  it('exports the network table: one row of network properties', async () => {
+    render(<ExportTable handleClose={handleClose} />)
+
+    fireEvent.click(screen.getByLabelText('Network'))
+    expect(
+      screen.queryByTestId('export-table-to-file-selected-only-checkbox'),
+    ).toBeNull()
+    confirm()
+
+    expect(downloads[0].fileName).toBe('My Network network table.csv')
+    expect(await readText(downloads[0].blob)).toBe(
+      'id,name,version\r\nnet1,My Network,2',
+    )
+  })
+
+  it('opens on the table it is given', async () => {
+    render(<ExportTable handleClose={handleClose} initialTableType="edge" />)
+
+    confirm()
+
+    expect(downloads[0].fileName).toBe('My Network edge table.csv')
   })
 
   it('closes without a download on Cancel', () => {

@@ -4,8 +4,9 @@ import type { Page } from '@playwright/test'
 
 import { expect, gotoAndSeedNetwork, test } from './fixtures'
 
-// #1086: Data ▸ Export ▸ Table to File writes the node or edge table of the
-// current network as a CSV or TSV file.
+// #1086: Data ▸ Export ▸ Table to File writes the node, edge or network table
+// of the current network as a CSV or TSV file. The Table Browser's toolbar
+// opens the same dialog on the table shown.
 
 const openExportTableDialog = async (page: Page): Promise<void> => {
   await page.locator('[data-testid="toolbar-data-menu-menu-button"]').click()
@@ -118,6 +119,39 @@ test.describe('Table Export', () => {
     ).toBeVisible()
     const { lines } = await exportTable(page)
     expect(lines).toEqual(['id', ...edgeIds])
+  })
+
+  test('exports the network table as one row', async ({ page }) => {
+    const networkId = await page.evaluate(() => {
+      const api = (window as unknown as { CyWebApi: any }).CyWebApi
+      return api.workspace.getCurrentNetworkId().data.networkId as string
+    })
+    await openExportTableDialog(page)
+    await page
+      .locator('[data-testid="export-table-to-file-network-radio"]')
+      .click()
+    await expect(
+      page.locator(
+        '[data-testid="export-table-to-file-selected-only-checkbox"]',
+      ),
+    ).toHaveCount(0)
+    const { fileName, lines } = await exportTable(page)
+
+    expect(fileName).toBe('Test Network network table.csv')
+    expect(lines).toHaveLength(2)
+    expect(lines[0].split(',')[0]).toBe('id')
+    expect(lines[1].split(',')[0]).toBe(networkId)
+  })
+
+  test('opens from the Table Browser on the table shown', async ({ page }) => {
+    await page.locator('[data-testid="table-browser-edges-tab"]').click()
+    await page.locator('[data-testid="export-table-button"]').click()
+    await expect(
+      page.locator('[data-testid="export-table-to-file-dialog"]'),
+    ).toBeVisible()
+    const { fileName } = await exportTable(page)
+
+    expect(fileName).toBe('Test Network edge table.csv')
   })
 
   test('does not export a table without columns or IDs', async ({ page }) => {

@@ -28,6 +28,7 @@ import {
   ValueTypeName,
 } from '../../models/TableModel'
 import { Column } from '../../models/TableModel/Column'
+import { cellText } from '../../models/TableModel/impl/cellText'
 import { findColumnByName } from '../../models/TableModel/impl/columnNames'
 import {
   findColumnEntry,
@@ -877,7 +878,7 @@ export const tableApi: TableApi = {
 
     // Data lines
     const dataLines = rows.map((row) =>
-      columns.map((c) => formatTsvValue(row[c.name])).join('\t'),
+      columns.map((c) => cellText(row[c.name], c.type, '|')).join('\t'),
     )
 
     return ok({ tsvText: [header, ...dataLines].join('\n') })
@@ -1138,13 +1139,6 @@ function buildEdgeLookup(
     }
   }
   return lookup
-}
-
-/** Format a value for TSV output */
-function formatTsvValue(value: ValueType): string {
-  if (value === null || value === undefined) return ''
-  if (Array.isArray(value)) return value.join('|')
-  return String(value)
 }
 
 /** Valid ValueTypeName strings */

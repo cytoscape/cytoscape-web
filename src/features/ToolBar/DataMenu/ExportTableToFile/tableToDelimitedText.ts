@@ -1,7 +1,8 @@
 import Papa from 'papaparse'
 
 import { IdType } from '@/models/IdType'
-import { Table, ValueType, ValueTypeName } from '@/models/TableModel'
+import { Table } from '@/models/TableModel'
+import { cellText } from '@/models/TableModel/impl/cellText'
 
 /** Separates the items of a list value, as in `tableApi.exportTableToTsv`. */
 export const LIST_ITEM_DELIMITER = '|'
@@ -17,27 +18,6 @@ export type TableFileFormat =
 const FIELD_DELIMITER: Record<TableFileFormat, string> = {
   csv: ',',
   tsv: '\t',
-}
-
-const WHOLE_NUMBER_TYPES: ReadonlySet<ValueTypeName> = new Set([
-  ValueTypeName.Integer,
-  ValueTypeName.Long,
-  ValueTypeName.ListInteger,
-  ValueTypeName.ListLong,
-])
-
-const cellText = (
-  value: ValueType | undefined | null,
-  type: ValueTypeName,
-): string => {
-  if (value === undefined || value === null) return ''
-  // String(1e21) is '1e+21', which the import rejects as a whole number
-  const plain = (item: string | number | boolean): string | number | boolean =>
-    WHOLE_NUMBER_TYPES.has(type) && Number.isInteger(item)
-      ? BigInt(item).toString()
-      : item
-  if (Array.isArray(value)) return value.map(plain).join(LIST_ITEM_DELIMITER)
-  return String(plain(value))
 }
 
 /**
@@ -71,7 +51,11 @@ export const tableToDelimitedText = (
     if (wanted !== undefined && !wanted.has(id)) return
     // Own cells only: a row without `toString` must not export the prototype's
     const cells = table.columns.map(({ name, type }) =>
-      cellText(Object.hasOwn(row, name) ? row[name] : undefined, type),
+      cellText(
+        Object.hasOwn(row, name) ? row[name] : undefined,
+        type,
+        LIST_ITEM_DELIMITER,
+      ),
     )
     lines.push(includeId ? [String(id), ...cells] : cells)
   })

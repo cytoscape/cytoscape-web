@@ -25,7 +25,7 @@ import { VisualStyleOptions } from '../../../../models/VisualStyleModel/VisualSt
 import { ColumnAssignmentState } from '../ColumnAssignmentState'
 import { ColumnAssignmentType } from '../ColumnAssignmentType'
 import { DelimiterType } from '../DelimiterType'
-import { isEmptyCell, parseValue } from './ParseValues'
+import { isNoValue, parseValue } from './ParseValues'
 
 export const DEFAULT_COLUMN_MEANING = ColumnAssignmentType.EdgeAttribute
 export const DEFAULT_COLUMN_DATA_TYPE = ValueTypeName.String
@@ -181,7 +181,8 @@ const declareColumn = (c: ColumnAssignmentState): TabularColumn => ({
   source: c,
 })
 
-// An empty cell (see isEmptyCell) means "no value": it writes nothing, so a
+// An empty cell, or a missing-number token in a number column (see isNoValue),
+// means "no value": it writes nothing, so a
 // typed column never gets NaN, an empty Boolean is not false, and a later
 // row's value is kept
 
@@ -289,11 +290,24 @@ export function createNetworkFromTableData(
     return nodeId
   }
 
+  // A number column matches its values with spaces around them ignored, so
+  // ` 1` and `1` name the same node there. A String column keeps the text.
+  const nodeName = (row: ParsedRow, column: ColumnAssignmentState): string => {
+    const raw = row[column.name]
+    return column.dataType !== ValueTypeName.String && typeof raw === 'string'
+      ? raw.trim()
+      : raw
+  }
+
   rows.forEach((row) => {
     const srcNodeId: number | undefined =
-      srcNodeCol === undefined ? undefined : ensureNode(row[srcNodeCol.name])
+      srcNodeCol === undefined
+        ? undefined
+        : ensureNode(nodeName(row, srcNodeCol))
     const tgtNodeId: number | undefined =
-      tgtNodeCol === undefined ? undefined : ensureNode(row[tgtNodeCol.name])
+      tgtNodeCol === undefined
+        ? undefined
+        : ensureNode(nodeName(row, tgtNodeCol))
     let eId: number | undefined = undefined
 
     // This row's node values, per node and in file order across the source
@@ -309,7 +323,7 @@ export function createNetworkFromTableData(
       if (
         nodeId === undefined ||
         nodeColumn === undefined ||
-        isEmptyCell(raw) ||
+        isNoValue(raw, c.dataType) ||
         kept === undefined
       ) {
         return
@@ -369,7 +383,7 @@ export function createNetworkFromTableData(
       edgeColumnsInFileOrder.forEach((c) => {
         const raw = row[c.name]
         const kept = edgeColumnMerge.keptColumn(c.name) as TabularColumn
-        if (isEmptyCell(raw)) return
+        if (isNoValue(raw, c.dataType)) return
         if (edgeColumnMerge.isMerged(c.name)) {
           assertSameColumnType(kept, declareColumn(c))
         }

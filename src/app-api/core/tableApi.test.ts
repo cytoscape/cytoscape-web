@@ -1328,6 +1328,37 @@ describe('exportTableToTsv', () => {
   })
 })
 
+describe('exportTableToTsv whole numbers', () => {
+  it('writes an Integer or Long of 1e21 and above in plain digits', () => {
+    const nodeRows = new Map([['n1', { count: 1e21, ids: [2e21, 3] }]])
+    const columns = [
+      { name: 'count', type: 'long' },
+      { name: 'ids', type: 'list_of_long' },
+    ]
+    mockTables['net1'] = makeTableRecord(nodeRows, undefined, columns)
+    registerNet1(['n1'])
+
+    const exportResult = tableApi.exportTableToTsv('net1', 'node', {
+      includeTypeHeader: true,
+    })
+    expect(exportResult.success).toBe(true)
+    if (!exportResult.success) return
+    expect(exportResult.data.tsvText.split('\n')[1]).toBe(
+      'n1\t1000000000000000000000\t2000000000000000000000|3',
+    )
+
+    const importResult = tableApi.importTableFromTsv(
+      'net1',
+      'node',
+      exportResult.data.tsvText,
+    )
+    expect(importResult.success).toBe(true)
+    if (importResult.success) {
+      expect(importResult.data.skippedCells).toEqual([])
+    }
+  })
+})
+
 // --- importTableFromTsv ------------------------------------------------------
 
 describe('importTableFromTsv', () => {

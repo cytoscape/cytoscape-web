@@ -165,7 +165,7 @@ describe('an empty cell', () => {
     ).toEqual([
       ['name', ValueTypeName.String],
       ['score', ValueTypeName.Double],
-      ['count', ValueTypeName.Double],
+      ['count', ValueTypeName.Integer],
       ['ok', ValueTypeName.Boolean],
     ])
     expect(
@@ -173,7 +173,7 @@ describe('an empty cell', () => {
     ).toEqual([
       ValueTypeName.String,
       ValueTypeName.Double,
-      ValueTypeName.Double,
+      ValueTypeName.Integer,
       ValueTypeName.Boolean,
     ])
   })
@@ -206,14 +206,14 @@ describe('a whitespace-only cell', () => {
 
     expect(generateInferredColumnAppend(rows).map((c) => c.dataType)).toEqual([
       ValueTypeName.String,
-      ValueTypeName.Double,
+      ValueTypeName.Integer,
       ValueTypeName.Boolean,
     ])
     expect(
       generateInferredColumnAssignment(rows).map((c) => c.dataType),
     ).toEqual([
       ValueTypeName.String,
-      ValueTypeName.Double,
+      ValueTypeName.Integer,
       ValueTypeName.Boolean,
     ])
   })
