@@ -50,7 +50,8 @@ The main container component that renders all toolbar buttons.
 
 Menu of the annotation types a user creates (`data-testid="add-annotation-button"`,
 items `add-annotation-<Type>`): Text, Bounded Text, Shape, Image, Arrow, in Desktop's
-toolbar order. Picking one sets `AnnotationStore.creating`; the next canvas click
+toolbar order, each with its `TYPE_ICONS` icon (`AnnotationPanel/annotationTypeIcons.ts`),
+as in the canvas context menu. Picking one sets `AnnotationStore.creating`; the next canvas click
 places it (an arrow takes two; a Shape or Bounded Text can be dragged to size).
 While a create is pending the button is pressed (`aria-pressed`) and a second press
 cancels. Hidden in read-only views and for the circle packing renderer. The flow is

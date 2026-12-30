@@ -8,7 +8,7 @@ import TextFieldsIcon from '@mui/icons-material/TextFields'
 
 import type { AnnotationType } from '../../models/AnnotationModel'
 
-/** The icon of each annotation type, in the panel rows and the canvas menus. */
+/** The icon of each annotation type, in the panel rows, canvas and Add menus. */
 export const TYPE_ICONS: Record<AnnotationType, typeof CropSquareIcon> = {
   Shape: CropSquareIcon,
   Text: TextFieldsIcon,

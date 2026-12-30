@@ -9,7 +9,7 @@ structural commands on them. Behaviour follows Desktop's annotation panel.
 | File                                        | Role                                                                            |
 | ------------------------------------------- | ------------------------------------------------------------------------------- |
 | `AnnotationPanel.tsx`                       | Add/Edit bar, the two layer trees, row menu, rename input, action buttons.      |
-| `annotationTypeIcons.ts`                    | `TYPE_ICONS`: the icon of each type, shared with the canvas context menus.      |
+| `annotationTypeIcons.ts`                    | `TYPE_ICONS`: the icon of each type, shared with the canvas and Add menus.      |
 | `annotationTree.ts`                         | Pure: builds one layer's tree from the annotation list.                         |
 | `src/data/edit/annotationEdits.ts`          | The commands; each records one `SET_ANNOTATIONS` undo entry.                    |
 | `src/models/AnnotationModel/impl/groups.ts` | `groupParents`, `memberUuidsOf`: group membership by `parent` or `memberUUIDs`. |
