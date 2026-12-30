@@ -506,7 +506,8 @@ the converters, the registry and service apps; the registry stores none.
 ### 4.2 Styles in the NDEx workspace document (#1072)
 
 Save Workspace writes them in the workspace's `options`, JSON that NDEx stores
-without reading. Reader, writer and merge rules are pure functions in
+without reading. The FILTER tab's filters are there too, as `filters`
+(`FILTER_SPECIFICATION.md`). Reader, writer and merge rules are pure functions in
 `src/data/workspaceStyles/workspaceStylesDocument.ts`.
 
 ```json

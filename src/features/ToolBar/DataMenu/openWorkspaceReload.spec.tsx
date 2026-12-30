@@ -16,13 +16,26 @@ import {
   getWorkspaceFromDb,
   initializeDb,
   putNetworkSummaryToDb,
+  putWorkspaceFilterToDb,
 } from '@/data/db'
 import { useCredentialStore } from '@/data/hooks/stores/CredentialStore'
+import { useFilterStore } from '@/data/hooks/stores/FilterStore'
 import { useMessageStore } from '@/data/hooks/stores/MessageStore'
 import { useNetworkSummaryStore } from '@/data/hooks/stores/NetworkSummaryStore'
 import { resumeWritesForTesting } from '@/data/hooks/stores/persistenceScheduler'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useLoadNetworkSummaries } from '@/data/hooks/useLoadNetworkSummaries'
+import { buildWorkspaceFilters } from '@/data/workspaceFilters/workspaceFiltersDocument'
+import { DisplayMode } from '@/models/FilterModel/DisplayMode'
+import {
+  MatchType,
+  type WorkspaceFilter,
+} from '@/models/FilterModel/FilterTree'
+import {
+  createCompositeFilter,
+  createDegreeFilter,
+  createWorkspaceFilter,
+} from '@/models/FilterModel/impl/filterTreeImpl'
 import type { NetworkSummary } from '@/models/NetworkSummaryModel'
 import { createWorkspace } from '@/models/WorkspaceModel/impl/workspaceImpl'
 import { LoadWorkspaceDialog } from './LoadWorkspaceDialog'
@@ -149,6 +162,32 @@ describe('the page load after opening a workspace from NDEx', () => {
       )
     },
   )
+
+  // #1162
+  it('has the filters saved in the workspace, none applied', async () => {
+    const hubs: WorkspaceFilter = {
+      ...createWorkspaceFilter('hubs', 'Hubs', DisplayMode.SHOW_HIDE),
+      root: createCompositeFilter(MatchType.ANY, [createDegreeFilter()]),
+    }
+    const [workspace] = await mockWorkspaces()
+    mockWorkspaces.mockResolvedValue([
+      { ...workspace, options: { filters: buildWorkspaceFilters({ hubs }) } },
+    ])
+    await putWorkspaceFilterToDb(createWorkspaceFilter('old', 'Old'))
+
+    const path = await openWorkspace('/old-ws/networks')
+    ndexReturns(NEW_NETWORKS)
+    useFilterStore.setState({
+      workspaceFilters: {},
+      workspaceFiltersLoaded: false,
+    })
+    await boot(path)
+
+    const { workspaceFilters, appliedWorkspaceFilters } =
+      useFilterStore.getState()
+    expect(workspaceFilters).toEqual({ hubs })
+    expect(appliedWorkspaceFilters).toEqual({})
+  })
 
   it('keeps the opened workspace when NDEx does not answer about its networks', async () => {
     const path = await openWorkspace(`/old-ws/networks/${OLD_NETWORK}`)

@@ -27,6 +27,7 @@ import {
   deleteAppliedWorkspaceFiltersFromDb,
   deleteNetworkAppliedWorkspaceFiltersFromDb,
   deleteWorkspaceFilterFromDb,
+  getAllWorkspaceFiltersFromDb,
   putAppliedWorkspaceFilterToDb,
   putFilterToDb,
   putWorkspaceFilterToDb,
@@ -69,6 +70,7 @@ vi.mock('../../db', async (importOriginal) => {
       .fn()
       .mockResolvedValue(undefined),
     clearAppliedWorkspaceFiltersFromDb: vi.fn().mockResolvedValue(undefined),
+    getAllWorkspaceFiltersFromDb: vi.fn().mockResolvedValue([]),
   }
 })
 
@@ -579,6 +581,86 @@ describe('useFilterStore', () => {
 
       expect(useFilterStore.getState().workspaceFilters).toEqual({ f1: saved })
       expect(putMock).not.toHaveBeenCalled()
+    })
+
+    // #1162: Save Workspace must not send a list with stored filters missing
+    describe('ensureWorkspaceFilters', () => {
+      const readMock = vi.mocked(getAllWorkspaceFiltersFromDb)
+      const store = () => useFilterStore.getState()
+      const ensure = () => store().ensureWorkspaceFilters()
+
+      beforeEach(() => {
+        readMock.mockReset().mockResolvedValue([])
+        useFilterStore.setState({ workspaceFiltersLoaded: false })
+      })
+
+      it('does not read again once the filters are loaded', async () => {
+        useFilterStore.getState().hydrateWorkspaceFilters([])
+        expect(await ensure()).toBe(true)
+        expect(readMock).not.toHaveBeenCalled()
+      })
+
+      it('says when the filters cannot be read, and tries again next time', async () => {
+        const saved = createWorkspaceFilter('f1', 'Saved')
+        readMock.mockResolvedValueOnce(undefined).mockResolvedValueOnce([saved])
+
+        expect(await ensure()).toBe(false)
+        expect(await ensure()).toBe(true)
+        expect(useFilterStore.getState().workspaceFilters).toEqual({
+          f1: saved,
+        })
+      })
+
+      it('keeps what was edited since, over the stored version', async () => {
+        const store = useFilterStore.getState()
+        store.putWorkspaceFilter(createWorkspaceFilter('f1', 'Edited'))
+        readMock.mockResolvedValue([
+          createWorkspaceFilter('f1', 'Stored'),
+          createWorkspaceFilter('f2', 'Other'),
+        ])
+
+        expect(await ensure()).toBe(true)
+        expect(names()).toEqual(['Edited', 'Other'])
+      })
+
+      // The read can have started before the delete, and still hold the filter
+      it.each([
+        [
+          'one is deleted',
+          ['Other'],
+          () => store().deleteWorkspaceFilter('f1'),
+        ],
+        [
+          'another tab deletes one that is not here',
+          ['Mine', 'Other'],
+          () => {
+            store().deleteWorkspaceFilter('f1')
+            store().putWorkspaceFilter(createWorkspaceFilter('f0', 'Mine'))
+          },
+        ],
+        ['all are deleted', [], () => store().deleteAllWorkspaceFilters()],
+      ])(
+        'does not bring back a filter when %s during the read',
+        async (_label, expected, act) => {
+          let finishRead = (_filters: WorkspaceFilter[]): void => {}
+          readMock.mockReturnValue(
+            new Promise((resolve) => (finishRead = resolve)),
+          )
+          if (expected[0] !== 'Mine') {
+            store().putWorkspaceFilter(createWorkspaceFilter('f1', 'Deleted'))
+          }
+
+          const ensured = ensure()
+          act()
+          finishRead([
+            createWorkspaceFilter('f1', 'Deleted'),
+            createWorkspaceFilter('f2', 'Other'),
+          ])
+
+          expect(await ensured).toBe(true)
+          expect(names()).toEqual(expected)
+        },
+      )
     })
 
     it('does not write changes applied from another tab', async () => {

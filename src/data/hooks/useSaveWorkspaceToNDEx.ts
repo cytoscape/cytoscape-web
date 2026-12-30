@@ -17,6 +17,7 @@ import {
   TimeOutErrorMessage,
   updateNdexWorkspace,
 } from '../external-api/ndex'
+import { useFilterStore } from './stores/FilterStore'
 import { useMessageStore } from './stores/MessageStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { waitForStoredStyles } from './stores/registerNetworkStyle'
@@ -28,6 +29,7 @@ import { useWorkspaceStore } from './stores/WorkspaceStore'
 import { useLoadCyNetwork } from './useLoadCyNetwork'
 import { useSaveCyNetworkCopyToNDEx } from './useSaveCyNetworkCopyToNDEx'
 import { useSaveCyNetworkToNDEx } from './useSaveCyNetworkToNDEx'
+import { buildWorkspaceFilters } from '../workspaceFilters/workspaceFiltersDocument'
 import {
   buildWorkspaceStyles,
   toTime,
@@ -37,7 +39,7 @@ import {
  * Hook that returns a function to save a workspace to NDEx.
  *
  * Saves all networks in the workspace and the workspace itself to NDEx, with its
- * styles and which network uses which (#1072).
+ * styles and which network uses which (#1072), and its filters (#1162).
  * A failed network save is reported and skipped. A failed workspace save
  * rejects without a message, so the caller must report it.
  *
@@ -78,6 +80,14 @@ export const useSaveWorkspace = () => {
         'the styles stored in this browser could not be read. Reload Cytoscape Web and try again.',
       )
     }
+    // The same goes for the filters (#1162)
+    if (!(await useFilterStore.getState().ensureWorkspaceFilters())) {
+      throw new Error(
+        'the filters stored in this browser could not be read. Reload Cytoscape Web and try again.',
+      )
+    }
+    // Throws when there are too many to open again, before anything is saved
+    buildWorkspaceFilters(useFilterStore.getState().workspaceFilters)
 
     // Save all networks to NDEx
     for (const networkId of allNetworkId) {
@@ -205,6 +215,10 @@ export const useSaveWorkspace = () => {
                 useNetworkSummaryStore.getState().summaries[networkId]
                   ?.modificationTime,
               ),
+          ),
+          // From the store: the last edits may not be in the database yet
+          filters: buildWorkspaceFilters(
+            useFilterStore.getState().workspaceFilters,
           ),
         },
         networkIDs: workspace.networkIds,

@@ -2,11 +2,19 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
 import { AppStatus } from '../../models/AppModel/AppStatus'
-import { getWorkspaceFromDb } from '../db'
+import { getAllWorkspaceFiltersFromDb, getWorkspaceFromDb } from '../db'
 import { createNdexWorkspace, updateNdexWorkspace } from '../external-api/ndex'
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
+import { DisplayMode } from '../../models/FilterModel/DisplayMode'
+import { MatchType } from '../../models/FilterModel/FilterTree'
+import { MAX_FILTER_CONDITIONS } from '../../models/FilterModel/impl/cyFilterJson'
+import {
+  createCompositeFilter,
+  createDegreeFilter,
+} from '../../models/FilterModel/impl/filterTreeImpl'
 import { useAppStore } from './stores/AppStore'
+import { useFilterStore } from './stores/FilterStore'
 import { useMessageStore } from './stores/MessageStore'
 import { useNetworkSummaryStore } from './stores/NetworkSummaryStore'
 import { useVisualStyleStore } from './stores/VisualStyleStore'
@@ -16,6 +24,7 @@ import { useSaveWorkspace } from './useSaveWorkspaceToNDEx'
 vi.mock('../db', async (importOriginal) => ({
   ...((await importOriginal()) as typeof import('../db')),
   getWorkspaceFromDb: vi.fn(),
+  getAllWorkspaceFiltersFromDb: vi.fn(),
 }))
 
 vi.mock('../external-api/ndex', async (importOriginal) => ({
@@ -37,6 +46,7 @@ vi.mock('./useSaveCyNetworkCopyToNDEx', () => ({
 }))
 
 const mockGetWorkspace = getWorkspaceFromDb as Mock
+const mockGetFilters = getAllWorkspaceFiltersFromDb as Mock
 const mockCreate = createNdexWorkspace as Mock
 const mockUpdate = updateNdexWorkspace as Mock
 
@@ -80,6 +90,11 @@ describe('useSaveWorkspace', () => {
       creationTime: new Date(),
       localModificationTime: new Date(),
     })
+    mockGetFilters.mockResolvedValue([])
+    useFilterStore.setState({
+      workspaceFilters: {},
+      workspaceFiltersLoaded: true,
+    })
     mockCreate.mockResolvedValue({ uuid: 'ndex-ws-1' })
     mockUpdate.mockResolvedValue(undefined)
     act(() => {
@@ -119,11 +134,13 @@ describe('useSaveWorkspace', () => {
   })
 
   const noStyles = { version: 1, styles: [], bindings: [] }
+  const noFilters = { version: 1, filters: [] }
 
   it('saves a new workspace with no app lists in its options', async () => {
     expect(await save(false)).toEqual({
       currentNetwork: 'net-1',
       visualStyles: noStyles,
+      filters: noFilters,
     })
   })
 
@@ -131,6 +148,91 @@ describe('useSaveWorkspace', () => {
     expect(await save(true)).toEqual({
       currentNetwork: 'net-1',
       visualStyles: noStyles,
+      filters: noFilters,
+    })
+  })
+
+  // #1162
+  describe('filters', () => {
+    const filters = () => useFilterStore.getState()
+    const savedNames = async (): Promise<string[]> => {
+      const options = (await save(true)) as any
+      return options.filters.filters.map((row: any) => row.filter.name)
+    }
+
+    it('sends every filter, with the last edits', async () => {
+      const { id } = filters().createWorkspaceFilter('Hubs')
+      filters().createWorkspaceFilter('Kinases')
+      // Not in the database yet: filter writes are delayed
+      filters().renameWorkspaceFilter(id, 'Big hubs')
+      filters().setWorkspaceFilterDisplayMode(id, DisplayMode.SHOW_HIDE)
+
+      const options = (await save(true)) as any
+
+      expect(options.filters).toMatchObject({
+        version: 1,
+        filters: [
+          { id, displayMode: 'show_hide', filter: { name: 'Big hubs' } },
+          { displayMode: 'select', filter: { name: 'Kinases' } },
+        ],
+      })
+    })
+
+    it('does not send which filter was applied to each network', async () => {
+      const { id } = filters().createWorkspaceFilter('Hubs')
+      filters().setAppliedWorkspaceFilter('net-1', {
+        filterId: id,
+        displayMode: DisplayMode.SELECT,
+      })
+
+      const options = (await save(true)) as any
+
+      expect(Object.keys(options).sort()).toEqual([
+        'currentNetwork',
+        'filters',
+        'visualStyles',
+      ])
+    })
+
+    // An empty list would delete the filters saved on NDEx
+    it('saves nothing when the stored filters cannot be read', async () => {
+      useFilterStore.setState({ workspaceFiltersLoaded: false })
+      mockGetFilters.mockResolvedValue(undefined)
+
+      await expect(save(true)).rejects.toThrow(/filters/)
+
+      expect(mockUpdate).not.toHaveBeenCalled()
+    })
+
+    it('reads the filters again when startup could not', async () => {
+      const stored = filters().createWorkspaceFilter('Stored')
+      useFilterStore.setState({
+        workspaceFilters: {},
+        workspaceFiltersLoaded: false,
+      })
+      mockGetFilters.mockResolvedValue([stored])
+
+      expect(await savedNames()).toEqual(['Stored'])
+    })
+
+    // Opening skips what is over the limit, and the next save would drop it
+    it('saves nothing when the filters hold more conditions than can be opened', async () => {
+      const half = Array.from({ length: MAX_FILTER_CONDITIONS / 2 }, () =>
+        createDegreeFilter(),
+      )
+      for (const name of ['One', 'Two']) {
+        const { id } = filters().createWorkspaceFilter(name)
+        filters().setWorkspaceFilterRoot(
+          id,
+          createCompositeFilter(MatchType.ANY, half),
+        )
+      }
+
+      await expect(save(true)).rejects.toThrow(/10,000 conditions/)
+
+      // Read once the networks are saved: this stops before that
+      expect(mockGetWorkspace).not.toHaveBeenCalled()
+      expect(mockUpdate).not.toHaveBeenCalled()
     })
   })
 

@@ -75,6 +75,7 @@ or removing a spec.
 - **`undo-redo.spec.ts`** — Undo and Redo (1 test)
 - **`url-import.spec.ts`** — URL Network Import (1 test)
 - **`webgl-renderer.spec.ts`** — WebGL renderer: load, hover, select and PNG export with `webglMinElements` lowered to 1; Chromium only (1 test)
+- **`workspace-filters.spec.ts`** — filters saved with Save Workspace come back with Open Workspace from NDEx (#1162), with the NDEx login mocked (1 test)
 - **`workspace-persistence.spec.ts`** — Workspace Persistence (1 test)
 
 ## Running Tests
@@ -200,7 +201,7 @@ Test fixtures are available in `test/fixtures/`:
 - Tests assume fresh browser state unless otherwise specified
 - Cookie consent is handled automatically in beforeEach hooks
 - Some tests may require network connectivity for NDEx operations
-- Authentication tests may require mock Keycloak setup for full functionality
+- A test that needs a signed-in user can mock the login page: see `mockLogin` in `workspace-filters.spec.ts`. No account is used
 - File upload tests may need adjustment based on file picker implementation
 
 ## Future Enhancements

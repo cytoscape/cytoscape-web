@@ -71,9 +71,9 @@ describe('LoadWorkspaceDialog', () => {
 
     const message = await screen.findByText(/load the workspace "Mine"/)
     expect(message.textContent).toBe(
-      'Are you sure you want to load the workspace "Mine"? This will replace all existing networks in your workspace' +
+      'Are you sure you want to load the workspace "Mine"? This will replace all existing networks, styles and filters in your workspace' +
         (warns ? ' and reset your changes to built-in styles' : '') +
-        '. This action cannot be undone.',
+        '. Your favorite styles are kept. This action cannot be undone.',
     )
   })
 

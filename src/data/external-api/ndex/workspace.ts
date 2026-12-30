@@ -1,4 +1,5 @@
 import { Workspace } from '../../../models'
+import type { WorkspaceFiltersDocument } from '../../workspaceFilters/workspaceFiltersDocument'
 import type { WorkspaceStylesDocument } from '../../workspaceStyles/workspaceStylesDocument'
 import { getNdexClient } from './client'
 
@@ -7,6 +8,8 @@ export interface WorkspaceOptions {
   currentNetwork: string
   /** The shared styles and which network uses which (#1072). */
   visualStyles?: WorkspaceStylesDocument
+  /** The FILTER tab's filters (#1162). */
+  filters?: WorkspaceFiltersDocument
 }
 
 /**

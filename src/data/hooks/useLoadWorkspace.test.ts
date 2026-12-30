@@ -7,15 +7,29 @@ import {
 } from '../../models/AppModel/InstalledApp'
 import {
   deleteDb,
+  getAllAppliedWorkspaceFiltersFromDb,
   getAllSharedStylesFromDb,
   getAllStyleBindingsFromDb,
+  getAllWorkspaceFiltersFromDb,
   getSharedStyleFromDb,
   getWorkspaceFromDb,
   initializeDb,
+  putAppliedWorkspaceFilterToDb,
   putSharedStyleToDb,
+  putWorkspaceFilterToDb,
   putWorkspaceToDb,
 } from '../db'
 import * as dbModule from '../db'
+import { DisplayMode } from '../../models/FilterModel/DisplayMode'
+import {
+  MatchType,
+  type WorkspaceFilter,
+} from '../../models/FilterModel/FilterTree'
+import {
+  createCompositeFilter,
+  createDegreeFilter,
+  createWorkspaceFilter,
+} from '../../models/FilterModel/impl/filterTreeImpl'
 import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
 import {
   deleteProfileDb,
@@ -58,6 +72,7 @@ import {
 import { getBuiltinStyle } from '../../models/VisualStyleModel/impl/sharedStyleImpl'
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import * as profileDb from '../db/profileDb'
+import { buildWorkspaceFilters } from '../workspaceFilters/workspaceFiltersDocument'
 import { buildWorkspaceStyles } from '../workspaceStyles/workspaceStylesDocument'
 import {
   NETWORK_TIMES_TIMEOUT_MS,
@@ -468,6 +483,45 @@ describe('useLoadWorkspace', () => {
       expect(await getAllSharedStylesFromDb()).toEqual([])
       expect((await getWorkspaceFromDb('workspace-1')).id).toBe('workspace-1')
       expect(mockFetchSummaries).not.toHaveBeenCalled()
+    })
+  })
+
+  // #1162
+  describe('filters saved in the workspace', () => {
+    const hubs: WorkspaceFilter = {
+      ...createWorkspaceFilter('f1', 'Hubs', DisplayMode.SHOW_HIDE),
+      root: createCompositeFilter(MatchType.ANY, [createDegreeFilter()]),
+    }
+    const withFilters = (filters: unknown): RemoteWorkspace =>
+      remoteWorkspace('workspace-1', { currentNetwork: 'network-1', filters })
+
+    it('replace the filters of the current workspace', async () => {
+      await putWorkspaceFilterToDb(createWorkspaceFilter('old', 'Old'))
+      await putAppliedWorkspaceFilterToDb('network-1', {
+        filterId: 'old',
+        displayMode: DisplayMode.SELECT,
+      })
+
+      await useLoadWorkspace()(
+        withFilters(
+          JSON.parse(JSON.stringify(buildWorkspaceFilters({ f1: hubs }))),
+        ),
+      )
+
+      expect(await getAllWorkspaceFiltersFromDb()).toEqual([hubs])
+      expect(await getAllAppliedWorkspaceFiltersFromDb()).toEqual({})
+    })
+
+    it.each([
+      ['has none', undefined],
+      ['has some that cannot be read', { version: 99, filters: [] }],
+    ])('open without filters when the document %s', async (_label, filters) => {
+      await putWorkspaceFilterToDb(createWorkspaceFilter('old', 'Old'))
+
+      await useLoadWorkspace()(withFilters(filters))
+
+      expect(await getAllWorkspaceFiltersFromDb()).toEqual([])
+      expect((await getWorkspaceFromDb('workspace-1')).id).toBe('workspace-1')
     })
   })
 
