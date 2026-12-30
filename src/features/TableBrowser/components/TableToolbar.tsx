@@ -208,7 +208,13 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
     .map((index) => allColumns?.[index])
     .filter((column) => column != null && column.isVirtual !== true)
 
-  const selectedCell = selection.current?.cell ?? null
+  // A cell stays selected when its row is deleted or filtered out, and Select
+  // all selects one even in an empty table: neither has a value to apply
+  const currentCell = selection.current?.cell
+  const selectedCell =
+    currentCell !== undefined && rows?.[currentCell[1]] != null
+      ? currentCell
+      : null
   const isSelectedCellVirtual =
     selectedCell != null &&
     allColumns?.[selectedCell[0]] &&
@@ -346,7 +352,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
           onClick={() => {
             const rowsToSelect = selection.rows.toArray()
             const rowIds = rowsToSelect
-              .map((r) => rows?.[r].id)
+              .map((r) => rows?.[r]?.id)
               .filter((id) => id !== undefined)
             if (currentTable === nodeTable) {
               exclusiveSelect(currentNetworkId, rowIds, [])

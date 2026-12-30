@@ -309,3 +309,42 @@ describe('TableToolbar delete column button', () => {
     expect(props.onDeleteColumns).toHaveBeenCalledWith([columns[1], columns[2]])
   })
 })
+
+describe('TableToolbar buttons for a selection without rows', () => {
+  const cellSelection: GridSelection = {
+    columns: CompactSelection.empty(),
+    rows: CompactSelection.empty(),
+    current: {
+      cell: [0, 0],
+      range: { x: 0, y: 0, width: 1, height: 1 },
+      rangeStack: [],
+    },
+  }
+  const applyButtons = () => [
+    screen.queryByTestId('table-toolbar-apply-value-to-column-button'),
+    screen.queryByTestId('table-toolbar-apply-value-to-selected-button'),
+  ]
+
+  it('hides the Apply Value buttons when the selected row does not exist', () => {
+    renderToolbar(1, { selection: cellSelection, rows: [] })
+    expect(applyButtons()).toEqual([null, null])
+  })
+
+  it('shows the Apply Value buttons for a cell of an existing row', () => {
+    renderToolbar(1, { selection: cellSelection, rows: [{ id: '1' }] })
+    expect(applyButtons()).not.toContain(null)
+  })
+
+  // Rows ticked before the table was narrowed to the selected elements
+  it('skips ticked rows that no longer exist', () => {
+    const props = renderToolbar(1, {
+      selection: {
+        columns: CompactSelection.empty(),
+        rows: CompactSelection.fromSingleSelection([0, 3]),
+      },
+      rows: [{ id: '7' }],
+    })
+    fireEvent.click(screen.getByTestId('table-toolbar-select-elements-button'))
+    expect(props.exclusiveSelect).toHaveBeenCalledWith('net', ['7'], [])
+  })
+})
