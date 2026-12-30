@@ -293,9 +293,9 @@ export const LoadWorkspaceDialog: React.FC<{
   const confirmationMessage =
     `Are you sure you want to load ${
       selectedWorkspaceId ? `the workspace "${selectedName}"` : 'this workspace'
-    }? This will replace all existing networks in your workspace` +
+    }? This will replace all existing networks, styles and filters in your workspace` +
     `${resetsBuiltinStyles ? ' and reset your changes to built-in styles' : ''}. ` +
-    'This action cannot be undone.'
+    'Your favorite styles are kept. This action cannot be undone.'
 
   const renderNoWorkspaces = (): ReactElement => {
     if (listStatus === 'loading') {

@@ -8,6 +8,9 @@ All notable changes to Cytoscape Web are documented here.
 
 - `table.scrollToColumn` in the App API scrolls the table panel to a column. It never
   opens a collapsed panel, switches its tab or switches the network (#1042)
+- **Save Workspace** saves the filters of the **FILTER** tab to NDEx, and **Open
+  Workspace from NDEx** brings them back. Opening a workspace used to remove all
+  filters. They are saved as they are, but none is applied on opening (#1162)
 
 ### Changed
 

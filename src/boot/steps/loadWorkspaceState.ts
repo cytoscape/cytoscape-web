@@ -175,7 +175,10 @@ export const loadWorkspaceState = async (
     useSharedStyleStore.getState().hydrate(),
   ])
   useFilterStore.getState().hydrate(filterConfigs, workspace.networkIds)
-  useFilterStore.getState().hydrateWorkspaceFilters(workspaceFilters)
+  // Undefined when they could not be read: Save Workspace then tries again
+  if (workspaceFilters !== undefined) {
+    useFilterStore.getState().hydrateWorkspaceFilters(workspaceFilters)
+  }
   useFilterStore
     .getState()
     .hydrateAppliedWorkspaceFilters(

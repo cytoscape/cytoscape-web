@@ -191,9 +191,69 @@ id (a rename does not change it), next to the subnetwork `filterConfigs`.
   workspace-wide table). Changes applied from another tab are not written
   back.
 - Deleting networks, even all of them, keeps workspace filters. Data → Clear
-  Workspace deletes them (`deleteAllWorkspaceFilters`). Clearing the local
-  cache or loading a remote workspace deletes the database, and with it
-  the filters.
+  Workspace deletes them (`deleteAllWorkspaceFilters`), and clearing the local
+  cache deletes the database with them. Opening a workspace from NDEx replaces
+  them with the filters saved in it.
+
+### Filters in the NDEx workspace document (#1162)
+
+Save Workspace writes them in the workspace's `options`, JSON that NDEx stores
+without reading, next to the styles (`SHARED_VISUAL_STYLES.md` §4.2). Reader
+and writer are pure functions in
+`src/data/workspaceFilters/workspaceFiltersDocument.ts`.
+
+```json
+{
+  "currentNetwork": "<network id>",
+  "filters": {
+    "version": 1,
+    "filters": [
+      {
+        "id": "…",
+        "displayMode": "select",
+        "filter": { "name": "Hubs", "transformers": [] }
+      }
+    ]
+  }
+}
+```
+
+Each entry is a `workspaceFilters` row. The filter file format has no display
+mode, so it is saved next to the filter.
+
+**What is saved.** Every workspace filter. Not saved:
+
+- The `appliedWorkspaceFilters` records. A show filter's visibility bypasses are
+  in the network's CX2, so its elements are still hidden when the workspace is
+  opened, but the record of which filter hid them is gone. Applying another
+  filter in select mode then does not show them again first. Select › Show All
+  does, and so does switching the original filter to select. Saving the records
+  would need new ids for local networks, which get one when they are saved to
+  NDEx, and a check for networks changed elsewhere.
+- The Hierarchy Viewer's `FilterConfig`s, rebuilt from the `filterWidgets`
+  aspect. Their on/off switch and checked values stay in this browser, and are
+  lost when a workspace is opened.
+- The filter selected in the tab, and "Apply when filter changes".
+
+**Saving.** The list comes from `FilterStore`, since the last edits may not be
+in the database yet. Save Workspace refuses when the stored filters cannot be
+read (`ensureWorkspaceFilters`, which tries again if startup could not): an
+incomplete list would replace the one on NDEx. It also refuses, before saving
+any network, when the filters hold more than 10,000 conditions together: opening
+would skip some, and the next save would remove them from NDEx.
+
+**Opening** (`useLoadWorkspace`). The document is untrusted. It is parsed before
+anything is deleted, each entry like a stored row (`deserializeWorkspaceFilter`),
+and an entry that cannot be read is skipped. Between entries:
+
+- the second filter with an id is skipped;
+- a name taken by an earlier filter is numbered, ignoring case;
+- a filter that brings the list over 10,000 conditions is skipped.
+
+The filters are written in one transaction with the workspace and its styles
+(`putOpenedWorkspaceToDb`). No filter is applied. A workspace saved without
+filters, or with a list of another version, opens with none. An older Cytoscape
+Web that overwrites the workspace drops its filters.
 
 ## Applying (FILTER tab)
 
@@ -424,4 +484,4 @@ Filter files come from anywhere:
 | Degree In/Out counts only directed edges                                                                    | Every CW edge counts as directed                             |
 | A topology condition stops counting at the threshold, which is wrong for predicates other than `>=` and `<` | Counting goes past the threshold when the predicate needs it |
 | Java regular expressions                                                                                    | JavaScript regular expressions, anchored at both ends        |
-| Filters are saved in the session                                                                            | Filters are saved in the workspace (IndexedDB)               |
+| Filters are saved in the session                                                                            | Filters are saved in the workspace (IndexedDB and NDEx)      |

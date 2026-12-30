@@ -214,6 +214,7 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
       'src/features/Filter/**',
       'src/models/FilterModel/**',
       'src/data/filter/**',
+      'src/data/workspaceFilters/**',
       'docs/specifications/FILTER_SPECIFICATION.md',
     ],
     load: () => import('./content/filters.mdx'),
