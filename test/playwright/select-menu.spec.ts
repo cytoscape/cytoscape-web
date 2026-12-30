@@ -201,6 +201,52 @@ test.describe('Select menu', () => {
     await expect.poll(rendered).toEqual({ beta: true, visibleEdges: 3 })
   })
 
+  test('the canvas shows hidden elements again on undo and Show All', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('cyweb-debug-enabled', 'true')
+    })
+    await gotoAndWaitReady(page)
+    const networkId = await seedNetwork(page)
+    // alpha has one edge of three. With most elements still visible the
+    // stylesheet does not change, so the canvas must restyle the elements
+    // themselves (#1167)
+    const [alpha] = await nodeIdsByName(page, networkId, ['alpha'])
+    await page.waitForFunction(
+      (node) =>
+        (window as any).debug?.cy?.getElementById(node).nonempty() === true,
+      alpha,
+    )
+    const visible = (): Promise<{ nodes: number; edges: number }> =>
+      page.evaluate(() => {
+        const cy = (window as any).debug.cy
+        const count = (eles: any): number =>
+          eles.filter((e: any) => e.visible()).length
+        return { nodes: count(cy.nodes()), edges: count(cy.edges()) }
+      })
+    const all = { nodes: 4, edges: 3 }
+    const withoutAlpha = { nodes: 3, edges: 2 }
+
+    await page.evaluate(
+      ({ id, node }) =>
+        (window as unknown as ApiWindow).CyWebApi.selection.exclusiveSelect(
+          id,
+          [node],
+          [],
+        ),
+      { id: networkId, node: alpha },
+    )
+    await clickSelectMenuRow(page, 'select-menu-hide-selected')
+    await expect.poll(visible).toEqual(withoutAlpha)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(visible).toEqual(all)
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect.poll(visible).toEqual(withoutAlpha)
+    await clickSelectMenuRow(page, 'select-menu-show-all')
+    await expect.poll(visible).toEqual(all)
+  })
+
   test('Show All releases a FILTER tab filter applied in show mode', async ({
     page,
   }) => {
