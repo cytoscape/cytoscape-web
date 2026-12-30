@@ -1,6 +1,15 @@
 import PostAdd from '@mui/icons-material/PostAdd'
-import { IconButton, Menu, MenuItem, Tooltip } from '@mui/material'
+import {
+  IconButton,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
+  Tooltip,
+} from '@mui/material'
 import { useState } from 'react'
+
+import { TYPE_ICONS } from '@/features/AnnotationPanel/annotationTypeIcons'
 
 import { useAnnotationStore } from '../../data/hooks/stores/AnnotationStore'
 import {
@@ -79,18 +88,24 @@ export const AddAnnotationButton = ({
           horizontal: 'center',
         }}
       >
-        {CREATABLE_TYPES.map((type) => (
-          <MenuItem
-            key={type}
-            data-testid={`${testIdPrefix}-${type}`}
-            onClick={() => {
-              setAnchor(null)
-              setCreating({ type })
-            }}
-          >
-            {ANNOTATION_TYPE_LABELS[type]}
-          </MenuItem>
-        ))}
+        {CREATABLE_TYPES.map((type) => {
+          const Icon = TYPE_ICONS[type]
+          return (
+            <MenuItem
+              key={type}
+              data-testid={`${testIdPrefix}-${type}`}
+              onClick={() => {
+                setAnchor(null)
+                setCreating({ type })
+              }}
+            >
+              <ListItemIcon>
+                <Icon />
+              </ListItemIcon>
+              <ListItemText>{ANNOTATION_TYPE_LABELS[type]}</ListItemText>
+            </MenuItem>
+          )
+        })}
       </Menu>
     </>
   )

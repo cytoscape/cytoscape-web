@@ -8,6 +8,7 @@ import {
   render,
   renderHook,
   screen,
+  within,
 } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -677,6 +678,22 @@ describe('AddAnnotationButton', () => {
     act(() => {
       useAnnotationStore.setState({ creating: undefined })
     })
+  })
+
+  it("shows each type's icon next to its label", () => {
+    render(<AddAnnotationButton />)
+    fireEvent.click(screen.getByTestId('add-annotation-button'))
+    const icons = {
+      Text: 'TextFieldsIcon',
+      BoundedText: 'NotesIcon',
+      Shape: 'CropSquareIcon',
+      Image: 'ImageIcon',
+      Arrow: 'ArrowRightAltIcon',
+    }
+    for (const [type, icon] of Object.entries(icons)) {
+      const item = screen.getByTestId(`add-annotation-${type}`)
+      expect(within(item).getByTestId(icon)).toBeTruthy()
+    }
   })
 
   it('picks a type into create mode; a second press cancels', () => {
