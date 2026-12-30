@@ -44,6 +44,11 @@ All notable changes to Cytoscape Web are documented here.
   With nothing selected, it also lists bypassed nodes and edges that have no
   attributes, so their bypasses can be removed (#1112)
 
+### Internal
+
+Vite 8.3.8 fixes GHSA-p4f5-76q4-ffq7: a request to the dev server could run code on the
+developer's machine (#1138).
+
 ## [1.1.1] — 2026-10-28
 
 An in-app user manual, keyboard shortcuts for undo, redo and delete, a Select menu, a new
