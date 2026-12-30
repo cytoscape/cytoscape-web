@@ -242,6 +242,16 @@ describe('FilterPanel', () => {
       expect(filterConfigs[otherId].enabled).toBeUndefined()
     })
 
+    it('stores a filter that the URL parameter switched off as off', () => {
+      setupFilter()
+      renderPanel('/?filterEnabled=false')
+
+      // Show All reads it from the store, to know what its undo switches on
+      expect(useFilterStore.getState().filterConfigs[networkId].enabled).toBe(
+        false,
+      )
+    })
+
     it('falls back to the filterEnabled URL parameter when nothing is stored', () => {
       setupFilter()
       renderPanel('/?filterEnabled=false')

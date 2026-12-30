@@ -82,6 +82,16 @@ export const FilterPanel = ({ networkId }: FilterPanelProps) => {
   const isFilterEnabled: boolean =
     selectedFilter?.enabled ??
     searchParams.get(FilterUrlParams.FILTER_ENABLED) !== 'false'
+  // Store a filter the URL switched off as off. Select > Show All reads the
+  // store, not the URL, to know whether its undo switches the filter back on.
+  const isUnstoredOff =
+    shouldApplyFilter &&
+    selectedFilter !== undefined &&
+    selectedFilter.enabled === undefined &&
+    !isFilterEnabled
+  useEffect(() => {
+    if (isUnstoredOff) setFilterEnabled(networkId, false)
+  }, [isUnstoredOff, networkId, setFilterEnabled])
   const setIsFilterEnabled = (enabled: boolean): void => {
     // Switched back on, this filter owns the subnetwork's visibility again: a
     // FILTER tab filter applied in show mode lets go of it (the FILTER tab's

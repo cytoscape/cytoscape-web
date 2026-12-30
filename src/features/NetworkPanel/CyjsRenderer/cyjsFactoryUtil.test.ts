@@ -311,6 +311,40 @@ describe('applyCyElementData', () => {
     TIMEOUT_MS,
   )
 
+  // Undo of Hide Selected and Show All: the element loses its only different
+  // value while the stylesheet, which would restyle everything, stays (#1167)
+  it('restyles an element that only loses a value', () => {
+    const cy = headless()
+    cy.style([
+      { selector: 'node', style: { display: 'element' } },
+      {
+        selector: 'node[nodeVisibility]',
+        style: { display: 'data(nodeVisibility)' as any },
+      },
+    ])
+    cy.add([
+      { group: 'nodes', data: { id: 'a', nodeVisibility: 'none' } },
+      { group: 'nodes', data: { id: 'b' } },
+    ])
+    const a = cy.getElementById('a')
+    expect(a.style('display')).toBe('none')
+
+    let restyled = 0
+    a.on('style', () => restyled++)
+    const apply = (): void => {
+      cy.startBatch()
+      applyCyElementData(cy, [{ data: { id: 'a' } }, { data: { id: 'b' } }])
+      cy.endBatch()
+    }
+    apply()
+    expect(a.style('display')).toBe('element')
+    expect(restyled).toBe(1)
+
+    // The removed key stays on the element as undefined: not a change
+    apply()
+    expect(restyled).toBe(1)
+  })
+
   it('removes keys the new data lacks and keeps id, source and target', () => {
     const cy = headless()
     cy.add([

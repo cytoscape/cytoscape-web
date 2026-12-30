@@ -429,6 +429,9 @@ const sameDataValue = (a: unknown, b: unknown): boolean => {
  * Writes only the keys whose value changed, and skips an element with no
  * change. Each `ele.data` write makes Cytoscape.js compute the element's
  * style again, so a one-cell edit restyles one element, not all of them.
+ * `ele.removeData` does not, so an element that only loses keys is restyled
+ * here: a node shown again loses its `nodeVisibility` (#1167). Cytoscape.js
+ * keeps a removed key as undefined, which is not a key to remove again.
  *
  * Elements without a definition, and definitions without an element, are
  * left alone. Call inside cy.startBatch() / cy.endBatch().
@@ -442,7 +445,10 @@ export const applyCyElementData = (
     if (ele.empty()) return
     const current: Record<string, unknown> = ele.data()
     const stale = Object.keys(current).filter(
-      (key) => !FIXED_DATA_KEYS.has(key) && !(key in data),
+      (key) =>
+        !FIXED_DATA_KEYS.has(key) &&
+        !(key in data) &&
+        current[key] !== undefined,
     )
     if (stale.length > 0) ele.removeData(stale.join(' '))
     let changed: Record<string, unknown> | undefined
@@ -453,6 +459,11 @@ export const applyCyElementData = (
       changed ??= {}
       changed[key] = value
     })
-    if (changed !== undefined) ele.data(changed)
+    if (changed !== undefined) {
+      ele.data(changed)
+    } else if (stale.length > 0) {
+      // Public in Cytoscape.js, but missing from its types
+      ;(ele as unknown as { updateStyle: () => void }).updateStyle()
+    }
   })
 }

@@ -199,7 +199,7 @@ Top self time:
 
 ## Changed data keys only, stylesheet only when changed (headless)
 
-- `applyCyElementData` writes only the data keys whose value changed, and skips an unchanged element.
+- `applyCyElementData` writes only the data keys whose value changed, and skips an unchanged element. An element that only loses keys is restyled explicitly, because Cytoscape.js's `removeData` does not restyle (#1167).
   Before, it wrote every key of every element, and Cytoscape.js restyled them all.
 - `onStyleModelUpdate` calls `cy.style()` only when the stylesheet's JSON changed.
   `cy.style()` runs `Style.update()`, which restyles every element; a cell edit rarely changes the stylesheet.

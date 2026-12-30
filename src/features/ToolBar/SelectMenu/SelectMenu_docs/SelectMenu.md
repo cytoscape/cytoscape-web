@@ -34,6 +34,8 @@ no `Select` root in `RootMenu`), and the App API is unchanged.
 - `src/data/select/selectCommands.ts` — the commands: plain functions over
   the stores, with no React, each returning false (and changing nothing) when
   the network, its view model or its style is not loaded.
+- `src/data/select/visibilityEdits.ts` — the visibility changes of Hide
+  Selected and Show All, with the undo and redo of each.
 - `src/models/NetworkModel/impl/hideSelection.ts` and
   `src/models/VisualStyleModel/impl/visibilityBypass.ts` — the pure parts:
   what Hide Selected hides, and whether a style hides anything.
@@ -93,11 +95,38 @@ selected counts stop showing the hidden elements at once.
 
 ### Undo and the modified flag
 
-None of the commands creates an undo entry (applying a FILTER tab filter
-creates none either). Hide Selected and Show All change style bypasses that
-are saved with the network, so without an undo entry to do it they call
-`setNetworkModified` themselves; Show All does so only when it removed a
-bypass.
+Hide Selected and Show All each record **one** undo entry, covering nodes and
+edges together (`HIDE_ELEMENTS`, `SHOW_ALL_ELEMENTS`; #1167). `corePostEdit`
+records it and marks the network modified. Nothing is recorded or marked when
+the selected nodes, their edges and the selected edges were all hidden already,
+or when there was no bypass to remove.
+The selection commands record no entry.
+
+| Entry         | Undo                                                                   | Redo                                             |
+| ------------- | ---------------------------------------------------------------------- | ------------------------------------------------ |
+| Hide Selected | Gives the elements it hid their earlier bypass value, or none          | Hides the same elements again and deselects them |
+| Show All      | Puts back the removed bypasses, and the filters it released, see below | Runs Show All again                              |
+
+- **Filters stay off the undo stack**, in both modes, as in Cytoscape Desktop.
+  "Apply when filter changes" could otherwise fill the stack, and a filter's
+  conditions are not undoable. So a filter may run between an action and its
+  undo. Undo changes only the elements the action changed, and undoing Show
+  All keeps any newer bypass, and changes nothing when a show-mode filter was
+  applied since, as that filter decides the visibility of every element.
+  Undoing Hide Selected does show an element that a filter applied since hides
+  too; applying the filter again hides it.
+- **Redo captures new undo params**, for the same reason: undoing it returns to
+  what was there just before the redo.
+- **Filters released by Show All.** Undo restores the `appliedWorkspaceFilters`
+  record of a show-mode filter if the filter still exists, or switches the
+  subnetwork's `filterWidgets` filter back on. It does neither when another
+  filter is applied by then. Switching the `filterWidgets` filter on and off in
+  between does not count: the network is again as Show All left it. A
+  `filterWidgets` filter switched back on applies itself again and replaces the
+  bypasses of its nodes or edges, as always.
+  The FILTER tab's status line stays empty after the undo, as after a reload:
+  it reports the last run, and undo runs no filter.
+- Undoing Hide Selected does not restore the selection.
 
 ### Ctrl/⌘+A
 
@@ -114,6 +143,7 @@ bypass.
 
 - `selectCommands.test.ts`, `hideSelection.test.ts`,
   `visibilityBypass.test.ts` — the commands and the pure helpers.
+- `visibilityUndo.test.tsx` — undo and redo of Hide Selected and Show All.
 - `SelectMenu.spec.tsx`, `useSelectAllShortcut.test.ts` — the rows, their
   enabled states, the target network, the shortcut.
 - `FilterTab.spec.tsx` — the status line clears when Show All releases a
@@ -124,5 +154,5 @@ bypass.
 
 - More of Cytoscape Desktop's Select menu: invert selection, first
   neighbors, adjacent edges, hide unselected, show selected.
-- Undo for selection and visibility changes.
+- Undo for selection changes.
 - Command palette entries (#663).
