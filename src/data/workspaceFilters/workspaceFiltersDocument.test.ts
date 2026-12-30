@@ -70,6 +70,22 @@ const namesOf = (value: unknown) =>
   parseWorkspaceFilters(value).map((filter) => filter.name)
 
 describe('buildWorkspaceFilters', () => {
+  it('refuses a list that could not be opened whole again', () => {
+    const withConditions = (id: string, count: number): WorkspaceFilter => ({
+      ...createWorkspaceFilter(id, id),
+      root: createCompositeFilter(
+        MatchType.ANY,
+        Array.from({ length: count }, () => createDegreeFilter()),
+      ),
+    })
+    // The group at the root of each filter counts too
+    const half = MAX_FILTER_CONDITIONS / 2 - 1
+
+    const most = [withConditions('a', half), withConditions('b', half)]
+    expect(parseWorkspaceFilters(sent(...most))).toHaveLength(2)
+    expect(() => sent(...most, empty)).toThrow(/10,000 conditions/)
+  })
+
   it('writes each filter as a stored row, with its display mode', () => {
     expect(sent(hubs, empty)).toMatchObject({
       version: 1,

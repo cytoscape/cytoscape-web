@@ -60,6 +60,8 @@ interface FilterState<T> {
   // Whether the stored filters were read. Until then, `workspaceFilters` can
   // lack some of them.
   workspaceFiltersLoaded: boolean
+  // Filters deleted before that: a read still under way can return them
+  workspaceFiltersDeletedBeforeLoad: IdType[]
   // The workspace filter last applied to each network, by network id. Saved
   // to the database, since in show mode it owns visibility bypasses that are
   // saved with the network's style.
@@ -178,6 +180,7 @@ export const useFilterStore = create(
     filterConfigs: {},
     workspaceFilters: {},
     workspaceFiltersLoaded: false,
+    workspaceFiltersDeletedBeforeLoad: [],
     appliedWorkspaceFilters: {},
     selectedWorkspaceFilterId: undefined,
     workspaceFilterAutoApply: {},
@@ -491,6 +494,12 @@ export const useFilterStore = create(
       return copy
     },
     deleteWorkspaceFilter: (id: IdType) => {
+      // Even one that is not here: another tab can delete it
+      if (!get().workspaceFiltersLoaded) {
+        set((state) => {
+          state.workspaceFiltersDeletedBeforeLoad.push(id)
+        })
+      }
       if (
         WorkspaceFiltersImpl.getWorkspaceFilter(get().workspaceFilters, id) ===
         undefined
@@ -515,6 +524,8 @@ export const useFilterStore = create(
       const ids = Object.keys(get().workspaceFilters)
       set((state) => {
         state.workspaceFilters = {}
+        // None is left to read
+        state.workspaceFiltersLoaded = true
         state.selectedWorkspaceFilterId = undefined
         state.workspaceFilterAutoApply = {}
       })
@@ -661,12 +672,17 @@ export const useFilterStore = create(
     hydrateWorkspaceFilters: (filters: readonly WorkspaceFilter[]) => {
       // The filters come from the database, so they are not written back
       set((state) => {
+        const deleted = new Set(state.workspaceFiltersDeletedBeforeLoad)
         filters.forEach((filter) => {
-          if (!Object.hasOwn(state.workspaceFilters, filter.id)) {
+          if (
+            !Object.hasOwn(state.workspaceFilters, filter.id) &&
+            !deleted.has(filter.id)
+          ) {
             state.workspaceFilters[filter.id] = castDraft(filter)
           }
         })
         state.workspaceFiltersLoaded = true
+        state.workspaceFiltersDeletedBeforeLoad = []
       })
     },
     ensureWorkspaceFilters: async () => {
@@ -675,7 +691,10 @@ export const useFilterStore = create(
         if (filters === undefined) {
           return false
         }
-        get().hydrateWorkspaceFilters(filters)
+        // Not when all were deleted during the read
+        if (!get().workspaceFiltersLoaded) {
+          get().hydrateWorkspaceFilters(filters)
+        }
       }
       return true
     },

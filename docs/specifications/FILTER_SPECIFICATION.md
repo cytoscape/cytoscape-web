@@ -238,7 +238,9 @@ mode, so it is saved next to the filter.
 **Saving.** The list comes from `FilterStore`, since the last edits may not be
 in the database yet. Save Workspace refuses when the stored filters cannot be
 read (`ensureWorkspaceFilters`, which tries again if startup could not): an
-incomplete list would replace the one on NDEx.
+incomplete list would replace the one on NDEx. It also refuses, before saving
+any network, when the filters hold more than 10,000 conditions together: opening
+would skip some, and the next save would remove them from NDEx.
 
 **Opening** (`useLoadWorkspace`). The document is untrusted. It is parsed before
 anything is deleted, each entry like a stored row (`deserializeWorkspaceFilter`),

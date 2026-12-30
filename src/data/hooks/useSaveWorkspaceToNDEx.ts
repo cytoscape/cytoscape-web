@@ -86,6 +86,8 @@ export const useSaveWorkspace = () => {
         'the filters stored in this browser could not be read. Reload Cytoscape Web and try again.',
       )
     }
+    // Throws when there are too many to open again, before anything is saved
+    buildWorkspaceFilters(useFilterStore.getState().workspaceFilters)
 
     // Save all networks to NDEx
     for (const networkId of allNetworkId) {

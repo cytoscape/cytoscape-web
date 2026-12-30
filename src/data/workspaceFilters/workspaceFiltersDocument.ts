@@ -35,14 +35,6 @@ export interface WorkspaceFiltersDocument {
   filters: WorkspaceFilterRow[]
 }
 
-/** The filters Save Workspace sends: all of them, whatever they hold. */
-export const buildWorkspaceFilters = (
-  filters: WorkspaceFilters,
-): WorkspaceFiltersDocument => ({
-  version: DOCUMENT_VERSION,
-  filters: Object.values(filters).map(serializeWorkspaceFilter),
-})
-
 const documentSchema = z.object({
   version: z.literal(DOCUMENT_VERSION),
   filters: z.array(z.unknown()),
@@ -53,6 +45,30 @@ const countConditions = (node: FilterNode): number =>
   isParentNode(node)
     ? node.children.reduce((sum, child) => sum + countConditions(child), 1)
     : 1
+
+/**
+ * The filters Save Workspace sends: all of them. Throws when they hold more
+ * conditions than `parseWorkspaceFilters` reads: some would be missing after
+ * the workspace is opened, and the next save would remove them from NDEx.
+ */
+export const buildWorkspaceFilters = (
+  filters: WorkspaceFilters,
+): WorkspaceFiltersDocument => {
+  const list = Object.values(filters)
+  const conditions = list.reduce(
+    (sum, filter) => sum + countConditions(filter.root),
+    0,
+  )
+  if (conditions > MAX_FILTER_CONDITIONS) {
+    throw new Error(
+      `the filters hold more than ${MAX_FILTER_CONDITIONS.toLocaleString('en-US')} conditions. Delete some filters or conditions and try again.`,
+    )
+  }
+  return {
+    version: DOCUMENT_VERSION,
+    filters: list.map(serializeWorkspaceFilter),
+  }
+}
 
 /**
  * Makes names unique ignoring case, as `uniqueFilterName` does, but in one pass:

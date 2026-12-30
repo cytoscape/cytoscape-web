@@ -7,6 +7,12 @@ import { createNdexWorkspace, updateNdexWorkspace } from '../external-api/ndex'
 import { createVisualStyle } from '../../models/VisualStyleModel/impl/visualStyleFnImpl'
 import * as VisualStyleImpl from '../../models/VisualStyleModel/impl/visualStyleImpl'
 import { DisplayMode } from '../../models/FilterModel/DisplayMode'
+import { MatchType } from '../../models/FilterModel/FilterTree'
+import { MAX_FILTER_CONDITIONS } from '../../models/FilterModel/impl/cyFilterJson'
+import {
+  createCompositeFilter,
+  createDegreeFilter,
+} from '../../models/FilterModel/impl/filterTreeImpl'
 import { useAppStore } from './stores/AppStore'
 import { useFilterStore } from './stores/FilterStore'
 import { useMessageStore } from './stores/MessageStore'
@@ -207,6 +213,26 @@ describe('useSaveWorkspace', () => {
       mockGetFilters.mockResolvedValue([stored])
 
       expect(await savedNames()).toEqual(['Stored'])
+    })
+
+    // Opening skips what is over the limit, and the next save would drop it
+    it('saves nothing when the filters hold more conditions than can be opened', async () => {
+      const half = Array.from({ length: MAX_FILTER_CONDITIONS / 2 }, () =>
+        createDegreeFilter(),
+      )
+      for (const name of ['One', 'Two']) {
+        const { id } = filters().createWorkspaceFilter(name)
+        filters().setWorkspaceFilterRoot(
+          id,
+          createCompositeFilter(MatchType.ANY, half),
+        )
+      }
+
+      await expect(save(true)).rejects.toThrow(/10,000 conditions/)
+
+      // Read once the networks are saved: this stops before that
+      expect(mockGetWorkspace).not.toHaveBeenCalled()
+      expect(mockUpdate).not.toHaveBeenCalled()
     })
   })
 

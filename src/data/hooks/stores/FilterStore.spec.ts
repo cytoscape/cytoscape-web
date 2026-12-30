@@ -586,7 +586,8 @@ describe('useFilterStore', () => {
     // #1162: Save Workspace must not send a list with stored filters missing
     describe('ensureWorkspaceFilters', () => {
       const readMock = vi.mocked(getAllWorkspaceFiltersFromDb)
-      const ensure = () => useFilterStore.getState().ensureWorkspaceFilters()
+      const store = () => useFilterStore.getState()
+      const ensure = () => store().ensureWorkspaceFilters()
 
       beforeEach(() => {
         readMock.mockReset().mockResolvedValue([])
@@ -621,6 +622,45 @@ describe('useFilterStore', () => {
         expect(await ensure()).toBe(true)
         expect(names()).toEqual(['Edited', 'Other'])
       })
+
+      // The read can have started before the delete, and still hold the filter
+      it.each([
+        [
+          'one is deleted',
+          ['Other'],
+          () => store().deleteWorkspaceFilter('f1'),
+        ],
+        [
+          'another tab deletes one that is not here',
+          ['Mine', 'Other'],
+          () => {
+            store().deleteWorkspaceFilter('f1')
+            store().putWorkspaceFilter(createWorkspaceFilter('f0', 'Mine'))
+          },
+        ],
+        ['all are deleted', [], () => store().deleteAllWorkspaceFilters()],
+      ])(
+        'does not bring back a filter when %s during the read',
+        async (_label, expected, act) => {
+          let finishRead = (_filters: WorkspaceFilter[]): void => {}
+          readMock.mockReturnValue(
+            new Promise((resolve) => (finishRead = resolve)),
+          )
+          if (expected[0] !== 'Mine') {
+            store().putWorkspaceFilter(createWorkspaceFilter('f1', 'Deleted'))
+          }
+
+          const ensured = ensure()
+          act()
+          finishRead([
+            createWorkspaceFilter('f1', 'Deleted'),
+            createWorkspaceFilter('f2', 'Other'),
+          ])
+
+          expect(await ensured).toBe(true)
+          expect(names()).toEqual(expected)
+        },
+      )
     })
 
     it('does not write changes applied from another tab', async () => {
