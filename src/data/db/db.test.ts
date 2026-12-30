@@ -38,6 +38,7 @@ import {
 import { VisualPropertyValueTypeName } from '../../models/VisualStyleModel/VisualPropertyValueTypeName'
 import type { VisualStyleOptions } from '../../models/VisualStyleModel/VisualStyleOptions'
 import type { Workspace } from '../../models/WorkspaceModel'
+import { createWorkspace } from '../../models/WorkspaceModel/impl/workspaceImpl'
 import { getNetworkViewId } from '../hooks/stores/ViewModelStore'
 import {
   clearAppDataFromDb,
@@ -52,6 +53,7 @@ import {
   getAllAppliedWorkspaceFiltersFromDb,
   getAppliedWorkspaceFilterFromDb,
   putAppliedWorkspaceFilterToDb,
+  putOpenedWorkspaceToDb,
   clearNetworksFromDb,
   clearNetworkSummaryFromDb,
   clearNetworkViewsFromDb,
@@ -1396,7 +1398,7 @@ describe('workspace filter storage (DB v13)', () => {
     expect(await getWorkspaceFilterFromDb('f1')).toEqual(hubs)
     expect(await getWorkspaceFilterFromDb('nope')).toBeUndefined()
     expect(
-      (await getAllWorkspaceFiltersFromDb()).map((filter) => filter.name),
+      (await getAllWorkspaceFiltersFromDb())?.map((filter) => filter.name),
     ).toEqual(['Hubs', 'Kinases'])
   })
 
@@ -1437,9 +1439,44 @@ describe('workspace filter storage (DB v13)', () => {
     } as any)
 
     expect(
-      (await getAllWorkspaceFiltersFromDb()).map((filter) => filter.id),
+      (await getAllWorkspaceFiltersFromDb())?.map((filter) => filter.id),
     ).toEqual(['f1'])
     expect(await getWorkspaceFilterFromDb('bad')).toBeUndefined()
+  })
+
+  // Not an empty list: Save Workspace would send it to NDEx (#1162)
+  it('returns undefined when the table cannot be read', async () => {
+    await setupFreshDb()
+    const db = await getDb()
+    const read = vi
+      .spyOn(db.workspaceFilters, 'toArray')
+      .mockRejectedValue(new Error('unreadable'))
+    try {
+      expect(await getAllWorkspaceFiltersFromDb()).toBeUndefined()
+    } finally {
+      read.mockRestore()
+    }
+  })
+
+  // #1162: that session has no tables for the styles, but it has this one
+  it('writes the filters of an opened workspace in a session held at v14', async () => {
+    await deleteDb()
+    await closeDb()
+    await Dexie.delete(DB_NAME)
+    await keepAppTablesThisSession(true)
+    try {
+      await initializeDb()
+      await putOpenedWorkspaceToDb(
+        { ...createWorkspace(), id: 'ws-1' },
+        { styles: [], bindings: [] },
+        [hubs],
+      )
+      expect(await getAllWorkspaceFiltersFromDb()).toEqual([hubs])
+      expect((await getWorkspaceFromDb('ws-1')).id).toBe('ws-1')
+    } finally {
+      await closeDb()
+      await keepAppTablesThisSession(false)
+    }
   })
 
   it('deletes a filter', async () => {

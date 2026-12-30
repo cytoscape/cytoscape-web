@@ -38,6 +38,7 @@ import {
   deleteFiltersFromDb,
   deleteNetworkFiltersFromDb,
   deleteWorkspaceFilterFromDb,
+  getAllWorkspaceFiltersFromDb,
   putAppliedWorkspaceFilterToDb,
   putFilterToDb,
   putWorkspaceFilterToDb,
@@ -56,6 +57,9 @@ interface FilterState<T> {
   // The FILTER tab's filters, by id. They belong to the workspace, not to a
   // network (docs/specifications/FILTER_SPECIFICATION.md).
   workspaceFilters: WorkspaceFilters
+  // Whether the stored filters were read. Until then, `workspaceFilters` can
+  // lack some of them.
+  workspaceFiltersLoaded: boolean
   // The workspace filter last applied to each network, by network id. Saved
   // to the database, since in show mode it owns visibility bypasses that are
   // saved with the network's style.
@@ -119,8 +123,12 @@ interface FilterAction {
   setWorkspaceFilterDisplayMode: (id: IdType, displayMode: DisplayMode) => void
   // Store a filter as is, e.g. one another tab changed
   putWorkspaceFilter: (filter: WorkspaceFilter) => void
-  // Restore the filters saved in the database at startup (no write back)
+  // Restore the filters saved in the database at startup (no write back). One
+  // already here is kept: it was changed after the database was read.
   hydrateWorkspaceFilters: (filters: readonly WorkspaceFilter[]) => void
+  // Whether every stored filter is here. Reads them again if startup could not
+  // (#1162).
+  ensureWorkspaceFilters: () => Promise<boolean>
 
   // Bookkeeping for applyWorkspaceFilter (src/data/filter); it does not
   // change the network itself. Changes are written to the database.
@@ -169,6 +177,7 @@ export const useFilterStore = create(
   immer<FilterStore>((set, get) => ({
     filterConfigs: {},
     workspaceFilters: {},
+    workspaceFiltersLoaded: false,
     appliedWorkspaceFilters: {},
     selectedWorkspaceFilterId: undefined,
     workspaceFilterAutoApply: {},
@@ -653,9 +662,22 @@ export const useFilterStore = create(
       // The filters come from the database, so they are not written back
       set((state) => {
         filters.forEach((filter) => {
-          state.workspaceFilters[filter.id] = castDraft(filter)
+          if (!Object.hasOwn(state.workspaceFilters, filter.id)) {
+            state.workspaceFilters[filter.id] = castDraft(filter)
+          }
         })
+        state.workspaceFiltersLoaded = true
       })
+    },
+    ensureWorkspaceFilters: async () => {
+      if (!get().workspaceFiltersLoaded) {
+        const filters = await getAllWorkspaceFiltersFromDb()
+        if (filters === undefined) {
+          return false
+        }
+        get().hydrateWorkspaceFilters(filters)
+      }
+      return true
     },
   })),
 )

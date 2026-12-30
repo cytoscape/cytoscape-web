@@ -41,7 +41,7 @@ Dialog component that displays a list of user's workspaces from NDEx and allows 
 - Shows a spinner until the first list arrives; says there are no workspaces only when NDEx returned none, and that they could not be loaded when the request failed (#1145)
 - Displays workspaces in a table with name, modification date, and network count
 - Allows selecting a workspace by clicking a row
-- Shows confirmation dialog before loading (warns about replacing existing networks, and about resetting built-in styles if one was changed)
+- Shows confirmation dialog before loading (warns about replacing existing networks, styles and filters, and about resetting built-in styles if one was changed; favorite styles are kept)
 - Calls `useLoadWorkspace` hook to load the selected workspace
 - Shows progress and disables every control until the page reloads or the opening fails: NDEx is asked about the networks before the database is replaced (#1072)
 - Loads the app root after successful workspace load (`appRootHref()`), not the current address, which names a network of the previous workspace
@@ -50,7 +50,7 @@ Dialog component that displays a list of user's workspaces from NDEx and allows 
 
 **Key Features:**
 
-- **Confirmation Dialog**: Warns users that loading a workspace will replace all existing networks
+- **Confirmation Dialog**: Warns users that loading a workspace will replace all existing networks, styles and filters
 - **Error Handling**: Shows user-friendly error messages for failed operations
 - **Workspace Selection**: Visual feedback for selected workspace
 - **Delete Functionality**: Allows removing workspaces from NDEx
@@ -133,7 +133,7 @@ Dialog component for naming a workspace before saving to NDEx.
 2. Dialog opens showing list of user's workspaces
 3. User selects a workspace from the table
 4. User clicks "Open" button
-5. Confirmation dialog appears warning about replacing existing networks
+5. Confirmation dialog appears warning about replacing existing networks, styles and filters
 6. User confirms
 7. Workspace is loaded (database cleared, workspace imported; installed apps are left as they are)
 8. Page loads again, at the app root, to show the loaded workspace
@@ -168,7 +168,7 @@ All workspace operations require authentication because:
 
 ### Why Show Confirmation Dialog for Loading?
 
-The confirmation dialog warns users that loading a workspace will replace all existing networks because:
+The confirmation dialog warns users that loading a workspace will replace all existing networks, styles and filters because:
 
 - This is a destructive operation (clears current workspace)
 - Users may not realize the impact

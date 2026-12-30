@@ -1364,8 +1364,9 @@ const clearStylesFromDbExcept = async (
 
 /**
  * Write a workspace opened from NDEx, with its styles and which network uses
- * which (`planWorkspaceStyles`), all or nothing (#1072). A session held at v14
- * has no tables for the styles: its networks use the styles of their CX2.
+ * which (`planWorkspaceStyles`, #1072) and its filters
+ * (`parseWorkspaceFilters`, #1162), all or nothing. A session held at v14 has no
+ * tables for the styles: its networks use the styles of their CX2.
  */
 export const putOpenedWorkspaceToDb = async (
   workspace: Workspace,
@@ -1376,9 +1377,14 @@ export const putOpenedWorkspaceToDb = async (
     readonly styles: readonly SharedStyle[]
     readonly bindings: readonly NetworkStyleBinding[]
   },
+  filters: readonly WorkspaceFilter[],
 ): Promise<void> => {
+  const filterRows = filters.map(serializeWorkspaceFilter)
   if (usesLegacyStyleTable()) {
-    await putWorkspaceToDb(workspace)
+    await db.transaction('rw', db.workspace, db.workspaceFilters, async () => {
+      await db.workspaceFilters.bulkPut(filterRows)
+      await putWorkspaceToDb(workspace)
+    })
     return
   }
   await db.transaction(
@@ -1386,9 +1392,11 @@ export const putOpenedWorkspaceToDb = async (
     db.workspace,
     db.cyStyles,
     db.cyStyleBindings,
+    db.workspaceFilters,
     async () => {
       await db.cyStyles.bulkPut(styles.map(sharedStyleToRow))
       await db.cyStyleBindings.bulkPut(bindings.map(bindingToRow))
+      await db.workspaceFilters.bulkPut(filterRows)
       await putWorkspaceToDb(workspace)
     },
   )
@@ -2059,10 +2067,12 @@ export const getWorkspaceFilterFromDb = async (
 
 /**
  * Every stored workspace filter, to hydrate FilterStore at startup. A
- * malformed row is logged and dropped rather than failing the boot.
+ * malformed row is logged and dropped rather than failing the boot. Undefined
+ * when the table cannot be read, which is not the same as having no filters:
+ * Save Workspace would replace those on NDEx (#1162).
  */
 export const getAllWorkspaceFiltersFromDb = async (): Promise<
-  WorkspaceFilter[]
+  WorkspaceFilter[] | undefined
 > => {
   try {
     const rows = await db.workspaceFilters.toArray()
@@ -2081,7 +2091,7 @@ export const getAllWorkspaceFiltersFromDb = async (): Promise<
     return filters
   } catch (e) {
     logDb.warn('[getAllWorkspaceFiltersFromDb] Failed to read filters', e)
-    return []
+    return undefined
   }
 }
 

@@ -10,6 +10,7 @@ import {
   moveAppsBeforeUpgrade,
 } from '../db/moveAppsToProfileDb'
 import { fetchNdexSummaries } from '../external-api/ndex'
+import { parseWorkspaceFilters } from '../workspaceFilters/workspaceFiltersDocument'
 import {
   type ParsedWorkspaceStyles,
   parseWorkspaceStyles,
@@ -34,6 +35,11 @@ export interface RemoteWorkspace {
      * read it only with `parseWorkspaceStyles`.
      */
     visualStyles?: unknown
+    /**
+     * The FILTER tab's filters (#1162). Untrusted: read it only with
+     * `parseWorkspaceFilters`.
+     */
+    filters?: unknown
     // A workspace saved before #1026 also carries `activeApps`, `serviceApps`
     // and `installedApps`. They are not read: loading a workspace leaves this
     // browser's installed apps as they are.
@@ -104,7 +110,8 @@ const findNetworksChangedSince = async (
  * - Clears the current database (`cyweb-db`), keeping favorite styles
  *   (`keptStyles.ts`). Edited presets go back to the originals.
  * - Writes the workspace to the database, with its styles and which network uses
- *   which (`planWorkspaceStyles`, #1072)
+ *   which (`planWorkspaceStyles`, #1072), and its filters
+ *   (`parseWorkspaceFilters`, #1162). No filter is applied.
  * - Handles errors gracefully
  *
  * The caller reloads the page after it completes. Installed apps and their
@@ -148,6 +155,7 @@ export const useLoadWorkspace = () => {
         selectedWorkspace.modificationTime,
         accessToken,
       )
+      const filters = parseWorkspaceFilters(selectedWorkspace.options?.filters)
 
       // Step 1: Clear the database
       logDb.info('[loadWorkspace] Clearing database')
@@ -206,6 +214,7 @@ export const useLoadWorkspace = () => {
           (networkId) => changedNetworks.has(networkId),
           toTime(selectedWorkspace.modificationTime),
         ),
+        filters,
       )
 
       logDb.info(

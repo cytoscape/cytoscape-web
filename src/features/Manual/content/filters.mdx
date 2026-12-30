@@ -212,11 +212,6 @@ file are skipped on import:
 
 Whether a filter selects or shows is not saved in the file.
 
-Filters are saved in your browser with the workspace. They are kept when
-you delete networks. **Data → Clear Workspace**, **Help → Developer → Clear Local
-Cache** and opening a workspace from NDEx remove them, and **Save Workspace** to NDEx does not include them.
-Export your filters to keep a copy.
-
 ### Limits
 
 - A file over 5,000,000 characters, nested more than 32 levels deep, or
@@ -224,3 +219,19 @@ Export your filters to keep a copy.
 - A regular expression longer than 1,000 characters is refused.
 - Filters run in the browser tab. A very slow regular expression on a large
   network can make the tab unresponsive while it runs.
+
+## Saving Filters
+
+Filters are saved in your browser with the workspace, and they are kept when
+you delete networks. **Data → Clear Workspace** and **Help → Developer → Clear
+Local Cache** remove them.
+
+**Save Workspace** saves all your filters to NDEx with the workspace, and whether
+each one selects or shows. Opening a workspace from NDEx replaces your current
+filters with the ones saved in it, and does not apply any. If the workspace was
+saved by an earlier version of Cytoscape Web, it has no filters. To use your
+filters in another workspace, export them first.
+
+If a filter had hidden elements when the workspace was saved, they are still
+hidden when you open it. To show them, switch that filter to select or choose
+**Select → Show All**.

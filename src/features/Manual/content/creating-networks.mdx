@@ -106,6 +106,8 @@ To open a saved workspace, choose **Data → Open Workspace from NDEx...**:
   that shared a style still share it. Your **Favorites** are kept: they belong to
   this browser, not to the workspace. If the workspace has another version of a
   favorite, that version gets a name of its own, such as "My Style 2".
+- Your filters are replaced by the ones saved in the workspace; see
+  [Filters](filters). To keep your current filters, export them first.
 - Built-in styles (presets) go back to the way they come with Cytoscape Web, and
   then get the changes saved in the workspace, if any. Changes you made to presets
   are lost unless you saved them with **Save Workspace**; the confirmation warns
@@ -114,7 +116,8 @@ To open a saved workspace, choose **Data → Open Workspace from NDEx...**:
 - A network that was changed on NDEx after the workspace was saved, for example
   from Cytoscape Desktop, opens with its newer style.
 - A workspace saved by an earlier version of Cytoscape Web has no styles of its
-  own: each network brings back the style it was saved with.
+  own: each network brings back the style it was saved with. It has no filters
+  either.
 - Cytoscape Web clears its local database, loads the workspace and reloads
   the page. Your installed apps and Service Apps, and which apps are on, stay
   as they were: opening a workspace never installs the apps it lists.
@@ -333,7 +336,7 @@ Saving to NDEx requires signing in with an NDEx account; see the
 | --- | --- |
 | Save Network to NDEx | Saves the current network. For a network that came from NDEx, it *overwrites* the network on NDEx; for a local network, it saves a new network. Details below. |
 | Save Copy to NDEx | Saves the current network as a new network in your NDEx account and opens the copy. The original network is not changed. |
-| Save Workspace | Saves the workspace to NDEx. If the workspace was opened from or saved to NDEx before, this overwrites it there. Otherwise it asks for a name, as Save Workspace As... does. |
+| Save Workspace | Saves the workspace to NDEx, with its networks, styles and filters. If the workspace was opened from or saved to NDEx before, this overwrites it there. Otherwise it asks for a name, as Save Workspace As... does. |
 | Save Workspace As... | Saves the workspace to NDEx under a new name, entered in **Unique Workspace Name**. If you have a workspace with that name already, Cytoscape Web asks whether to overwrite it. |
 
 To overwrite a network that came from NDEx, you must own it or have edit
