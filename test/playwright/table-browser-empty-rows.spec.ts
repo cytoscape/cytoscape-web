@@ -92,6 +92,11 @@ test.describe('Table Browser has no rows without an element (#1169)', () => {
       '(1)',
     )
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0)
+    // The grid itself shrank: one row leaves nothing to scroll. The checks
+    // below pass on blank rows too, as their cells are read-only
+    await expect
+      .poll(() => scroller.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBe(0)
 
     await tryToEdit(page, testId, 1, 190)
     await expect(page.locator(APPLY_BUTTON)).toBeHidden()
