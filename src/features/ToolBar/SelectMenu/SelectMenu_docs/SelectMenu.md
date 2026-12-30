@@ -120,8 +120,10 @@ The selection commands record no entry.
 - **Filters released by Show All.** Undo restores the `appliedWorkspaceFilters`
   record of a show-mode filter if the filter still exists, or switches the
   subnetwork's `filterWidgets` filter back on. It does neither when another
-  filter was applied since. A `filterWidgets` filter switched back on applies
-  itself again and replaces the bypasses of its nodes or edges, as always.
+  filter is applied by then. Switching the `filterWidgets` filter on and off in
+  between does not count: the network is again as Show All left it. A
+  `filterWidgets` filter switched back on applies itself again and replaces the
+  bypasses of its nodes or edges, as always.
   The FILTER tab's status line stays empty after the undo, as after a reload:
   it reports the last run, and undo runs no filter.
 - Undoing Hide Selected does not restore the selection.

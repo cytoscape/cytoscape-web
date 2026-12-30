@@ -304,7 +304,7 @@ stays) and switches the subnetwork's `filterWidgets` filter off, so neither
 claims to hide anything afterwards. It also cancels the network's pending
 "Apply when filter changes" run, so an edit made just before cannot hide
 elements again after it. Undoing Show All restores the record, or switches the
-`filterWidgets` filter back on, unless another filter was applied since (#1167).
+`filterWidgets` filter back on, unless another filter is applied by then (#1167).
 Select › Hide Selected Nodes and Edges adds
 `none` bypasses to those of an applied show filter; re-applying the filter
 rewrites them, which shows the hand-hidden elements that pass, as in Cytoscape

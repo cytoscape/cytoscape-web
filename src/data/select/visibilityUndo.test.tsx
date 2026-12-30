@@ -213,6 +213,34 @@ describe('undo of Hide Selected', () => {
     expect(selection().nodes).toEqual([])
   })
 
+  it('redo also hides and deselects what was hidden before', () => {
+    const { undo, redo } = setup()
+    const { setBypass, deleteBypass } = useVisualStyleStore.getState()
+    setBypass(NET, NodeVisibility, ['n3'], None)
+    select(['n3', 'n4'], [])
+    act(() => void hideSelected(NET))
+    undo()
+    // A filter can show n3 without an undo entry
+    act(() => deleteBypass(NET, NodeVisibility, ['n3']))
+    act(() => select(['n3'], []))
+    redo()
+    expect(nodes()).toEqual({ n3: None, n4: None })
+    expect(selection().nodes).toEqual([])
+  })
+
+  it('keeps an "element" bypass a subnetwork filter wrote since', () => {
+    const { undo } = setup()
+    select(['n4'], [])
+    act(() => void hideSelected(NET))
+    act(() =>
+      useVisualStyleStore
+        .getState()
+        .setBypass(NET, NodeVisibility, ['n4'], Element),
+    )
+    undo()
+    expect(nodes()).toEqual({ n4: Element })
+  })
+
   it('keeps the result of a filter applied in between', () => {
     const { undo } = setup()
     select(['n4'], [])
@@ -352,6 +380,15 @@ it.each([
   [UndoCommandType.HIDE_ELEMENTS, [NET, 'n1', null, {}, {}]],
   [UndoCommandType.HIDE_ELEMENTS, [NET, ['n1'], [], new Map([['n1', 1]]), {}]],
   [UndoCommandType.SHOW_ALL_ELEMENTS, [NET, { n1: 'none' }, new Map(), {}]],
+  ...[
+    { applied: { filterId: { a: 1 }, displayMode: DisplayMode.SHOW_HIDE } },
+    { applied: { filterId: 'f', displayMode: 'other' } },
+    { applied: null, subnetworkFilter: 'yes' },
+    { applied: 'f', subnetworkFilter: false },
+  ].map((released): [UndoCommandType, unknown[]] => [
+    UndoCommandType.SHOW_ALL_ELEMENTS,
+    [NET, new Map([['n1', None]]), new Map(), released],
+  ]),
   [UndoCommandType.SHOW_ALL_ELEMENTS, ['__proto__', new Map(), new Map(), {}]],
 ])('discards a malformed stored %s entry', (undoCommand, undoParams) => {
   const { undo } = setup()

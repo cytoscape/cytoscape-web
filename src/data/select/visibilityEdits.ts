@@ -172,6 +172,20 @@ const isBypasses = (value: unknown): value is Bypasses =>
         visibility === VisibilityType.Element),
   )
 
+const isReleased = (value: unknown): value is ReleasedFilters => {
+  if (typeof value !== 'object' || value === null) return false
+  const { applied, subnetworkFilter } = value as Record<string, unknown>
+  if (typeof subnetworkFilter !== 'boolean') return false
+  if (applied === null) return true
+  if (typeof applied !== 'object') return false
+  const { filterId, displayMode } = applied as Record<string, unknown>
+  return (
+    typeof filterId === 'string' &&
+    (displayMode === DisplayMode.SELECT ||
+      displayMode === DisplayMode.SHOW_HIDE)
+  )
+}
+
 /** Give each value back to its elements, in one store write per value */
 const restore = (
   networkId: IdType,
@@ -186,7 +200,10 @@ const restore = (
   })
 }
 
-/** Undo of HIDE_ELEMENTS. The selection is left alone. */
+/**
+ * Undo of HIDE_ELEMENTS. An element that is no longer hidden is skipped: a
+ * filter changed it since. The selection is left alone.
+ */
 export const undoHideElements = (params: unknown[]): void => {
   const [networkId, nodeIds, edgeIds, previousNodes, previousEdges] = params
   if (
@@ -203,12 +220,13 @@ export const undoHideElements = (params: unknown[]): void => {
     ids: IdType[],
     previous: Bypasses,
   ): void => {
-    getBypasses(networkId, vpName)
-    const without = ids.filter((id) => !previous.has(id))
+    const current = getBypasses(networkId, vpName)
+    const hidden = ids.filter((id) => current.get(id) === VisibilityType.None)
+    const without = hidden.filter((id) => !previous.has(id))
     if (without.length > 0) {
       useVisualStyleStore.getState().deleteBypass(networkId, vpName, without)
     }
-    restore(networkId, vpName, previous)
+    restore(networkId, vpName, pick(previous, hidden))
   }
   show(NodeVisibility, nodeIds, previousNodes)
   show(EdgeVisibility, edgeIds, previousEdges)
@@ -227,7 +245,7 @@ export const redoHideElements = (params: unknown[]): HideUndoParams => {
  * Undo of SHOW_ALL_ELEMENTS: put back the removed bypasses, except where an
  * element has a newer one. A show-mode filter applied since keeps its result:
  * nothing is put back. The filters Show All released are reported as
- * applied again, unless another filter took over the network since.
+ * applied again, unless another filter is applied by then.
  */
 export const undoShowAllElements = (params: unknown[]): void => {
   const [networkId, nodes, edges, released] = params
@@ -235,8 +253,7 @@ export const undoShowAllElements = (params: unknown[]): void => {
     typeof networkId !== 'string' ||
     !isBypasses(nodes) ||
     !isBypasses(edges) ||
-    typeof released !== 'object' ||
-    released === null
+    !isReleased(released)
   ) {
     throw new Error('Malformed SHOW_ALL_ELEMENTS params')
   }
@@ -256,10 +273,10 @@ export const undoShowAllElements = (params: unknown[]): void => {
   putBack(NodeVisibility, nodes)
   putBack(EdgeVisibility, edges)
 
-  const { applied, subnetworkFilter } = released as Partial<ReleasedFilters>
+  const { applied, subnetworkFilter } = released
   const wasShown = applied?.displayMode === DisplayMode.SHOW_HIDE
   // Show All drops a show-mode record and keeps a select-mode one
-  const left = wasShown ? null : (applied ?? null)
+  const left = wasShown ? null : applied
   if (
     current?.filterId !== left?.filterId ||
     current?.displayMode !== left?.displayMode
@@ -279,10 +296,7 @@ export const undoShowAllElements = (params: unknown[]): void => {
         displayMode: DisplayMode.SHOW_HIDE,
       })
     }
-  } else if (
-    subnetworkFilter === true &&
-    hasSubnetworkFilter(networkId, false)
-  ) {
+  } else if (subnetworkFilter && hasSubnetworkFilter(networkId, false)) {
     store.setFilterEnabled(networkId, true)
   }
 }

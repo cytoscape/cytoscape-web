@@ -143,7 +143,9 @@ export const hideSelected = (networkId: IdType): boolean => {
       UndoCommandType.HIDE_ELEMENTS,
       'Hide Selected Nodes and Edges',
       undoParams,
-      [networkId, hiddenNodes, hiddenEdges],
+      // Every target, not only those hidden now: a filter may show the others
+      // before a redo
+      [networkId, nodeIds, edgeIds],
     )
   }
   logStore.info(
