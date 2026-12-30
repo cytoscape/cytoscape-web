@@ -38,6 +38,31 @@ describe('cellContentHandler', () => {
       expect((result as any).displayData).toBe('')
     })
 
+    it.each([
+      ['row', [], [{ id: 'name', type: ValueTypeName.String }]],
+      ['column', mockRows, []],
+    ])('does not let a cell without a %s be edited', (_, rows, allColumns) => {
+      const result = handleGetCellContent({
+        cell: [0, 0] as Item,
+        rows,
+        allColumns,
+        theme,
+      })
+      expect(result.allowOverlay).toBe(false)
+      expect((result as any).readonly).toBe(true)
+    })
+
+    it('lets a cell with no value in an existing row be edited', () => {
+      const result = handleGetCellContent({
+        cell: [0, 0] as Item,
+        rows: mockRows,
+        allColumns: [{ id: 'missing', type: ValueTypeName.String }],
+        theme,
+      })
+      expect(result.allowOverlay).toBe(true)
+      expect((result as any).readonly).toBe(false)
+    })
+
     it('handles virtual columns correctly', () => {
       const mockVirtualColumn = {
         id: '__id',

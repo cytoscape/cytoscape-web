@@ -67,7 +67,6 @@ import {
   TableBrowserTabs,
   TableBrowserTab,
 } from './components/TableBrowserTabs'
-import { useTableMinMaxIds } from './hooks/useTableMinMaxIds'
 import { useTableScrollToTop } from './hooks/useTableScrollToTop'
 import { useColumnScrollRequest } from './hooks/useColumnScrollRequest'
 import { useGridLaidOut } from './hooks/useGridLaidOut'
@@ -198,11 +197,6 @@ export default function TableBrowser(props: {
   // Networks are mutated in place; this says their edges changed (#861)
   const topologyVersion = useNetworkStore((state) =>
     state.topologyVersions.get(networkId),
-  )
-
-  const { minNodeId, maxNodeId, minEdgeId, maxEdgeId } = useTableMinMaxIds(
-    nodeTable,
-    edgeTable,
   )
 
   // Memoized so downstream memos (columns/allColumns) keep stable identities
@@ -614,8 +608,7 @@ export default function TableBrowser(props: {
           editorRef={nodeDataEditorRef}
           selection={selection}
           onGridSelectionChange={onGridSelectionChange}
-          minId={minNodeId ?? 0}
-          maxId={maxNodeId ?? 0}
+          rows={rows.length}
           onCellContextMenu={onCellContextMenu}
           onCellActivated={onCellActivated}
           onPaste={onPaste}
@@ -641,8 +634,7 @@ export default function TableBrowser(props: {
           editorRef={edgeDataEditorRef}
           selection={selection}
           onGridSelectionChange={onGridSelectionChange}
-          minId={minEdgeId ?? 0}
-          maxId={maxEdgeId ?? 0}
+          rows={rows.length}
           onCellContextMenu={onCellContextMenu}
           onCellActivated={onCellActivated}
           onPaste={onPaste}

@@ -26,13 +26,15 @@ import type { ColumnResize } from '../utils/columnHandlers'
 import { drawColumnHeader } from '../utils/drawColumnHeader'
 import { ColumnMenuButton } from './ColumnMenuButton'
 
+const NO_ROW_LINE: Partial<Theme> = { horizontalBorderColor: 'transparent' }
+
 export interface TableGridProps {
   testId: string
   editorRef: RefObject<DataEditorRef>
   selection: GridSelection
   onGridSelectionChange: (selection: GridSelection) => void
-  minId: number
-  maxId: number
+  /** How many rows the table shows; 0 leaves only the header */
+  rows: number
   onCellContextMenu: (
     cell: readonly [number, number],
     event: CellClickedEventArgs,
@@ -72,8 +74,7 @@ export const TableGrid: FC<TableGridProps> = ({
   editorRef,
   selection,
   onGridSelectionChange,
-  minId,
-  maxId,
+  rows,
   onCellContextMenu,
   onCellActivated,
   onPaste,
@@ -108,7 +109,23 @@ export const TableGrid: FC<TableGridProps> = ({
   const [dragging, setDragging] = useState(false)
   // Undefined until Glide has laid out: it cannot place a header before that
   const [scroll, setScroll] = useState<{ column: number; offset: number }>()
-  const rows = maxId - minId + 1
+  // Glide draws row lines down to the bottom of the pane, rows or not. A row's
+  // theme colors the line above it, so the one that closes the last row (or the
+  // header) belongs to row `rows` and stays
+  const getRowThemeOverride = useCallback(
+    (row: number): Partial<Theme> | undefined =>
+      row > rows ? NO_ROW_LINE : undefined,
+    [rows],
+  )
+  // Glide's Select all selects a cell even with no rows, and a cell stays
+  // selected when its row is deleted or filtered out
+  const shownSelection = useMemo(
+    () =>
+      selection.current !== undefined && selection.current.cell[1] >= rows
+        ? { ...selection, current: undefined }
+        : selection,
+    [selection, rows],
+  )
   // The fonts and paddings Glide draws with: ours override colors only
   const fullTheme = useMemo(() => ({ ...getDefaultTheme(), ...theme }), [theme])
   const sizedColumns = useAutoColumnWidths({
@@ -246,7 +263,7 @@ export const TableGrid: FC<TableGridProps> = ({
       )}
       <DataEditor
         ref={editorRef}
-        gridSelection={selection}
+        gridSelection={shownSelection}
         onGridSelectionChange={onGridSelectionChange}
         rowSelectionBlending="mixed"
         rangeSelectionBlending="mixed"
@@ -255,7 +272,6 @@ export const TableGrid: FC<TableGridProps> = ({
         rowSelect={'multi'}
         rowMarkers={'checkbox'}
         rowMarkerWidth={35}
-        rowMarkerStartIndex={minId}
         onCellContextMenu={onCellContextMenu}
         onCellActivated={onCellActivated}
         onPaste={onPaste}
@@ -277,6 +293,7 @@ export const TableGrid: FC<TableGridProps> = ({
         columns={live.columns}
         rows={rows}
         theme={theme}
+        getRowThemeOverride={getRowThemeOverride}
         onVisibleRegionChanged={onVisibleRegionChanged}
       />
     </div>

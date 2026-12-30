@@ -35,6 +35,17 @@ The TableBrowser is a complex component that manages three separate data grids:
 ### Data Display
 - Tables are displayed using Glide Data Grid, a high-performance data grid library
 - Each table shows rows for nodes/edges and columns for attributes
+- The grid gets the number of rows shown (`rows.length`), not the range of the
+  element ids: ids have gaps, and the table narrows to the selected elements.
+  The range used to be the row count, which left blank rows the user could select
+  and open for editing (#1169). With no rows, only the header is shown
+- Glide draws row lines down to the bottom of the pane, rows or not.
+  `TableGrid` makes the ones below the last row transparent through
+  `getRowThemeOverride`; the column lines stay, as Glide has no way to end them
+- A cell can be selected with no row behind it: Glide's Select all selects one
+  in an empty table, and a selection outlives its row. `TableGrid` does not
+  show such a cell, `handleGetCellContent` makes it read-only, and the toolbar
+  hides the Apply Value buttons
 - Cell values are formatted based on their data type (string, number, boolean, list, etc.)
 - Column widths can be resized and persisted in UI state
 - Every column of the table is listed. The stored `tableDisplayConfiguration`

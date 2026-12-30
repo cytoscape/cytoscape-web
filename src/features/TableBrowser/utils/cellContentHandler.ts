@@ -60,10 +60,11 @@ export const handleGetCellContent = ({
     }
   }
 
+  // No row or column behind the cell: an edit would have nowhere to go
   if (dataRow == null || column == null) {
     return {
-      allowOverlay: true,
-      readonly: false,
+      allowOverlay: false,
+      readonly: true,
       kind: GridCellKind.Text,
       displayData: '',
       data: '',
