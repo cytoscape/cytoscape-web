@@ -298,6 +298,17 @@ describe('undo of Show All', () => {
     })
   })
 
+  it('changes nothing under a show-mode filter applied since', () => {
+    const { undo } = setup()
+    applyWorkspaceFilter(NET, createFilter('n1', DisplayMode.SHOW_HIDE))
+    act(() => void showAll(NET))
+    const second = createFilter('n2', DisplayMode.SHOW_HIDE)
+    act(() => void applyWorkspaceFilter(NET, second))
+    undo()
+    expect(nodes()).toEqual({ n1: None, n3: None, n4: None })
+    expect(applied()?.filterId).toBe(second)
+  })
+
   it("switches the subnetwork's filter back on only if it was on", () => {
     const { undo } = setup()
     const enabled = () => useFilterStore.getState().filterConfigs[NET].enabled

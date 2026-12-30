@@ -110,8 +110,10 @@ The selection commands record no entry.
   "Apply when filter changes" could otherwise fill the stack, and a filter's
   conditions are not undoable. So a filter may run between an action and its
   undo. Undo changes only the elements the action changed, and undoing Show
-  All keeps any newer bypass. Undoing Hide Selected does show an element that a
-  filter applied since hides too; applying the filter again hides it.
+  All keeps any newer bypass, and changes nothing when a show-mode filter was
+  applied since, as that filter decides the visibility of every element.
+  Undoing Hide Selected does show an element that a filter applied since hides
+  too; applying the filter again hides it.
 - **Redo captures new undo params**, for the same reason: undoing it returns to
   what was there just before the redo.
 - **Filters released by Show All.** Undo restores the `appliedWorkspaceFilters`

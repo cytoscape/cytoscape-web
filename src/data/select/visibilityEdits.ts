@@ -225,7 +225,8 @@ export const redoHideElements = (params: unknown[]): HideUndoParams => {
 
 /**
  * Undo of SHOW_ALL_ELEMENTS: put back the removed bypasses, except where an
- * element has a newer one. The filters Show All released are reported as
+ * element has a newer one. A show-mode filter applied since keeps its result:
+ * nothing is put back. The filters Show All released are reported as
  * applied again, unless another filter took over the network since.
  */
 export const undoShowAllElements = (params: unknown[]): void => {
@@ -239,12 +240,17 @@ export const undoShowAllElements = (params: unknown[]): void => {
   ) {
     throw new Error('Malformed SHOW_ALL_ELEMENTS params')
   }
+  // Show All drops a show-mode record, so this filter was applied since. It
+  // decides the visibility of every element, and one it shows has no bypass.
+  const current = getApplied(networkId)
+  if (current?.displayMode === DisplayMode.SHOW_HIDE) return
+
   const putBack = (vpName: VisibilityName, removed: Bypasses): void => {
-    const current = getBypasses(networkId, vpName)
+    const newer = getBypasses(networkId, vpName)
     restore(
       networkId,
       vpName,
-      new Map([...removed].filter(([id]) => !current.has(id))),
+      new Map([...removed].filter(([id]) => !newer.has(id))),
     )
   }
   putBack(NodeVisibility, nodes)
@@ -254,7 +260,6 @@ export const undoShowAllElements = (params: unknown[]): void => {
   const wasShown = applied?.displayMode === DisplayMode.SHOW_HIDE
   // Show All drops a show-mode record and keeps a select-mode one
   const left = wasShown ? null : (applied ?? null)
-  const current = getApplied(networkId)
   if (
     current?.filterId !== left?.filterId ||
     current?.displayMode !== left?.displayMode
