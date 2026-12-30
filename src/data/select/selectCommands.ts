@@ -114,7 +114,7 @@ export const hasHiddenElementsInNetwork = (networkId: IdType): boolean => {
  * visibility bypass, added to the network's other visibility bypasses, and
  * are deselected, so nothing hidden stays selected. The bypasses belong to
  * the network's active visual style and are saved with it. One undo entry,
- * unless everything selected was already hidden.
+ * unless all of these were already hidden.
  */
 export const hideSelected = (networkId: IdType): boolean => {
   const network = useNetworkStore.getState().networks.get(networkId)

@@ -98,7 +98,8 @@ selected counts stop showing the hidden elements at once.
 Hide Selected and Show All each record **one** undo entry, covering nodes and
 edges together (`HIDE_ELEMENTS`, `SHOW_ALL_ELEMENTS`; #1167). `corePostEdit`
 records it and marks the network modified. Nothing is recorded or marked when
-everything selected was already hidden, or when there was no bypass to remove.
+the selected nodes, their edges and the selected edges were all hidden already,
+or when there was no bypass to remove.
 The selection commands record no entry.
 
 | Entry         | Undo                                                                   | Redo                                             |
