@@ -24,6 +24,7 @@ import React, {
   useState,
 } from 'react'
 
+import { appRootHref } from '@/boot/appRootHref'
 import { CyDialog } from '@/components/CyDialog'
 import { AppConfigContext } from '../../../AppConfigContext'
 import {
@@ -182,8 +183,10 @@ export const LoadWorkspaceDialog: React.FC<{
       try {
         await loadWorkspace(selectedWorkspace, await getTokenIfAny())
         handleClose()
-        // Reload the page to apply changes
-        window.location.reload()
+        // Load the page again, at the app root: the current address names a
+        // network of the previous workspace, and startup would add it to this
+        // one. `replace`, so that Back does not return to that address.
+        window.location.replace(appRootHref())
       } catch (e) {
         const errorMessage =
           e instanceof Error

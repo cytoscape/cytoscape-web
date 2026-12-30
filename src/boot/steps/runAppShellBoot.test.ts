@@ -89,7 +89,9 @@ const makeContext = (
   networkIdParam: undefined,
   pathname: '/',
   navigate: vi.fn(),
-  loadNetworkSummaries: vi.fn().mockResolvedValue({}),
+  loadNetworkSummaries: vi
+    .fn()
+    .mockResolvedValue({ 'net-1': { externalId: 'net-1', name: 'Net 1' } }),
   appInstallAllowedOrigins: [ALLOWED_ORIGIN],
   maxUrlImportFileSize: 10000000,
   ...overrides,

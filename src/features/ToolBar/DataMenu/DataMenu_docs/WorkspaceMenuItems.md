@@ -44,7 +44,7 @@ Dialog component that displays a list of user's workspaces from NDEx and allows 
 - Shows confirmation dialog before loading (warns about replacing existing networks, and about resetting built-in styles if one was changed)
 - Calls `useLoadWorkspace` hook to load the selected workspace
 - Shows progress and disables every control until the page reloads or the opening fails: NDEx is asked about the networks before the database is replaced (#1072)
-- Reloads the page after successful workspace load
+- Loads the app root after successful workspace load (`appRootHref()`), not the current address, which names a network of the previous workspace
 - Allows deleting workspaces (with confirmation). The dialog stays open and the page is not reloaded: the workspace leaves the list, which is then refreshed in the background, and if it was the current one, `isRemote` becomes `false`, so that Save Workspace creates a new one
 - Shows error messages for failed operations
 
@@ -136,7 +136,7 @@ Dialog component for naming a workspace before saving to NDEx.
 5. Confirmation dialog appears warning about replacing existing networks
 6. User confirms
 7. Workspace is loaded (database cleared, workspace imported; installed apps are left as they are)
-8. Page reloads to show the loaded workspace
+8. Page loads again, at the app root, to show the loaded workspace
 
 ### Saving a Workspace (New)
 
@@ -160,6 +160,7 @@ Dialog component for naming a workspace before saving to NDEx.
 ### Why Require Authentication?
 
 All workspace operations require authentication because:
+
 - Workspaces are user-specific data stored on NDEx
 - NDEx requires authentication for workspace operations
 - Prevents unauthorized access to user data
@@ -168,6 +169,7 @@ All workspace operations require authentication because:
 ### Why Show Confirmation Dialog for Loading?
 
 The confirmation dialog warns users that loading a workspace will replace all existing networks because:
+
 - This is a destructive operation (clears current workspace)
 - Users may not realize the impact
 - Prevents accidental data loss
@@ -176,6 +178,7 @@ The confirmation dialog warns users that loading a workspace will replace all ex
 ### Why Separate "Save As" and "Overwrite" Menu Items?
 
 Having separate menu items for "Save As" and "Overwrite" provides:
+
 - Clear user intent (create new vs update existing)
 - Different workflows for each operation
 - Better UX (no need to check if workspace exists first)
@@ -184,6 +187,7 @@ Having separate menu items for "Save As" and "Overwrite" provides:
 ### Why Reload Page After Loading Workspace?
 
 The page reloads after loading a workspace because:
+
 - Workspace loading clears the entire database
 - All application state needs to be refreshed
 - Ensures UI is in sync with new workspace data
@@ -193,6 +197,7 @@ The page reloads after loading a workspace because:
 ### Why Are Apps Not Saved or Loaded with a Workspace?
 
 Installing an app is a decision the user makes for their browser (#1026):
+
 - A workspace shared through NDEx is untrusted input, and must not change which code runs in this browser
 - Switching workspaces must not turn apps on or off
 - Save writes no app lists, and Load ignores the lists older workspaces carry

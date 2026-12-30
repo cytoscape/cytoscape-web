@@ -106,7 +106,8 @@ Loads a remote workspace from NDEx into the local database. This hook provides a
 1. Clears the current database (`cyweb-db`)
 2. Writes the workspace metadata to the database
 
-The caller reloads the page afterwards. Installed apps and their on/off states
+The caller loads the app root afterwards, not the current address: that names a
+network of the previous workspace, which startup would add to this one. Installed apps and their on/off states
 are not touched: they live in the browser-level profile database, and the
 remote workspace's app lists are ignored (#1026).
 
@@ -121,7 +122,7 @@ const MyComponent = () => {
   const handleLoad = async (remoteWorkspace: RemoteWorkspace) => {
     try {
       await loadWorkspace(remoteWorkspace)
-      window.location.reload()
+      window.location.replace(appRootHref())
     } catch (error) {
       // Handle error
     }
@@ -158,9 +159,11 @@ const MyComponent = () => {
 
   const handleDelete = (networkId: string, nodeIds: string[]) => {
     const result = deleteNodes(networkId, nodeIds)
-    
+
     if (result.success) {
-      console.log(`Deleted ${result.deletedNodeCount} nodes and ${result.deletedEdgeCount} edges`)
+      console.log(
+        `Deleted ${result.deletedNodeCount} nodes and ${result.deletedEdgeCount} edges`,
+      )
     } else {
       console.error(`Delete failed: ${result.error}`)
     }
@@ -192,6 +195,7 @@ const MyComponent = () => {
 **Integration with Manager Hooks:**
 
 This hook handles the deletion logic that was previously spread across:
+
 - `useTableManager`: Table row cleanup
 - `useNetworkViewManager`: View object cleanup and selection updates
 - `useNetworkSummaryManager`: Summary count updates
@@ -219,7 +223,7 @@ const MyComponent = () => {
 
   const handleDelete = (networkId: string, edgeIds: string[]) => {
     const result = deleteEdges(networkId, edgeIds)
-    
+
     if (result.success) {
       console.log(`Deleted ${result.deletedEdgeCount} edges`)
     } else {
@@ -252,6 +256,7 @@ const MyComponent = () => {
 **Integration with Manager Hooks:**
 
 Like `useDeleteNodes`, this hook works alongside the manager hooks:
+
 - `useTableManager`: Also handles table cleanup via DELETE events
 - `useNetworkViewManager`: Also handles view cleanup via DELETE events
 - `useNetworkSummaryManager`: Also handles summary updates via DELETE events

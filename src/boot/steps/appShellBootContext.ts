@@ -63,7 +63,10 @@ export interface WorkspaceDraft {
    */
   storedWorkspace?: Workspace
   summaries: Record<IdType, NetworkSummary>
-  /** Import/deep-link failures, surfaced as one message at publish time. */
+  /**
+   * Networks that did not load, and import/deep-link failures, surfaced as one
+   * message at publish time.
+   */
   errors: string[]
   /**
    * True when a `:networkId` in the URL could not be resolved. The requested id

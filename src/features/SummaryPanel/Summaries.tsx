@@ -19,7 +19,18 @@ export const Summaries = (): ReactElement => {
     if (workspace.id === '') {
       return <MessagePanel message="Loading workspace..." />
     }
-    return <MessagePanel message="No networks in workspace" />
+    // The workspace can have networks that NDEx did not return, private ones
+    // while signed out for example. The startup message says why.
+    return (
+      <MessagePanel
+        data-testid="summaries-empty-state"
+        message={
+          workspace.networkIds.length === 0
+            ? 'No networks in workspace'
+            : 'The networks in this workspace could not be loaded'
+        }
+      />
+    )
   }
 
   return (

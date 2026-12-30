@@ -51,6 +51,7 @@ export const useLoadNetworkIntoStores = (): ((
     useLayoutStore((state) => state.setIsRunning)
 
   const updateSummary = useNetworkSummaryStore((state) => state.update)
+  const addSummaries = useNetworkSummaryStore((state) => state.addAll)
 
   const loadCyNetwork = useLoadCyNetwork()
   const loadNetworkSummaries = useLoadNetworkSummaries()
@@ -88,6 +89,14 @@ export const useLoadNetworkIntoStores = (): ((
     // Deleted while it loaded: adding it now would bring it back
     if (isRemoved()) {
       return false
+    }
+    // Startup could not load this summary, and the network list shows only
+    // networks that have one. Never replace one: it can have a local rename.
+    if (
+      summary !== undefined &&
+      useNetworkSummaryStore.getState().summaries[networkId] === undefined
+    ) {
+      addSummaries({ [networkId]: summary })
     }
     const {
       network,

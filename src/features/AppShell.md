@@ -30,7 +30,7 @@ The main application shell component that provides layout and initialization.
 **Behavior:**
 
 - **Initialization Flow:**
-  1. Loads workspace and network summaries from IndexedDB
+  1. Loads workspace and network summaries from IndexedDB, and missing summaries from NDEx. Networks that stay without one are reported in a message; the workspace keeps them
   2. Processes URL parameters for network imports (from path and query params)
   3. Restores UI state from URL search parameters (panels, filters, selections)
   4. Navigates to the appropriate workspace/network route

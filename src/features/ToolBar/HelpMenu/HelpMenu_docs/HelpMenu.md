@@ -26,7 +26,7 @@ The `HelpMenu` feature implements the **Help** toolbar menu. It centralizes link
   - `BugReportDialog`: Asks for reproduction steps and data, and loads the Atlassian issue collector. The **Report a Bug** button (`id="myCustomTrigger"`) stays disabled until the collector has attached its click handler; the collector's description is pre-filled with the version, operating system and browser (`getIssueEnvironment`), so the dialog does not ask for them.
 
   Each dialog closes through the Close "X" in its top-right corner (`components/DialogCloseButton.tsx`, test id `<dialog>-close-button`). Bug Report also has a **Cancel** button next to its main action. Backdrop click and Esc are inert, as everywhere (`docs/specifications/DIALOG_DISMISS_POLICY.md`).
-  - `ImportDatabaseSnapshotDialog` (lazy): file picker, then a confirmation; imports a database snapshot into the local cache and reloads. It restores the same listed settings, each validated by the feature that owns it.
+  - `ImportDatabaseSnapshotDialog` (lazy): file picker, then a confirmation; imports a database snapshot into the local cache and loads the app root, so that the network in the current address is not added to the imported workspace. It restores the same listed settings, each validated by the feature that owns it.
 
 ## Behavior
 

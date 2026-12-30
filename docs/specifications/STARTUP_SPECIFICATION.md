@@ -71,6 +71,14 @@ application:
 | `intents`   | App not installed; message. Boot continues.                      |
 | `database`  | **Boot stops.** Error shell explains and does not mount the app. |
 
+The `workspace` row is about the stored workspace itself. A failed NDEx request
+for missing network summaries does not fail the phase: publishing an empty
+workspace would store it next to the real one. `loadWorkspaceState` keeps the
+workspace and the summaries stored in the browser, and reports how many networks
+have none. It reports the same when NDEx answers without some of them, which is
+how it treats networks the user cannot read, and suggests signing in if the user
+is signed out.
+
 `database` is fatal because AppShell's first act is to read the workspace from
 IndexedDB — rendering over a dead database only relocates the failure.
 
