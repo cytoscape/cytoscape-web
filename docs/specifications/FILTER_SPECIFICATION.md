@@ -211,6 +211,11 @@ elapsed time, or `filter-not-found`, `network-not-found`,
   saved with it, like any bypass. The selection is left alone.
 - A filter without conditions changes nothing.
 - Applying a filter creates no undo entry, as in Cytoscape Desktop.
+- A run that changes the network's visibility bypasses marks the network as
+  modified, since they are saved with it (#1163): Save to NDEx then offers it
+  and Save Workspace includes it. This covers hiding elements and showing them
+  again (switching to select, or `releaseWorkspaceFilter`). A run that only
+  selects, or hides the same elements again, does not mark it.
 
 **One applied filter per network.** `FilterStore.appliedWorkspaceFilters`
 records the filter last applied to each network and its mode. The record is
