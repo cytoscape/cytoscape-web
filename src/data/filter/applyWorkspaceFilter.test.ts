@@ -30,6 +30,7 @@ import { useNetworkStore } from '../hooks/stores/NetworkStore'
 import { useTableStore } from '../hooks/stores/TableStore'
 import { useViewModelStore } from '../hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../hooks/stores/VisualStyleStore'
+import { useWorkspaceStore } from '../hooks/stores/WorkspaceStore'
 import { seedNetworkStyles } from '../hooks/stores/seedNetworkStyles.testing'
 import {
   ApplyFilterError,
@@ -107,8 +108,15 @@ const selection = () => {
   return { nodes: view.selectedNodes, edges: view.selectedEdges }
 }
 
+const isModified = (): boolean =>
+  useWorkspaceStore.getState().workspace.networkModified[NET] === true
+
+const setModified = (modified: boolean): void =>
+  useWorkspaceStore.getState().setNetworkModified(NET, modified)
+
 describe('applyWorkspaceFilter', () => {
   beforeEach(() => {
+    setModified(false)
     useNetworkStore.setState({ networks: new Map([[NET, network]]) })
     useTableStore.setState({ tables: { [NET]: { nodeTable, edgeTable } } })
     seedNetworkStyles({ [NET]: createVisualStyle() })
@@ -322,10 +330,71 @@ describe('applyWorkspaceFilter', () => {
       e2: VisibilityType.None,
     })
   })
+
+  // The visibility bypasses are saved with the network, and only a network
+  // marked as modified is saved to NDEx (#1163)
+  describe('marks the network as modified', () => {
+    it('when a show filter hides elements', () => {
+      applyWorkspaceFilter(NET, 'show')
+      expect(isModified()).toBe(true)
+    })
+
+    it('when a select filter shows the elements a show filter hid', () => {
+      applyWorkspaceFilter(NET, 'show')
+      setModified(false)
+
+      applyWorkspaceFilter(NET, 'select')
+      expect(isModified()).toBe(true)
+    })
+
+    it.each([
+      ['select', DisplayMode.SHOW_HIDE],
+      ['show', DisplayMode.SELECT],
+    ])('when the "%s" filter switches to %s', (filterId, displayMode) => {
+      applyWorkspaceFilter(NET, filterId)
+      setModified(false)
+
+      setWorkspaceFilterDisplayModeAndApply(NET, filterId, displayMode)
+      expect(isModified()).toBe(true)
+    })
+
+    it('when it replaces one hidden element with another', () => {
+      useVisualStyleStore
+        .getState()
+        .setBypassMap(
+          NET,
+          NodeVisualPropertyName.NodeVisibility,
+          new Map([['n3', VisibilityType.None]]),
+        )
+
+      applyWorkspaceFilter(NET, 'show')
+      expect(isModified()).toBe(true)
+    })
+
+    it('but not when it only selects', () => {
+      applyWorkspaceFilter(NET, 'select')
+      expect(isModified()).toBe(false)
+    })
+
+    it('but not when a show filter hides the same elements again', () => {
+      applyWorkspaceFilter(NET, 'show')
+      setModified(false)
+
+      applyWorkspaceFilter(NET, 'show')
+      expect(isModified()).toBe(false)
+    })
+
+    it('but not for a filter that has no conditions or does not exist', () => {
+      applyWorkspaceFilter(NET, 'empty')
+      applyWorkspaceFilter(NET, 'nope')
+      expect(isModified()).toBe(false)
+    })
+  })
 })
 
 describe('releaseWorkspaceFilter', () => {
   beforeEach(() => {
+    setModified(false)
     seedNetworkStyles({ [NET]: createVisualStyle() })
     useVisualStyleStore
       .getState()
@@ -347,6 +416,8 @@ describe('releaseWorkspaceFilter', () => {
 
     expect(visibility(NodeVisualPropertyName.NodeVisibility)).toEqual({})
     expect(useFilterStore.getState().appliedWorkspaceFilters).toEqual({})
+    // The bypasses are saved with the network (#1163)
+    expect(isModified()).toBe(true)
   })
 
   it('leaves visibility alone after a select filter', () => {
@@ -362,5 +433,6 @@ describe('releaseWorkspaceFilter', () => {
       n1: VisibilityType.None,
     })
     expect(useFilterStore.getState().appliedWorkspaceFilters).toEqual({})
+    expect(isModified()).toBe(false)
   })
 })

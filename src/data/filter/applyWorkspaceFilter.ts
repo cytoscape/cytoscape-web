@@ -1,3 +1,4 @@
+import { markNetworkModified } from '../../app-api/core/undo'
 import { logStore } from '../../debug'
 import { DisplayMode } from '../../models/FilterModel/DisplayMode'
 import type { FilterConfig } from '../../models/FilterModel/FilterConfig'
@@ -54,6 +55,47 @@ export type ApplyWorkspaceFilterResult =
 
 const hasOwn = <T>(record: Record<string, T>, key: string): boolean =>
   Object.hasOwn(record, key)
+
+type VisibilityBypasses = readonly ReadonlyMap<IdType, unknown>[]
+
+/**
+ * The node and edge visibility bypasses of a network. The store replaces
+ * these maps on every change and never edits them, so they can be compared
+ * with later ones.
+ */
+const visibilityBypasses = (networkId: IdType): VisibilityBypasses => {
+  const { visualStyles } = useVisualStyleStore.getState()
+  if (!hasOwn(visualStyles, networkId)) return []
+  const style = visualStyles[networkId]
+  return [
+    style[NodeVisualPropertyName.NodeVisibility].bypassMap,
+    style[EdgeVisualPropertyName.EdgeVisibility].bypassMap,
+  ]
+}
+
+/**
+ * Mark the network as modified if its visibility bypasses are no longer
+ * those in `before`. They are saved with the network, but no undo entry
+ * records the change, and Save to NDEx offers only a marked network (#1163).
+ *
+ * Not done in `setBypassMap`: the subnetwork's `filterWidgets` filter uses it
+ * too, and applies itself whenever the subnetwork is opened.
+ */
+const markIfVisibilityChanged = (
+  networkId: IdType,
+  before: VisibilityBypasses,
+): void => {
+  const isSame = visibilityBypasses(networkId).every((bypassMap, i) => {
+    const previous = before[i]
+    if (bypassMap === previous) return true
+    if (bypassMap.size !== previous?.size) return false
+    for (const [id, value] of bypassMap) {
+      if (previous.get(id) !== value) return false
+    }
+    return true
+  })
+  if (!isSame) markNetworkModified(networkId)
+}
 
 /**
  * Remove every node and edge visibility bypass of a network: show all
@@ -116,7 +158,8 @@ const hiddenBypass = (
  * A network has one applied workspace filter: applying a select filter after
  * a show filter first shows every element again. Applying any workspace
  * filter switches off the subnetwork's `filterWidgets` filter. A filter
- * without conditions changes nothing. Nothing goes on the undo stack.
+ * without conditions changes nothing. Nothing goes on the undo stack, but a
+ * change of visibility marks the network as modified.
  */
 export const applyWorkspaceFilter = (
   networkId: IdType,
@@ -155,6 +198,7 @@ export const applyWorkspaceFilter = (
     }
   }
 
+  const bypassesBefore = visibilityBypasses(networkId)
   switchOffSubnetworkFilter(networkId)
 
   if (show) {
@@ -187,6 +231,7 @@ export const applyWorkspaceFilter = (
       .getState()
       .exclusiveSelect(networkId, result.nodeIds, result.edgeIds)
   }
+  markIfVisibilityChanged(networkId, bypassesBefore)
   useFilterStore
     .getState()
     .setAppliedWorkspaceFilter(networkId, { filterId, displayMode })
@@ -227,7 +272,9 @@ export const setWorkspaceFilterDisplayModeAndApply = (
     filter.displayMode === DisplayMode.SHOW_HIDE &&
     displayMode === DisplayMode.SELECT
   ) {
+    const bypassesBefore = visibilityBypasses(networkId)
     showAll(networkId)
+    markIfVisibilityChanged(networkId, bypassesBefore)
   }
   setWorkspaceFilterDisplayMode(filterId, displayMode)
   return applyWorkspaceFilter(networkId, filterId)
@@ -246,7 +293,9 @@ export const releaseWorkspaceFilter = (networkId: IdType): void => {
   if (
     appliedWorkspaceFilters[networkId].displayMode === DisplayMode.SHOW_HIDE
   ) {
+    const bypassesBefore = visibilityBypasses(networkId)
     showAll(networkId)
+    markIfVisibilityChanged(networkId, bypassesBefore)
   }
   deleteAppliedWorkspaceFilter(networkId)
 }

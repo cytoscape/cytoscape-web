@@ -43,6 +43,9 @@ All notable changes to Cytoscape Web are documented here.
   page when the network has no edge attributes. The form names the edges by their ID.
   With nothing selected, it also lists bypassed nodes and edges that have no
   attributes, so their bypasses can be removed (#1112)
+- Hiding elements with a filter in show mode, or showing them again, marks the network
+  as modified, so **Save to NDEx** and **Save Workspace** save the change. A network
+  from NDEx used to say "No unsaved changes" (#1163)
 
 ## [1.1.1] — 2026-10-28
 
