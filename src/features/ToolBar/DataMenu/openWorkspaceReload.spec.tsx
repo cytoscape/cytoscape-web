@@ -5,17 +5,25 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
+import type Keycloak from 'keycloak-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AppShellBootContext } from '@/boot/steps/appShellBootContext'
 import { runAppShellBoot } from '@/boot/steps/runAppShellBoot'
-import { deleteDb, getWorkspaceFromDb, initializeDb } from '@/data/db'
+import {
+  deleteDb,
+  getDb,
+  getWorkspaceFromDb,
+  initializeDb,
+  putNetworkSummaryToDb,
+} from '@/data/db'
 import { useCredentialStore } from '@/data/hooks/stores/CredentialStore'
 import { useMessageStore } from '@/data/hooks/stores/MessageStore'
 import { useNetworkSummaryStore } from '@/data/hooks/stores/NetworkSummaryStore'
 import { resumeWritesForTesting } from '@/data/hooks/stores/persistenceScheduler'
 import { useWorkspaceStore } from '@/data/hooks/stores/WorkspaceStore'
 import { useLoadNetworkSummaries } from '@/data/hooks/useLoadNetworkSummaries'
+import type { NetworkSummary } from '@/models/NetworkSummaryModel'
 import { createWorkspace } from '@/models/WorkspaceModel/impl/workspaceImpl'
 import { LoadWorkspaceDialog } from './LoadWorkspaceDialog'
 
@@ -95,6 +103,9 @@ const boot = async (path: string): Promise<void> => {
   await runAppShellBoot(ctx)
 }
 
+const messages = (): string[] =>
+  useMessageStore.getState().messages.map(({ message }) => message)
+
 describe('the page load after opening a workspace from NDEx', () => {
   beforeEach(async () => {
     await deleteDb()
@@ -144,14 +155,53 @@ describe('the page load after opening a workspace from NDEx', () => {
     mockSummaries.mockRejectedValue(new Error('Network Error'))
     await boot(path)
 
-    expect(useWorkspaceStore.getState().workspace.id).toBe('new-ws')
+    const { workspace } = useWorkspaceStore.getState()
+    expect(workspace.id).toBe('new-ws')
+    expect(workspace.networkIds).toEqual(NEW_NETWORKS)
+    // Not even stored: a later start could open it instead
+    expect(await (await getDb()).workspace.count()).toBe(1)
+    expect(messages()).toEqual([
+      '2 of the 2 networks in this workspace could not be loaded from NDEx: Network Error. Reload the page to try again.',
+    ])
   })
 
-  it('says so when networks of the workspace could not be loaded', async () => {
+  it('still lists the networks known in this browser when NDEx does not answer', async () => {
     const path = await openWorkspace('/old-ws/networks')
-    ndexReturns([])
+    await putNetworkSummaryToDb({
+      externalId: 'new-1',
+      name: 'new-1',
+    } as NetworkSummary)
+    mockSummaries.mockRejectedValue(new Error('Network Error'))
     await boot(path)
 
-    expect(useMessageStore.getState().messages).toHaveLength(1)
+    expect(Object.keys(useNetworkSummaryStore.getState().summaries)).toEqual([
+      'new-1',
+    ])
+    expect(messages()[0]).toMatch(/^1 of the 2 networks/)
+  })
+
+  it.each([
+    [false, 'If they are private, sign in to load them.'],
+    [true, 'They may have been deleted, or you may not have access to them.'],
+  ])(
+    'says so when NDEx leaves out networks (signed in: %s)',
+    async (authenticated, advice) => {
+      useCredentialStore.setState({ client: { authenticated } as Keycloak })
+      const path = await openWorkspace('/old-ws/networks')
+      ndexReturns(['new-1'])
+      await boot(path)
+
+      expect(messages()).toEqual([
+        `1 of the 2 networks in this workspace could not be loaded from NDEx. ${advice}`,
+      ])
+    },
+  )
+
+  it('says nothing when every network loads', async () => {
+    const path = await openWorkspace('/old-ws/networks')
+    ndexReturns(NEW_NETWORKS)
+    await boot(path)
+
+    expect(messages()).toEqual([])
   })
 })

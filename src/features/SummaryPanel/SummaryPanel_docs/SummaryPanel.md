@@ -17,6 +17,7 @@ The SummaryPanel is composed of several components that work together to display
   - Maps summaries to NetworkPropertyPanel components
   - Shows loading state during workspace initialization ("Loading workspace...")
   - Shows empty state message when workspace is initialized but no networks exist ("No networks in workspace")
+  - Says "The networks in this workspace could not be loaded" when the workspace has networks but none has a summary
   - Prevents flickering of empty state messages during initial load by checking workspace initialization status
 
 - **NetworkPropertyPanel.tsx**: Individual network summary card

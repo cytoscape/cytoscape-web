@@ -1,5 +1,6 @@
 import { lazy, ReactElement, Suspense, useState } from 'react'
 
+import { appRootHref } from '@/boot/appRootHref'
 import { useMessageStore } from '@/data/hooks/stores/MessageStore'
 import { logUi } from '@/debug'
 import { MessageSeverity } from '@/models/MessageModel'
@@ -69,8 +70,10 @@ export const ImportDatabaseSnapshotDialog = ({
           duration: 5000,
           severity: MessageSeverity.SUCCESS,
         })
-        // Reload the page to reflect imported data
-        window.location.reload()
+        // Load the imported data, at the app root: the current address names a
+        // network of the replaced workspace, and startup would add it to the
+        // imported one
+        window.location.replace(appRootHref())
       } else {
         const errorMsg = result.errors?.join(', ') || 'Unknown error'
         addMessage({

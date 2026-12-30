@@ -463,7 +463,8 @@ The current responsibilities of each component and their purpose in fulfilling t
 - **FilterPanel.tsx**: Set filters for interaction network
 - **Error.tsx**: Clear the local cache, then a full page load at the root
 - **UpdateNetworkDialog.tsx**: Navigate to network after deleting it, retrieving update from NDEx
-- **LoadWorkspaceDialog.tsx**: Navigate to root and load workspace from NDEx
+- **LoadWorkspaceDialog.tsx**: Load workspace from NDEx, then a full page load at the root. Never a reload in place: the address names a network of the previous workspace, and startup would import it into the new one
+- **ImportDatabaseSnapshotDialog.tsx**: Full page load at the root after importing a snapshot, for the same reason
 - **HelpMenu (Clear Local Cache)**: Full page load at the root after clearing the local cache
 - **CheckboxFilter.tsx**: Update search params
 

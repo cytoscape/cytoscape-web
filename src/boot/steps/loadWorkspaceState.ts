@@ -4,10 +4,12 @@ import {
   getAllAppliedWorkspaceFiltersFromDb,
   getAllFilterConfigsFromDb,
   getAllWorkspaceFiltersFromDb,
+  getNetworkSummariesFromDb,
   getUiStateFromDb,
   getWorkspaceFromDb,
 } from '@/data/db'
 import { useAppDataStore } from '@/data/hooks/stores/AppDataStore'
+import { useCredentialStore } from '@/data/hooks/stores/CredentialStore'
 import { useFilterStore } from '@/data/hooks/stores/FilterStore'
 import { useSharedStyleStore } from '@/data/hooks/stores/SharedStyleStore'
 import {
@@ -18,9 +20,13 @@ import {
   applyTabViewState,
   getTabViewState,
 } from '@/data/tabState/tabViewState'
+import { logStartup } from '@/debug'
+import type { IdType } from '@/models/IdType'
+import type { NetworkSummary } from '@/models/NetworkSummaryModel'
 import type { Ui } from '@/models/UiModel'
 import { Panel } from '@/models/UiModel/Panel'
 import { PanelState } from '@/models/UiModel/PanelState'
+import { isKeycloakEnabled } from '../keycloak'
 import type { AppShellBootContext, WorkspaceDraft } from './appShellBootContext'
 
 const PANEL_STATES = new Set<string>(Object.values(PanelState))
@@ -73,6 +79,60 @@ export const mergeUiStateWithSearchParams = (
   return uiState
 }
 
+/** What to tell the user about networks that have no summary. */
+const missingNetworksMessage = (
+  missing: number,
+  total: number,
+  failure: string | undefined,
+): string => {
+  const what = `${missing} of the ${total} networks in this workspace could not be loaded from NDEx`
+  if (failure !== undefined) {
+    return `${what}: ${failure}. Reload the page to try again.`
+  }
+  const isSignedIn = useCredentialStore.getState().client.authenticated === true
+  return !isSignedIn && isKeycloakEnabled()
+    ? `${what}. If they are private, sign in to load them.`
+    : `${what}. They may have been deleted, or you may not have access to them.`
+}
+
+/**
+ * The summaries of the workspace's networks, with a message when some are
+ * missing: the panel lists only networks that have one. NDEx leaves out of its
+ * answer, without an error, each network the user cannot read.
+ *
+ * A failed request must not fail the phase. The boot would then publish an
+ * empty workspace in place of the stored one, and save it.
+ */
+const loadSummaries = async (
+  ctx: AppShellBootContext,
+  networkIds: IdType[],
+): Promise<Pick<WorkspaceDraft, 'summaries' | 'errors'>> => {
+  let summaries: Record<IdType, NetworkSummary>
+  let failure: string | undefined
+  try {
+    summaries = await ctx.loadNetworkSummaries(networkIds)
+  } catch (cause) {
+    logStartup.warn('[boot]: could not load the network summaries', cause)
+    failure = cause instanceof Error ? cause.message : 'Unknown error'
+    // One missing summary fails the whole call, so read the stored ones again
+    const stored: (NetworkSummary | undefined)[] =
+      await getNetworkSummariesFromDb(networkIds).catch(() => [])
+    summaries = Object.fromEntries(
+      stored
+        .filter((summary): summary is NetworkSummary => summary !== undefined)
+        .map((summary) => [summary.externalId, summary]),
+    )
+  }
+  const missing = networkIds.filter((id) => summaries[id] === undefined).length
+  return {
+    summaries,
+    errors:
+      missing > 0
+        ? [missingNetworksMessage(missing, networkIds.length, failure)]
+        : [],
+  }
+}
+
 /**
  * Reads the persisted workspace, its network summaries, and the UI state, then
  * applies any panel overrides from the URL.
@@ -122,7 +182,7 @@ export const loadWorkspaceState = async (
       appliedWorkspaceFilters,
       workspace.networkIds,
     )
-  const summaries = await ctx.loadNetworkSummaries(workspace.networkIds)
+  const { summaries, errors } = await loadSummaries(ctx, workspace.networkIds)
 
   useUiStateStore
     .getState()
@@ -133,7 +193,7 @@ export const loadWorkspaceState = async (
     // The steps after this one push to `networkIds` in place
     storedWorkspace: { ...workspace, networkIds: [...workspace.networkIds] },
     summaries,
-    errors: [],
+    errors,
     deepLinkFailed: false,
   }
 }

@@ -69,8 +69,10 @@ Save Workspace no longer writes them either: `options` holds only `currentNetwor
 const loadWorkspace = useLoadWorkspace()
 
 await loadWorkspace(remoteWorkspace, accessToken)
-window.location.reload()
+window.location.replace(appRootHref())
 ```
+
+Load the app root, never the current address. That still names a network of the previous workspace, and startup treats a network the workspace does not have as a shared link: it adds it, stores it, and the next Save Workspace sends it to NDEx.
 
 ## Parameters
 
