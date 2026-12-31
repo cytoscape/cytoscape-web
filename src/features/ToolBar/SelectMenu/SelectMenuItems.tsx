@@ -5,6 +5,7 @@ import { ReactElement, ReactNode } from 'react'
 import { useNetworkStore } from '../../../data/hooks/stores/NetworkStore'
 import { useViewModelStore } from '../../../data/hooks/stores/ViewModelStore'
 import { useVisualStyleStore } from '../../../data/hooks/stores/VisualStyleStore'
+import { useCanHideSelected } from '../../../data/hooks/useCanHideSelected'
 import { hideSelected, showAll } from '../../../data/select/selectCommands'
 import { IdType } from '../../../models/IdType'
 import { hasHiddenElements } from '../../../models/VisualStyleModel/impl/visibilityBypass'
@@ -66,23 +67,13 @@ export const HideSelectedMenuItem = ({
   onClick,
 }: BaseMenuItemProps): ReactElement => {
   const networkId = useSelectTargetNetworkId()
-  const loaded = useNetworkLoaded(networkId)
-  const hasSelection = useViewModelStore((state) => {
-    const view = state.getViewModel(networkId)
-    return (
-      view !== undefined &&
-      (view.selectedNodes.length > 0 || view.selectedEdges.length > 0)
-    )
-  })
-  const hasStyle = useVisualStyleStore(
-    (state) => state.visualStyles[networkId] !== undefined,
-  )
+  const canHide = useCanHideSelected(networkId)
   return (
     <DropdownMenuItem
       label="Hide Selected Nodes and Edges"
       dataTestId="select-menu-hide-selected"
       icon={<VisibilityOffIcon />}
-      disabled={!loaded || !hasStyle || !hasSelection}
+      disabled={!canHide}
       onClick={() => {
         onClick()
         hideSelected(networkId)

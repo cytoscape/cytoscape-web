@@ -19,6 +19,11 @@ vi.mock('./EmbedNetworkButton', () => ({
   EmbedNetworkButton: stub('embed-network-button'),
 }))
 vi.mock('./FitButton', () => ({ FitButton: stub('fit-button') }))
+vi.mock('./HiddenElementsButton', () => ({
+  HiddenElementsButton: ({ networkId }: { networkId?: string }) => (
+    <div data-testid="hidden-elements-button">{networkId}</div>
+  ),
+}))
 vi.mock('./OpenInCytoscapeButton', () => ({
   OpenInCytoscapeButton: stub('open-in-cytoscape-button'),
 }))
@@ -50,5 +55,32 @@ describe('FloatingToolBar', () => {
       </ReadOnlyContext.Provider>,
     )
     expect(screen.queryByTestId('add-annotation-button')).toBeNull()
+  })
+
+  it("reports the hidden elements of the view's own network", () => {
+    const { rerender } = render(
+      <FloatingToolBar rendererId="cyjs" viewNetworkId="net_1" />,
+    )
+    expect(screen.getByTestId('hidden-elements-button').textContent).toBe(
+      'net_1',
+    )
+    rerender(<FloatingToolBar rendererId="cyjs" targetNetworkId="net_1_sub" />)
+    expect(screen.getByTestId('hidden-elements-button').textContent).toBe(
+      'net_1_sub',
+    )
+  })
+
+  it('has no hidden elements button in the Cell View, which draws them', () => {
+    render(<FloatingToolBar rendererId="circlePacking" viewNetworkId="net_1" />)
+    expect(screen.queryByTestId('hidden-elements-button')).toBeNull()
+  })
+
+  it('has no hidden elements button in the embed', () => {
+    render(
+      <ReadOnlyContext.Provider value={true}>
+        <FloatingToolBar rendererId="cyjs" targetNetworkId="net_1" />
+      </ReadOnlyContext.Provider>,
+    )
+    expect(screen.queryByTestId('hidden-elements-button')).toBeNull()
   })
 })

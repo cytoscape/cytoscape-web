@@ -5,15 +5,17 @@ import { AddAnnotationButton } from './AddAnnotationButton'
 import { ApplyLayoutButton } from './ApplyLayoutButton'
 import { EmbedNetworkButton } from './EmbedNetworkButton'
 import { FitButton } from './FitButton'
+import { HiddenElementsButton } from './HiddenElementsButton'
 import { OpenInCytoscapeButton } from './OpenInCytoscapeButton'
 import { ShareNetworkButton } from './ShareNetworkButton'
 interface FloatingToolBarProps {
   // All actions to be performed on the target network if provided
   targetNetworkId?: string
 
-  // Network drawn in the view this toolbar sits in. Only the fit button uses
-  // it: unlike targetNetworkId it leaves the share and open-in-Cytoscape
-  // fallbacks to the active view untouched. Defaults to targetNetworkId.
+  // Network drawn in the view this toolbar sits in. Only the fit and hidden
+  // elements buttons use it: unlike targetNetworkId it leaves the share and
+  // open-in-Cytoscape fallbacks to the active view untouched. Defaults to
+  // targetNetworkId.
   viewNetworkId?: string
 
   // Label for the network to be used if the network has no summary
@@ -68,13 +70,17 @@ export const FloatingToolBar = ({
           rendererId={rendererId}
         />
       )}
-      {!annotationsReadOnly && !isCirclePackingRenderer && (
-        <AddAnnotationButton />
-      )}
       <FitButton
         rendererId={rendererId}
         targetNetworkId={viewNetworkId ?? targetNetworkId}
       />
+      {/* The Cell View does not apply visibility bypasses */}
+      {!readOnly && !isCirclePackingRenderer && (
+        <HiddenElementsButton networkId={viewNetworkId ?? targetNetworkId} />
+      )}
+      {!annotationsReadOnly && !isCirclePackingRenderer && (
+        <AddAnnotationButton />
+      )}
       {!readOnly && (
         <OpenInCytoscapeButton
           targetNetworkId={targetNetworkId}
