@@ -8,6 +8,45 @@ import { ColumnAppendType } from '../model/ColumnAppendType'
 import { joinRowsToTable } from '../model/impl/JoinTableToNetwork'
 
 describe('joinRowsToTable', () => {
+  it('joins string keys that overlap with Object prototype properties', () => {
+    const table: Table = {
+      id: 'test',
+      columns: [{ name: 'key', type: 'string' }],
+      rows: new Map([
+        ['1', { key: '__proto__' }],
+        ['2', { key: 'constructor' }],
+      ]),
+    }
+    const rows: ParsedRow[] = [
+      { key: '__proto__', score: 1 },
+      { key: 'constructor', score: 2 },
+    ]
+    const columns: ColumnAppendState[] = [
+      {
+        name: 'key',
+        dataType: 'string',
+        meaning: ColumnAppendType.Key,
+        rowsToJoin: [],
+        invalidValues: [],
+      },
+      {
+        name: 'score',
+        dataType: 'integer',
+        meaning: ColumnAppendType.Attribute,
+        rowsToJoin: [],
+        invalidValues: [],
+      },
+    ]
+
+    const result = joinRowsToTable(table, rows, columns, {
+      name: 'key',
+      type: 'string',
+    })
+
+    expect(result.rows.get('1')).toEqual({ key: '__proto__', score: 1 })
+    expect(result.rows.get('2')).toEqual({ key: 'constructor', score: 2 })
+  })
+
   it('appends columns correctly', () => {
     const table: Table = {
       id: 'test',
@@ -36,7 +75,12 @@ describe('joinRowsToTable', () => {
     ]
     const networkKeyColumn: Column = { name: 'id', type: 'string' }
 
-    const result = joinRowsToTable(table, rows, columns, networkKeyColumn)
+    const result = joinRowsToTable(
+      table,
+      rows,
+      columns,
+      networkKeyColumn,
+    )
 
     expect(result.columns).toEqual([
       { name: 'id', type: 'string' },
@@ -156,12 +200,7 @@ describe('joinRowsToTable', () => {
 
     const networkKeyColumn: Column = { name: 'name', type: 'string' }
 
-    const result = joinRowsToTable(
-      table,
-      rows,
-      columns,
-      networkKeyColumn,
-    )
+    const result = joinRowsToTable(table, rows, columns, networkKeyColumn)
 
     expect(result.rows.get('1')).toEqual({ name: 'John' })
   })

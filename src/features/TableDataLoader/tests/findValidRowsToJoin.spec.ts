@@ -53,6 +53,27 @@ describe('findValidRowsToJoin', () => {
     expect(result).toEqual([0, 1, 2])
   })
 
+  it('matches string keys that overlap with Object prototype properties', () => {
+    const table = {
+      columns: [{ name: 'name', type: ValueTypeName.String }],
+      id: 'test',
+      rows: new Map([
+        ['1', { name: '__proto__' }],
+        ['2', { name: 'constructor' }],
+      ]),
+    }
+    const rows = [{ name: '__proto__' }, { name: 'constructor' }]
+
+    const result = findValidRowsToJoin(
+      table,
+      rows,
+      nameColumn,
+      table.columns[0],
+    )
+
+    expect(result).toEqual([0, 1])
+  })
+
   const nameColumn: ColumnAppendState = {
     name: 'name',
     meaning: ColumnAppendType.Key,

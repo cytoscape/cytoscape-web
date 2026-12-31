@@ -121,6 +121,8 @@ The TableDataLoader feature consists of two main workflows:
 2. **Key Column Selection**
    - User selects key column from uploaded table
    - System matches key column to network table column
+   - Any string value can be used as a key, including `__proto__` and
+     `constructor`
    - Validates key column type compatibility
 
 3. **Column Selection**

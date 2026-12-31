@@ -161,13 +161,14 @@ export const findValidRowsToJoin = (
   }
 
   const rowsToJoin: number[] = []
-  const keyValues: Record<string, number[]> = {}
+  const keyValues = new Map<string, number[]>()
   rows.forEach((r, i) => {
     const key = joinKey(r[column.name], caseSensitive)
-    if (keyValues[key] !== undefined) {
-      keyValues[key].push(i)
+    const matchingRows = keyValues.get(key)
+    if (matchingRows !== undefined) {
+      matchingRows.push(i)
     } else {
-      keyValues[key] = [i]
+      keyValues.set(key, [i])
     }
   })
 
@@ -177,8 +178,9 @@ export const findValidRowsToJoin = (
 
     // TODO figure out how I know what the networkKeyColumn is?
     const value = joinKey(row[networkKeyColumn.name], caseSensitive)
-    if (keyValues[value] !== undefined) {
-      rowsToJoin.push(...keyValues[value])
+    const matchingRows = keyValues.get(value)
+    if (matchingRows !== undefined) {
+      rowsToJoin.push(...matchingRows)
     }
   })
 
@@ -235,13 +237,14 @@ export const joinRowsToTable = (
     (findColumnByName(table.columns, c.name) ??
       columnMerge.keptColumn(c.name)) as Column
 
-  const keyValues: Record<string, { rowId: number; value: ParsedRow }[]> = {}
+  const keyValues = new Map<string, { rowId: number; value: ParsedRow }[]>()
   rows.forEach((r, i) => {
     const key = joinKey(r[keyColumn.name], caseSensitive)
-    if (keyValues[key] !== undefined) {
-      keyValues[key].push({ rowId: i, value: r })
+    const matchingRows = keyValues.get(key)
+    if (matchingRows !== undefined) {
+      matchingRows.push({ rowId: i, value: r })
     } else {
-      keyValues[key] = [{ rowId: i, value: r }]
+      keyValues.set(key, [{ rowId: i, value: r }])
     }
   })
 
@@ -252,8 +255,9 @@ export const joinRowsToTable = (
 
     // How do I know which columnn is the key column in the network?
     const rowKey = joinKey(row[networkKeyColumn.name], caseSensitive)
-    if (keyValues[rowKey] !== undefined) {
-      keyValues[rowKey].forEach((v) => {
+    const matchingRows = keyValues.get(rowKey)
+    if (matchingRows !== undefined) {
+      matchingRows.forEach((v) => {
         columnsToAppend.forEach((c) => {
           const value = v.value[c.name]
           if (isEmptyCell(value)) return
