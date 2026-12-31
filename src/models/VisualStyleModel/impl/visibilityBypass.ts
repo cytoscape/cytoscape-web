@@ -1,3 +1,5 @@
+import { IdType } from '../../IdType'
+import { Edge, Node } from '../../NetworkModel'
 import {
   EdgeVisualPropertyName,
   NodeVisualPropertyName,
@@ -22,3 +24,40 @@ export const hasHiddenElements = (visualStyle: VisualStyle): boolean =>
     }
     return false
   })
+
+/** How many nodes and edges of a network are hidden */
+export interface HiddenElementCounts {
+  readonly nodes: number
+  readonly edges: number
+}
+
+/**
+ * How many of a network's nodes and edges its visibility bypasses keep off
+ * the canvas. An edge of a hidden node is counted even without a bypass of
+ * its own, since it is not drawn: a filter about nodes writes none. As in
+ * `hasHiddenElements`, elements a mapping or the default hides are not
+ * counted, nor are bypasses of elements the network does not have.
+ */
+export const countHiddenElements = (
+  visualStyle: VisualStyle,
+  nodes: readonly Node[],
+  edges: readonly Edge[],
+): HiddenElementCounts => {
+  if (!hasHiddenElements(visualStyle)) return { nodes: 0, edges: 0 }
+  const nodeBypasses =
+    visualStyle[NodeVisualPropertyName.NodeVisibility].bypassMap
+  const edgeBypasses =
+    visualStyle[EdgeVisualPropertyName.EdgeVisibility].bypassMap
+  const isNodeHidden = (id: IdType): boolean =>
+    nodeBypasses.get(id) === VisibilityType.None
+
+  return {
+    nodes: nodes.filter(({ id }) => isNodeHidden(id)).length,
+    edges: edges.filter(
+      ({ id, s, t }) =>
+        edgeBypasses.get(id) === VisibilityType.None ||
+        isNodeHidden(s) ||
+        isNodeHidden(t),
+    ).length,
+  }
+}

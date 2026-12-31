@@ -2,7 +2,7 @@
 
 ## Overview
 
-The FloatingToolBar is a UI component that provides quick access to common network operations. It appears as a floating toolbar positioned at the bottom-right of the network viewport, containing buttons for layout application, viewport fitting, opening networks in Cytoscape Desktop, sharing networks, and generating embed code.
+The FloatingToolBar is a UI component that provides quick access to common network operations. It appears as a floating toolbar positioned at the bottom-right of the network viewport, containing buttons for layout application, viewport fitting, hidden elements, annotations, opening networks in Cytoscape Desktop, sharing networks, and generating embed code.
 
 ## Architecture
 
@@ -19,6 +19,7 @@ FloatingToolBar/
 ├── AddAnnotationButton.tsx      # Menu that starts creating an annotation
 ├── ApplyLayoutButton.tsx        # Button to apply layout algorithms
 ├── FitButton.tsx                # Button to fit network to viewport
+├── HiddenElementsButton.tsx     # Hidden nodes/edges indicator, with a hide/show menu
 ├── OpenInCytoscapeButton.tsx    # Button to open network in Cytoscape Desktop
 ├── ShareNetworkButton.tsx       # Button to share network via URL
 ├── EmbedNetworkButton.tsx       # Button to open the embed code generator dialog
@@ -37,7 +38,7 @@ The main container component that renders all toolbar buttons.
 - Reads `ReadOnlyContext`: in read-only mode (embed), renders `FitButton` only and offsets upward (`bottom: 52px`, `right: 12px`) to sit above the embed link-out pill
 - Renders `EmbedNetworkButton` only when `showEmbed` is explicitly enabled by the parent (`NetworkTab` opts in; subnetwork panels and manual live demos omit it), targeting `targetNetworkId ?? viewNetworkId`
 - Passes props down to child button components
-- Passes `viewNetworkId` (falling back to `targetNetworkId`) to `FitButton` only. `NetworkTab` sets `viewNetworkId` to its own network so the fit button acts on its view, while the share and open-in-Cytoscape buttons keep their fallback to the active view
+- Passes `viewNetworkId` (falling back to `targetNetworkId`) to `FitButton` and `HiddenElementsButton` only. `NetworkTab` sets `viewNetworkId` to its own network so these buttons act on its view, while the share and open-in-Cytoscape buttons keep their fallback to the active view
 - Renders with absolute positioning at bottom-right of viewport
 
 **Styling:**
@@ -88,6 +89,28 @@ Button that fits the network view to the viewport.
 - Prioritizes network-specific fit behavior over renderer-specific fit
 - Fits `targetNetworkId` when given, otherwise the active network view, otherwise the current network. The Hierarchy Viewer's TREE VIEW and SUB NETWORK VIEWER both use the `cyjs` renderer and register one fit function each, so each toolbar must name its own network or it fits whichever view is active (#762)
 - Shows tooltip when enabled or disabled
+
+### HiddenElementsButton
+
+Tells the user that the view's network has hidden nodes or edges, and opens a
+menu (`data-testid="hidden-elements-menu"`) with the Select menu's **Hide
+Selected Nodes and Edges** and **Show All**.
+
+| State                         | Icon                            | Tooltip and accessible name  |
+| ----------------------------- | ------------------------------- | ---------------------------- |
+| Nothing hidden or selected    | Open eye, disabled              | No hidden nodes or edges     |
+| Nothing hidden, some selected | Open eye                        | Hide nodes and edges         |
+| Something hidden              | Crossed eye, orange, with a dot | 12 nodes and 30 edges hidden |
+
+**Behavior:**
+
+- A click always opens the menu. Hiding deselects what it hides, so a button that hid or showed at once would swap its action under the pointer, and a double click would undo it. For the same reason the icon reports the hidden state only, never the selection
+- While something is hidden, the menu starts with the counts
+- The rows run the Select menu's commands (`src/data/select/selectCommands.ts`), with the same undo entries, and share Hide Selected's enabled state (`src/data/hooks/useCanHideSelected.ts`)
+- Acts on the network of its own view, while the Select menu acts on the active view
+- Reports what visibility bypasses hide, whoever wrote them: Hide Selected, a FILTER tab filter in show mode, the Hierarchy Viewer's `filterWidgets` filter, or the STYLE tab. Elements a mapping or a default hides are not reported, since Show All cannot show them
+- Counts the edges of hidden nodes even without a bypass of their own, since they are not drawn (`countHiddenElements` in `src/models/VisualStyleModel/impl/visibilityBypass.ts`)
+- Not rendered for the circle packing renderer, which does not apply visibility bypasses, nor in read-only mode (embed)
 
 ### OpenInCytoscapeButton
 

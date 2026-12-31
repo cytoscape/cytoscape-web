@@ -7,6 +7,7 @@ export const UI_ICON_NAMES = [
   'apply-layout',
   'add-annotation',
   'fit',
+  'hidden-elements',
   'open-in-cytoscape',
   'share',
   'embed',

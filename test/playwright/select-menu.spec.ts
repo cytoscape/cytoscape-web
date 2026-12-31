@@ -247,6 +247,46 @@ test.describe('Select menu', () => {
     await expect.poll(visible).toEqual(all)
   })
 
+  test('the floating toolbar reports hidden elements, and hides and shows them', async ({
+    page,
+  }) => {
+    await gotoAndWaitReady(page)
+    const networkId = await seedNetwork(page)
+    const button = page.locator('[data-testid="hidden-elements-button"]')
+    const clickRow = async (testId: string) => {
+      await button.click()
+      await page.locator(`[data-testid="${testId}"]`).click()
+      await expect(page.getByRole('menu', { includeHidden: true })).toHaveCount(
+        0,
+      )
+    }
+    await expect(button).toBeVisible()
+    await expect(button).toBeDisabled()
+
+    const [beta] = await nodeIdsByName(page, networkId, ['beta'])
+    await page.evaluate(
+      ({ id, node }) =>
+        (window as unknown as ApiWindow).CyWebApi.selection.exclusiveSelect(
+          id,
+          [node],
+          [],
+        ),
+      { id: networkId, node: beta },
+    )
+    await expect(button).toHaveAccessibleName('Hide nodes and edges')
+    await clickRow('hidden-elements-hide-selected')
+    await expect(button).toHaveAccessibleName('1 node and 2 edges hidden')
+    expect(await hiddenCounts(page, networkId)).toEqual({ nodes: 1, edges: 2 })
+
+    await clickRow('hidden-elements-show-all')
+    await expect(button).toBeDisabled()
+    expect(await hiddenCounts(page, networkId)).toEqual({ nodes: 0, edges: 0 })
+
+    // Undo works at once: the closed menu leaves the keyboard with the page
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(button).toHaveAccessibleName('1 node and 2 edges hidden')
+  })
+
   test('Show All releases a FILTER tab filter applied in show mode', async ({
     page,
   }) => {

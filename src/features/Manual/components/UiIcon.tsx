@@ -6,6 +6,7 @@ import { AddAnnotationIcon } from '@/features/FloatingToolBar/AddAnnotationButto
 import { ApplyLayoutIcon } from '@/features/FloatingToolBar/ApplyLayoutButton'
 import { EmbedIcon } from '@/features/FloatingToolBar/EmbedNetworkButton'
 import { FitIcon } from '@/features/FloatingToolBar/FitButton'
+import { HiddenElementsIcon } from '@/features/FloatingToolBar/HiddenElementsButton'
 import { OpenInCytoscapeIcon } from '@/features/FloatingToolBar/OpenInCytoscapeButton'
 import { ShareIcon } from '@/features/FloatingToolBar/ShareNetworkButton'
 import { NetworkSourceChip } from '@/features/SummaryPanel/NetworkSourceChip'
@@ -31,6 +32,7 @@ const UI_ICONS: Record<UiIconName, ReactNode> = {
   'apply-layout': <ApplyLayoutIcon fontSize="inherit" />,
   'add-annotation': <AddAnnotationIcon fontSize="inherit" />,
   fit: <FitIcon fontSize="inherit" />,
+  'hidden-elements': <HiddenElementsIcon fontSize="inherit" />,
   'open-in-cytoscape': <OpenInCytoscapeIcon fontSize="inherit" />,
   share: <ShareIcon fontSize="inherit" />,
   embed: <EmbedIcon fontSize="inherit" />,

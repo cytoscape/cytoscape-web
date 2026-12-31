@@ -85,6 +85,13 @@ As in Cytoscape Desktop (`HideUtils` in cytoscape-impl):
   - the subnetwork's `filterWidgets` filter: it is switched off, as applying
     a FILTER tab filter does.
 
+### The floating toolbar's hidden elements button
+
+The network view's floating toolbar shows whether its network has hidden
+elements, and its menu runs the same two commands (`HiddenElementsButton`, see
+`src/features/FloatingToolBar/FloatingToolBar_docs/FloatingToolBar.md`). It
+acts on the network of its own view, not on the active one.
+
 ### Tables and counts
 
 Hiding changes no table or count, as in Cytoscape Desktop: the table browser
