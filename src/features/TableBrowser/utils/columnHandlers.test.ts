@@ -105,6 +105,115 @@ describe('columnHandlers', () => {
       expect(mockMoveColumn).not.toHaveBeenCalled()
       expect(mockSetTableDisplayConfiguration).not.toHaveBeenCalled()
     })
+
+    it('moves the dragged column accurately when hidden columns precede or sit between visible columns', () => {
+      const nodeTableWithHidden = {
+        id: 'nodeTable',
+        rows: new Map(),
+        columns: [
+          { name: 'hiddenA', type: 'string' },
+          { name: 'col1', type: 'string' },
+          { name: 'hiddenB', type: 'string' },
+          { name: 'col2', type: 'string' },
+          { name: 'col3', type: 'string' },
+        ],
+      }
+      // Grid only receives visible columns (with virtual ID column at index 0)
+      const allColumns = [
+        { id: '__id', isVirtual: true },
+        { id: 'col1', title: 'Col 1' },
+        { id: 'col2', title: 'Col 2' },
+        { id: 'col3', title: 'Col 3' },
+      ]
+
+      handleColumnMove({
+        ...baseArgs,
+        currentTable: nodeTableWithHidden as any,
+        nodeTable: nodeTableWithHidden as any,
+        startIndex: 1, // col1 in grid
+        endIndex: 3, // col3 in grid
+        allColumns,
+        tableDisplayConfiguration: {
+          nodeTable: {
+            columnConfiguration: [
+              { attributeName: 'hiddenA', visible: false, columnWidth: 100 },
+              { attributeName: 'col1', visible: true, columnWidth: 100 },
+              { attributeName: 'hiddenB', visible: false, columnWidth: 100 },
+              { attributeName: 'col2', visible: true, columnWidth: 100 },
+              { attributeName: 'col3', visible: true, columnWidth: 100 },
+            ],
+            sortColumn: undefined,
+            sortDirection: undefined,
+          },
+        } as any,
+        moveColumn: mockMoveColumn,
+      })
+
+      // col1 is at index 1 in the full table/config, col3 is at index 4
+      expect(mockMoveColumn).toHaveBeenCalledWith(networkId, 'node', 1, 4)
+
+      expect(mockCreateUpdatedTableDisplayConfiguration).toHaveBeenCalledWith({
+        columnConfiguration: [
+          { attributeName: 'hiddenA', visible: false, columnWidth: 100 },
+          { attributeName: 'hiddenB', visible: false, columnWidth: 100 },
+          { attributeName: 'col2', visible: true, columnWidth: 100 },
+          { attributeName: 'col3', visible: true, columnWidth: 100 },
+          { attributeName: 'col1', visible: true, columnWidth: 100 },
+        ],
+      })
+    })
+
+    it('moves a visible column backward across hidden columns', () => {
+      const nodeTableWithHidden = {
+        id: 'nodeTable',
+        rows: new Map(),
+        columns: [
+          { name: 'col1', type: 'string' },
+          { name: 'hiddenA', type: 'string' },
+          { name: 'col2', type: 'string' },
+          { name: 'col3', type: 'string' },
+        ],
+      }
+      const allColumns = [
+        { id: '__id', isVirtual: true },
+        { id: 'col1', title: 'Col 1' },
+        { id: 'col2', title: 'Col 2' },
+        { id: 'col3', title: 'Col 3' },
+      ]
+
+      handleColumnMove({
+        ...baseArgs,
+        currentTable: nodeTableWithHidden as any,
+        nodeTable: nodeTableWithHidden as any,
+        startIndex: 3, // col3 in grid
+        endIndex: 1, // col1 in grid
+        allColumns,
+        tableDisplayConfiguration: {
+          nodeTable: {
+            columnConfiguration: [
+              { attributeName: 'col1', visible: true, columnWidth: 100 },
+              { attributeName: 'hiddenA', visible: false, columnWidth: 100 },
+              { attributeName: 'col2', visible: true, columnWidth: 100 },
+              { attributeName: 'col3', visible: true, columnWidth: 100 },
+            ],
+            sortColumn: undefined,
+            sortDirection: undefined,
+          },
+        } as any,
+        moveColumn: mockMoveColumn,
+      })
+
+      expect(mockMoveColumn).toHaveBeenCalledWith(networkId, 'node', 3, 0)
+
+      expect(mockCreateUpdatedTableDisplayConfiguration).toHaveBeenCalledWith({
+        columnConfiguration: [
+          { attributeName: 'col3', visible: true, columnWidth: 100 },
+          { attributeName: 'col1', visible: true, columnWidth: 100 },
+          { attributeName: 'hiddenA', visible: false, columnWidth: 100 },
+          { attributeName: 'col2', visible: true, columnWidth: 100 },
+        ],
+      })
+    })
   })
 
   describe('handleColumnResize', () => {
