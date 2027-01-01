@@ -49,6 +49,10 @@ All notable changes to Cytoscape Web are documented here.
 - Hiding elements with a filter in show mode, or showing them again, marks the network
   as modified, so **Save to NDEx** and **Save Workspace** save the change. A network
   from NDEx used to say "No unsaved changes" (#1163)
+- **Network from File** and **Table from File** change the decimal delimiter only in
+  columns with a number or number list data type. With **Comma**, a text such as
+  `Smith, John` used to become `Smith. John`, a key with a comma matched no row, and
+  only the first number of a list was read (#1161)
 
 ## [1.1.1] — 2026-10-28
 

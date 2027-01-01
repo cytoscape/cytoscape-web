@@ -36,6 +36,7 @@ import {
   convertFileDelimiterToStorageValue,
 } from '../../model/impl/DelimiterUtils'
 import {
+  applyDecimalDelimiter,
   generateInferredColumnAssignment,
   validateColumnValues,
 } from '../../model/impl/ParseValues'
@@ -100,35 +101,24 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
     customFileDelimiter,
   )
 
-  const [rows, setRows] = useState<ParsedRow[]>(() => {
+  // The cells as they are in the file
+  const [fileRows, setFileRows] = useState<ParsedRow[]>(() => {
     const result = Papa.parse(text, {
       header: useFirstRowAsColumns,
       skipEmptyLines: true,
       delimiter: effectiveFileDelimiter,
     })
-    return (result.data as ParsedRow[]).map((row) => {
-      if (effectiveDecimalDelimiter && effectiveDecimalDelimiter !== '.') {
-        const newRow: Record<string, any> = {}
-        for (const key in row) {
-          if (
-            typeof row[key] === 'string' &&
-            row[key].includes(effectiveDecimalDelimiter)
-          ) {
-            newRow[key] = row[key].replace(effectiveDecimalDelimiter, '.')
-          } else {
-            newRow[key] = row[key]
-          }
-        }
-        return newRow
-      }
-      return row
-    })
+    return result.data as ParsedRow[]
   })
   const [columns, setColumns] = useState<ColumnAssignmentState[]>(() => {
-    const nextColumns = generateInferredColumnAssignment(rows as ParsedRow[])
+    const nextColumns = generateInferredColumnAssignment(fileRows)
 
     return nextColumns
   })
+  const rows = useMemo(
+    () => applyDecimalDelimiter(fileRows, columns, effectiveDecimalDelimiter),
+    [fileRows, columns, effectiveDecimalDelimiter],
+  )
 
   const setCurrentNetworkId = useWorkspaceStore(
     (state) => state.setCurrentNetworkId,
@@ -160,7 +150,7 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
     // A blank-lines-only file parses to zero rows; the headerless branch
     // below would then call Object.keys(result.data[0]) on undefined.
     if (result.data.length === 0) {
-      setRows([])
+      setFileRows([])
       setColumns([])
       return
     }
@@ -168,24 +158,8 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
     let headers: string[]
     if (useFirstRowAsColumns) {
       headers = result.meta.fields as string[]
-      const transformedRows = (rows as ParsedRow[]).map((row) => {
-        if (effectiveDecimalDelimiter && effectiveDecimalDelimiter !== '.') {
-          const newRow: Record<string, any> = {}
-          for (const key in row) {
-            if (
-              typeof row[key] === 'string' &&
-              row[key].includes(effectiveDecimalDelimiter)
-            ) {
-              newRow[key] = row[key].replace(effectiveDecimalDelimiter, '.')
-            } else {
-              newRow[key] = row[key]
-            }
-          }
-          return newRow
-        }
-        return row
-      })
-      setRows(transformedRows)
+      const nextRows = rows as ParsedRow[]
+      setFileRows(nextRows)
 
       const nextColumns = headers.map((c, i) => {
         const existingColumn = columns[i] ?? {}
@@ -199,9 +173,14 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
       })
 
       // Validate columns after updating to populate invalidValues
+      const parsedRows = applyDecimalDelimiter(
+        nextRows,
+        nextColumns,
+        effectiveDecimalDelimiter,
+      )
       const validatedColumns = nextColumns.map((col) => ({
         ...col,
-        invalidValues: validateColumnValues(col, transformedRows),
+        invalidValues: validateColumnValues(col, parsedRows),
       }))
 
       setColumns(validatedColumns)
@@ -228,30 +207,17 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
         })
         return rowData as ParsedRow
       })
-      setRows(
-        nextRows.map((row) => {
-          if (effectiveDecimalDelimiter && effectiveDecimalDelimiter !== '.') {
-            const newRow: Record<string, any> = {}
-            for (const key in row) {
-              if (
-                typeof row[key] === 'string' &&
-                row[key].includes(effectiveDecimalDelimiter)
-              ) {
-                newRow[key] = row[key].replace(effectiveDecimalDelimiter, '.')
-              } else {
-                newRow[key] = row[key]
-              }
-            }
-            return newRow
-          }
-          return row
-        }),
-      )
+      setFileRows(nextRows)
 
       // Validate columns after rows are updated
+      const parsedRows = applyDecimalDelimiter(
+        nextRows,
+        nextColumns,
+        effectiveDecimalDelimiter,
+      )
       const validatedColumns = nextColumns.map((col) => ({
         ...col,
-        invalidValues: validateColumnValues(col, nextRows),
+        invalidValues: validateColumnValues(col, parsedRows),
       }))
 
       setColumns(validatedColumns)
@@ -294,12 +260,12 @@ export function TableColumnAssignmentForm(props: BaseMenuItemProps) {
 
       nextColumns[index].invalidValues = validateColumnValues(
         nextColumns[index],
-        rows,
+        applyDecimalDelimiter(fileRows, nextColumns, effectiveDecimalDelimiter),
       )
 
       setColumns(nextColumns)
     },
-    [columns, rows],
+    [columns, fileRows, effectiveDecimalDelimiter],
   )
 
   const handleConfirm = useCallback(async () => {
