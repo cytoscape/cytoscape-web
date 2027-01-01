@@ -57,35 +57,51 @@ export const handleColumnMove = ({
   const realEndIndex = realColumns.findIndex((col) => col.id === endColId)
   if (realStartIndex === -1 || realEndIndex === -1) return
 
-  moveColumn(
-    networkId,
-    currentTable === nodeTable ? 'node' : 'edge',
-    realStartIndex,
-    realEndIndex,
+  const isNodeTable = currentTable === nodeTable
+  const tableType = isNodeTable ? 'node' : 'edge'
+  const activeTable = isNodeTable ? nodeTable : edgeTable
+
+  // allColumns excludes hidden columns, whereas the table and its display
+  // configuration include them; resolve indices by column name in each so a
+  // hidden column is never moved instead of the dragged column.
+  const tableColumns = activeTable?.columns ?? []
+  const tableStartIndex = tableColumns.findIndex(
+    (col) => col.name === startColId,
   )
+  const tableEndIndex = tableColumns.findIndex((col) => col.name === endColId)
+  const moveStartIndex =
+    tableStartIndex !== -1 ? tableStartIndex : realStartIndex
+  const moveEndIndex = tableEndIndex !== -1 ? tableEndIndex : realEndIndex
+
+  moveColumn(networkId, tableType, moveStartIndex, moveEndIndex)
 
   // Create updated column configuration with moved column
   // Temporary fix: fallback to table columns if tableDisplayConfiguration is missing
   const defaultConfig: any = {
     columnConfiguration:
-      (currentTable === nodeTable ? nodeTable : edgeTable)?.columns?.map(
-        (col) => ({
-          attributeName: col.name,
-          visible: true,
-          columnWidth: undefined,
-        }),
-      ) ?? [],
+      activeTable?.columns?.map((col) => ({
+        attributeName: col.name,
+        visible: true,
+        columnWidth: undefined,
+      })) ?? [],
     sortColumn: undefined,
     sortDirection: undefined,
   }
-  const currentConfig =
-    currentTable === nodeTable
-      ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
-      : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
+  const currentConfig = isNodeTable
+    ? (tableDisplayConfiguration?.nodeTable ?? defaultConfig)
+    : (tableDisplayConfiguration?.edgeTable ?? defaultConfig)
 
   const nextColumnConfig = [...currentConfig.columnConfiguration]
-  const [movedColumn] = nextColumnConfig.splice(realStartIndex, 1)
-  nextColumnConfig.splice(realEndIndex, 0, movedColumn)
+  const configStartIndex = nextColumnConfig.findIndex(
+    (col: any) => col.attributeName === startColId,
+  )
+  const configEndIndex = nextColumnConfig.findIndex(
+    (col: any) => col.attributeName === endColId,
+  )
+  if (configStartIndex !== -1 && configEndIndex !== -1) {
+    const [movedColumn] = nextColumnConfig.splice(configStartIndex, 1)
+    nextColumnConfig.splice(configEndIndex, 0, movedColumn)
+  }
 
   const newTableDisplayConfiguration = createUpdatedTableDisplayConfiguration({
     columnConfiguration: nextColumnConfig,
