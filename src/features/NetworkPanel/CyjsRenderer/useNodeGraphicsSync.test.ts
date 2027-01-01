@@ -945,4 +945,65 @@ describe('useNodeGraphicsSync', () => {
       resetNodeGraphics(cy)
     })
   })
+
+  it('tells the hook the node size, border and custom graphics layout', async () => {
+    const { useVisualStyleStore } = await import(
+      '../../../data/hooks/stores/VisualStyleStore'
+    )
+    const { useUiStateStore } = await import(
+      '../../../data/hooks/stores/UiStateStore'
+    )
+    const { createVisualStyle } = await import(
+      '../../../models/VisualStyleModel/impl/visualStyleFnImpl'
+    )
+    const vs = createVisualStyle()
+    vs.nodeImageChartSize1.bypassMap.set('n1', 25)
+    const savedStyles = useVisualStyleStore.getState().visualStyles
+    const savedUi = useUiStateStore.getState().ui
+    useVisualStyleStore.setState({ visualStyles: { net1: vs } } as never)
+    useUiStateStore.setState({
+      ui: {
+        ...savedUi,
+        visualStyleOptions: {
+          net1: {
+            visualEditorProperties: {
+              nodeSizeLocked: true,
+              nodeCustomGraphicsSizeSync: false,
+            },
+          },
+        },
+      },
+    } as never)
+    mockGetViewModel.mockReturnValue({
+      nodeViews: {
+        n1: {
+          values: new Map<string, number>([
+            ['nodeWidth', 80],
+            ['nodeHeight', 50],
+            ['nodeBorderWidth', 3],
+          ]),
+        },
+      },
+    } as never)
+
+    try {
+      await setNodeTable('net1', tableOf([['n1', { score: 1 }]]))
+      const render = vi.fn<NodeGraphicsRenderHook>(() => null)
+      registerHook(render)
+      renderHook(() => useNodeGraphicsSync('net1'))
+      await drain()
+
+      const request = render.mock.calls[0][0]
+      // Size-locked: drawn as a square of its height.
+      expect(request.width).toBe(50)
+      expect(request.height).toBe(50)
+      expect(request.borderWidth).toBe(3)
+      expect(request.customGraphics?.fitted).toBe(false)
+      expect(request.customGraphics?.slots[0].size).toBe(25)
+      expect(request.customGraphics?.slots).toHaveLength(9)
+    } finally {
+      useVisualStyleStore.setState({ visualStyles: savedStyles } as never)
+      useUiStateStore.setState({ ui: savedUi } as never)
+    }
+  })
 })

@@ -26,16 +26,37 @@ import { AppCodes, fail, ok, StyleCodes } from '../types/ApiResult'
 // ── Public types ─────────────────────────────────────────────────────────────
 
 export type {
+  NodeGraphicsClip,
   NodeGraphicsContainment,
   NodeGraphicsCrossOrigin,
+  NodeGraphicsCustomGraphicsLayout,
   NodeGraphicsFit,
   NodeGraphicsImage,
+  NodeGraphicsOverflow,
   NodeGraphicsRenderHook,
   NodeGraphicsRequest,
   NodeGraphicsResult,
+  NodeGraphicsSlotLayout,
 } from '../../models/StoreModel/NodeGraphicsStoreModel'
 
+/**
+ * Optional hook-result features this host draws. Apps check for one before
+ * relying on it, since a host without it ignores or rejects the result.
+ *
+ * - `'layers'`: a hook may return an array of images, stacked on the node.
+ * - `'overflow'`: an image's `clip` and `overflow` are honored.
+ * - `'customGraphicsLayout'`: requests carry `customGraphics` (each slot's
+ *   Size and Position at the node) and `borderWidth`.
+ */
+export type NodeGraphicsFeature = 'layers' | 'overflow' | 'customGraphicsLayout'
+
+export const NODE_GRAPHICS_FEATURES: readonly NodeGraphicsFeature[] =
+  Object.freeze(['layers', 'overflow', 'customGraphicsLayout'])
+
 export interface NodeGraphicsApi {
+  /** Optional hook-result features this host supports. */
+  readonly features: readonly NodeGraphicsFeature[]
+
   /**
    * Register this app's node-graphics render hook, replacing any hook it
    * previously registered.
@@ -158,6 +179,7 @@ function refreshHook(
 // ── Per-app factory (lifecycle-managed, used by buildPerAppApis) ──────────────
 
 export const createNodeGraphicsApi = (appId: string): NodeGraphicsApi => ({
+  features: NODE_GRAPHICS_FEATURES,
   setRenderHook: (hook) => registerHook(hook, appId),
   clearRenderHook: () => clearHook(appId),
   refresh: (networkId, nodeIds) => refreshHook(appId, networkId, nodeIds),
@@ -168,6 +190,7 @@ export const createNodeGraphicsApi = (appId: string): NodeGraphicsApi => ({
 // hook is cleaned up when the app is disabled.
 
 export const nodeGraphicsApi: NodeGraphicsApi = {
+  features: NODE_GRAPHICS_FEATURES,
   setRenderHook: (hook) => registerHook(hook, undefined),
   clearRenderHook: () => clearHook(undefined),
   refresh: (networkId, nodeIds) => refreshHook(undefined, networkId, nodeIds),

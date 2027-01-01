@@ -8,7 +8,11 @@ import { createTable } from '../../TableModel/impl/inMemoryTable'
 import { NetworkView } from '../../ViewModel'
 import { VisualStyle } from '../VisualStyle'
 import { NodeLabelPositionType } from '../VisualPropertyValue'
-import { createNewNetworkView, updateNetworkView } from './computeViewUtil'
+import {
+  createNewNetworkView,
+  customGraphicsLayoutResolver,
+  updateNetworkView,
+} from './computeViewUtil'
 import { VisualPropertyName } from '../VisualPropertyName'
 import { SpecialPropertyName } from './CyjsProperties/CyjsStyleModels/directMappingSelector'
 import { DEFAULT_NODE_LABEL_POSITION } from './defaultVisualStyle'
@@ -460,5 +464,39 @@ describe('compute-view-util', () => {
         ),
       ).toBe('right')
     })
+  })
+})
+
+describe('customGraphicsLayoutResolver', () => {
+  it('resolves each slot from defaults and bypasses, with size sync', () => {
+    const vs = createVisualStyle()
+    vs.nodeImageChartSize2.bypassMap.set('n1', 30)
+    vs.nodeImageChartPosition3.bypassMap.set('n1', {
+      JUSTIFICATION: 'center',
+      MARGIN_X: 5,
+      MARGIN_Y: -2,
+      ENTITY_ANCHOR: 'S',
+      GRAPHICS_ANCHOR: 'N',
+    })
+
+    const layout = customGraphicsLayoutResolver(vs, undefined)('n1', {})
+    expect(layout.fitted).toBe(true) // Desktop's default
+    expect(layout.slots).toHaveLength(9)
+    expect(layout.slots[1].size).toBe(30)
+    expect(layout.slots[0].size).toBe(vs.nodeImageChartSize1.defaultValue)
+    expect(layout.slots[2].position).toMatchObject({
+      ENTITY_ANCHOR: 'S',
+      GRAPHICS_ANCHOR: 'N',
+      MARGIN_X: 5,
+    })
+    expect(layout.slots[0].position).toEqual(
+      vs.nodeImageChartPosition1.defaultValue,
+    )
+
+    const other = customGraphicsLayoutResolver(vs, {
+      nodeCustomGraphicsSizeSync: false,
+    })('n2', {})
+    expect(other.fitted).toBe(false)
+    expect(other.slots[1].size).toBe(vs.nodeImageChartSize2.defaultValue)
   })
 })

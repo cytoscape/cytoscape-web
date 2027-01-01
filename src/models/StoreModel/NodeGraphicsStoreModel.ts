@@ -10,6 +10,7 @@
 
 import { IdType } from '../IdType'
 import { AttributeName, ValueType } from '../TableModel'
+import type { CustomGraphicsPositionType } from '../VisualStyleModel/VisualPropertyValue/CustomGraphicsType'
 
 /** How the image is fitted to the node box. Mirrors Cytoscape.js `background-fit`. */
 export type NodeGraphicsFit = 'contain' | 'cover' | 'none'
@@ -34,6 +35,34 @@ export type NodeGraphicsContainment = 'inside' | 'over'
  */
 export type NodeGraphicsCrossOrigin = 'anonymous' | 'use-credentials' | 'null'
 
+/**
+ * Whether the image is clipped to the node's shape (`'node'`, the default) or
+ * drawn whole (`'none'`). Mirrors Cytoscape.js `background-clip`.
+ */
+export type NodeGraphicsClip = 'node' | 'none'
+
+/**
+ * Room around the node's box that the image also covers, in model units: a
+ * single number for every side, or per side. Used for graphics that reach past
+ * the node, such as chart labels.
+ */
+export type NodeGraphicsOverflow =
+  | number
+  | {
+      readonly top?: number
+      readonly right?: number
+      readonly bottom?: number
+      readonly left?: number
+    }
+
+/** An overflow with every side filled in; all zero when there is none. */
+export interface ResolvedNodeGraphicsOverflow {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+
 /** What the host tells the hook about the node it is asking about. */
 export interface NodeGraphicsRequest {
   readonly networkId: IdType
@@ -46,6 +75,37 @@ export interface NodeGraphicsRequest {
   /** Current node width in model units, when the view model has it. */
   readonly width?: number
   readonly height?: number
+  /** The node's border width in model units, when the view model has it. */
+  readonly borderWidth?: number
+  /**
+   * How the style sizes and places the node's custom graphics slots, for apps
+   * that draw slot contents themselves. Present on hosts with the
+   * `'customGraphicsLayout'` feature.
+   */
+  readonly customGraphics?: NodeGraphicsCustomGraphicsLayout
+}
+
+/** One custom graphics slot's Size and Position at a node. */
+export interface NodeGraphicsSlotLayout {
+  /** `nodeImageChartSize<n>`, in model units. Used only when not `fitted`. */
+  readonly size: number
+  /**
+   * `nodeImageChartPosition<n>`. As in Desktop, the graphic's offset from
+   * the node's center is `-d(GRAPHICS_ANCHOR) * node size + d(ENTITY_ANCHOR) *
+   * graphic size + margin`, where `d` maps an anchor to -0.5, 0 or 0.5 on each
+   * axis (N is y -0.5, W is x -0.5).
+   */
+  readonly position: CustomGraphicsPositionType
+}
+
+export interface NodeGraphicsCustomGraphicsLayout {
+  /**
+   * Desktop's "Lock Size to Node": each graphic is the node's size (less the
+   * border, on Desktop). When false, each is its slot's `size` square.
+   */
+  readonly fitted: boolean
+  /** The nine slots, in slot order. */
+  readonly slots: readonly NodeGraphicsSlotLayout[]
 }
 
 /** A hook's full-form answer. */
@@ -73,14 +133,40 @@ export interface NodeGraphicsImage {
   readonly crossOrigin?: NodeGraphicsCrossOrigin
   /** Default `'inside'`. */
   readonly containment?: NodeGraphicsContainment
+  /**
+   * Default `'node'`. With `'none'` the image is not clipped to the node's
+   * shape, so it can show past a round node's edge, or into `overflow`.
+   */
+  readonly clip?: NodeGraphicsClip
+  /**
+   * Default none. With an overflow the image covers the node's box grown by it
+   * on each side, rather than the box alone, and `fit` is ignored: the image is
+   * scaled to fit inside that area keeping its aspect ratio (centered, like
+   * `fit: 'contain'`), so an SVG should use a matching `viewBox`. The node's
+   * bounds grow to match, so the overflow is redrawn and not culled. Only
+   * visible past the node's edge with `clip: 'none'`.
+   */
+  readonly overflow?: NodeGraphicsOverflow
 }
+
+/** Most layers one hook result may stack on a node. */
+export const MAX_NODE_GRAPHICS_LAYERS = 8
 
 /**
  * What a hook may return. A bare string is shorthand for `{ image }`.
  * `null` or `undefined` means "no image for this node" — the node falls back to
- * its Vizmapper custom graphic, if any.
+ * its Vizmapper custom graphic, if any. An array stacks several images on the
+ * node, first at the bottom, each with its own clip and overflow (at most
+ * `MAX_NODE_GRAPHICS_LAYERS`). Cytoscape.js draws 'inside' images before 'over'
+ * ones, so layers above the first `containment: 'over'` layer are drawn 'over'
+ * too, keeping that order. A stack is drawn whole or not at all.
  */
-export type NodeGraphicsResult = string | NodeGraphicsImage | null | undefined
+export type NodeGraphicsResult =
+  | string
+  | NodeGraphicsImage
+  | readonly (string | NodeGraphicsImage)[]
+  | null
+  | undefined
 
 /**
  * The function an app registers.
@@ -111,12 +197,25 @@ export interface RegisteredNodeGraphicsHook {
  * raw markup. Instances are treated as immutable and compared by reference by
  * the apply layer, so never mutate one in place.
  */
-export interface ResolvedNodeGraphics {
+export interface ResolvedNodeGraphicsLayer {
   readonly image: string
   readonly fit: NodeGraphicsFit
   readonly opacity: number
   readonly crossOrigin: NodeGraphicsCrossOrigin
   readonly containment: NodeGraphicsContainment
+  /** Absent means `'node'`. */
+  readonly clip?: NodeGraphicsClip
+  /** Absent means none. */
+  readonly overflow?: ResolvedNodeGraphicsOverflow
+}
+
+/**
+ * The bottom layer's fields, plus any layers drawn above it. Kept flat for the
+ * one-image case, which is by far the most common.
+ */
+export interface ResolvedNodeGraphics extends ResolvedNodeGraphicsLayer {
+  /** Layers above this one, bottom to top. Absent for a single image. */
+  readonly above?: ResolvedNodeGraphicsLayer[]
   /** Hook that produced this, for attribution on hook removal. */
   readonly hookId: string
 }
