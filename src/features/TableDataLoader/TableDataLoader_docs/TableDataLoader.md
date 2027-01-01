@@ -84,7 +84,9 @@ The TableDataLoader feature consists of two main workflows:
    - System displays table preview
    - User can configure file parsing options in Advanced Settings:
      - **File Delimiter**: Choose auto-detect, comma, semicolon, pipe, tab, space, or custom delimiter
-     - **Decimal Delimiter**: Choose dot, comma, or custom for numeric values
+     - **Decimal Delimiter**: Choose dot, comma, or custom for numeric values.
+       Only number and number list columns are converted (`applyDecimalDelimiter`
+       in `model/impl/ParseValues.ts`); every other column keeps its text (#1161)
      - **Table Structure**: Configure header row and skip lines
    - User assigns column meanings:
      - **Source Node**: Source node identifier

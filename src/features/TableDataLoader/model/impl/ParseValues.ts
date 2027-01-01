@@ -8,6 +8,7 @@ import { ColumnAssignmentType } from '../ColumnAssignmentType'
 import { DelimiterType } from '../DelimiterType'
 
 const BOOLEAN_PATTERN = /^(true|false)$/i
+const DOUBLE_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/
 
 // check if a value matches a given type
 export function valueMatchesType(
@@ -25,7 +26,7 @@ export function valueMatchesType(
     case ValueTypeName.Long:
       return /^[+-]?\d+$/.test(value)
     case ValueTypeName.Double:
-      return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(value)
+      return DOUBLE_PATTERN.test(value)
     case ValueTypeName.Boolean:
       return BOOLEAN_PATTERN.test(value.trim())
     case ValueTypeName.ListString:
@@ -43,9 +44,7 @@ export function valueMatchesType(
       try {
         return value
           .split(delimiter)
-          .every((item) =>
-            /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(item.trim()),
-          )
+          .every((item) => DOUBLE_PATTERN.test(item.trim()))
       } catch {
         return false
       }
@@ -105,6 +104,65 @@ export const isEmptyCell = (value: unknown): boolean =>
   value === undefined ||
   value === null ||
   (typeof value === 'string' && value.trim() === '')
+
+const NUMBER_TYPES: ReadonlySet<ValueTypeName> = new Set([
+  ValueTypeName.Integer,
+  ValueTypeName.Long,
+  ValueTypeName.Double,
+])
+const NUMBER_LIST_TYPES: ReadonlySet<ValueTypeName> = new Set([
+  ValueTypeName.ListInteger,
+  ValueTypeName.ListLong,
+  ValueTypeName.ListDouble,
+])
+
+const toDotDecimal = (text: string, decimalDelimiter: string): string => {
+  const converted = text.replace(decimalDelimiter, '.')
+  return DOUBLE_PATTERN.test(converted.trim()) ? converted : text
+}
+
+/**
+ * The rows with the numbers of number and number list columns written with a
+ * dot. Every other column keeps its text, so a comma in a name or a key is
+ * never changed (#1161). When a list column's items are separated by the
+ * decimal delimiter itself, a cell such as `1,5` is read as one number.
+ */
+export const applyDecimalDelimiter = (
+  rows: ParsedRow[],
+  columns: Pick<
+    ColumnAssignmentState | ColumnAppendState,
+    'name' | 'dataType' | 'delimiter'
+  >[],
+  decimalDelimiter: string,
+): ParsedRow[] => {
+  const numberColumns = columns.filter(
+    (c) => NUMBER_TYPES.has(c.dataType) || NUMBER_LIST_TYPES.has(c.dataType),
+  )
+  if (
+    decimalDelimiter === '' ||
+    decimalDelimiter === '.' ||
+    numberColumns.length === 0
+  ) {
+    return rows
+  }
+
+  return rows.map((row) => {
+    const nextRow = { ...row }
+    numberColumns.forEach(({ name, dataType, delimiter }) => {
+      const cell = row[name]
+      if (typeof cell !== 'string' || !cell.includes(decimalDelimiter)) return
+      const itemDelimiter = delimiter ?? DelimiterType.Comma
+      nextRow[name] =
+        NUMBER_LIST_TYPES.has(dataType) && itemDelimiter !== decimalDelimiter
+          ? cell
+              .split(itemDelimiter)
+              .map((item) => toDotDecimal(item, decimalDelimiter))
+              .join(itemDelimiter)
+          : toDotDecimal(cell, decimalDelimiter)
+    })
+    return nextRow
+  })
+}
 
 export const validateColumnValues = (
   column: ColumnAssignmentState | ColumnAppendState,
